@@ -18,6 +18,10 @@ public record ToolResult(
         this(success, exitCode, output, error, false);
     }
 
+    public static ToolResult failure(String error) {
+        return new ToolResult(false, -1, "", error);
+    }
+
     /** Why the call failed, for the audit log: the error, else the exit code; {@code null} on success. */
     public String failureMessage() {
         if (success) {
