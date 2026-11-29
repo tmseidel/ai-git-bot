@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI-Git-Bot Command Cheat-Sheet @VERSION@</title>
+<meta name="author" content="AI-Git-Bot">
+<meta name="description" content="User cheat-sheet for AI-Git-Bot @VERSION@: every comment command, trigger and reference format.">
+<style>
+  @page {
+    size: A4;
+    margin: 14mm 13mm 16mm 13mm;
+    @bottom-left {
+      content: "AI-Git-Bot · Command Cheat-Sheet · v@VERSION@ · @DATE@";
+      font: 7pt "Ubuntu Sans"; color: #7a8494;
+    }
+    @bottom-right {
+      content: "gitbot.eu  ·  github.com/tmseidel/ai-git-bot   " counter(page) " / " counter(pages);
+      font: 7pt "Ubuntu Sans"; color: #7a8494;
+    }
+  }
+
+  :root {
+    --ink: #0f1724;
+    --navy: #0b1220;
+    --cyan: #22c6d6;
+    --cyan-soft: #e3f8fa;
+    --orange: #f26a2e;
+    --orange-soft: #fdeee6;
+    --grey: #5b6576;
+    --line: #dfe4ea;
+  }
+  * { box-sizing: border-box; }
+  html { font-family: "Ubuntu Sans", "DejaVu Sans", sans-serif; font-size: 7.9pt; color: var(--ink); line-height: 1.33; }
+  body { margin: 0; }
+  code, .mono { font-family: "Ubuntu Sans Mono", "DejaVu Sans Mono", monospace; }
+  code { background: #f1f4f7; border-radius: 2.5px; padding: 0 2.5px; font-size: 0.97em; color: #0b3a52; }
+  p { margin: 0 0 4px; }
+  ul { margin: 2px 0 4px; padding-left: 12px; }
+  li { margin: 1px 0; }
+  li::marker { color: var(--orange); }
+
+  /* ---------- hero ---------- */
+  .hero {
+    background: var(--navy);
+    color: #fff;
+    margin: -14mm -13mm 0;
+    padding: 8mm 13mm 6.5mm;
+    position: relative;
+  }
+  .hero::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2.2mm;
+    background: linear-gradient(90deg, var(--cyan), #7fd4c9 45%, #f7a35c 70%, var(--orange));
+  }
+  .hero-row { display: flex; align-items: center; gap: 6mm; }
+  .hero img { width: 21mm; height: 21mm; }
+  .eyebrow { font-size: 7.6pt; letter-spacing: 2.4pt; text-transform: uppercase; color: var(--cyan); font-weight: 600; }
+  .hero h1 { font-size: 25pt; line-height: 1.05; margin: 1mm 0 1.5mm; font-weight: 700; letter-spacing: -0.4pt; }
+  .hero h1 span { color: var(--orange); }
+  .hero .tag { font-size: 10pt; color: #c3cad6; max-width: 120mm; }
+  .badges { margin-left: auto; text-align: right; align-self: flex-start; }
+  .badge { display: inline-block; border: 1px solid #33405a; border-radius: 12px; padding: 1.2mm 3.2mm; font-size: 7.6pt; color: #dfe6ef; margin: 0 0 1.6mm 0; white-space: nowrap; }
+  .badge b { color: #fff; }
+  .badge.v { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: 700; font-size: 9pt; }
+  .pillars { display: flex; gap: 3mm; margin-top: 4.5mm; }
+  .pillar { flex: 1; border-left: 2px solid var(--cyan); padding: 0.4mm 0 0.4mm 2.4mm; font-size: 7.4pt; color: #aeb7c6; }
+  .pillar:nth-child(even) { border-color: var(--orange); }
+  .pillar b { display: block; color: #fff; font-size: 8.2pt; }
+
+  /* ---------- layout ---------- */
+  .cols { column-count: 2; column-gap: 6mm; column-fill: balance; margin-top: 4.5mm; }
+  .col { display: block; }
+  section { margin-bottom: 3.4mm; break-inside: avoid; }
+  h2 {
+    font-size: 11pt; margin: 0 0 2mm; padding-bottom: 1mm; font-weight: 700;
+    border-bottom: 1.4px solid var(--line); display: flex; align-items: center; gap: 2mm;
+  }
+  h2 .num {
+    display: inline-block; width: 5.4mm; height: 5.4mm; border-radius: 50%; background: var(--navy);
+    color: #fff; font-size: 7.6pt; text-align: center; line-height: 5.4mm; font-weight: 700;
+  }
+  h2 .wf { margin-left: auto; font-size: 6.8pt; font-weight: 600; color: var(--grey); letter-spacing: 0.4pt; }
+  h3 { font-size: 8.8pt; margin: 2.4mm 0 1.2mm; color: var(--navy); }
+  .lead { color: var(--grey); font-size: 7.9pt; margin-bottom: 2mm; }
+
+  /* command cards */
+  .cmd { border: 1px solid var(--line); border-left: 3px solid var(--cyan); border-radius: 3px; padding: 1.1mm 2.2mm 1.2mm; margin-bottom: 1.4mm; background: #fff; break-inside: avoid; }
+  .cmd.o { border-left-color: var(--orange); }
+  .cmd .sig { font-family: "Ubuntu Sans Mono", monospace; font-weight: 700; font-size: 8.8pt; color: var(--navy); }
+  .cmd .sig i { font-style: normal; font-weight: 400; color: var(--orange); }
+  .cmd .what { font-size: 7.6pt; color: #2b3443; margin-top: 0.5mm; }
+  .cmd .ex { font-family: "Ubuntu Sans Mono", monospace; font-size: 7.3pt; color: var(--grey); margin-top: 0.6mm; }
+  .cmd .ex::before { content: "e.g.  "; color: #a0a9b6; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 7.5pt; }
+  th { text-align: left; font-size: 6.9pt; text-transform: uppercase; letter-spacing: 0.6pt; color: var(--grey); font-weight: 600; padding: 1mm 1.4mm; border-bottom: 1.2px solid var(--navy); }
+  td { padding: 0.8mm 1.4mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td:first-child { white-space: nowrap; }
+
+  .callout { background: var(--cyan-soft); border-radius: 4px; padding: 2.2mm 3mm; font-size: 7.8pt; break-inside: avoid; }
+  .callout.o { background: var(--orange-soft); }
+  .callout b.t { display: block; font-size: 8.3pt; margin-bottom: 0.8mm; color: var(--navy); }
+
+  .chips span { display: inline-block; font-family: "Ubuntu Sans Mono", monospace; font-size: 7.4pt; padding: 0.3mm 1.8mm; border-radius: 8px; margin: 0 0.8mm 0.9mm 0; background: #eef1f5; color: var(--navy); }
+  .chips span.g { background: #dff5e6; color: #13612f; }
+  .chips span.r { background: #fde3e1; color: #9b1c12; }
+  .chips span.y { background: #fff1cc; color: #7a5300; }
+  .chips span.b { background: var(--cyan-soft); color: #0a5f69; }
+
+  .flow { display: flex; align-items: center; gap: 1.2mm; font-size: 7.3pt; flex-wrap: wrap; margin: 1mm 0 1.5mm; }
+  .flow .st { border: 1px solid var(--line); border-radius: 3px; padding: 0.5mm 1.8mm; font-family: "Ubuntu Sans Mono", monospace; background: #fff; }
+  .flow .st.a { background: #dff5e6; border-color: #a7dcb8; }
+  .flow .ar { color: var(--orange); font-weight: 700; }
+
+  ol.route { margin: 0; padding-left: 14px; font-size: 7.7pt; }
+  ol.route li { margin: 0.6mm 0; }
+  ol.route li::marker { color: var(--orange); font-weight: 700; }
+
+  .page2 { break-before: page; }
+  .stripe {
+    margin: 0 0 4mm; padding: 2.6mm 3.4mm; border-radius: 4px;
+    background: linear-gradient(90deg, var(--navy), #18253d); color: #fff; display: flex; align-items: center; gap: 3mm;
+  }
+  .stripe img { width: 9mm; height: 9mm; }
+  .stripe .s1 { font-weight: 700; font-size: 11pt; }
+  .stripe .s2 { font-size: 7.6pt; color: #b7c0ce; }
+  .stripe .s3 { margin-left: auto; font-size: 7.6pt; color: #dfe6ef; text-align: right; }
+
+  .emo { font-family: "Noto Color Emoji"; }
+  .small { font-size: 7.2pt; color: var(--grey); }
+  .grid2 { display: flex; gap: 3mm; }
+  .grid2 > div { flex: 1; }
+</style>
+</head>
+<body>
+
+<!-- =============================== PAGE 1 =============================== -->
+<div class="hero">
+  <div class="hero-row">
+    <img src="../images/ai-git-bot-new-logo.png" alt="AI-Git-Bot logo">
+    <div>
+      <div class="eyebrow">User Cheat-Sheet</div>
+      <h1>AI-Git-Bot <span>Commands</span></h1>
+      <div class="tag">Every trigger, comment command and reference you can use from your pull requests and issues &mdash; on one sheet.</div>
+    </div>
+    <div class="badges">
+      <div class="badge v">Version @VERSION@</div><br>
+      <div class="badge"><b>@DATE@</b></div><br>
+      <div class="badge">Gitea · GitHub · GitLab</div><br>
+      <div class="badge">Bitbucket Cloud · Azure DevOps</div>
+    </div>
+  </div>
+  <div class="pillars">
+    <div class="pillar"><b>Review</b>Inline findings, summaries, follow-up Q&amp;A</div>
+    <div class="pillar"><b>Test</b>Unit tests &amp; full-stack E2E on preview envs</div>
+    <div class="pillar"><b>Implement</b>Issues become branches and pull requests</div>
+    <div class="pillar"><b>Sync</b>README and translations kept current</div>
+    <div class="pillar"><b>Learn</b>Feedback and curated review lessons</div>
+  </div>
+</div>
+
+<div class="cols">
+  <!-- ---------- left column ---------- -->
+  <div class="col">
+    <section>
+      <h2><span class="num">1</span> The golden rules</h2>
+      <ul>
+        <li><b>Mention first.</b> Every command is a comment that starts with the bot's account: <code>@bot &lt;command&gt;</code>. Replace <code>@bot</code> with your team's bot, e.g. <code>@ai-reviewer</code>.</li>
+        <li><b>Only enabled workflows answer.</b> A command works only if your admin enabled the matching workflow on that bot. Otherwise it is ignored &mdash; or the bot replies with the commands it does support.</li>
+        <li><b>"Eyes" means "got it".</b> The bot adds an <i>eyes</i> reaction when it picks up a command; the run itself can take minutes.</li>
+        <li><b>New comments only.</b> Editing an old comment does not re-run it, deleting one does not undo it.</li>
+        <li><b>Whitelist applies.</b> If the bot has a user whitelist, only listed users can trigger it &mdash; the PR author included.</li>
+        <li><b>Quotes are safe.</b> Feedback / learning commands inside <code>&gt; quotes</code> or fenced code blocks are ignored.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2><span class="num">2</span> No command needed</h2>
+      <table>
+        <tr><th>You do&hellip;</th><th>The bot does&hellip;</th></tr>
+        <tr><td>Open a PR / add bot as reviewer</td><td>Inline findings + summary review</td></tr>
+        <tr><td>Re-request the bot's review</td><td>Reviews the new commits again</td></tr>
+        <tr><td>Assign the bot to a PR</td><td>Starts a review (Gitea, GitHub, GitLab)</td></tr>
+        <tr><td>Push to an open PR</td><td>Re-runs PR-update workflows (tests, E2E, docs, i18n)</td></tr>
+        <tr><td>Assign an issue to a <b>coding</b> bot</td><td>Implements, validates, opens a PR</td></tr>
+        <tr><td>Assign an issue to a <b>writer</b> bot</td><td>Clarifies, then files <code>AI Created Issue: …</code></td></tr>
+        <tr><td>Assign / open issue for <b>triage</b></td><td>Routes it to the right assignee</td></tr>
+      </table>
+      <p class="small" style="margin-top:1.2mm">Issue workflows run on Gitea, GitHub and GitLab. Bitbucket Cloud and Azure DevOps are PR-only.</p>
+    </section>
+
+    <section>
+      <h2><span class="num">3</span> Talk to the reviewer <span class="wf">review · agentic-review</span></h2>
+      <div class="cmd">
+        <div class="sig">@bot <i>&lt;your question&gt;</i></div>
+        <div class="what">Free-form follow-up in a PR comment or inline thread. The bot answers with the PR diff, file context and session history.</div>
+        <div class="ex">@bot why is this null check necessary?</div>
+      </div>
+      <div class="cmd">
+        <div class="sig">@bot clarify <i>&lt;question&gt;</i></div>
+        <div class="what">Agentic review follow-up. Cite <code>O1234-F1</code> and the bot looks up that exact stored finding instead of guessing. Read-only &mdash; never a new review.</div>
+        <div class="ex">@bot clarify is O1234-F2 still valid now?</div>
+      </div>
+      <div class="cmd o">
+        <div class="sig">@bot review again</div>
+        <div class="what">Re-runs the review. Also understood: <code>re-review</code>, <code>rereview</code>, <code>review this PR again</code>, <code>repeat the code review</code>. Deliberately narrow: "explain that review comment again?" stays a question.</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ---------- right column ---------- -->
+  <div class="col">
+    <section>
+      <h2><span class="num">4</span> Full-stack QA / E2E <span class="wf">e2e-test</span></h2>
+      <div class="cmd">
+        <div class="sig">@bot rerun-tests</div>
+        <div class="what">Re-runs the latest generated E2E suite against the preview. No re-planning, no LLM authoring.</div>
+        <div class="ex">after an app fix or a flaky run</div>
+      </div>
+      <div class="cmd">
+        <div class="sig">@bot regenerate-tests <i>[feedback]</i></div>
+        <div class="what">Full plan &rarr; author &rarr; run cycle again. Any text after the command is handed to the test planner.</div>
+        <div class="ex">@bot regenerate-tests also cover the empty state</div>
+      </div>
+      <p class="small">Singular forms (<code>rerun-test</code>, <code>regenerate-test</code>) work too. Reports show framework, preview URL, commit SHA, outcome and a per-test table.</p>
+    </section>
+
+    <section>
+      <h2><span class="num">5</span> Unit-test author <span class="wf">unit-test</span></h2>
+      <div class="cmd">
+        <div class="sig">@bot generate-tests</div>
+        <div class="what">Writes white-box unit tests for the PR diff, runs them with the project's own runner and reports pass/fail + coverage. May commit the tests to the PR branch.</div>
+      </div>
+      <div class="cmd">
+        <div class="sig">@bot rerun-unit-tests</div>
+        <div class="what">Regenerates and re-runs the unit-test workflow &mdash; after PR changes, or when the first suite missed the point.</div>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="num">6</span> Docs &amp; translations <span class="wf">readme-sync · i18n</span></h2>
+      <div class="cmd o">
+        <div class="sig">@bot regenerate-readme <i>[instruction]</i></div>
+        <div class="what">Re-syncs the README / docs with the code change now. Extra text is passed as guidance. Markdown only, within the configured doc scope.</div>
+        <div class="ex">@bot regenerate-readme add a docker run example</div>
+      </div>
+      <div class="cmd o">
+        <div class="sig">@bot regenerate-i18n <i>[instruction]</i></div>
+        <div class="what">Fills missing / outdated keys across locale files. Extra text steers wording.</div>
+        <div class="ex">@bot regenerate-i18n use "flâner" in French</div>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="num">7</span> Working with a coding agent</h2>
+      <p>A PR created by the coding bot belongs to an <b>agent session</b>. Comments on that PR (or its issue) are <b>instructions to the agent</b> &mdash; it keeps working on the same branch.</p>
+      <div class="ex mono small">@bot the test in UserServiceTest fails, please fix it</div>
+      <p class="small" style="margin-top:1mm">On such PRs, "review again" never starts a review of the bot's own work &mdash; it is passed to the agent.</p>
+    </section>
+  </div>
+</div>
+
+<!-- =============================== PAGE 2 =============================== -->
+<div class="page2">
+  <div class="stripe">
+    <img src="../images/ai-git-bot-new-logo.png" alt="">
+    <div>
+      <div class="s1">Feedback &amp; Learning</div>
+      <div class="s2">Teach the agentic reviewer what your repository considers right &mdash; entirely through Git comments, no AI call involved.</div>
+    </div>
+    <div class="s3">agentic-review only<br>v@VERSION@</div>
+  </div>
+
+  <div class="cols" style="margin-top:0">
+    <!-- ---------- left ---------- -->
+    <div class="col">
+      <section>
+        <h2><span class="num">8</span> Reference IDs the bot prints</h2>
+        <table>
+          <tr><th>ID</th><th>Means</th><th>Use in</th></tr>
+          <tr><td><code>O1234</code></td><td>A complete (finalized) agentic review</td><td>feedback</td></tr>
+          <tr><td><code>O1234-F2</code></td><td>Finding no. 2 of that review</td><td>feedback, clarify</td></tr>
+          <tr><td><code>O1234-A</code></td><td>The review's overall assessment</td><td>feedback</td></tr>
+          <tr><td><code>FB31</code></td><td>A stored feedback record</td><td>retract, show, propose</td></tr>
+          <tr><td><code>L17</code></td><td>A lesson (all its revisions)</td><td>show, revise, disable</td></tr>
+          <tr><td><code>L17@2</code></td><td>One exact lesson revision</td><td>activate, reject</td></tr>
+        </table>
+        <p class="small" style="margin-top:1mm">IDs are case-insensitive and resolve only inside their own bot, repository (and PR for <code>O…</code>). A reference is never a permission.</p>
+      </section>
+
+      <section>
+        <h2><span class="num">9</span> Feedback <span class="wf">feedbackEnabled = true</span></h2>
+        <div class="cmd">
+          <div class="sig">@bot feedback <i>&lt;target&gt; &lt;verdict&gt; [reason]</i></div>
+          <div class="what">Records your verdict on a review, finding or assessment. Line 1 is the command; every following line is the reason (max 4&nbsp;000 chars). The bot answers <code>Recorded FB31 &hellip;</code>.</div>
+          <div class="ex">@bot feedback O1234-F2 incorrect Auth is checked in the filter.</div>
+        </div>
+        <div class="chips" style="margin:0.6mm 0 2mm">
+          <span class="g">useful</span><span class="r">incorrect</span><span class="y">irrelevant</span><span class="b">needs-improvement</span>
+        </div>
+        <table>
+          <tr><th>Command</th><th>Effect</th></tr>
+          <tr><td><code>feedback retract FB31</code></td><td>Withdraws a record (its author or a learning maintainer)</td></tr>
+          <tr><td><code>feedback list</code></td><td>Feedback on this PR, 20 per page, newest first</td></tr>
+          <tr><td><code>feedback list repository</code></td><td>Across all PRs of this repository</td></tr>
+          <tr><td><code>feedback list page: &lt;cursor&gt;</code></td><td>Next page (cursor printed by the list)</td></tr>
+          <tr><td><code>feedback show FB31</code></td><td>One record + history + citing lessons</td></tr>
+        </table>
+        <p class="small" style="margin-top:1.2mm">Works in PR comments, inline diff comments and (GitHub, Gitea) review bodies. Posting again on the same target replaces your earlier verdict. Feedback only <b>records</b> &mdash; it never re-runs a review or changes code.</p>
+      </section>
+    </div>
+
+    <!-- ---------- right ---------- -->
+    <div class="col">
+      <section>
+        <h2><span class="num">10</span> Lessons <span class="wf">learningMode = CURATED</span></h2>
+        <p class="lead">A lesson is short review guidance written from a feedback record. Nothing goes live until a maintainer activates an exact revision. Active lessons are added to later agentic reviews (max 5, path-matched first).</p>
+        <div class="cmd o">
+          <div class="sig">@bot learning propose FB31 <i>&lt;lesson&gt;</i></div>
+          <div class="what">Creates candidate <code>L17@1</code>. Optional <code>paths:</code> line before the text limits scope (≤ 10 repo-relative globs). Text max 2&nbsp;000 chars.</div>
+          <div class="ex mono" style="white-space:pre">@bot learning propose FB31
+paths: src/main/java/example/settings/**
+Before reporting a missing permission check,
+inspect the enclosing security filter.</div>
+        </div>
+        <table>
+          <tr><th>Command</th><th>Effect</th></tr>
+          <tr><td><code>learning revise L17 &lt;text&gt;</code></td><td>New candidate revision (text and/or <code>paths:</code>)</td></tr>
+          <tr><td><code>learning activate L17@2</code></td><td>Makes the latest revision active</td></tr>
+          <tr><td><code>learning reject L17@3</code></td><td>Turns a candidate down</td></tr>
+          <tr><td><code>learning disable L17 [reason]</code></td><td>Switches the lesson off, keeps history</td></tr>
+          <tr><td><code>learning show L17</code></td><td>Revisions, evidence, validation, usage</td></tr>
+          <tr><td><code>learning list [state]</code></td><td>20 per page; add <code>page: &lt;cursor&gt;</code></td></tr>
+        </table>
+        <h3>Lifecycle</h3>
+        <div class="flow">
+          <span class="st">candidate</span><span class="ar">&rarr;</span><span class="st a">active</span><span class="ar">&rarr;</span>
+          <span class="st">disabled</span><span class="small">/</span><span class="st">stale</span><span class="small">/</span><span class="st">superseded</span>
+          <span class="small">&nbsp;&nbsp; or &nbsp;candidate</span><span class="ar">&rarr;</span><span class="st">rejected</span>
+        </div>
+        <table>
+          <tr><th>Who</th><th>May</th></tr>
+          <tr><td>Anyone the bot accepts</td><td><code>list</code>, <code>show</code>, give feedback</td></tr>
+          <tr><td>Learning maintainers</td><td><code>propose</code> · <code>revise</code> · <code>activate</code> (CURATED); <code>reject</code> · <code>disable</code> (any mode)</td></tr>
+          <tr><td>Admins (Reviews page)</td><td>Same actions as buttons, logged as <code>admin:&lt;user&gt;</code></td></tr>
+        </table>
+      </section>
+    </div>
+  </div>
+
+  <div class="cols" style="margin-top:5mm">
+    <div class="col">
+      <section>
+        <h2><span class="num">11</span> Which handler wins?</h2>
+        <p class="lead">A PR comment that mentions the bot is routed in this order &mdash; the first match consumes it:</p>
+        <ol class="route">
+          <li><b>feedback / learning</b> commands (always first &mdash; a reason may contain "review again")</li>
+          <li><b>review again</b> phrasing &mdash; unless the PR belongs to an agent session</li>
+          <li><b>agent-session PR</b> &rarr; instruction to the coding / writer agent</li>
+          <li><code>rerun-tests</code> · <code>regenerate-tests</code></li>
+          <li><code>generate-tests</code> · <code>rerun-unit-tests</code></li>
+          <li><code>clarify</code>, then any other mention as a clarification (agentic review)</li>
+          <li><code>regenerate-readme</code>, then <code>regenerate-i18n</code></li>
+          <li>Free-form Q&amp;A via the review workflow &mdash; else a "command not understood" reply listing what is available</li>
+        </ol>
+      </section>
+    </div>
+    <div class="col">
+      <section>
+        <h2><span class="num">12</span> Pro tips</h2>
+        <div class="grid2">
+          <div class="callout">
+            <b class="t">Get better results</b>
+            <ul>
+              <li>Keep Q&amp;A in the PR &mdash; that's where the context lives.</li>
+              <li>Give concrete feedback when regenerating tests.</li>
+              <li>Writer bot for vague issues, coding bot for ready ones.</li>
+              <li>Review generated code and tests like any contribution.</li>
+            </ul>
+          </div>
+          <div class="callout o">
+            <b class="t">Stay safe</b>
+            <ul>
+              <li>Never post secrets &mdash; bot threads are normal PR discussion.</li>
+              <li>Reporting a problem? Include provider, workflow, PR link and the bot comment.</li>
+              <li>Confirmation missing? Check with <code>feedback show</code> before re-posting.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
