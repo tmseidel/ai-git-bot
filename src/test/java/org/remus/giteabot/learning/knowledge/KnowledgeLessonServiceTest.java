@@ -356,23 +356,6 @@ class KnowledgeLessonServiceTest {
     }
 
     @Test
-    void aStaleLessonLeavesUseAndMustBeRevised() {
-        String lesson = propose();
-        lessons.activate(scope(repo), comment(repo), lesson, 1, "alex");
-        Long id = show(lesson).summary().id();
-
-        lessons.markStale(id, "src/Foo.java changed", "system");
-
-        assertThat(show(lesson).summary().state()).isEqualTo(LessonState.STALE);
-        assertThatThrownBy(() -> lessons.activate(scope(repo), comment(repo), lesson, 1, "alex"))
-                .isInstanceOfSatisfying(LessonRejectedException.class,
-                        rejected -> assertThat(rejected.getCode()).isEqualTo("stale"));
-        lessons.revise(scope(repo), comment(repo), lesson, null, "Current wording.", "alex");
-        lessons.activate(scope(repo), comment(repo), lesson, 2, "alex");
-        assertThat(show(lesson).summary().state()).isEqualTo(LessonState.ACTIVE);
-    }
-
-    @Test
     void lessonTextIsRequiredAndNeverTruncated() {
         assertThatThrownBy(() -> lessons.propose(scope(repo), comment(repo), feedback, null, "  ",
                 "alex"))

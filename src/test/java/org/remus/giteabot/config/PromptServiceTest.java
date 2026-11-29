@@ -107,31 +107,6 @@ class PromptServiceTest {
     }
 
     @Test
-    void resolveGiteaToken_noPromptName_returnsDefault() {
-        String result = promptService.resolveGiteaToken(null, "default-token");
-        assertEquals("default-token", result);
-    }
-
-    @Test
-    void resolveGiteaToken_promptWithToken_returnsOverride() {
-        PromptConfig config = new PromptConfig();
-        config.setGiteaToken("custom-token");
-        properties.getDefinitions().put("custom", config);
-
-        String result = promptService.resolveGiteaToken("custom", "default-token");
-        assertEquals("custom-token", result);
-    }
-
-    @Test
-    void resolveGiteaToken_promptWithoutToken_returnsDefault() {
-        PromptConfig config = new PromptConfig();
-        properties.getDefinitions().put("notoken", config);
-
-        String result = promptService.resolveGiteaToken("notoken", "default-token");
-        assertEquals("default-token", result);
-    }
-
-    @Test
     void getPromptConfig_returnsNullForUnknown() {
         assertNull(promptService.getPromptConfig("nonexistent"));
     }

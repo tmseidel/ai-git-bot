@@ -33,7 +33,6 @@ public final class AgentMetricsHolder {
         }
     }
 
-
     public static void recordLatency(String mode, String provider, Duration duration) {
         AgentMetrics m = instance;
         if (m != null) {

@@ -1,10 +1,6 @@
 package org.remus.giteabot.audit;
 
-/**
- * All known audit event types. Types whose underlying product action does not
- * yet exist are documented as deferred here; their audit events will be emitted
- * when the feature is implemented.
- */
+/** All audit event types the product emits. */
 public enum AuditEventType {
     /** Workflow lifecycle — implemented. */
     PR_WORKFLOW_RUN_STARTED,
@@ -20,11 +16,5 @@ public enum AuditEventType {
     REVIEW_FAILED,
 
     /** Finding posted as part of a review — implemented (v1: one event per posted review). */
-    FINDING_POSTED,
-
-    /** Deferred: not yet in product. */
-    @Deprecated GATE_OVERRIDDEN,
-    @Deprecated FINDING_SUPPRESSED,
-    @Deprecated PULL_REQUEST_MERGED,
-
+    FINDING_POSTED
 }

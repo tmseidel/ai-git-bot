@@ -458,27 +458,6 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
     }
 
     /**
-     * Retires the active revision because its source no longer holds (a supporting file changed, a
-     * recheck found it outdated). For retrieval and recheck jobs, not for Git commands: the lesson
-     * must be revised before it can be used again.
-     */
-    @Transactional
-    public void markStale(Long lessonId, String reason, String actor) {
-        KnowledgeLesson lesson = lessonRepository.findById(lessonId).orElseThrow(
-                () -> new IllegalArgumentException("No lesson " + lessonId));
-        if (lesson.getActiveRevision() == null) {
-            return;
-        }
-        int number = lesson.getActiveRevision();
-        end(requireRevision(lesson, number), LessonState.STALE, actor);
-        lesson.setActiveRevision(null);
-        lesson.setState(LessonState.STALE);
-        lesson.touch();
-        lessonRepository.saveAndFlush(lesson);
-        appendEvent(lesson, number, LessonEventType.MARKED_STALE, actor, reason, null, null, false);
-    }
-
-    /**
      * Flags every lesson citing withdrawn feedback for a maintainer's review. Runs inside the
      * transaction that withdraws the feedback, so the flag and the withdrawal commit together.
      * Lessons stay as they are otherwise — whether the guidance still holds is a human decision.

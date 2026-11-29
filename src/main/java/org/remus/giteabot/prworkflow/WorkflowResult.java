@@ -27,9 +27,5 @@ public record WorkflowResult(WorkflowResultStatus status, String summary) {
     public static WorkflowResult skipped(String summary) {
         return new WorkflowResult(WorkflowResultStatus.SKIPPED, summary);
     }
-
-    public static WorkflowResult waitingDeploy(String summary) {
-        return new WorkflowResult(WorkflowResultStatus.WAITING_DEPLOY, summary);
-    }
 }
 

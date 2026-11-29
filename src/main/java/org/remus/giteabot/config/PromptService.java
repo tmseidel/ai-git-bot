@@ -76,20 +76,6 @@ public class PromptService {
         return defaultModel;
     }
 
-    /**
-     * Resolves the Gitea token to use, checking the prompt config override first.
-     */
-    public String resolveGiteaToken(String promptName, String defaultToken) {
-        if (promptName == null || promptName.isBlank()) {
-            return defaultToken;
-        }
-        PromptConfig config = properties.getDefinitions().get(promptName);
-        if (config != null && config.getGiteaToken() != null && !config.getGiteaToken().isBlank()) {
-            return config.getGiteaToken();
-        }
-        return defaultToken;
-    }
-
     private String loadDefaultPromptFile() {
         PromptConfig defaultConfig = properties.getDefinitions().get("default");
         if (defaultConfig != null && defaultConfig.getFile() != null && !defaultConfig.getFile().isBlank()) {

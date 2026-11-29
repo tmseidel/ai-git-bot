@@ -39,15 +39,6 @@ class AgentMetricsTest {
     }
 
     @Test
-    void recordParseFailure_incrementsTaggedCounter() {
-        metrics.recordParseFailure("anthropicaiclient");
-        Counter c = registry.find("agent.tool_call.parse_failures_total")
-                .tag("provider", "anthropicaiclient").counter();
-        assertThat(c).isNotNull();
-        assertThat(c.count()).isEqualTo(1.0);
-    }
-
-    @Test
     void recordLatency_publishesTimerSample() {
         metrics.recordLatency("native", "openaiclient", Duration.ofMillis(125));
         Timer timer = registry.find("agent.tool_call.latency_seconds")
