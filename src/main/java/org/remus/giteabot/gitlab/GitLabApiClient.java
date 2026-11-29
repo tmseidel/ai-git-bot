@@ -22,6 +22,7 @@ import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.Review;
 import org.remus.giteabot.repository.model.ReviewComment;
+import org.remus.giteabot.util.MediaTypes;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
@@ -325,7 +326,7 @@ public class GitLabApiClient implements RepositoryApiClient {
                                  String contentType, byte[] payload) {
         String projectPath = encodeProjectPath(owner, repo);
         String safeName = (fileName == null || fileName.isBlank()) ? "artifact.bin" : fileName.trim();
-        MediaType mediaType = parseMediaType(contentType);
+        MediaType mediaType = MediaTypes.parseOrOctetStream(contentType);
 
         ByteArrayResource fileResource = new ByteArrayResource(payload == null ? new byte[0] : payload) {
             @Override
@@ -359,17 +360,6 @@ public class GitLabApiClient implements RepositoryApiClient {
             return ArtifactUploadSupport.linkMarkdown(safeName, u);
         }
         throw new IllegalStateException("GitLab uploads response missing both 'markdown' and 'url' fields");
-    }
-
-    private static MediaType parseMediaType(String contentType) {
-        if (contentType == null || contentType.isBlank()) {
-            return MediaType.APPLICATION_OCTET_STREAM;
-        }
-        try {
-            return MediaType.parseMediaType(contentType);
-        } catch (RuntimeException e) {
-            return MediaType.APPLICATION_OCTET_STREAM;
-        }
     }
 
     @Override

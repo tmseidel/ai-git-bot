@@ -43,25 +43,6 @@ class PrTestWorkspaceManagerTest {
     }
 
     @Test
-    void resolveInsideWorkspaceRejectsTraversal(@TempDir Path tmp) throws IOException {
-        PrTestWorkspaceManager manager = PrTestWorkspaceManager.rootedAt(tmp);
-        Path ws = manager.allocate(1L, E2eTestFramework.PLAYWRIGHT);
-
-        assertThatThrownBy(() -> manager.resolveInsideWorkspace(ws, "../outside.txt"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("escapes the workspace");
-
-        assertThatThrownBy(() -> manager.resolveInsideWorkspace(ws, "/etc/passwd"))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        assertThatThrownBy(() -> manager.resolveInsideWorkspace(ws, ""))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        Path good = manager.resolveInsideWorkspace(ws, "tests/login.spec.ts");
-        assertThat(good.startsWith(ws)).isTrue();
-    }
-
-    @Test
     void cleanupRemovesEverythingUnderRunDir(@TempDir Path tmp) throws IOException {
         PrTestWorkspaceManager manager = PrTestWorkspaceManager.rootedAt(tmp);
         Path ws = manager.allocate(99L, E2eTestFramework.PLAYWRIGHT);

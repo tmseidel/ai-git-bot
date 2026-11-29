@@ -1,8 +1,5 @@
 package org.remus.giteabot.prworkflow.deployment.mcp;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.validation.ToolResult;
@@ -17,7 +14,12 @@ import org.remus.giteabot.prworkflow.deployment.DeploymentStrategyType;
 import org.remus.giteabot.systemsettings.McpConfiguration;
 import org.remus.giteabot.systemsettings.McpConfigurationRepository;
 import org.remus.giteabot.systemsettings.McpToolSelectionService;
+import org.remus.giteabot.util.JsonNodes;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -305,16 +307,12 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
 
     private static String describeError(ToolResult result) {
         if (result.error() != null && !result.error().isBlank()) {
-            return truncate(result.error());
+            return TextSupport.abbreviate(result.error(), 256);
         }
         if (result.output() != null && !result.output().isBlank()) {
-            return truncate(result.output());
+            return TextSupport.abbreviate(result.output(), 256);
         }
         return "exit=" + result.exitCode();
-    }
-
-    private static String truncate(String s) {
-        return s.length() <= 256 ? s : s.substring(0, 256) + "…";
     }
 
     private static Object firstNonNull(Object a, Object b, Object c) {
@@ -347,9 +345,9 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
             if (!node.isObject()) return null;
             JsonNode idNode = node.get(McpDeploymentConfig.FIELD_MCP_CONFIG_ID);
             if (idNode == null || !idNode.canConvertToLong()) return null;
-            String deployTool   = textOrNull(node, McpDeploymentConfig.FIELD_DEPLOY_TOOL);
-            String statusTool   = textOrNull(node, McpDeploymentConfig.FIELD_STATUS_TOOL);
-            String teardownTool = textOrNull(node, McpDeploymentConfig.FIELD_TEARDOWN_TOOL);
+            String deployTool   = JsonNodes.textOrNull(node, McpDeploymentConfig.FIELD_DEPLOY_TOOL);
+            String statusTool   = JsonNodes.textOrNull(node, McpDeploymentConfig.FIELD_STATUS_TOOL);
+            String teardownTool = JsonNodes.textOrNull(node, McpDeploymentConfig.FIELD_TEARDOWN_TOOL);
             Map<String, Object> remoteHandle = Map.of();
             JsonNode remote = node.get("remote");
             if (remote != null && remote.isObject()) {
@@ -359,11 +357,6 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    private static String textOrNull(JsonNode node, String field) {
-        JsonNode v = node.get(field);
-        return (v == null || v.isNull()) ? null : v.asText();
     }
 }
 

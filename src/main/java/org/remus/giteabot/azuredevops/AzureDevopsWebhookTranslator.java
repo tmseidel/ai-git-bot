@@ -15,6 +15,7 @@ import org.remus.giteabot.event.WebhookTranslator;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryType;
+import org.remus.giteabot.util.NumberSupport;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -377,7 +378,7 @@ public class AzureDevopsWebhookTranslator implements WebhookTranslator {
             return null;
         }
         WebhookPayload.PullRequest pullRequest = new WebhookPayload.PullRequest();
-        Long id = toLong(resource.get("pullRequestId"));
+        Long id = NumberSupport.toLong(resource.get("pullRequestId"));
         pullRequest.setId(id);
         pullRequest.setNumber(id);
         pullRequest.setTitle((String) resource.get("title"));
@@ -519,7 +520,7 @@ public class AzureDevopsWebhookTranslator implements WebhookTranslator {
         // Comment ids are only unique within their thread, so the thread id is needed to
         // address the comment again (e.g. to update it).
         Long threadId = threadIdFromComment(comment);
-        Long commentId = toLong(comment.get("id"));
+        Long commentId = NumberSupport.toLong(comment.get("id"));
         if (threadId == null && commentId != null) {
             log.debug("No thread id in _links of comment #{}; the comment cannot be addressed again", commentId);
         }
@@ -533,13 +534,6 @@ public class AzureDevopsWebhookTranslator implements WebhookTranslator {
         // hydrateInlineThreadContext, which needs an API call to reach the thread.
 
         return c;
-    }
-
-    private Long toLong(Object value) {
-        if (value instanceof Number n) {
-            return n.longValue();
-        }
-        return null;
     }
 
     /**

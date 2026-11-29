@@ -36,10 +36,4 @@ class I18nPathGuardTest {
     void rejectsWhenNoPatterns() {
         assertThat(I18nPathGuard.isAllowedI18nPath(List.of(), "messages_de.properties")).isFalse();
     }
-
-    @Test
-    void parsePatternsSplitsCommaAndNewline() {
-        assertThat(I18nPathGuard.parsePatterns("messages_*.properties, i18n/*.json\ndocs/*.json"))
-                .containsExactly("messages_*.properties", "i18n/*.json", "docs/*.json");
-    }
 }

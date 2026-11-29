@@ -18,6 +18,8 @@ import org.remus.giteabot.review.structured.ReviewFindingLocation;
 import org.remus.giteabot.review.structured.ReviewRecord;
 import org.remus.giteabot.review.structured.ReviewRecordRepository;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.util.Digests;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -494,7 +496,7 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         for (Long lessonId : lessonIds) {
             lessonRepository.findById(lessonId).ifPresent(lesson -> {
                 lesson.setReviewRequired(true);
-                lesson.setReviewReason(bound(withdrawn.describe(), MAX_REVIEW_REASON_CHARS));
+                lesson.setReviewReason(TextSupport.truncate(withdrawn.describe(), MAX_REVIEW_REASON_CHARS));
                 lesson.touch();
                 lessonRepository.save(lesson);
                 appendEvent(lesson, null, LessonEventType.EVIDENCE_WITHDRAWN,
@@ -766,12 +768,12 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         revision.setState(LessonState.CANDIDATE);
         revision.setText(text);
         revision.setPathScopes(LessonPathScope.serialize(paths));
-        revision.setCategory(category == null ? null : bound(category, 64));
+        revision.setCategory(category == null ? null : TextSupport.truncate(category, 64));
         revision.setSourceCommitSha(sourceCommitSha);
         Instant now = Instant.now();
         revision.setCreatedAt(now);
         revision.setRecheckAfter(now.plus(recheckPeriod));
-        revision.setContentHash(sha256(text + "\n--paths--\n"
+        revision.setContentHash(Digests.sha256Hex(text + "\n--paths--\n"
                 + String.join("\n", paths)));
         revision.setCreatedBy(actor);
         return revisionRepository.saveAndFlush(revision);
@@ -796,7 +798,7 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         event.setRevisionNumber(revision);
         event.setEventType(type);
         event.setActor(actor);
-        event.setDetail(detail == null ? null : bound(detail, MAX_DETAIL_CHARS));
+        event.setDetail(detail == null ? null : TextSupport.truncate(detail, MAX_DETAIL_CHARS));
         event.setRelatedReference(relatedReference);
         event.setSourceKey(source == null ? null : source.sourceKey());
         // An admin-panel action is answered in the panel; there is no pull-request confirmation.
@@ -1116,18 +1118,5 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
                     + (cited.state() == null ? "missing" : cited.state().name().toLowerCase(Locale.ROOT)));
         }
         return parts.isEmpty() ? "none" : String.join(", ", parts);
-    }
-
-    private static String sha256(String value) {
-        try {
-            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required but unavailable", e);
-        }
-    }
-
-    private static String bound(String text, int max) {
-        return text.length() <= max ? text : text.substring(0, max);
     }
 }

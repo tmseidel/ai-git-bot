@@ -16,6 +16,7 @@ import org.remus.giteabot.review.enrichment.PrContextEnricher;
 import org.remus.giteabot.session.ReviewSession;
 import org.remus.giteabot.session.SessionService;
 import org.remus.giteabot.util.BotMention;
+import org.remus.giteabot.util.Globs;
 import org.springframework.web.client.HttpClientErrorException;
 
 import java.util.ArrayList;
@@ -67,7 +68,7 @@ public class CodeReviewService {
         this.maxDiffCharsPerChunk = maxDiffCharsPerChunk;
         this.maxDiffChunks = maxDiffChunks;
         this.retryTruncatedChunkChars = retryTruncatedChunkChars;
-        this.excludedFilePatterns = DiffFileFilter.parsePatterns(excludedFilePatterns);
+        this.excludedFilePatterns = Globs.parsePatterns(excludedFilePatterns);
     }
 
     /**
@@ -115,7 +116,7 @@ public class CodeReviewService {
                         prNumber, review.length(),
                         review.substring(0, Math.min(review.length(), 500)));
 
-                if (review == null || review.strip().isEmpty()) {
+                if (review == null || review.isBlank()) {
                     review = "⚠️ *The review feedback was empty or could not be generated.*";
                 }
 
@@ -140,7 +141,7 @@ public class CodeReviewService {
                         prNumber, review != null ? review.length() : 0,
                         review != null ? review.substring(0, Math.min(review.length(), 500)) : "null");
 
-                if (review == null || review.strip().isEmpty()) {
+                if (review == null || review.isBlank()) {
                     review = "⚠️ *The review feedback was empty or could not be generated.*";
                 }
 
@@ -215,7 +216,7 @@ public class CodeReviewService {
                     prNumber, response != null ? response.length() : 0,
                     response != null ? response.substring(0, Math.min(response.length(), 500)) : "null");
 
-            if (response == null || response.strip().isEmpty()) {
+            if (response == null || response.isBlank()) {
                 response = "⚠️ *The response was empty or could not be generated.*";
             }
 
@@ -374,7 +375,7 @@ public class CodeReviewService {
                 filePath, response != null ? response.length() : 0,
                 response != null ? response.substring(0, Math.min(response.length(), 500)) : "null");
 
-        if (response == null || response.strip().isEmpty()) {
+        if (response == null || response.isBlank()) {
             response = "⚠️ *The response was empty or could not be generated.*";
         }
 

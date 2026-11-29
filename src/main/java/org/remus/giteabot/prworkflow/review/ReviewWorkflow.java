@@ -137,11 +137,10 @@ public class ReviewWorkflow implements PrWorkflow {
         // to the factory so every CodeReviewService has consistent configuration.
         Bot bot = context.bot();
         Map<String, Object> params = resolveWorkflowParams(bot);
-        int maxDiffCharsPerChunk = intParam(params, ReviewParam.MAX_DIFF_CHARS_PER_CHUNK,
+        int maxDiffCharsPerChunk = ReviewParam.MAX_DIFF_CHARS_PER_CHUNK.readInt(params,
                 chunkingProperties.getMaxDiffCharsPerChunk());
-        int maxDiffChunks = intParam(params, ReviewParam.MAX_DIFF_CHUNKS,
-                chunkingProperties.getMaxDiffChunks());
-        int retryTruncatedChunkChars = intParam(params, ReviewParam.RETRY_TRUNCATED_CHUNK_CHARS,
+        int maxDiffChunks = ReviewParam.MAX_DIFF_CHUNKS.readInt(params, chunkingProperties.getMaxDiffChunks());
+        int retryTruncatedChunkChars = ReviewParam.RETRY_TRUNCATED_CHUNK_CHARS.readInt(params,
                 chunkingProperties.getRetryTruncatedChunkChars());
         String excludedFilePatterns = strParam(params, ReviewParam.EXCLUDED_FILE_PATTERNS, "");
 
@@ -243,21 +242,6 @@ public class ReviewWorkflow implements PrWorkflow {
                 maxDiffCharsPerChunk, maxDiffChunks, retryTruncatedChunkChars, excludedFilePatterns);
         service.handlePrClosed(context.payload());
         return WorkflowResult.success("PR closed handled");
-    }
-
-    private static int intParam(Map<String, Object> params, ReviewParam name, int fallback) {
-        Object raw = params.get(name.key());
-        if (raw instanceof Number n) {
-            return n.intValue();
-        }
-        if (raw == null) {
-            return fallback;
-        }
-        try {
-            return Integer.parseInt(raw.toString().trim());
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
     }
 
     private static String strParam(Map<String, Object> params, ReviewParam name, String fallback) {

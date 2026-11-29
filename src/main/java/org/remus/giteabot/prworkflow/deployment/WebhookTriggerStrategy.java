@@ -1,10 +1,12 @@
 package org.remus.giteabot.prworkflow.deployment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.util.JsonNodes;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -87,11 +89,11 @@ public class WebhookTriggerStrategy implements DeploymentStrategy {
         } catch (Exception e) {
             return DeploymentResult.rejected("Deployment target config is not valid JSON: " + e.getMessage());
         }
-        String webhookUrl = textOrNull(config, CONFIG_WEBHOOK_URL);
+        String webhookUrl = JsonNodes.textOrNull(config, CONFIG_WEBHOOK_URL);
         if (webhookUrl == null || webhookUrl.isBlank()) {
             return DeploymentResult.rejected("Deployment target config is missing '" + CONFIG_WEBHOOK_URL + "'");
         }
-        String sharedSecret = textOrNull(config, CONFIG_SHARED_SECRET);
+        String sharedSecret = JsonNodes.textOrNull(config, CONFIG_SHARED_SECRET);
         if (sharedSecret == null || sharedSecret.isBlank()) {
             return DeploymentResult.rejected("Deployment target config is missing '" + CONFIG_SHARED_SECRET + "'");
         }
@@ -130,7 +132,7 @@ public class WebhookTriggerStrategy implements DeploymentStrategy {
         JsonNode headers = config.get(CONFIG_HEADERS);
         if (headers != null && headers.isObject()) {
             headers.properties().iterator().forEachRemaining(entry ->
-                    builder.header(entry.getKey(), entry.getValue().asText()));
+                    builder.header(entry.getKey(), entry.getValue().asString("")));
         }
 
         try {
@@ -138,7 +140,8 @@ public class WebhookTriggerStrategy implements DeploymentStrategy {
                     HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() / 100 != 2) {
                 return DeploymentResult.failed("Webhook returned HTTP " + response.statusCode()
-                        + ": " + truncate(response.body()), buildHandleJson(webhookUrl));
+                        + ": " + TextSupport.abbreviate(TextSupport.nullToEmpty(response.body()), 256),
+                                buildHandleJson(webhookUrl));
             }
         } catch (java.io.IOException e) {
             return DeploymentResult.failed("Webhook POST failed: " + e.getMessage(), buildHandleJson(webhookUrl));
@@ -161,21 +164,6 @@ public class WebhookTriggerStrategy implements DeploymentStrategy {
         } catch (Exception e) {
             return "{}";
         }
-    }
-
-    private static String textOrNull(JsonNode node, String field) {
-        if (node == null) {
-            return null;
-        }
-        JsonNode v = node.get(field);
-        return (v == null || v.isNull()) ? null : v.asText();
-    }
-
-    private static String truncate(String body) {
-        if (body == null) {
-            return "";
-        }
-        return body.length() > 256 ? body.substring(0, 256) + "…" : body;
     }
 
     static String hmacSha256Hex(String secret, String body) throws NoSuchAlgorithmException {

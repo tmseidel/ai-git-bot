@@ -29,7 +29,6 @@ import java.util.Locale;
 @ConditionalOnProperty(name = "management.endpoint.prometheus.enabled", havingValue = "true")
 public class PrometheusMetricsRegistrar {
 
-    private static final String UNKNOWN_INTEGRATION = "unknown";
 
     private final MeterRegistry meterRegistry;
     private final PrAuditEventRepository auditRepository;
@@ -63,7 +62,7 @@ public class PrometheusMetricsRegistrar {
         if (integrations.isEmpty()) {
             // Register a zero-value gauge for the unknown integration so the metric
             // name is discoverable before the first usage record is written.
-            registerTokenGauges(UNKNOWN_INTEGRATION, UNKNOWN_INTEGRATION);
+            registerTokenGauges(MetricTags.UNKNOWN, MetricTags.UNKNOWN);
         }
         for (String integration : integrations) {
             String tagValue = normalise(integration);
@@ -122,10 +121,7 @@ public class PrometheusMetricsRegistrar {
     }
 
     private static String normalise(String value) {
-        if (value == null || value.isBlank()) {
-            return UNKNOWN_INTEGRATION;
-        }
-        return value.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]", "_");
+        return MetricTags.normalise(value).replaceAll("[^a-z0-9_-]", "_");
     }
 
     private static long safeLong(java.util.function.Supplier<Long> supplier) {

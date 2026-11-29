@@ -2,7 +2,7 @@ package org.remus.giteabot.util;
 
 import java.util.regex.Pattern;
 
-/** Checks whether a string is a number, for arguments that arrive as text. */
+/** Number checks and conversions for values that arrive as text or as untyped JSON/map values. */
 public final class NumberSupport {
 
     private static final Pattern DIGITS = Pattern.compile("\\d+");
@@ -23,5 +23,28 @@ public final class NumberSupport {
     /** True for a non-empty run of ASCII digits (no sign, any length). */
     public static boolean isDigits(String value) {
         return value != null && DIGITS.matcher(value).matches();
+    }
+
+    /** The value of a {@link Number} as {@code long}; {@code null} for anything else (including numeric strings). */
+    public static Long toLong(Object value) {
+        return value instanceof Number n ? n.longValue() : null;
+    }
+
+    /**
+     * The value of a {@link Number}, or of its trimmed string form when that parses as an int;
+     * {@code fallback} for {@code null} and unparseable values.
+     */
+    public static int toInt(Object value, int fallback) {
+        if (value instanceof Number n) {
+            return n.intValue();
+        }
+        if (value == null) {
+            return fallback;
+        }
+        try {
+            return Integer.parseInt(value.toString().trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 }

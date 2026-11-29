@@ -17,6 +17,7 @@ import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.io.entity.FileEntity;
 import org.apache.hc.core5.util.Timeout;
+import org.remus.giteabot.util.Digests;
 import org.remus.giteabot.util.UrlRedaction;
 
 import javax.net.ssl.SSLContext;
@@ -174,7 +175,7 @@ public class FileTransferClient {
 
     private Streamed copyCapped(InputStream in, OutputStream out, long maxBytes, long deadline, URI source)
             throws IOException {
-        MessageDigest digest = BinaryFiles.newDigest();
+        MessageDigest digest = Digests.newSha256();
         byte[] buffer = new byte[64 * 1024];
         long total = 0;
         int read;

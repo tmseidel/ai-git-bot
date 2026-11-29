@@ -10,9 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Locale;
+import org.remus.giteabot.util.Digests;
 
 public final class BinaryFiles {
 
@@ -28,7 +28,7 @@ public final class BinaryFiles {
     }
 
     public static String sha256(Path file) throws IOException {
-        MessageDigest digest = newDigest();
+        MessageDigest digest = Digests.newSha256();
         try (InputStream in = Files.newInputStream(file)) {
             byte[] buffer = new byte[64 * 1024];
             int read;
@@ -88,14 +88,6 @@ public final class BinaryFiles {
             return "text/plain";
         }
         return "application/octet-stream";
-    }
-
-    static MessageDigest newDigest() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is unavailable", e);
-        }
     }
 
     private static boolean isUtf8Text(byte[] b) {

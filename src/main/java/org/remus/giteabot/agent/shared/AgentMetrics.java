@@ -4,10 +4,10 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PostConstruct;
+import org.remus.giteabot.metrics.MetricTags;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -51,8 +51,8 @@ public class AgentMetrics {
     }
 
     public void recordToolCallMode(String mode, String provider) {
-        String safeMode = normalise(mode);
-        String safeProvider = normalise(provider);
+        String safeMode = MetricTags.normalise(mode);
+        String safeProvider = MetricTags.normalise(provider);
         modeCounters.computeIfAbsent(safeMode + "|" + safeProvider, key ->
                 Counter.builder("agent.tool_call.mode_total")
                         .description("Number of AI rounds per tool-calling mode and provider")
@@ -63,7 +63,7 @@ public class AgentMetrics {
     }
 
     public void recordParseFailure(String provider) {
-        String safeProvider = normalise(provider);
+        String safeProvider = MetricTags.normalise(provider);
         parseFailureCounters.computeIfAbsent(safeProvider, key ->
                 Counter.builder("agent.tool_call.parse_failures_total")
                         .description("Number of tool-call/plan parse failures per provider")
@@ -76,8 +76,8 @@ public class AgentMetrics {
         if (duration == null) {
             return;
         }
-        String safeMode = normalise(mode);
-        String safeProvider = normalise(provider);
+        String safeMode = MetricTags.normalise(mode);
+        String safeProvider = MetricTags.normalise(provider);
         latencyTimers.computeIfAbsent(safeMode + "|" + safeProvider, key ->
                 Timer.builder("agent.tool_call.latency_seconds")
                         .description("Wall-clock duration of one AI round (chat or chatWithTools)")
@@ -93,7 +93,7 @@ public class AgentMetrics {
      * critic invocation so operators can verify the feature flag is honoured.
      */
     public void recordCriticOutcome(String outcome) {
-        String safeOutcome = normalise(outcome);
+        String safeOutcome = MetricTags.normalise(outcome);
         criticOutcomeCounters.computeIfAbsent(safeOutcome, key ->
                 Counter.builder("agent.critic.outcome_total")
                         .description("Number of critic/reflection outcomes per outcome class")
@@ -106,20 +106,13 @@ public class AgentMetrics {
      * Counts individual tool-call invocations (one per tool result, not per AI round).
      */
     public void recordToolCall(String provider) {
-        String safeProvider = normalise(provider);
+        String safeProvider = MetricTags.normalise(provider);
         toolCallCounters.computeIfAbsent(safeProvider, key ->
                 Counter.builder("agent.tool_calls_total")
                         .description("Number of individual tool-call invocations per provider")
                         .tag("provider", safeProvider)
                         .register(meterRegistry)
         ).increment();
-    }
-
-    private String normalise(String value) {
-        if (value == null || value.isBlank()) {
-            return "unknown";
-        }
-        return value.trim().toLowerCase(Locale.ROOT);
     }
 }
 

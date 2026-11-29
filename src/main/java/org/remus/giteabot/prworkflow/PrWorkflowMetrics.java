@@ -3,10 +3,10 @@ package org.remus.giteabot.prworkflow;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import org.remus.giteabot.metrics.MetricTags;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -35,8 +35,8 @@ public class PrWorkflowMetrics {
     }
 
     public void recordRun(String workflowKey, PrWorkflowRunStatus status, Duration duration) {
-        String safeKey = normalise(workflowKey);
-        String safeStatus = normalise(status == null ? null : status.name());
+        String safeKey = MetricTags.normalise(workflowKey);
+        String safeStatus = MetricTags.normalise(status == null ? null : status.name());
         runCounters.computeIfAbsent(safeKey + "|" + safeStatus, ignored ->
                 Counter.builder("prworkflow.run_total")
                         .description("Number of completed PR-workflow runs per workflow and status")
@@ -52,13 +52,6 @@ public class PrWorkflowMetrics {
                             .register(meterRegistry)
             ).record(duration);
         }
-    }
-
-    private String normalise(String value) {
-        if (value == null || value.isBlank()) {
-            return "unknown";
-        }
-        return value.trim().toLowerCase(Locale.ROOT);
     }
 }
 

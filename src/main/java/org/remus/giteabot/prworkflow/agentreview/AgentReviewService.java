@@ -24,6 +24,7 @@ import org.remus.giteabot.review.structured.ReviewLookupToolExecutor;
 import org.remus.giteabot.review.structured.ReviewSnapshotService;
 import org.remus.giteabot.review.structured.ReviewSubmissionToolExecutor;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.util.TextSupport;
 
 import java.util.function.Consumer;
 
@@ -274,7 +275,8 @@ public class AgentReviewService {
                     e.reason());
             postNotice(owner, repo, prNumber, "Clarification",
                     "This question was not answered because the repository guidance given to the "
-                            + "answer changed while it ran (" + abbreviate(e.reason(), 300) + "). "
+                            + "answer changed while it ran ("
+                                    + TextSupport.abbreviate(TextSupport.nullToEmpty(e.reason()), 300) + "). "
                             + "Ask again to get an answer based on the current lessons.");
             throw e;
         } catch (WorkflowCancelledException e) {
@@ -327,19 +329,12 @@ public class AgentReviewService {
                 ```
 
                 _Check the bot logs for the full stack trace._
-                """, stage, userMessage, abbreviate(reason, 1500));
+                """, stage, userMessage, TextSupport.abbreviate(TextSupport.nullToEmpty(reason), 1500));
         try {
             repositoryClient.postPullRequestComment(owner, repo, prNumber, body);
         } catch (RuntimeException postError) {
             log.warn("Failed to post error comment on PR #{} in {}/{}: {}",
                     prNumber, owner, repo, postError.getMessage());
         }
-    }
-
-    private static String abbreviate(String s, int max) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 }

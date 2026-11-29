@@ -19,6 +19,7 @@ import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.Review;
 import org.remus.giteabot.repository.model.ReviewComment;
+import org.remus.giteabot.util.MediaTypes;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
@@ -294,7 +295,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
     String uploadRepositoryDownload(String owner, String repo, String fileName,
                                     String contentType, byte[] payload) {
         String safeName = (fileName == null || fileName.isBlank()) ? "artifact.bin" : fileName.trim();
-        MediaType mediaType = parseMediaType(contentType);
+        MediaType mediaType = MediaTypes.parseOrOctetStream(contentType);
 
         ByteArrayResource fileResource = new ByteArrayResource(payload == null ? new byte[0] : payload) {
             @Override
@@ -332,17 +333,6 @@ public class BitbucketApiClient implements RepositoryApiClient {
     private static String urlEncodePath(String s) {
         // Encode but keep typical safe punctuation in download filenames.
         return java.net.URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
-    }
-
-    private static MediaType parseMediaType(String contentType) {
-        if (contentType == null || contentType.isBlank()) {
-            return MediaType.APPLICATION_OCTET_STREAM;
-        }
-        try {
-            return MediaType.parseMediaType(contentType);
-        } catch (RuntimeException e) {
-            return MediaType.APPLICATION_OCTET_STREAM;
-        }
     }
 
     @Override

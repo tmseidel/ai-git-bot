@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -84,17 +83,5 @@ class DocPathGuardTest {
         assertTrue(DocPathGuard.isMarkdown("X.MARKDOWN"));
         assertFalse(DocPathGuard.isMarkdown("x.rst"));
         assertFalse(DocPathGuard.isMarkdown(null));
-    }
-
-    @Test
-    void parsePatternsSplitsOnCommasAndNewlines() {
-        List<String> parsed = DocPathGuard.parsePatterns("README.md, README.*.md\n doc/**/*.md \n");
-        assertEquals(List.of("README.md", "README.*.md", "doc/**/*.md"), parsed);
-    }
-
-    @Test
-    void parsePatternsBlankGivesEmpty() {
-        assertTrue(DocPathGuard.parsePatterns("").isEmpty());
-        assertTrue(DocPathGuard.parsePatterns(null).isEmpty());
     }
 }

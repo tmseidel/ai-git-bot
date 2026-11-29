@@ -12,20 +12,18 @@ import org.remus.giteabot.learning.knowledge.LessonUsageRepository;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettings;
 import org.remus.giteabot.review.structured.WorkflowOutput;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
+import org.remus.giteabot.util.Digests;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -174,7 +172,7 @@ public class LearningContextProvider {
             return LessonBundle.empty(LessonBundle.Status.NONE, excluded);
         }
         String text = render(blocks);
-        return new LessonBundle(LessonBundle.Status.SELECTED, selected, excluded, text, sha256(text),
+        return new LessonBundle(LessonBundle.Status.SELECTED, selected, excluded, text, Digests.sha256Hex(text),
                 estimate(text));
     }
 
@@ -223,7 +221,7 @@ public class LearningContextProvider {
         }
         return new LessonBundle.SelectedLesson(summary.id(), summary.reference(), revision.number(),
                 candidate.lesson().revisionId(), candidate.lesson().contentHash(), revision.text(),
-                revision.paths(), revision.category(), evidence, bound(reason, MAX_REASON_CHARS));
+                revision.paths(), revision.category(), evidence, TextSupport.truncate(reason, MAX_REASON_CHARS));
     }
 
     static String renderLesson(LessonBundle.SelectedLesson lesson) {
@@ -365,18 +363,5 @@ public class LearningContextProvider {
     private static FeedbackScope scopeOf(LessonSelectionRequest request) {
         return new FeedbackScope(request.gitIntegrationId(), request.botId(), request.repoOwner(),
                 request.repoName(), null);
-    }
-
-    private static String sha256(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required but unavailable", e);
-        }
-    }
-
-    private static String bound(String text, int max) {
-        return text.length() <= max ? text : text.substring(0, max);
     }
 }

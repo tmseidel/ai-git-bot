@@ -1,5 +1,9 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.util.NumberSupport;
+
+import java.util.Map;
+
 /**
  * Compile-time-safe identifier for a {@link WorkflowParamField}'s
  * {@link WorkflowParamField#name() name}.
@@ -23,5 +27,13 @@ public interface WorkflowParamName {
      * existing persisted rows.
      */
     String key();
+
+    /**
+     * This parameter's value in {@code params} as an int: numbers directly, text when it parses;
+     * {@code fallback} when it is absent or not a number.
+     */
+    default int readInt(Map<String, Object> params, int fallback) {
+        return NumberSupport.toInt(params.get(key()), fallback);
+    }
 }
 

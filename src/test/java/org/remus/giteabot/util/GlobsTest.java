@@ -73,4 +73,14 @@ class GlobsTest {
         assertThat(Globs.matchesAny("src/App.java", globs, false)).isTrue();
         assertThat(Globs.matchesAny("README.md", globs, false)).isFalse();
     }
+
+    @Test
+    void parsePatterns_splitsOnCommasAndNewlinesTrimsAndDropsBlanks() {
+        assertThat(Globs.parsePatterns(" *.lock , package-lock.json ,, *.min.js "))
+                .containsExactly("*.lock", "package-lock.json", "*.min.js");
+        assertThat(Globs.parsePatterns("README.md, README.*.md\r\n doc/**/*.md \n"))
+                .containsExactly("README.md", "README.*.md", "doc/**/*.md");
+        assertThat(Globs.parsePatterns(null)).isEmpty();
+        assertThat(Globs.parsePatterns("   ")).isEmpty();
+    }
 }

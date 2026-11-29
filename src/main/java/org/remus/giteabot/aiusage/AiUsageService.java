@@ -8,6 +8,7 @@ import org.remus.giteabot.ai.AuditTrigger;
 import org.remus.giteabot.ai.StopReason;
 import org.remus.giteabot.ai.TokenPrices;
 import org.remus.giteabot.config.AiUsageProperties;
+import org.remus.giteabot.util.TextSupport;
 import org.remus.giteabot.workflowrun.RunStatus;
 import org.remus.giteabot.workflowrun.WorkflowRun;
 import org.remus.giteabot.workflowrun.WorkflowRunRepository;
@@ -139,8 +140,8 @@ public class AiUsageService implements AuditRun.Sink {
                         stopReason != null ? stopReason.name() : null,
                         usage.inputTokens(), usage.outputTokens(),
                         usage.cacheCreationInputTokens(), usage.cacheReadInputTokens(),
-                        error != null ? truncate(errorMessageOf(error), MAX_ERROR_MESSAGE_LENGTH) : null,
-                        error != null ? truncate(stackTraceOf(error), MAX_STACK_TRACE_LENGTH) : null,
+                        error != null ? TextSupport.truncate(errorMessageOf(error), MAX_ERROR_MESSAGE_LENGTH) : null,
+                        error != null ? TextSupport.truncate(stackTraceOf(error), MAX_STACK_TRACE_LENGTH) : null,
                         usage.rawRequest(), usage.rawResponse(), cost);
             }
         } catch (Exception e) {
@@ -177,7 +178,7 @@ public class AiUsageService implements AuditRun.Sink {
         try {
             runRepository.finish(run.getRunId(),
                     failure != null ? RunStatus.ERROR : RunStatus.SUCCEEDED,
-                    Instant.now(), truncate(failure, MAX_ERROR_MESSAGE_LENGTH), run.isRoundLimitReached());
+                    Instant.now(), TextSupport.truncate(failure, MAX_ERROR_MESSAGE_LENGTH), run.isRoundLimitReached());
         } catch (Exception e) {
             log.warn("Failed to persist the end of workflow run {}: {}", run.getRunId(), e.getMessage());
         }
@@ -193,13 +194,13 @@ public class AiUsageService implements AuditRun.Sink {
             AiToolCall call = new AiToolCall();
             call.setInteraction(interactionRepository.getReferenceById(interactionId));
             call.setSequence(run.nextToolSequence());
-            call.setSource(truncate(record.source(), 255));
-            call.setToolName(truncate(record.toolName() != null ? record.toolName() : "unknown", 255));
+            call.setSource(TextSupport.truncate(record.source(), 255));
+            call.setToolName(TextSupport.truncate(record.toolName() != null ? record.toolName() : "unknown", 255));
             call.setDurationMs(record.durationMs());
             call.setSuccess(record.success());
             call.setErrorMessage(record.success() ? null
-                    : truncate(record.errorMessage(), MAX_ERROR_MESSAGE_LENGTH));
-            call.setArguments(truncate(record.arguments(), MAX_TOOL_ARGUMENTS_LENGTH));
+                    : TextSupport.truncate(record.errorMessage(), MAX_ERROR_MESSAGE_LENGTH));
+            call.setArguments(TextSupport.truncate(record.arguments(), MAX_TOOL_ARGUMENTS_LENGTH));
             toolCallRepository.save(call);
         } catch (Exception e) {
             log.warn("Failed to persist tool call '{}': {}", record.toolName(), e.getMessage());
@@ -268,13 +269,6 @@ public class AiUsageService implements AuditRun.Sink {
         StringWriter writer = new StringWriter();
         error.printStackTrace(new PrintWriter(writer));
         return writer.toString();
-    }
-
-    private static String truncate(String value, int maxLength) {
-        if (value == null || value.length() <= maxLength) {
-            return value;
-        }
-        return value.substring(0, maxLength);
     }
 
     private String truncateRawPayload(String value) {

@@ -11,6 +11,7 @@ import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
@@ -69,7 +70,7 @@ public class I18nCoverageSlashCommandHandler {
 
         addEyesReaction(bot, payload);
         log.info("[Bot '{}'] i18n-coverage slash command detected (guidance='{}'), dispatching {} workflow",
-                bot.getName(), abbreviate(guidance, 80), I18nCoverageWorkflow.KEY);
+                bot.getName(), TextSupport.abbreviate(TextSupport.nullToEmpty(guidance), 80), I18nCoverageWorkflow.KEY);
         PrPayloadHydrator.hydrate(payload, () -> repositoryPlatformFactory.getApiClient(bot.getGitIntegration()));
         try {
             Map<String, String> hints = guidance.isBlank()
@@ -95,13 +96,6 @@ public class I18nCoverageSlashCommandHandler {
             log.debug("[Bot '{}'] i18n-coverage enabled-check failed: {}", bot.getName(), e.getMessage());
             return false;
         }
-    }
-
-    private String abbreviate(String s, int max) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 
     private void addEyesReaction(Bot bot, WebhookPayload payload) {

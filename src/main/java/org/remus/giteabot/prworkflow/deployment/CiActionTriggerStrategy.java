@@ -1,8 +1,5 @@
 package org.remus.giteabot.prworkflow.deployment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.Bot;
@@ -13,7 +10,11 @@ import org.remus.giteabot.prworkflow.PrWorkflowRun;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.WorkflowDispatchRequest;
+import org.remus.giteabot.util.JsonNodes;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -109,7 +110,7 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
             return DeploymentResult.rejected("CI_ACTION config is not valid JSON: " + e.getMessage());
         }
 
-        String workflowRef = textOrNull(config, CONFIG_WORKFLOW_REF);
+        String workflowRef = JsonNodes.textOrNull(config, CONFIG_WORKFLOW_REF);
         if (workflowRef == null || workflowRef.isBlank()) {
             return DeploymentResult.rejected("CI_ACTION config is missing '" + CONFIG_WORKFLOW_REF + "'");
         }
@@ -127,7 +128,7 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
         String refTemplate = textOr(config, CONFIG_REF_TEMPLATE, DEFAULT_REF_TEMPLATE);
         String gitRef = applyPlaceholders(refTemplate, request);
         Map<String, String> inputs = renderInputs(config.get(CONFIG_INPUTS), request);
-        int pollIntervalSeconds = clampPollInterval(intOr(config, CONFIG_POLL_INTERVAL_SECONDS,
+        int pollIntervalSeconds = clampPollInterval(JsonNodes.intOr(config, CONFIG_POLL_INTERVAL_SECONDS,
                 DEFAULT_POLL_INTERVAL_SECONDS));
         String previewUrlOutput = textOr(config, CONFIG_PREVIEW_URL_OUTPUT, "preview_url");
 
@@ -183,12 +184,12 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
         try {
             JsonNode node = OBJECT_MAPPER.readTree(handleJson);
             if (!node.isObject()) return Optional.empty();
-            String strategy = textOrNull(node, HANDLE_STRATEGY);
+            String strategy = JsonNodes.textOrNull(node, HANDLE_STRATEGY);
             if (!DeploymentStrategyType.CI_ACTION.key().equalsIgnoreCase(strategy)) {
                 return Optional.empty();
             }
             RepositoryType provider = null;
-            String providerStr = textOrNull(node, HANDLE_PROVIDER);
+            String providerStr = JsonNodes.textOrNull(node, HANDLE_PROVIDER);
             if (providerStr != null) {
                 try {
                     provider = RepositoryType.valueOf(providerStr);
@@ -198,16 +199,15 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
             }
             JsonNode intIdNode = node.get(HANDLE_INTEGRATION_ID);
             Long integrationId = (intIdNode != null && intIdNode.canConvertToLong()) ? intIdNode.asLong() : null;
-            int pollInterval = node.has(HANDLE_POLL_INTERVAL) && node.get(HANDLE_POLL_INTERVAL).canConvertToInt()
-                    ? node.get(HANDLE_POLL_INTERVAL).asInt() : DEFAULT_POLL_INTERVAL_SECONDS;
+            int pollInterval = JsonNodes.intOr(node, HANDLE_POLL_INTERVAL, DEFAULT_POLL_INTERVAL_SECONDS);
             Handle handle = new Handle(
                     provider,
                     integrationId,
-                    textOrNull(node, HANDLE_OWNER),
-                    textOrNull(node, HANDLE_REPO),
-                    textOrNull(node, HANDLE_WORKFLOW_REF),
-                    textOrNull(node, HANDLE_RUN_ID),
-                    textOrNull(node, HANDLE_PREVIEW_URL_OUTPUT),
+                    JsonNodes.textOrNull(node, HANDLE_OWNER),
+                    JsonNodes.textOrNull(node, HANDLE_REPO),
+                    JsonNodes.textOrNull(node, HANDLE_WORKFLOW_REF),
+                    JsonNodes.textOrNull(node, HANDLE_RUN_ID),
+                    JsonNodes.textOrNull(node, HANDLE_PREVIEW_URL_OUTPUT),
                     clampPollInterval(pollInterval));
             return handle.isComplete() ? Optional.of(handle) : Optional.empty();
         } catch (Exception e) {
@@ -242,7 +242,7 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
         Map<String, String> out = new LinkedHashMap<>();
         inputsNode.properties().forEach(entry -> {
             String value = entry.getValue() == null || entry.getValue().isNull()
-                    ? "" : entry.getValue().asText();
+                    ? "" : entry.getValue().asString("");
             out.put(entry.getKey(), applyPlaceholders(value, request));
         });
         return out;
@@ -267,21 +267,9 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
         return Math.min(seconds, MAX_POLL_INTERVAL_SECONDS);
     }
 
-    private static String textOrNull(JsonNode node, String field) {
-        if (node == null) return null;
-        JsonNode v = node.get(field);
-        return (v == null || v.isNull()) ? null : v.asText();
-    }
-
     private static String textOr(JsonNode node, String field, String fallback) {
-        String v = textOrNull(node, field);
+        String v = JsonNodes.textOrNull(node, field);
         return (v == null || v.isBlank()) ? fallback : v;
-    }
-
-    private static int intOr(JsonNode node, String field, int fallback) {
-        if (node == null) return fallback;
-        JsonNode v = node.get(field);
-        return (v == null || v.isNull() || !v.canConvertToInt()) ? fallback : v.asInt();
     }
 }
 

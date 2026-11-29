@@ -2,6 +2,8 @@ package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.util.Digests;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -487,9 +489,9 @@ public class StructuredReviewService {
         canonical.append("schema=").append(SCHEMA_VERSION).append('\n');
         canonical.append("review=").append(review.reference()).append('\n');
         canonical.append("conclusion=").append(review.conclusion()).append('\n');
-        canonical.append("summary=").append(nullToEmpty(review.summary())).append('\n');
-        canonical.append("reviewedAreas=").append(nullToEmpty(review.reviewedAreas())).append('\n');
-        canonical.append("limitations=").append(nullToEmpty(review.limitations())).append('\n');
+        canonical.append("summary=").append(TextSupport.nullToEmpty(review.summary())).append('\n');
+        canonical.append("reviewedAreas=").append(TextSupport.nullToEmpty(review.reviewedAreas())).append('\n');
+        canonical.append("limitations=").append(TextSupport.nullToEmpty(review.limitations())).append('\n');
         for (FinalizedReview.Finding finding : review.findings()) {
             canonical.append("finding|").append(finding.reference()).append('|')
                     .append(finding.severity()).append('|')
@@ -663,9 +665,5 @@ public class StructuredReviewService {
                     "At most " + maxChars + " characters are allowed (got " + trimmed.length() + ")");
         }
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
     }
 }

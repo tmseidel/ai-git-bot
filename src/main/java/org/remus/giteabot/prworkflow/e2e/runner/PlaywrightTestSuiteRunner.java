@@ -25,6 +25,7 @@ import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolContext;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -278,17 +279,12 @@ public class PlaywrightTestSuiteRunner implements TestSuiteRunner {
         if (attempted == 0) {
             return TestSuiteOutcome.error(
                     "rerun: pr-test-run finished but no PrTestCase status was updated — "
-                            + "tool output: " + abbreviate(toolResult, 400));
+                            + "tool output: " + TextSupport.abbreviate(TextSupport.nullToEmpty(toolResult), 400));
         }
         if (failed == 0) {
             return TestSuiteOutcome.passed(attempted + "/" + cases.size() + " passed (rerun)", attempted);
         }
         return TestSuiteOutcome.failed(failed + "/" + attempted + " failed (rerun)", attempted, failed);
-    }
-
-    private static String abbreviate(String s, int max) {
-        if (s == null) return "";
-        return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 
     private static int effectiveRetries(TestPlan plan, int workflowDefault) {        Integer fromPlan = plan.maxRetries();

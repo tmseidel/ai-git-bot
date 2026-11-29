@@ -1,8 +1,5 @@
 package org.remus.giteabot.prworkflow.i18n;
 
-import org.remus.giteabot.prworkflow.readmesync.DocPathGuard;
-
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -79,14 +76,6 @@ public final class I18nPathGuard {
     /** {@code true} when the path is a {@code .json} translation file. */
     public static boolean isJson(String path) {
         return path != null && path.toLowerCase(Locale.ROOT).endsWith(".json");
-    }
-
-    /**
-     * Splits an operator-supplied include-patterns string (newline and/or comma
-     * separated) into individual trimmed, non-blank glob patterns.
-     */
-    public static List<String> parsePatterns(String raw) {
-        return DocPathGuard.parsePatterns(raw);
     }
 
     static String normalize(String path) {

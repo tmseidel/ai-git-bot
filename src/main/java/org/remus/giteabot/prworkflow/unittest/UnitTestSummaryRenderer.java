@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.unittest;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult;
 import org.remus.giteabot.prworkflow.unittest.runner.UnitTestOutcome;
 import org.remus.giteabot.prworkflow.unittest.runner.UnitTestOutcomeStatus;
+import org.remus.giteabot.util.TextSupport;
 
 import java.util.List;
 import java.util.Locale;
@@ -63,7 +64,7 @@ public final class UnitTestSummaryRenderer {
         if (outcome.rawOutput() != null && !outcome.rawOutput().isBlank()
                 && outcome.status() != UnitTestOutcomeStatus.PASSED) {
             sb.append("<details><summary>Runner output</summary>\n\n```\n")
-                    .append(truncate(outcome.rawOutput(), 6000))
+                    .append(TextSupport.truncate(TextSupport.nullToEmpty(outcome.rawOutput()), 6000, "\n…(truncated)"))
                     .append("\n```\n</details>\n");
         }
 
@@ -103,13 +104,6 @@ public final class UnitTestSummaryRenderer {
             case ERROR -> "💥";
             case PENDING -> "⏳";
         };
-    }
-
-    private static String truncate(String s, int max) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() <= max ? s : s.substring(0, max) + "\n…(truncated)";
     }
 }
 

@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.ai.ToolCallAudit;
+import org.remus.giteabot.util.Digests;
 import org.remus.giteabot.util.UrlRedaction;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -468,7 +469,7 @@ public class ReviewSubmissionToolExecutor {
             out.append(']');
             return;
         }
-        out.append(node.toString());
+        out.append(node);
     }
 
     private static ToolResult success(String payload) {

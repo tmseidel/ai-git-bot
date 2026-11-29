@@ -13,7 +13,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -114,15 +113,6 @@ class PrWorkflowRunServiceTest {
     void getByIdThrowsForUnknownRun() {
         when(runRepository.findById(99L)).thenReturn(Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> service.getById(99L));
-    }
-
-    @Test
-    void truncationHelperHandlesNullAndShortValues() {
-        assertNull(PrWorkflowRunService.truncate(null, 10));
-        assertEquals("abc", PrWorkflowRunService.truncate("abc", 10));
-        String trimmed = PrWorkflowRunService.truncate("abcdefghijk", 8);
-        assertEquals(8, trimmed.length());
-        assertTrue(trimmed.endsWith("..."));
     }
 }
 

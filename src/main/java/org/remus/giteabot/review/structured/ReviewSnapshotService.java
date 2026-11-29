@@ -3,6 +3,8 @@ package org.remus.giteabot.review.structured;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.config.LearningProperties;
+import org.remus.giteabot.util.Digests;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,16 +49,16 @@ public class ReviewSnapshotService {
 
         int budget = Math.max(1_024, properties.getSnapshotMaxChars());
         List<String> reasons = new ArrayList<>(request.incompleteReasons());
-        if (isBlank(request.headSha())) {
+        if (TextSupport.isBlank(request.headSha())) {
             reasons.add("no pinned head revision");
         }
-        if (isBlank(request.baseSha())) {
+        if (TextSupport.isBlank(request.baseSha())) {
             reasons.add("no pinned base revision");
         }
-        if (isBlank(request.model())) {
+        if (TextSupport.isBlank(request.model())) {
             reasons.add("the AI model could not be identified");
         }
-        if (isBlank(request.providerRepositoryId())) {
+        if (TextSupport.isBlank(request.providerRepositoryId())) {
             reasons.add("the provider repository identity is unknown");
         }
 
@@ -118,11 +120,7 @@ public class ReviewSnapshotService {
             return new Bounded(value);
         }
         reasons.add(reason);
-        return new Bounded(value.substring(0, limit));
-    }
-
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
+        return new Bounded(TextSupport.truncate(value, limit));
     }
 
     private record Bounded(String text) {
