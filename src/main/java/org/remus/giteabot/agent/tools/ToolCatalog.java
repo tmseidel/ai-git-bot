@@ -158,13 +158,15 @@ public class ToolCatalog {
                 .withHint("**Switch branches**: `branch-switcher` goes first, before any other repository tool."),
             entry("rg", ToolKind.CONTEXT, EnumSet.of(Role.CODING, Role.WRITER, Role.REVIEW),
                     "Run ripgrep across the workspace. Args: [\"pattern\"] or [\"pattern\", \"path\", ...] (every further "
-                            + "element is a path); the pattern is a Java regex. "
-                            + "Flags -i, -F, -l, -o (only the matching part, one line per match), -g <glob>, -A/-B/-C <lines> (context, max 10) and -d/--max-depth <n> "
-                            + "(1 = directly below the path) may go anywhere, "
-                            + "each flag and each value its own element ([\"-C\", \"3\", \"pattern\"]); -n, -H, -r, -R, -E and their long forms "
-                            + "(--line-number, --no-heading, ...) change nothing here and are accepted, any other flag is rejected. "
-                            + "Use -e <pattern> or -- for a pattern starting with -; [\"--files\", \"path\"] lists files. "
-                            + "-g takes \"!glob\" to exclude and {a,b} for alternatives ([\"-g\", \"!src/test/**\"]).",
+                            + "element is a path). Output is ripgrep's with headings: each file's path once, then N:line, context lines "
+                            + "N-line, -- between groups, a blank line between files; files in path order, at most 200 matching lines. The pattern is a ripgrep (Rust) regex: alternation "
+                            + "is a|b (\\| is a literal pipe); look-around and backreferences work too. Searching directories shows at "
+                            + "most 5 matches per file, and a file with more is headed \"path (showing 5 of 5+)\"; -m <n> changes that. Files excluded by .gitignore are skipped; -u searches them too. "
+                            + "Flags: -i, -s, -S (smart case), -F, -w, -x, -v, -o, -P, -l, -c, -u, -m <n>, -t/-T <type> (e.g. java), "
+                            + "-g <glob> (\"!glob\" excludes, {a,b} alternatives), -A/-B/-C <lines> (max 10), -d/--max-depth <n> "
+                            + "(1 = directly below the path); they may go anywhere, each flag and each value its own element "
+                            + "([\"-C\", \"3\", \"pattern\"]). -n, -H, -r, -R, -E are accepted and change nothing; any other flag is "
+                            + "rejected. Use -e <pattern> or -- for a pattern starting with -; [\"--files\", \"path\"] lists files.",
                     varargsSchema())
                 .withHint("**Search the codebase**: `rg` finds symbol usages."),
             entry("find", ToolKind.CONTEXT, EnumSet.of(Role.CODING, Role.WRITER,  Role.REVIEW),

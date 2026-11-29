@@ -2,12 +2,10 @@ package org.remus.giteabot.agent.packagemanager;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.util.ProcessSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +79,7 @@ public class YarnCommandBuilder {
 
     @Autowired
     public YarnCommandBuilder(AgentConfigProperties config) {
-        this(config, YarnCommandBuilder::onPath);
+        this(config, ProcessSupport::isOnPath);
     }
 
     /** Test seam: pin which binaries the image provides. */
@@ -181,19 +179,5 @@ public class YarnCommandBuilder {
     /** {@code 1} or {@code 1.x.y} — the only versions npm may install. */
     private static boolean isClassic(String versionSpec) {
         return versionSpec != null && (versionSpec.equals("1") || versionSpec.startsWith("1."));
-    }
-
-    /** Whether {@code command} is an executable on the child environment's {@code PATH}. */
-    static boolean onPath(String command) {
-        String path = System.getenv("PATH");
-        if (path == null || path.isBlank()) {
-            return false;
-        }
-        for (String directory : path.split(File.pathSeparator)) {
-            if (!directory.isBlank() && Files.isExecutable(Path.of(directory, command))) {
-                return true;
-            }
-        }
-        return false;
     }
 }
