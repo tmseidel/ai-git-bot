@@ -53,8 +53,9 @@ Coverage**.
 
 The include patterns and the baseline locale are the heart of this workflow: a
 file is in scope only if it is a locale file **and** matches one of your
-patterns. Globs support `**` (any number of path segments), `*` (within a
-segment), and `?`. Examples: `messages_*.properties`, `i18n/*.json`.
+patterns. Patterns follow the [`.gitignore` rules](GLOB_PATTERNS.md):
+`messages_*.properties` matches at any depth, `i18n/*.json` only the `i18n/`
+directory at the root, and `!` takes files out of scope again.
 
 ### What happens to the changes
 

@@ -10,6 +10,7 @@ import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
 import org.remus.giteabot.prworkflow.WorkflowResult;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.util.GlobSet;
 import org.remus.giteabot.util.Globs;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -46,7 +47,7 @@ public class ReadmeSyncWorkflow implements PrWorkflow {
 
     static final int DEFAULT_MAX_TOOL_ROUNDS = 12;
     static final int ABSOLUTE_MAX_TOOL_ROUNDS = 30;
-    static final String DEFAULT_INCLUDED_FILE_PATTERNS = "README.md, README.*.md, doc/**/*.md, docs/**/*.md";
+    static final String DEFAULT_INCLUDED_FILE_PATTERNS = "/README.md, /README.*.md, doc/**/*.md, docs/**/*.md";
     static final SuiteLifecycleMode DEFAULT_LIFECYCLE = SuiteLifecycleMode.COMMIT_TO_PR;
 
     private final ReadmeSyncServiceFactory serviceFactory;
@@ -125,8 +126,9 @@ public class ReadmeSyncWorkflow implements PrWorkflow {
                 ? Map.of()
                 : selectionService.resolveParams(bot.getWorkflowConfiguration().getId(), KEY);
 
-        List<String> includePatterns = Globs.parsePatterns(
-                strParam(params, ReadmeSyncParam.INCLUDED_FILE_PATTERNS, DEFAULT_INCLUDED_FILE_PATTERNS));
+        GlobSet includeGlobs = GlobSet.ofValid(Globs.splitList(
+                strParam(params, ReadmeSyncParam.INCLUDED_FILE_PATTERNS, DEFAULT_INCLUDED_FILE_PATTERNS)),
+                problem -> log.warn("readme-sync: ignoring included file pattern. {}", problem));
         int maxToolRounds = Math.clamp(ReadmeSyncParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS),
                 1, ABSOLUTE_MAX_TOOL_ROUNDS);
         SuiteLifecycleMode lifecycle = resolveLifecycle(params);
@@ -135,7 +137,7 @@ public class ReadmeSyncWorkflow implements PrWorkflow {
         context.requireActive("before running readme-sync workflow");
 
         ReadmeSyncService.Request request = new ReadmeSyncService.Request(
-                context, includePatterns, maxToolRounds, lifecycle, guidance);
+                context, includeGlobs, maxToolRounds, lifecycle, guidance);
         ReadmeSyncService.Result result = serviceFactory.create(bot).run(request);
 
         return switch (result.status()) {

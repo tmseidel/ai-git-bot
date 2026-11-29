@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.i18n;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.util.GlobSet;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -102,12 +103,12 @@ public final class I18nCoverageDetector {
      * baseline.
      *
      * @param workspace        repository checkout root
-     * @param includePatterns  operator-configured i18n include globs
+     * @param includeGlobs     operator-configured i18n include globs
      * @param baselineLocale   configured baseline locale (e.g. {@code en}); may be
      *                         blank to fall back to the implicit-default file
      */
-    public static Report detect(Path workspace, List<String> includePatterns, String baselineLocale) {
-        List<String> files = findInScopeFiles(workspace, includePatterns);
+    public static Report detect(Path workspace, GlobSet includeGlobs, String baselineLocale) {
+        List<String> files = findInScopeFiles(workspace, includeGlobs);
         Map<String, List<I18nFileParser.LocaleFile>> byFamily = new LinkedHashMap<>();
         for (String rel : files) {
             try {
@@ -187,7 +188,7 @@ public final class I18nCoverageDetector {
      * Walks the checkout and returns the workspace-relative paths of every
      * existing file that is in the configured i18n scope, skipping {@code .git}.
      */
-    public static List<String> findInScopeFiles(Path workspace, List<String> includePatterns) {
+    public static List<String> findInScopeFiles(Path workspace, GlobSet includeGlobs) {
         List<String> result = new ArrayList<>();
         if (workspace == null) {
             return result;
@@ -201,7 +202,7 @@ public final class I18nCoverageDetector {
                         if (rel.startsWith(".git/") || rel.equals(".git")) {
                             return;
                         }
-                        if (I18nPathGuard.isAllowedI18nPath(includePatterns, rel)) {
+                        if (I18nPathGuard.isAllowedI18nPath(includeGlobs, rel)) {
                             result.add(rel);
                         }
                     });

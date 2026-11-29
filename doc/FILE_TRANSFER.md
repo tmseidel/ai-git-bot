@@ -39,7 +39,9 @@ decided by its tool configuration.
 
 - **Host patterns:** an exact host (`files.example.com`) or a suffix wildcard
   (`*.example.com`, which matches any subdomain but not `example.com` itself).
-- **Path patterns:** globs relative to the repository root (`assets/**`, `inputs/*.jpg`).
+- **Path patterns:** [glob patterns](GLOB_PATTERNS.md) relative to the repository root
+  (`assets/**`, `inputs/*.jpg`, `!assets/private/**`). A pattern without `/` such as `*.jpg`
+  matches at any depth.
 - **Timeouts** reuse `agent.validation.tool-timeout-seconds`.
 - A tool whose allowlist is empty refuses every call with a message naming the property, and
   the tool-selection page marks it as *disabled until … is configured*.

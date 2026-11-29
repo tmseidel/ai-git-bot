@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -217,7 +218,7 @@ class ReadmeSyncWritebackTest {
         pr.setHead(head);
         payload.setPullRequest(pr);
         return new ReadmeSyncService.Request(new PrWorkflowContext(new Bot(), payload, 7L,
-                (label, message) -> { }, cancelled::get), List.of("*.md"), 12, mode, null);
+                (label, message) -> { }, cancelled::get), GlobSet.of(List.of("*.md")), 12, mode, null);
     }
 
     private static PullRequestDetails details(PullRequestState state) {
