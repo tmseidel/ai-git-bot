@@ -354,13 +354,13 @@ public class BotWebhookService {
                 if (unitTestSlashCommandHandler.tryHandle(bot, payload)) {
                     return;
                 }
+                if (agentReviewSlashCommandHandler.tryHandle(bot, payload)) {
+                    return;
+                }
                 if (readmeSyncSlashCommandHandler.tryHandle(bot, payload)) {
                     return;
                 }
                 if (i18nCoverageSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (agentReviewSlashCommandHandler.tryHandle(bot, payload)) {
                     return;
                 }
                 if (isWorkflowEnabled(bot, ReviewWorkflow.KEY)) {
