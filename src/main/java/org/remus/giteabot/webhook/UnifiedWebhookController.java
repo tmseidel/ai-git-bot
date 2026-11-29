@@ -1,13 +1,12 @@
 package org.remus.giteabot.webhook;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.BotService;
 import org.remus.giteabot.event.WebhookEvent;
 import org.remus.giteabot.event.WebhookTranslator;
 import org.remus.giteabot.repository.RepositoryType;
+import org.remus.giteabot.util.JsonMappers;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.LinkedCaseInsensitiveMap;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,7 @@ public class UnifiedWebhookController {
     private final BotService botService;
     private final List<WebhookTranslator> translators;
     private final WebhookEventDispatcher dispatcher;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMappers.lenient();
 
     /**
      * Unified webhook endpoint. Routes to the appropriate handler based on

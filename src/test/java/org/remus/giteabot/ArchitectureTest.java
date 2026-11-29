@@ -71,6 +71,16 @@ class ArchitectureTest {
                         }
                     });
 
+    /**
+     * Jackson 3 ({@code tools.jackson}) is the only JSON library of the code base. Jackson 2's
+     * databind is still on the classpath because Flyway depends on it, so an IDE auto-import can pull
+     * it back in. Only {@code com.fasterxml.jackson.annotation} is shared by both versions and allowed.
+     */
+    @ArchTest
+    static final ArchRule no_jackson_2 =
+            noClasses().should().dependOnClassesThat().resideInAnyPackage(
+                    "com.fasterxml.jackson.databind..", "com.fasterxml.jackson.core..");
+
     /** The {@code webhook} package is an entry-point layer: nothing may depend on it. */
     @ArchTest
     static final ArchRule webhook_package_is_top_layer =
