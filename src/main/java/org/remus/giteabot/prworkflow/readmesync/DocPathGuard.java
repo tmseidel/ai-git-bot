@@ -1,6 +1,5 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -68,24 +67,6 @@ public final class DocPathGuard {
         }
         String lower = path.toLowerCase(Locale.ROOT);
         return lower.endsWith(".md") || lower.endsWith(".markdown");
-    }
-
-    /**
-     * Splits an operator-supplied include-patterns string (newline and/or
-     * comma separated) into individual trimmed, non-blank glob patterns.
-     */
-    public static List<String> parsePatterns(String raw) {
-        List<String> out = new ArrayList<>();
-        if (raw == null || raw.isBlank()) {
-            return out;
-        }
-        for (String token : raw.split("[,\\r\\n]+")) {
-            String trimmed = token.trim();
-            if (!trimmed.isEmpty()) {
-                out.add(trimmed);
-            }
-        }
-        return out;
     }
 
     private static String normalize(String path) {

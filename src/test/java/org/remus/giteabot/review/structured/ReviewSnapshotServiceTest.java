@@ -6,6 +6,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.config.LearningProperties;
+import org.remus.giteabot.util.Digests;
 
 import java.time.Instant;
 import java.util.List;

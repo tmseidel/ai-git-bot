@@ -15,6 +15,7 @@ import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.util.BotMention;
+import org.remus.giteabot.util.NumberSupport;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -250,8 +251,8 @@ public class BitbucketWebhookTranslator implements WebhookTranslator {
     private WebhookPayload.PullRequest extractPullRequest(Map<String, Object> pr) {
         if (pr == null) return null;
         WebhookPayload.PullRequest pullRequest = new WebhookPayload.PullRequest();
-        pullRequest.setId(toLong(pr.get("id")));
-        pullRequest.setNumber(toLong(pr.get("id")));
+        pullRequest.setId(NumberSupport.toLong(pr.get("id")));
+        pullRequest.setNumber(NumberSupport.toLong(pr.get("id")));
         pullRequest.setTitle((String) pr.get("title"));
         pullRequest.setBody((String) pr.get("description"));
         pullRequest.setState((String) pr.get("state"));
@@ -269,7 +270,7 @@ public class BitbucketWebhookTranslator implements WebhookTranslator {
     private WebhookPayload.Comment extractComment(Map<String, Object> comment) {
         if (comment == null) return null;
         WebhookPayload.Comment c = new WebhookPayload.Comment();
-        c.setId(CommentId.NumericCommentId.of(toLong(comment.get("id"))));
+        c.setId(CommentId.NumericCommentId.of(NumberSupport.toLong(comment.get("id"))));
 
         Map<String, Object> content = (Map<String, Object>) comment.get("content");
         if (content != null) {
@@ -302,13 +303,6 @@ public class BitbucketWebhookTranslator implements WebhookTranslator {
             head.setRepositoryFullName(fullName);
         }
         return head;
-    }
-
-    private Long toLong(Object value) {
-        if (value instanceof Number n) {
-            return n.longValue();
-        }
-        return null;
     }
 
     private WebhookPayload.Owner extractBitbucketOwner(Map<String, Object> owner) {

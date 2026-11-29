@@ -7,7 +7,24 @@ import java.util.regex.Pattern;
 /** Glob matching for repository paths: {@code *}, {@code **}, {@code ?}, {@code {a,b}} and {@code !} excludes. */
 public final class Globs {
 
+    private static final Pattern PATTERN_SEPARATORS = Pattern.compile("[,\\r\\n]+");
+
     private Globs() {
+    }
+
+    /**
+     * Splits an operator-supplied pattern list (comma and/or newline separated) into trimmed,
+     * non-blank globs. A comma always separates, so brace alternatives like {@code {a,b}} cannot
+     * be written in such a list.
+     */
+    public static List<String> parsePatterns(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        return PATTERN_SEPARATORS.splitAsStream(raw)
+                .map(String::trim)
+                .filter(pattern -> !pattern.isEmpty())
+                .toList();
     }
 
     /**

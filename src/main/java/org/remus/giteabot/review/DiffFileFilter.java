@@ -25,21 +25,6 @@ public final class DiffFileFilter {
     private static final Pattern DIFF_HEADER = Pattern.compile(
             "^diff --git a/(.+?) b/(.+?)$", Pattern.MULTILINE);
 
-    /** Parses a comma-separated pattern string into a trimmed, non-blank list. */
-    public static List<String> parsePatterns(String csv) {
-        List<String> patterns = new ArrayList<>();
-        if (csv == null || csv.isBlank()) {
-            return patterns;
-        }
-        for (String raw : csv.split(",")) {
-            String p = raw.trim();
-            if (!p.isEmpty()) {
-                patterns.add(p);
-            }
-        }
-        return patterns;
-    }
-
     /**
      * Removes every diff section whose file path matches a pattern.
      *

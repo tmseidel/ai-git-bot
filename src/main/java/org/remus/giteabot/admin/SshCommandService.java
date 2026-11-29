@@ -2,6 +2,7 @@ package org.remus.giteabot.admin;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.repository.SshEndpoint;
+import org.remus.giteabot.util.Digests;
 import org.remus.giteabot.util.ProcessSupport;
 import org.springframework.stereotype.Service;
 
@@ -9,7 +10,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -72,7 +72,7 @@ public class SshCommandService {
             if (fields.length != 3
                     || !(fields[1].startsWith("ssh-") || fields[1].startsWith("ecdsa-")
                         || fields[1].startsWith("sk-"))
-                    || !SshEndpoint.fromKnownHosts(line).filter(endpoint::matches).isPresent()) {
+                    || SshEndpoint.fromKnownHosts(line).filter(endpoint::matches).isEmpty()) {
                 throw new IllegalStateException("SSH scan returned an invalid host-key entry");
             }
         }
@@ -81,19 +81,12 @@ public class SshCommandService {
             String[] fields = line.split("\\s+");
             byte[] key = Base64.getDecoder().decode(fields[2]);
             return new HostKeyFingerprint(fields[1], "SHA256:" + Base64.getEncoder().withoutPadding()
-                    .encodeToString(digest(key)));
+                    .encodeToString(Digests.newSha256().digest(key)));
         }).toList();
         return new HostKeyScan(endpoint, knownHosts, fingerprints,
-                HexFormat.of().formatHex(digest((endpoint.host() + ":" + endpoint.port() + "\n" + knownHosts)
+                HexFormat.of().formatHex(
+                        Digests.newSha256().digest((endpoint.host() + ":" + endpoint.port() + "\n" + knownHosts)
                         .getBytes(StandardCharsets.UTF_8))));
-    }
-
-    private static byte[] digest(byte[] value) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(value);
-        } catch (Exception e) {
-            throw new IllegalStateException("SHA-256 is unavailable", e);
-        }
     }
 
     private static String run(ProcessBuilder process, long timeoutSeconds) {

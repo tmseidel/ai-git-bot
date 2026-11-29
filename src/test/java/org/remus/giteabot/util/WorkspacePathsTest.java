@@ -47,6 +47,8 @@ class WorkspacePathsTest {
                 workspace, workspace.resolve("inside.txt").toString()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("relative");
+        assertThatThrownBy(() -> WorkspacePaths.resolveInsideWorkspace(workspace, ""))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> WorkspacePaths.resolveInsideWorkspace(workspace, "src/../inside.txt"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("traversal");

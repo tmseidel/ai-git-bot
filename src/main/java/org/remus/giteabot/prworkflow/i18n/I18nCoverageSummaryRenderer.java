@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.i18n;
 
 import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.util.TextSupport;
 
 import java.util.Collection;
 import java.util.List;
@@ -54,7 +55,7 @@ public final class I18nCoverageSummaryRenderer {
                 sb.append(" All in-scope locale files are in sync with the baseline.");
             }
             if (noChangeExplanation != null && !noChangeExplanation.isBlank()) {
-                sb.append("\n\n> ").append(oneLine(noChangeExplanation));
+                sb.append("\n\n> ").append(TextSupport.collapseWhitespace(noChangeExplanation));
             }
             sb.append('\n');
             return sb.toString();
@@ -116,9 +117,5 @@ public final class I18nCoverageSummaryRenderer {
         return (baselineLocale == null || baselineLocale.isBlank())
                 ? "_(implicit default per family)_"
                 : "`" + baselineLocale + "`";
-    }
-
-    private static String oneLine(String text) {
-        return text.replaceAll("\\s+", " ").trim();
     }
 }

@@ -5,6 +5,7 @@ import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
 import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -112,15 +113,11 @@ public class TestPlannerAgent {
         }
         sb.append("\n## Unified diff (truncated if very large)\n");
         sb.append("```diff\n");
-        sb.append(truncate(input.diff(), 40_000));
+        sb.append(TextSupport.truncate(input.diff(), 40_000, "\n[…diff truncated…]"));
         if (!input.diff().endsWith("\n")) sb.append('\n');
         sb.append("```\n");
         sb.append("\nProduce the JSON plan now.");
         return sb.toString();
-    }
-
-    private static String truncate(String s, int max) {
-        return s.length() <= max ? s : s.substring(0, max) + "\n[…diff truncated…]";
     }
 }
 

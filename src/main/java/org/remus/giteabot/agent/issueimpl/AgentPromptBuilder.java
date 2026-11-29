@@ -4,6 +4,7 @@ import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
+import org.remus.giteabot.util.TextSupport;
 
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,8 @@ import java.util.Map;
  * or posted on issues/PRs during the agent workflow.
  */
 public class AgentPromptBuilder {
+
+    private static final String COMMENT_TRUNCATED_MARKER = "\n...(comment truncated)";
 
     private final int maxTreeFilesForContext;
     private final int maxIssueCommentsForContext;
@@ -129,7 +132,9 @@ public class AgentPromptBuilder {
             prompt.append("## Issue\n")
                     .append("**Title**: ").append(hasText(issueTitle) ? issueTitle : "(none)").append('\n')
                     .append("**Description**: ")
-                    .append(hasText(issueBody) ? truncate(issueBody, maxSingleIssueCommentChars) : "(none)")
+                    .append(hasText(issueBody)
+                            ? TextSupport.truncate(issueBody, maxSingleIssueCommentChars, COMMENT_TRUNCATED_MARKER)
+                            : "(none)")
                     .append("\n\n");
         }
         prompt.append("## New User Comment\n")
@@ -161,7 +166,7 @@ public class AgentPromptBuilder {
                 continue;
             }
 
-            body = truncate(body, maxSingleIssueCommentChars);
+            body = TextSupport.truncate(body, maxSingleIssueCommentChars, COMMENT_TRUNCATED_MARKER);
             String header = "### Comment " + (included + 1)
                     + " by " + extractCommentAuthor(comment)
                     + extractCommentTimestamp(comment) + "\n";
@@ -272,13 +277,6 @@ public class AgentPromptBuilder {
             }
         }
         return "";
-    }
-
-    private String truncate(String text, int maxChars) {
-        if (text.length() <= maxChars) {
-            return text;
-        }
-        return text.substring(0, maxChars) + "\n...(comment truncated)";
     }
 
     private static boolean hasText(String text) {

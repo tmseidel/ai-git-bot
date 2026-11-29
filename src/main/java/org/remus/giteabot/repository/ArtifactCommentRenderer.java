@@ -1,11 +1,9 @@
 package org.remus.giteabot.repository;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Locale;
+import org.remus.giteabot.util.Digests;
 
 /**
  * Renders artifact payloads (test screenshots, traces, log files, …) into a
@@ -71,7 +69,7 @@ public final class ArtifactCommentRenderer {
             return new RenderedComment(md, RenderMode.INLINE_TEXT);
         }
         String md = "**" + escapeMd(safeName) + "** (" + humanBytes(safePayload.length) + ")\n\n"
-                + "Artifact too large or not inlineable. SHA-256: `" + sha256(safePayload) + "`\n";
+                + "Artifact too large or not inlineable. SHA-256: `" + Digests.sha256Hex(safePayload) + "`\n";
         return new RenderedComment(md, RenderMode.SUMMARY_ONLY);
     }
 
@@ -133,15 +131,6 @@ public final class ArtifactCommentRenderer {
 
     private static String humanBytes(int bytes) {
         return ArtifactUploadSupport.humanBytes(bytes);
-    }
-
-    private static String sha256(byte[] payload) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(md.digest(payload));
-        } catch (NoSuchAlgorithmException e) {
-            return "n/a";
-        }
     }
 
     private static String escapeMd(String s) {

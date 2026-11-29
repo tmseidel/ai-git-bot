@@ -2,11 +2,13 @@ package org.remus.giteabot.prworkflow.unittest.tools;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.ai.ToolCallAudit;
+import org.remus.giteabot.prworkflow.WorkflowToolArguments;
 import org.remus.giteabot.prworkflow.unittest.UnitTestCase;
 import org.remus.giteabot.prworkflow.unittest.UnitTestCaseRepository;
 import org.remus.giteabot.prworkflow.unittest.UnitTestCaseStatus;
 import org.remus.giteabot.prworkflow.unittest.UnitTestPathGuard;
 import org.remus.giteabot.util.UrlRedaction;
+import org.remus.giteabot.util.WorkspacePaths;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -81,8 +83,8 @@ public class UnitTestToolExecutor {
     }
 
     String unitTestWrite(Map<String, Object> args, UnitTestToolContext ctx) {
-        String path = requireString(args, "path");
-        String content = requireString(args, "content");
+        String path = WorkflowToolArguments.requireString(args, "path");
+        String content = WorkflowToolArguments.requireString(args, "content");
         String title = optString(args, "title");
 
         String normalized = path.replace('\\', '/');
@@ -95,7 +97,7 @@ public class UnitTestToolExecutor {
                     + "tests, never production code";
         }
 
-        Path target = resolveInsideWorkspace(ctx.workspace(), normalized);
+        Path target = WorkspacePaths.resolveInsideWorkspace(ctx.workspace(), normalized);
         try {
             if (target.getParent() != null) {
                 Files.createDirectories(target.getParent());
@@ -131,27 +133,6 @@ public class UnitTestToolExecutor {
                 + " (UnitTestCase id=" + persisted.getId() + ")";
     }
 
-
-    /**
-     * Resolves a caller-supplied relative path inside the checkout, rejecting
-     * any value that would escape it (absolute paths, {@code ..} traversal,
-     * symlink trickery). Mirrors {@code PrTestWorkspaceManager.resolveInsideWorkspace}.
-     */
-    static Path resolveInsideWorkspace(Path workspace, String relativePath) {
-        return org.remus.giteabot.util.WorkspacePaths.resolveInsideWorkspace(workspace, relativePath);
-    }
-
-    private static String requireString(Map<String, Object> args, String key) {
-        Object raw = args.get(key);
-        if (raw == null) {
-            throw new IllegalArgumentException("Missing required argument '" + key + "'");
-        }
-        String value = raw.toString();
-        if (value.isEmpty()) {
-            throw new IllegalArgumentException("Required argument '" + key + "' must not be empty");
-        }
-        return value;
-    }
 
     private static String optString(Map<String, Object> args, String key) {
         Object raw = args.get(key);

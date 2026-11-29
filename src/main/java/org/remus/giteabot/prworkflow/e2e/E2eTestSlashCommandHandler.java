@@ -13,6 +13,7 @@ import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryProviderRegistry;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
@@ -101,7 +102,7 @@ public class E2eTestSlashCommandHandler {
         addEyesReaction(bot, payload);
 
         log.info("[Bot '{}'] E2E slash command '{}' detected (feedback='{}'), dispatching e2e-test workflow",
-                bot.getName(), verb, abbreviate(feedback, 80));
+                bot.getName(), verb, TextSupport.abbreviate(TextSupport.nullToEmpty(feedback), 80));
         // GitHub `issue_comment` events do not carry a `pull_request` block — only
         // the issue. The downstream workflow needs head ref / SHA / base for the
         // deployment dispatch and tooling, so we hydrate it now from the provider
@@ -146,13 +147,6 @@ public class E2eTestSlashCommandHandler {
             log.debug("[Bot '{}'] E2E enabled-check failed: {}", bot.getName(), e.getMessage());
             return false;
         }
-    }
-
-    private String abbreviate(String s, int max) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 
     /**
@@ -201,7 +195,7 @@ public class E2eTestSlashCommandHandler {
         String reason = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
         String body = "⚠️ **Internal error** while handling `@bot " + verb + "`.\n\n"
                 + "The bot could not dispatch the E2E workflow because of an unexpected error:\n\n"
-                + "```\n" + abbreviate(reason, 1500) + "\n```\n\n"
+                + "```\n" + TextSupport.abbreviate(TextSupport.nullToEmpty(reason), 1500) + "\n```\n\n"
                 + "_Please check the bot logs for the full stack trace._";
         try {
             RepositoryApiClient client = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());

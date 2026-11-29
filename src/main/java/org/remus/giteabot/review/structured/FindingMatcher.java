@@ -1,19 +1,16 @@
 package org.remus.giteabot.review.structured;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import org.remus.giteabot.util.Digests;
 
 /**
  * Decides which findings of a review continue a finding of the pull request's previous review, so
@@ -56,12 +53,7 @@ public final class FindingMatcher {
     public static String fingerprint(String path, String category, String title) {
         String key = normalizePath(path) + "|" + FindingCategories.normalize(category) + "|"
                 + String.join(" ", new TreeSet<>(words(title)));
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
-        }
+        return Digests.sha256Hex(key);
     }
 
     /** For each finding of {@code current} that continues one of {@code previous}: its id → that id. */

@@ -11,6 +11,7 @@ import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
 import org.remus.giteabot.prworkflow.WorkflowResult;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.util.Globs;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -144,10 +145,10 @@ public class I18nCoverageWorkflow implements PrWorkflow {
                 ? Map.of()
                 : selectionService.resolveParams(bot.getWorkflowConfiguration().getId(), KEY);
 
-        List<String> includePatterns = I18nPathGuard.parsePatterns(
+        List<String> includePatterns = Globs.parsePatterns(
                 strParam(params, I18nCoverageParam.INCLUDED_FILE_PATTERNS, DEFAULT_INCLUDED_FILE_PATTERNS));
         String baselineLocale = strParam(params, I18nCoverageParam.BASELINE_LOCALE, DEFAULT_BASELINE_LOCALE);
-        int maxToolRounds = clamp(intParam(params, I18nCoverageParam.MAX_TOOL_ROUNDS, DEFAULT_MAX_TOOL_ROUNDS),
+        int maxToolRounds = Math.clamp(I18nCoverageParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS),
                 1, ABSOLUTE_MAX_TOOL_ROUNDS);
         SuiteLifecycleMode lifecycle = resolveLifecycle(params);
         String guidance = context.hint(PrWorkflowContext.HINT_I18N_COVERAGE_GUIDANCE);
@@ -186,24 +187,5 @@ public class I18nCoverageWorkflow implements PrWorkflow {
     private String strParam(Map<String, Object> params, WorkflowParamName name, String fallback) {
         Object raw = params.get(name.key());
         return (raw instanceof String s && !s.isBlank()) ? s : fallback;
-    }
-
-    private int intParam(Map<String, Object> params, WorkflowParamName name, int fallback) {
-        Object raw = params.get(name.key());
-        if (raw instanceof Number n) {
-            return n.intValue();
-        }
-        if (raw == null) {
-            return fallback;
-        }
-        try {
-            return Integer.parseInt(raw.toString().trim());
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
-    }
-
-    private int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
     }
 }

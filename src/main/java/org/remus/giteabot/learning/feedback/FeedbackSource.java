@@ -1,10 +1,7 @@
 package org.remus.giteabot.learning.feedback;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Locale;
+import org.remus.giteabot.util.Digests;
 
 /**
  * Where a feedback record came from: the exact comment that submitted it.
@@ -81,13 +78,7 @@ public record FeedbackSource(Long gitIntegrationId, Long botId, String repoOwner
      * {@link #canonicalKey()}, so long repository names fit the fixed-width column.
      */
     public String sourceKey() {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(
-                    digest.digest(canonicalKey().getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required but unavailable", e);
-        }
+        return Digests.sha256Hex(canonicalKey());
     }
 
     String canonicalKey() {

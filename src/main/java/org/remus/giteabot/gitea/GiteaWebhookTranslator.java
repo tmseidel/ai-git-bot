@@ -12,6 +12,7 @@ import org.remus.giteabot.event.WebhookTranslator;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.util.NumberSupport;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -195,7 +196,7 @@ public class GiteaWebhookTranslator implements WebhookTranslator {
     @SuppressWarnings("unchecked")
     private WebhookPayload translatePayload(Map<String, Object> raw) {
         WebhookPayload payload = new WebhookPayload();
-        payload.setNumber(toLong(raw.get("number")));
+        payload.setNumber(NumberSupport.toLong(raw.get("number")));
         payload.setSender(extractOwner((Map<String, Object>) raw.get("sender")));
         payload.setRepository(extractRepository((Map<String, Object>) raw.get("repository")));
         payload.setPullRequest(extractPullRequest((Map<String, Object>) raw.get("pull_request")));
@@ -217,7 +218,7 @@ public class GiteaWebhookTranslator implements WebhookTranslator {
     private WebhookPayload.Repository extractRepository(Map<String, Object> repo) {
         if (repo == null) return null;
         WebhookPayload.Repository r = new WebhookPayload.Repository();
-        r.setId(toLong(repo.get("id")));
+        r.setId(NumberSupport.toLong(repo.get("id")));
         r.setName((String) repo.get("name"));
         r.setFullName((String) repo.get("full_name"));
         r.setOwner(extractOwner((Map<String, Object>) repo.get("owner")));
@@ -228,8 +229,8 @@ public class GiteaWebhookTranslator implements WebhookTranslator {
     private WebhookPayload.PullRequest extractPullRequest(Map<String, Object> pr) {
         if (pr == null) return null;
         WebhookPayload.PullRequest p = new WebhookPayload.PullRequest();
-        p.setId(toLong(pr.get("id")));
-        p.setNumber(toLong(pr.get("number")));
+        p.setId(NumberSupport.toLong(pr.get("id")));
+        p.setNumber(NumberSupport.toLong(pr.get("number")));
         p.setTitle((String) pr.get("title"));
         p.setBody((String) pr.get("body"));
         p.setState((String) pr.get("state"));
@@ -261,7 +262,7 @@ public class GiteaWebhookTranslator implements WebhookTranslator {
     private WebhookPayload.Issue extractIssue(Map<String, Object> issue) {
         if (issue == null) return null;
         WebhookPayload.Issue i = new WebhookPayload.Issue();
-        i.setNumber(toLong(issue.get("number")));
+        i.setNumber(NumberSupport.toLong(issue.get("number")));
         i.setTitle((String) issue.get("title"));
         i.setBody((String) issue.get("body"));
         i.setUser(extractOwner((Map<String, Object>) issue.get("user")));
@@ -283,12 +284,12 @@ public class GiteaWebhookTranslator implements WebhookTranslator {
     private WebhookPayload.Comment extractComment(Map<String, Object> comment) {
         if (comment == null) return null;
         WebhookPayload.Comment c = new WebhookPayload.Comment();
-        c.setId(CommentId.NumericCommentId.of(toLong(comment.get("id"))));
+        c.setId(CommentId.NumericCommentId.of(NumberSupport.toLong(comment.get("id"))));
         c.setBody((String) comment.get("body"));
         c.setPath((String) comment.get("path"));
         c.setDiffHunk((String) comment.get("diff_hunk"));
         c.setLine(comment.get("line") instanceof Number n ? n.intValue() : null);
-        c.setPullRequestReviewId(toLong(comment.get("pull_request_review_id")));
+        c.setPullRequestReviewId(NumberSupport.toLong(comment.get("pull_request_review_id")));
         c.setUser(extractOwner((Map<String, Object>) comment.get("user")));
         return c;
     }
@@ -296,7 +297,7 @@ public class GiteaWebhookTranslator implements WebhookTranslator {
     private WebhookPayload.Review extractReview(Map<String, Object> review) {
         if (review == null) return null;
         WebhookPayload.Review r = new WebhookPayload.Review();
-        r.setId(toLong(review.get("id")));
+        r.setId(NumberSupport.toLong(review.get("id")));
         r.setType((String) review.get("type"));
         r.setContent((String) review.get("content"));
         return r;
@@ -305,12 +306,5 @@ public class GiteaWebhookTranslator implements WebhookTranslator {
     private List<WebhookPayload.Owner> extractOwners(List<Map<String, Object>> owners) {
         if (owners == null) return null;
         return owners.stream().map(this::extractOwner).toList();
-    }
-
-    private Long toLong(Object value) {
-        if (value instanceof Number n) {
-            return n.longValue();
-        }
-        return null;
     }
 }

@@ -6,6 +6,7 @@ import org.remus.giteabot.ai.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolDefinition;
+import org.remus.giteabot.util.JsonNodes;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -960,7 +961,7 @@ public class ToolCatalog {
         }
         // Varargs shape: a single `args` array property.
         if (properties.size() == 1 && properties.get("args") != null
-                && "array".equals(textOrNull(properties.get("args").get("type")))) {
+                && "array".equals(JsonNodes.textOrNull(properties.get("args"), "type"))) {
             return "[\"<arg>\", \"...\"]";
         }
         // Object schema: emit positional placeholders. Required properties first
@@ -986,9 +987,5 @@ public class ToolCatalog {
             sb.append('"').append('<').append(ordered.get(i)).append('>').append('"');
         }
         return sb.append(']').toString();
-    }
-
-    private static String textOrNull(JsonNode n) {
-        return n == null ? null : n.asString();
     }
 }

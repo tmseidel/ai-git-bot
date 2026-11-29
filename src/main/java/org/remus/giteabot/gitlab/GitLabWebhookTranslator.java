@@ -13,6 +13,7 @@ import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.PostReviewAction;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.util.NumberSupport;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -228,8 +229,8 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
 
         // Pull request
         WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
-        pr.setId(toLong(attrs.get("id")));
-        pr.setNumber(toLong(attrs.get("iid")));
+        pr.setId(NumberSupport.toLong(attrs.get("id")));
+        pr.setNumber(NumberSupport.toLong(attrs.get("iid")));
         pr.setTitle((String) attrs.get("title"));
         pr.setBody((String) attrs.get("description"));
         pr.setState(mapMrState((String) attrs.get("state")));
@@ -281,7 +282,7 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
 
         // Issue
         WebhookPayload.Issue issue = new WebhookPayload.Issue();
-        issue.setNumber(toLong(attrs.get("iid")));
+        issue.setNumber(NumberSupport.toLong(attrs.get("iid")));
         issue.setTitle((String) attrs.get("title"));
         issue.setBody((String) attrs.get("description"));
 
@@ -319,7 +320,7 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
 
         // Comment
         WebhookPayload.Comment comment = new WebhookPayload.Comment();
-        comment.setId(CommentId.NumericCommentId.of(toLong(noteAttrs.get("id"))));
+        comment.setId(CommentId.NumericCommentId.of(NumberSupport.toLong(noteAttrs.get("id"))));
         comment.setBody((String) noteAttrs.get("note"));
         Map<String, Object> author = (Map<String, Object>) noteAttrs.get("author");
         Map<String, Object> user = (Map<String, Object>) gitlabPayload.get("user");
@@ -350,8 +351,8 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
             Map<String, Object> mr = (Map<String, Object>) gitlabPayload.get("merge_request");
             if (mr != null) {
                 WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
-                pr.setId(toLong(mr.get("id")));
-                pr.setNumber(toLong(mr.get("iid")));
+                pr.setId(NumberSupport.toLong(mr.get("id")));
+                pr.setNumber(NumberSupport.toLong(mr.get("iid")));
                 pr.setTitle((String) mr.get("title"));
                 pr.setBody((String) mr.get("description"));
                 pr.setUser(extractGitLabAuthor(mr, user));
@@ -371,7 +372,7 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
             Map<String, Object> issue = (Map<String, Object>) gitlabPayload.get("issue");
             if (issue != null) {
                 WebhookPayload.Issue webhookIssue = new WebhookPayload.Issue();
-                webhookIssue.setNumber(toLong(issue.get("iid")));
+                webhookIssue.setNumber(NumberSupport.toLong(issue.get("iid")));
                 webhookIssue.setTitle((String) issue.get("title"));
                 webhookIssue.setBody((String) issue.get("description"));
                 payload.setIssue(webhookIssue);
@@ -383,7 +384,7 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
 
     private WebhookPayload.Repository translateRepository(Map<String, Object> project) {
         WebhookPayload.Repository repo = new WebhookPayload.Repository();
-        repo.setId(toLong(project.get("id")));
+        repo.setId(NumberSupport.toLong(project.get("id")));
         repo.setName((String) project.get("name"));
 
         // GitLab uses path_with_namespace (e.g., "owner/repo")
@@ -422,13 +423,6 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
         };
     }
 
-    private Long toLong(Object value) {
-        if (value instanceof Number n) {
-            return n.longValue();
-        }
-        return null;
-    }
-
     private boolean isApprovePostReviewActionConfigured(Bot bot) {
         return bot.getGitIntegration() != null
                 && bot.getGitIntegration().getPostReviewAction() == PostReviewAction.APPROVE;
@@ -451,8 +445,8 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
         if (source == null || fallbackUser == null) {
             return null;
         }
-        Long authorId = toLong(source.get("author_id"));
-        Long userId = toLong(fallbackUser.get("id"));
+        Long authorId = NumberSupport.toLong(source.get("author_id"));
+        Long userId = NumberSupport.toLong(fallbackUser.get("id"));
         if (authorId != null && authorId.equals(userId)) {
             return toGitLabOwner(fallbackUser);
         }

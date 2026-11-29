@@ -11,6 +11,7 @@ import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolContext;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
 import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -127,7 +128,7 @@ public class TestRunnerAgent {
                 String result = toolExecutor.execute(call.name(), call.args(), toolContext);
                 recoveredRuns++;
                 log.warn("TestRunnerAgent: re-executed narrated `pr-test-run` call args={} -> {}",
-                        call.args(), abbreviate(result));
+                        call.args(), TextSupport.abbreviate(result, 160));
             }
             if (recoveredRuns > 0) {
                 log.warn("TestRunnerAgent: recovered {} narrated `pr-test-run` call(s) from"
@@ -165,11 +166,6 @@ public class TestRunnerAgent {
         boolean xmlForm = lower.contains("<invoke") && lower.contains("<parameter");
         boolean toolCallTag = lower.contains("<tool_call>");
         return jsonForm || xmlForm || toolCallTag;
-    }
-
-    private static String abbreviate(String s) {
-        if (s == null) return "null";
-        return s.length() <= 160 ? s : s.substring(0, 160) + "…";
     }
 
     public record Result(int prTestRunInvocations,

@@ -6,6 +6,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DiffFileFilterTest {
@@ -41,18 +42,6 @@ class DiffFileFilterTest {
             """;
 
     @Test
-    void parsePatterns_splitsTrimsAndDropsBlanks() {
-        assertEquals(List.of("*.lock", "package-lock.json", "*.min.js"),
-                DiffFileFilter.parsePatterns(" *.lock , package-lock.json ,, *.min.js "));
-    }
-
-    @Test
-    void parsePatterns_emptyOrNull_returnsEmptyList() {
-        assertTrue(DiffFileFilter.parsePatterns(null).isEmpty());
-        assertTrue(DiffFileFilter.parsePatterns("   ").isEmpty());
-    }
-
-    @Test
     void filter_emptyPatterns_returnsDiffUnchanged() {
         String diff = LOCK + SRC;
         assertEquals(diff, DiffFileFilter.filter(diff, List.of()));
@@ -60,7 +49,7 @@ class DiffFileFilterTest {
 
     @Test
     void filter_nullDiff_returnsNull() {
-        assertEquals(null, DiffFileFilter.filter(null, List.of("*.lock")));
+        assertNull(DiffFileFilter.filter(null, List.of("*.lock")));
     }
 
     @Test

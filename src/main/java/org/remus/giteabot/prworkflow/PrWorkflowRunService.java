@@ -2,6 +2,7 @@ package org.remus.giteabot.prworkflow;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,7 +57,8 @@ public class PrWorkflowRunService {
             run.setStatus(PrWorkflowRunStatus.CANCELLED);
             run.setFinishedAt(now);
             String existing = run.getSummary() == null ? "" : run.getSummary();
-            run.setSummary(truncate(("Superseded by a newer run. " + existing).trim(), MAX_SUMMARY_CHARS));
+            run.setSummary(TextSupport.fitWithin(("Superseded by a newer run. " + existing).trim(),
+                    MAX_SUMMARY_CHARS, "..."));
         }
         runRepository.saveAll(active);
         log.debug("Cancelled {} prior run(s) for bot={} repo={}/{} pr=#{} workflow={}",
@@ -72,7 +74,7 @@ public class PrWorkflowRunService {
         step.setStepOrder(run.getSteps().size());
         step.setName(name == null ? "step" : name);
         step.setStatus(status == null ? "INFO" : status);
-        step.setLogExcerpt(truncate(logExcerpt, MAX_LOG_EXCERPT_CHARS));
+        step.setLogExcerpt(TextSupport.fitWithin(logExcerpt, MAX_LOG_EXCERPT_CHARS, "..."));
         run.getSteps().add(step);
         stepRepository.save(step);
         return run;
@@ -88,7 +90,7 @@ public class PrWorkflowRunService {
             return run;
         }
         run.setStatus(status);
-        run.setSummary(truncate(summary, MAX_SUMMARY_CHARS));
+        run.setSummary(TextSupport.fitWithin(summary, MAX_SUMMARY_CHARS, "..."));
         run.setFinishedAt(Instant.now());
         return runRepository.save(run);
     }
@@ -108,16 +110,6 @@ public class PrWorkflowRunService {
                 .map(PrWorkflowRun::getStatus)
                 .map(PrWorkflowRunStatus::isActive)
                 .orElse(false);
-    }
-
-    static String truncate(String value, int max) {
-        if (value == null) {
-            return null;
-        }
-        if (value.length() <= max) {
-            return value;
-        }
-        return value.substring(0, max - 3) + "...";
     }
 
     @Transactional
@@ -145,7 +137,7 @@ public class PrWorkflowRunService {
         }
         run.setStatus(PrWorkflowRunStatus.RUNNING);
         if (previewUrl != null && !previewUrl.isBlank()) {
-            run.setPreviewUrl(truncate(previewUrl, 2048));
+            run.setPreviewUrl(TextSupport.fitWithin(previewUrl, 2048, "..."));
         }
         return runRepository.save(run);
     }
@@ -157,7 +149,7 @@ public class PrWorkflowRunService {
         if (previewUrl == null || previewUrl.isBlank()) {
             return run;
         }
-        run.setPreviewUrl(truncate(previewUrl, 2048));
+        run.setPreviewUrl(TextSupport.fitWithin(previewUrl, 2048, "..."));
         return runRepository.save(run);
     }
 

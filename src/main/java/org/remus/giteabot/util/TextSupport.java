@@ -1,7 +1,14 @@
 package org.remus.giteabot.util;
 
-/** Character-level helpers for text that is cut down to a budget. */
+import java.util.regex.Pattern;
+
+/** Character-level helpers for text that is cut down to a budget or flattened for display. */
 public final class TextSupport {
+
+    /** The single-character ellipsis most truncating callers append. */
+    public static final String ELLIPSIS = "…";
+
+    private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s+");
 
     private TextSupport() {
     }
@@ -23,5 +30,53 @@ public final class TextSupport {
         }
         int end = Character.isHighSurrogate(value.charAt(maxChars - 1)) ? maxChars - 1 : maxChars;
         return value.substring(0, end);
+    }
+
+    /** {@link #truncate(String, int, String)} without a marker: a plain cut, for bounded columns. */
+    public static String truncate(String value, int maxChars) {
+        return truncate(value, maxChars, "");
+    }
+
+    /** {@link #truncate(String, int, String)} with {@link #ELLIPSIS} as the marker. */
+    public static String abbreviate(String value, int maxChars) {
+        return truncate(value, maxChars, ELLIPSIS);
+    }
+
+    /**
+     * Keeps {@code value} as is when it has at most {@code maxChars} characters; otherwise cuts it to
+     * {@code maxChars} (see {@link #cutAtCodePoint}) and appends {@code suffix}, so the result can be
+     * longer than {@code maxChars} by the suffix. {@code null} stays {@code null}.
+     */
+    public static String truncate(String value, int maxChars, String suffix) {
+        if (value == null || value.length() <= maxChars) {
+            return value;
+        }
+        return cutAtCodePoint(value, maxChars) + suffix;
+    }
+
+    /**
+     * Like {@link #truncate}, but the suffix counts against the budget: the result never has more
+     * than {@code maxChars} characters, for values that land in a bounded column or field.
+     */
+    public static String fitWithin(String value, int maxChars, String suffix) {
+        if (value == null || value.length() <= maxChars) {
+            return value;
+        }
+        return cutAtCodePoint(value, maxChars - suffix.length()) + suffix;
+    }
+
+    /** Folds every whitespace run (line breaks included) into one space and strips the ends; {@code null} is "". */
+    public static String collapseWhitespace(String value) {
+        return value == null ? "" : WHITESPACE_RUN.matcher(value).replaceAll(" ").strip();
+    }
+
+    /** True for {@code null} and for strings of only whitespace. */
+    public static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    /** {@code value}, or "" for {@code null}. */
+    public static String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 }

@@ -1,15 +1,17 @@
 package org.remus.giteabot.prworkflow.deployment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.util.JsonNodes;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Objects;
 
 /**
  * Deployment strategy for projects that already auto-provision a per-PR
@@ -84,15 +86,15 @@ public class StaticPreviewUrlStrategy implements DeploymentStrategy {
             return DeploymentResult.rejected("Deployment target config is not valid JSON: " + e.getMessage());
         }
 
-        String healthcheckPath = textOr(config, CONFIG_HEALTHCHECK_PATH, "/");
+        String healthcheckPath = Objects.requireNonNullElse(JsonNodes.textOrNull(config, CONFIG_HEALTHCHECK_PATH), "/");
         if (healthcheckPath.isEmpty()) {
             // Operator opted out of the probe — trust the URL template.
             log.info("StaticPreviewUrlStrategy resolved preview URL {} for run id={} pr=#{} (no probe)",
                     previewUrl, request.run().getId(), request.prNumber());
             return DeploymentResult.ready(previewUrl, "{}");
         }
-        int expectedStatus = intOr(config, CONFIG_EXPECTED_STATUS, 200);
-        int intervalSeconds = Math.max(1, intOr(config, CONFIG_INTERVAL_SECONDS, 5));
+        int expectedStatus = JsonNodes.intOr(config, CONFIG_EXPECTED_STATUS, 200);
+        int intervalSeconds = Math.max(1, JsonNodes.intOr(config, CONFIG_INTERVAL_SECONDS, 5));
         int timeoutSeconds = Math.max(intervalSeconds, request.target().getTimeoutSeconds());
 
         String probeUrl = previewUrl + (healthcheckPath.startsWith("/") ? healthcheckPath : "/" + healthcheckPath);
@@ -109,7 +111,7 @@ public class StaticPreviewUrlStrategy implements DeploymentStrategy {
                 JsonNode extra = config.get(CONFIG_EXTRA_HEADERS);
                 if (extra != null && extra.isObject()) {
                     extra.properties().iterator().forEachRemaining(entry ->
-                            builder.header(entry.getKey(), entry.getValue().asText()));
+                            builder.header(entry.getKey(), entry.getValue().asString("")));
                 }
                 HttpResponse<Void> response = httpClient.send(builder.build(),
                         HttpResponse.BodyHandlers.discarding());
@@ -136,16 +138,6 @@ public class StaticPreviewUrlStrategy implements DeploymentStrategy {
         return DeploymentResult.failed(
                 "Preview URL " + probeUrl + " did not become ready within " + timeoutSeconds + "s",
                 "{}");
-    }
-
-    private static String textOr(JsonNode node, String field, String fallback) {
-        JsonNode v = node == null ? null : node.get(field);
-        return (v == null || v.isNull()) ? fallback : v.asText();
-    }
-
-    private static int intOr(JsonNode node, String field, int fallback) {
-        JsonNode v = node == null ? null : node.get(field);
-        return (v == null || v.isNull() || !v.canConvertToInt()) ? fallback : v.asInt();
     }
 
     /** Test seam so unit tests can avoid real sleeps. */
