@@ -380,4 +380,11 @@ class ToolCatalogTest {
         assertThat(configured.missingConfiguration("upload-file"))
                 .contains("agent.file-transfer.upload.allowed-paths");
     }
+
+    @Test
+    void yarnHasADescriptionOfItsOwn() {
+        assertThat(catalog.describeFor(ToolCatalog.Role.CODING, "yarn"))
+                .hasValueSatisfying(description -> assertThat(description).contains("Yarn"));
+    }
+
 }

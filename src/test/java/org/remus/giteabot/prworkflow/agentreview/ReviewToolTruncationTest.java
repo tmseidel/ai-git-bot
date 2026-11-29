@@ -4,8 +4,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.remus.giteabot.agent.packagemanager.PackageManagerDetector;
-import org.remus.giteabot.agent.packagemanager.YarnCommandBuilder;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.issueimpl.AiResponseParser;
 import org.remus.giteabot.agent.loop.AgentRunContext;
@@ -15,6 +13,7 @@ import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.validation.ToolExecutionService;
+import org.remus.giteabot.agent.validation.ToolExecutionServices;
 import org.remus.giteabot.ai.ChatTurn;
 import org.remus.giteabot.ai.StopReason;
 import org.remus.giteabot.ai.ToolCall;
@@ -46,8 +45,7 @@ class ReviewToolTruncationTest {
         Files.writeString(workspace.resolve("Content.txt"), truncated ? "x".repeat(11_000) : "complete content");
         AgentConfigProperties config = new AgentConfigProperties();
         ToolCatalog catalog = new ToolCatalog(config);
-        ToolExecutionService tools = new ToolExecutionService(config, catalog,
-                new PackageManagerDetector(), new YarnCommandBuilder(config), new org.remus.giteabot.agent.filetransfer.FileTransferService(config));
+        ToolExecutionService tools = ToolExecutionServices.create(config, catalog);
         Set<String> allowed = Set.of("cat");
         AgentToolRouter router = new AgentToolRouter(tools, catalog, null, null, McpToolCatalog.empty(),
                 null, allowed, null);

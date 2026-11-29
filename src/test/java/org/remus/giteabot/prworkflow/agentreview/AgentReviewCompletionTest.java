@@ -12,14 +12,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.agent.loop.AgentRunContext;
-import org.remus.giteabot.agent.packagemanager.PackageManagerDetector;
-import org.remus.giteabot.agent.packagemanager.YarnCommandBuilder;
 import org.remus.giteabot.agent.session.AgentSessionRepository;
 import org.remus.giteabot.agent.session.AgentSessionService;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.validation.PullRequestWorkspaceMode;
 import org.remus.giteabot.agent.validation.ToolExecutionService;
+import org.remus.giteabot.agent.validation.ToolExecutionServices;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.WorkspaceService;
@@ -278,8 +277,7 @@ class AgentReviewCompletionTest {
                 new AgentReviewContext(platform, aiClient, "Review the change.",
                         null, null, Set.of("pr-diff"), 200_000),
                 new AgentSessionService(mock(AgentSessionRepository.class)),
-                new ToolExecutionService(config, catalog, new PackageManagerDetector(),
-                        new YarnCommandBuilder(config), new org.remus.giteabot.agent.filetransfer.FileTransferService(config)), catalog, workspaceService,
+                ToolExecutionServices.create(config, catalog), catalog, workspaceService,
                 config, null, bot, eventHooks, null, reviewService, submissionExecutor, snapshotService,
                 new org.remus.giteabot.review.structured.ReviewLookupToolExecutor(
                         new org.remus.giteabot.review.structured.PublishedReviewLookup(

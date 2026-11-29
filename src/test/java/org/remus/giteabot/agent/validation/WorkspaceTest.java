@@ -437,4 +437,45 @@ class WorkspaceTest {
             throw new IllegalStateException(e);
         }
     }
+
+    // ---- resolve --------------------------------------------------------
+
+    @Test
+    void resolve_returnsTheNormalizedPathInsideTheCheckout() throws IOException {
+        Path resolved = Workspace.unmanaged(tempDir).resolve("src/./main/App.java");
+
+        assertThat(resolved).isEqualTo(tempDir.toAbsolutePath().normalize().resolve("src/main/App.java"));
+    }
+
+    @Test
+    void resolve_rejectsEscapesAsIoException() {
+        Workspace workspace = Workspace.unmanaged(tempDir);
+
+        assertThatThrownBy(() -> workspace.resolve("../outside.txt"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("traversal");
+        assertThatThrownBy(() -> workspace.resolve("/etc/passwd"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("must be relative");
+        assertThatThrownBy(() -> workspace.resolve(" "))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("must not be blank");
+    }
+
+    @Test
+    void resolve_rejectsGitInternalsInAnyCase() {
+        Workspace workspace = Workspace.unmanaged(tempDir);
+
+        assertThatThrownBy(() -> workspace.resolve(".git/config"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("Access to .git internals is not allowed");
+        assertThatThrownBy(() -> workspace.resolve("sub/.GIT/HEAD"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("Access to .git internals is not allowed");
+    }
+
+    @Test
+    void resolve_rejectsAPathThroughASymlinkedDirectory() throws IOException {
+        Path checkout = Files.createDirectories(tempDir.resolve("checkout"));
+        Path outside = Files.createDirectories(tempDir.resolve("outside"));
+        Files.createSymbolicLink(checkout.resolve("linked"), outside);
+
+        assertThatThrownBy(() -> Workspace.unmanaged(checkout).resolve("linked/secret.txt"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("symlinked directory");
+    }
 }
