@@ -3,6 +3,8 @@ package org.remus.giteabot.agent.tools.builtin.context;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.remus.giteabot.agent.tools.builtin.ToolCommandRunner;
 import org.remus.giteabot.agent.validation.PathRejectedException;
 import org.remus.giteabot.agent.validation.ToolResult;
@@ -113,16 +115,10 @@ class CtagsSignaturesToolTest {
         assertThat(result).contains("more signature(s) omitted");
     }
 
-    @Test
-    void formatCtagsSignatures_emptyOutputReturnsPlaceholder() {
-        String result = CtagsSignaturesTool.formatCtagsSignatures("Empty.java", "", 100);
-
-        assertThat(result).contains("No classes or methods detected");
-    }
-
-    @Test
-    void formatCtagsSignatures_nullOutputReturnsPlaceholder() {
-        String result = CtagsSignaturesTool.formatCtagsSignatures("NullFile.java", null, 100);
+    @ParameterizedTest
+    @NullAndEmptySource
+    void formatCtagsSignatures_noOutputReturnsPlaceholder(String ctagsJson) {
+        String result = CtagsSignaturesTool.formatCtagsSignatures("Empty.java", ctagsJson, 100);
 
         assertThat(result).contains("No classes or methods detected");
     }
