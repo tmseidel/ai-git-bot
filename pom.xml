@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.9</version>
+        <version>4.1.3</version>
         <relativePath/>
     </parent>
 
@@ -259,6 +259,13 @@
                                         <include>org.projectlombok:lombok</include>
                                     </includes>
                                     <message>A new direct dependency was added to pom.xml. Any dependency changes must be explicitly whitelisted in the enforcer configuration.</message>
+                                </bannedDependencies>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>com.fasterxml.jackson.core:jackson-databind</exclude>
+                                    </excludes>
+                                    <message>Jackson 2 is banned; use Jackson 3 (tools.jackson).</message>
                                 </bannedDependencies>
                             </rules>
                             <fail>true</fail>

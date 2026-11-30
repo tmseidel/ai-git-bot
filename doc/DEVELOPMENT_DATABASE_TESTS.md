@@ -8,7 +8,7 @@ It checks Flyway validation and migration replay, validates all current JPA
 entities with Hibernate (`validate`, never schema generation), and proves a real
 JPA commit/reload/rollback. No application context, SSH setup or provider calls run.
 
-JPA validation derives naming defaults from the pinned Spring Boot 4.0.5
+JPA validation derives naming defaults from Spring Boot's
 `HibernateProperties`: `PhysicalNamingStrategySnakeCaseImpl` (the same physical
 strategy previously set explicitly) and `SpringImplicitNamingStrategy`. The
 fixture intentionally auto-detects and asserts the dialect of each actual engine:
