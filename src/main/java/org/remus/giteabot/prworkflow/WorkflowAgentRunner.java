@@ -112,7 +112,7 @@ public final class WorkflowAgentRunner {
      * @param toolInvocations   every tool that was dispatched, in order
      * @param rounds            number of round-trips actually consumed
      * @param budgetExhausted   {@code true} when the loop hit {@link #maxRounds} without a
-     *                          text-only assistant turn, or the AI call failed
+     *                          text-only assistant turn
      */
     public record Result(String lastAssistantText,
                          List<ToolInvocation> toolInvocations,
@@ -129,10 +129,11 @@ public final class WorkflowAgentRunner {
     }
 
     /**
-     * Runs the loop. Returns when the model produces a text-only turn (final answer), the loop runs
-     * out of rounds, or the AI client throws. The exception path returns a {@link Result} flagged
-     * as {@code budgetExhausted=true} so callers can surface it as a graceful "agent failed"
-     * outcome without crashing the workflow.
+     * Runs the loop. Returns when the model produces a text-only turn (final answer) or the loop
+     * runs out of rounds.
+     *
+     * @throws RuntimeException when an AI call fails (after the retries): the workflow fails
+     *         instead of mistaking the failure for an agent with nothing to do
      */
     public Result run(String initialUserMessage) {
         ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, toolDescriptors);
@@ -142,13 +143,7 @@ public final class WorkflowAgentRunner {
         String lastAssistantText = "";
 
         for (int round = 1; round <= maxRounds; round++) {
-            ChatTurn turn;
-            try {
-                turn = callAiWithRetry(history, currentMessage, mode);
-            } catch (RuntimeException e) {
-                log.warn("[{}] AI call failed in round {}: {}", agentLabel, round, e.getMessage(), e);
-                return new Result(lastAssistantText, invocations, round - 1, true);
-            }
+            ChatTurn turn = callAiWithRetry(history, currentMessage, mode);
             lastAssistantText = turn.assistantText() == null ? "" : turn.assistantText();
             log.debug("[{}] round {}/{}: assistantTextLen={} toolCalls={} stopReason={}",
                     agentLabel, round, maxRounds,

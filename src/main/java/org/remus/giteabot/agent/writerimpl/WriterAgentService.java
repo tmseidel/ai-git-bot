@@ -176,9 +176,10 @@ public class WriterAgentService {
             log.info("Writer session was created concurrently for issue #{} in {}/{}", issueNumber, owner, repo);
         } catch (Exception e) {
             log.error("Writer failed while handling assignment for issue #{} in {}/{}: {}",
-                    issueNumber, owner, repo, e.getMessage(), e);
+                    issueNumber, owner, repo, e.getMessage());
             handleWriterFailure(session, owner, repo, issueNumber,
                     AgentSession.AgentSessionStatus.FAILED, e);
+            throw e;
         }
     }
 
@@ -245,9 +246,10 @@ public class WriterAgentService {
             }
         } catch (Exception e) {
             log.error("Writer failed while handling follow-up for issue #{} in {}/{}: {}",
-                    issueNumber, owner, repo, e.getMessage(), e);
+                    issueNumber, owner, repo, e.getMessage());
             handleWriterFailure(session, owner, repo, issueNumber,
                     AgentSession.AgentSessionStatus.IN_PROGRESS, e);
+            throw e;
         }
     }
 

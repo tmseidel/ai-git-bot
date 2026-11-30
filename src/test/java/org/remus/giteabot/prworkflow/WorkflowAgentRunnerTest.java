@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -111,15 +112,16 @@ class WorkflowAgentRunnerTest {
         verify(ai, times(2)).chat(anyList(), eq("go"), any(), isNull(), any());
     }
 
+    /**
+     * A failed AI call (after the provider retries) ends the run with the error, so the workflow
+     * fails instead of taking the agent for one that had nothing to do (#633).
+     */
     @Test
-    void aiFailure_endsTheRunAsExhaustedWithoutCountingTheRound() {
+    void aiFailure_isPassedOn() {
         when(ai.chat(anyList(), any(), any(), isNull(), any())).thenThrow(new IllegalStateException("down"));
 
-        WorkflowAgentRunner.Result result = runner(5).run("go");
-
-        assertThat(result.budgetExhausted()).isTrue();
-        assertThat(result.rounds()).isZero();
-        assertThat(result.toolInvocations()).isEmpty();
+        assertThatThrownBy(() -> runner(5).run("go")).hasMessage("down");
+        assertThat(dispatched).isEmpty();
     }
 
     @Test
