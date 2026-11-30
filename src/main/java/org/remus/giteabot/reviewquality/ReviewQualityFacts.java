@@ -11,7 +11,7 @@ import java.util.Map;
 
 /**
  * The stored facts one Review quality page is computed from, read by {@link ReviewQualityLoader} in
- * a fixed number of queries and aggregated by {@link ReviewQualityCalculator}.
+ * a fixed number of queries and aggregated by {@link ReviewQualityFigures}.
  */
 public final class ReviewQualityFacts {
 
