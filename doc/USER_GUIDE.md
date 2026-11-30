@@ -995,3 +995,11 @@ Providers occasionally refuse a request because they are overloaded — Google a
 | `AI_RETRY_MAX_DELAY` | `60s` | Upper bound for a single wait, including one requested by a `Retry-After` header |
 | `AI_RETRY_JITTER` | `0.2` | Relative random spread per wait (`0.2` = ±20%) |
 | `AI_RETRY_NOTICE_COOLDOWN` | `5m` | Minimum gap between two "retry scheduled" comments in one run |
+
+### Concurrency (Virtual Threads)
+
+Webhook events (reviews, comments, issue workflows), scheduled jobs and HTTP requests run on Java virtual threads. Every event starts right away instead of waiting for one of a fixed number of worker threads, so a burst of pull requests no longer queues reviews behind each other. A workflow spends most of its time waiting for the AI provider or the git host, and a waiting virtual thread does not occupy an operating-system thread.
+
+Because events are no longer queued behind a thread pool, the AI provider sees as many parallel requests as there are running workflows. To stay within a provider's rate limits, cap them per AI integration with the [Parallel worker limit](#parallel-worker-limit); jobs waiting for a free slot only hold a virtual thread.
+
+Set [`VIRTUAL_THREADS_ENABLED`](DEPLOYMENT.md#concurrency-optional) to `false` to fall back to Spring Boot's thread pools.

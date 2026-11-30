@@ -35,7 +35,7 @@ import java.util.function.Supplier;
  * included, is one attempt reported to the {@link AiAuditRecorder} with its outcome.</p>
  *
  * <p>The wait happens in place on the calling thread. Workflow webhooks run on
- * virtual threads, so a bounded backoff does not occupy an OS thread; the
+ * virtual threads by default, so a bounded backoff does not occupy an OS thread; the
  * affected run simply takes longer. Every other failure — authentication,
  * prompt-too-long, malformed payloads — is rethrown immediately, because those
  * are handled (or not retried) elsewhere.</p>

@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  * behind the limit is visible on the workflow runs page. A job that gets a slot right away is not
  * reported. Both reports are made outside the gate's lock.</p>
  *
- * <p>Because the affected work is dispatched on virtual threads (the
+ * <p>Because the affected work runs on virtual threads by default (the
  * {@code @Async} webhook entrypoints in {@code BotWebhookService}), waiting on a
  * slot costs one cheap thread, not a platform-thread-pool slot.</p>
  *

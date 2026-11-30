@@ -63,3 +63,16 @@ What to check:
   matching files at any depth.
 - Patterns that are now invalid (an unclosed `[` or `{`, a stray `}`) are ignored with a warning
   in the log.
+
+## Webhook events, scheduled jobs and HTTP requests run on virtual threads
+
+From 1.34, webhook events, scheduled jobs and HTTP requests run on Java virtual threads
+(`VIRTUAL_THREADS_ENABLED`, default `true`). A burst of events no longer waits for one of
+Spring Boot's 8 async threads: every event starts its workflow right away, and only the AI
+integration's [parallel worker limit](USER_GUIDE.md#parallel-worker-limit) holds it back. See
+[Concurrency](DEPLOYMENT.md#concurrency-optional).
+
+| Who | What to do |
+|---|---|
+| Everyone | Check the parallel worker limit of your AI integrations. At its default `0` nothing caps how many workflows run at once, so a burst of events reaches the database and the AI provider in full. |
+| Deployments that tuned the async thread pool (`SPRING_TASK_EXECUTION_POOL_*`) | These settings no longer apply. Set `VIRTUAL_THREADS_ENABLED=false` to keep Spring Boot's thread pools. |
