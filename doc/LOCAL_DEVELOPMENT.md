@@ -11,6 +11,9 @@ This guide covers building, testing, and running AI-Git-Bot locally for developm
   when using SSH Git transport in native or executable-JAR runs. The official
   Docker image includes them through `openssh-client`.
 - **Git 2.43 or later**
+- **ripgrep** (`rg`) on `PATH` for the agents' `rg` search tool in native or
+  executable-JAR runs, e.g. `apt install ripgrep` or `brew install ripgrep`.
+  The official Docker image includes it. Without it, `SearchToolTest` is skipped.
 
 ## Developing on Windows
 

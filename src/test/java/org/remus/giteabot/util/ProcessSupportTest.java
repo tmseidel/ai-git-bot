@@ -168,4 +168,10 @@ class ProcessSupportTest {
             System.out.print("€€€€");
         }
     }
+
+    @Test
+    void isOnPath_findsExecutablesOnThePathOnly() {
+        assertThat(ProcessSupport.isOnPath("sh")).isTrue();
+        assertThat(ProcessSupport.isOnPath("no-such-binary-" + System.nanoTime())).isFalse();
+    }
 }

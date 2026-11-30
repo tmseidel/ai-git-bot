@@ -1,9 +1,12 @@
 package org.remus.giteabot.util;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +35,24 @@ public final class ProcessSupport {
             "GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "SSL_CERT_FILE", "SSL_CERT_DIR");
 
     private ProcessSupport() {
+    }
+
+    /**
+     * Whether {@code command} is an executable in a directory of the {@code PATH}, which the scrubbed child
+     * environment keeps. Check this before running a command: {@link #run} starts it through {@code setsid},
+     * so a missing binary is not an {@link IOException} but a failed run.
+     */
+    public static boolean isOnPath(String command) {
+        String path = System.getenv("PATH");
+        if (path == null || path.isBlank()) {
+            return false;
+        }
+        for (String directory : path.split(File.pathSeparator)) {
+            if (!directory.isBlank() && Files.isExecutable(Path.of(directory, command))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Captured result of a process whose combined output was drained asynchronously. */

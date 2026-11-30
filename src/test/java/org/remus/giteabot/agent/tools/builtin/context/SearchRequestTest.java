@@ -3,7 +3,6 @@ package org.remus.giteabot.agent.tools.builtin.context;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,8 +29,7 @@ class SearchRequestTest {
 
         assertThat(request.patternText()).isEqualTo("needle");
         assertThat(request.paths()).containsExactly("src");
-        assertThat(request.caseInsensitive()).isTrue();
-        assertThat(request.regexFlags()).isEqualTo(Pattern.CASE_INSENSITIVE);
+        assertThat(request.matchOptions()).containsExactly("--ignore-case");
         assertThat(request.filesOnly()).isTrue();
         assertThat(request.fixedString()).isTrue();
     }
@@ -40,16 +38,16 @@ class SearchRequestTest {
     void withExplicitPatternsEveryPositionalIsAPathAndThePatternsAreOred() {
         SearchRequest request = SearchRequest.parse(List.of("-e", "foo", "src", "--regexp=bar"));
 
-        assertThat(request.patternText()).isEqualTo("(?:foo)|(?:bar)");
+        assertThat(request.patterns()).containsExactly("foo", "bar");
         assertThat(request.paths()).containsExactly("src");
     }
 
     @Test
-    void severalFixedStringPatternsAreQuotedOnceIntoOneRegex() {
+    void severalFixedStringPatternsStayLiteralEach() {
         SearchRequest request = SearchRequest.parse(List.of("-F", "-e", "a.b", "-e", "c+d"));
 
-        assertThat(request.patternText()).isEqualTo(Pattern.quote("a.b") + "|" + Pattern.quote("c+d"));
-        assertThat(request.fixedString()).isFalse();
+        assertThat(request.patterns()).containsExactly("a.b", "c+d");
+        assertThat(request.fixedString()).isTrue();
     }
 
     @Test
@@ -95,7 +93,7 @@ class SearchRequestTest {
         SearchRequest combined = SearchRequest.parse(List.of("-ig", "*.java", "hello"));
         SearchRequest grepInclude = SearchRequest.parse(List.of("--include", "*.txt", "hello"));
 
-        assertThat(combined.caseInsensitive()).isTrue();
+        assertThat(combined.matchOptions()).containsExactly("--ignore-case");
         assertThat(combined.includeGlobs()).containsExactly("*.java");
         assertThat(combined.patternText()).isEqualTo("hello");
         assertThat(grepInclude.includeGlobs()).containsExactly("*.txt");
@@ -121,16 +119,18 @@ class SearchRequestTest {
         SearchRequest request = SearchRequest.parse(List.of("-rnHE", "--no-heading", "--color=never", "x"));
 
         assertThat(request.patternText()).isEqualTo("x");
-        assertThat(request.caseInsensitive()).isFalse();
+        assertThat(request.matchOptions()).isEmpty();
     }
 
     @Test
     void unsupportedFlagsFailWithTheSupportedList() {
-        assertThatThrownBy(() -> SearchRequest.parse(List.of("-v", "x")))
-                .hasMessageStartingWith("Unsupported flag -v.")
+        assertThatThrownBy(() -> SearchRequest.parse(List.of("-z", "x")))
+                .hasMessageStartingWith("Unsupported flag -z.")
                 .hasMessageContaining(SearchRequest.SEARCH_SUPPORTED_FLAGS);
-        assertThatThrownBy(() -> SearchRequest.parse(List.of("--word-regexp", "x")))
-                .hasMessageStartingWith("Unsupported option --word-regexp.");
+        assertThatThrownBy(() -> SearchRequest.parse(List.of("--pre=cat", "x")))
+                .hasMessageStartingWith("Unsupported option --pre.");
+        assertThatThrownBy(() -> SearchRequest.parse(List.of("--search-zip", "x")))
+                .hasMessageStartingWith("Unsupported option --search-zip.");
     }
 
     @Test
@@ -155,5 +155,43 @@ class SearchRequestTest {
 
         assertThat(request.patternText()).isEqualTo("x");
         assertThat(request.paths()).containsExactly(".");
+    }
+
+    @Test
+    void nativeMatchFlagsPassThroughInOrderAsLongOptions() {
+        SearchRequest request = SearchRequest.parse(List.of("-iwv", "-x", "--smart-case", "-s", "-P", "-o",
+                "-t", "java", "--type-not=js", "x"));
+
+        assertThat(request.matchOptions()).containsExactly("--ignore-case", "--word-regexp", "--invert-match",
+                "--line-regexp", "--smart-case", "--case-sensitive", "--pcre2", "--only-matching",
+                "--type", "java", "--type-not", "js");
+    }
+
+    @Test
+    void countAndMaxCountAreParsedAndMaxCountIsClamped() {
+        SearchRequest request = SearchRequest.parse(List.of("-c", "-m", "3", "x"));
+
+        assertThat(request.count()).isTrue();
+        assertThat(request.maxCount()).isEqualTo(3);
+        assertThat(SearchRequest.parse(List.of("x")).maxCount()).isNull();
+        assertThat(SearchRequest.parse(List.of("--max-count=99999", "x")).maxCount())
+                .isEqualTo(SearchRequest.MAX_COUNT_LIMIT);
+        assertThatThrownBy(() -> SearchRequest.parse(List.of("-m", "lots", "x")))
+                .hasMessageStartingWith("-m needs a non-negative number, got 'lots'.");
+    }
+
+    @Test
+    void aTypeMustBeAPlainTypeName() {
+        assertThatThrownBy(() -> SearchRequest.parse(List.of("-t", "java;rm", "x")))
+                .hasMessageStartingWith("-t needs a file type name such as java, got 'java;rm'.");
+    }
+
+    @Test
+    void noIgnoreHasShortAndLongForms() {
+        assertThat(SearchRequest.parse(List.of("needle")).noIgnore()).isFalse();
+        assertThat(SearchRequest.parse(List.of("-u", "needle")).noIgnore()).isTrue();
+        assertThat(SearchRequest.parse(List.of("-uu", "needle")).noIgnore()).isTrue();
+        assertThat(SearchRequest.parse(List.of("--no-ignore", "needle")).noIgnore()).isTrue();
+        assertThat(SearchRequest.parse(List.of("--unrestricted", "needle")).noIgnore()).isTrue();
     }
 }
