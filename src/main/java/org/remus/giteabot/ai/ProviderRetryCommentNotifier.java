@@ -66,24 +66,35 @@ public class ProviderRetryCommentNotifier implements ProviderRetryNotifier {
         return """
                 ⏳ **AI Git Bot — automatic retry scheduled**
 
-                The AI provider is temporarily unavailable, so this workflow is paused while the bot retries.
+                The AI provider is temporarily unavailable or rate-limited, so this workflow is paused while the bot retries.
 
                 - Next attempt **%d of %d** at **%s** (in %ds)
-                - Backoff between attempts: %s
+                - %s
                 - Provider error: `%s`
 
                 _Workflow: `%s`_
                 """.formatted(
                 event.attempt() + 1, event.maxAttempts(), TIMESTAMP.format(next),
-                delaySeconds(event.delay()), schedule(event.plannedDelays()),
+                delaySeconds(event.delay()), waitOrigin(event),
                 snippet(event.error()), notice.label());
+    }
+
+    /**
+     * Where the wait comes from. After a {@code Retry-After} header the backoff plan does not
+     * apply — every later wait follows the provider's next header as well — so the notice names the
+     * provider's request instead of showing a plan that will not be used.
+     */
+    private static String waitOrigin(Event event) {
+        return event.providerRequestedDelay()
+                ? "Wait requested by the provider (`Retry-After`)"
+                : "Backoff between attempts: " + schedule(event.plannedDelays());
     }
 
     private String exhaustedBody(AiRetryContext.Notice notice, Event event) {
         return """
                 ⚠️ **AI Git Bot — automatic retries exhausted**
 
-                The AI provider stayed unavailable across **%d attempts** (backoff: %s). Last failure at **%s**.
+                The AI provider stayed unavailable or rate-limited across **%d attempts** (waits: %s). Last failure at **%s**.
 
                 ```
                 %s

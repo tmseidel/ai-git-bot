@@ -24,10 +24,13 @@ public interface ProviderRetryNotifier {
      * @param maxAttempts   configured attempt budget
      * @param delay         wait before the next attempt; {@code null} when the budget is exhausted
      * @param nextAttemptAt when the next attempt starts; {@code null} when the budget is exhausted
-     * @param plannedDelays the un-jittered backoff plan, length {@code maxAttempts - 1}
+     * @param plannedDelays the un-jittered backoff plan, length {@code maxAttempts - 1}; an entry
+     *                      whose wait a {@code Retry-After} header decided holds that wait instead
      * @param error         the provider failure that triggered the retry
+     * @param providerRequestedDelay {@code true} when {@code delay} follows the provider's
+     *                      {@code Retry-After} header rather than the backoff plan
      */
     record Event(int attempt, int maxAttempts, Duration delay, Instant nextAttemptAt,
-                 List<Duration> plannedDelays, Throwable error) {
+                 List<Duration> plannedDelays, Throwable error, boolean providerRequestedDelay) {
     }
 }
