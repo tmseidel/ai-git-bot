@@ -31,6 +31,14 @@ public final class ReviewUiViews {
             return (int) Math.max(1, (total + pageSize - 1) / pageSize);
         }
 
+        public boolean hasPrevious() {
+            return page > 1;
+        }
+
+        public boolean hasNext() {
+            return page < pages();
+        }
+
         /**
          * The rows of the 0-based page {@code pageIndex} of {@code rows}; empty past the last page,
          * however large the index (computed in {@code long}, so it cannot overflow).
@@ -108,6 +116,9 @@ public final class ReviewUiViews {
             return summary.repoOwner() + "/" + summary.repoName();
         }
 
+        public boolean needsAttention() {
+            return ReviewUiQueryService.needsAttention(summary);
+        }
     }
 
     /** One review a lesson revision was supplied to. */
