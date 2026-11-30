@@ -3,6 +3,8 @@ package org.remus.giteabot.agent.tools.builtin.context;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.remus.giteabot.agent.tools.builtin.ToolCommandRunner;
 import org.remus.giteabot.agent.validation.PathRejectedException;
 import org.remus.giteabot.agent.validation.ToolResult;
@@ -38,11 +40,9 @@ class CtagsDepsToolTest {
 
         String result = CtagsDepsTool.formatCtagsDependencies("BotService.java", ctagsJson);
 
-        assertThat(result).contains("\"file\":\"BotService.java\"");
-        assertThat(result).contains("\"declared_namespace_or_package\":\"org.remus.giteabot.admin\"");
-        assertThat(result).contains("\"java.util.List\"");
-        assertThat(result).contains("\"org.remus.giteabot.admin.Bot\"");
-        assertThat(result).contains("\"lombok.RequiredArgsConstructor\"");
+        assertThat(result).isEqualTo("{\"file\":\"BotService.java\","
+                + "\"declared_namespace_or_package\":\"org.remus.giteabot.admin\","
+                + "\"dependencies\":[\"java.util.List\",\"org.remus.giteabot.admin.Bot\",\"lombok.RequiredArgsConstructor\"]}");
     }
 
     @Test
@@ -53,9 +53,8 @@ class CtagsDepsToolTest {
 
         String result = CtagsDepsTool.formatCtagsDependencies("Simple.java", ctagsJson);
 
-        assertThat(result).contains("\"file\":\"Simple.java\"");
-        assertThat(result).contains("\"declared_namespace_or_package\":\"org.example\"");
-        assertThat(result).contains("\"dependencies\":[]");
+        assertThat(result).isEqualTo(
+                "{\"file\":\"Simple.java\",\"declared_namespace_or_package\":\"org.example\",\"dependencies\":[]}");
     }
 
     @Test
@@ -69,27 +68,33 @@ class CtagsDepsToolTest {
 
         String result = CtagsDepsTool.formatCtagsDependencies("App.tsx", ctagsJson);
 
-        assertThat(result).contains("\"declared_namespace_or_package\":\"none\"");
-        assertThat(result).contains("\"react\"");
-        assertThat(result).contains("\"./useAuth\"");
+        assertThat(result).isEqualTo("{\"file\":\"App.tsx\",\"declared_namespace_or_package\":\"none\","
+                + "\"dependencies\":[\"react\",\"./useAuth\"]}");
     }
 
     @Test
-    void formatCtagsDependencies_emptyOutput() {
-        String result = CtagsDepsTool.formatCtagsDependencies("Empty.java", "");
+    void formatCtagsDependencies_escapesSpecialCharactersRoundTrip() {
+        // A name with a backslash, a quote and a control character: ctags escapes them,
+        // the reader must unescape them and the output must escape them again.
+        String ctagsJson = """
+                {"_type":"tag", "name":"dir\\\\sub\\"q\\u0001.h", "kind":"header", "extras":"reference"}
+                """;
 
-        assertThat(result).contains("\"file\":\"Empty.java\"");
-        assertThat(result).contains("\"declared_namespace_or_package\":\"none\"");
-        assertThat(result).contains("\"dependencies\":[]");
+        String result = CtagsDepsTool.formatCtagsDependencies("x.c", ctagsJson);
+
+        assertThat(result).isEqualTo("{\"file\":\"x.c\",\"declared_namespace_or_package\":\"none\","
+                + "\"dependencies\":[\"dir\\\\sub\\\"q\\u0001.h\"]}");
+        assertThat(CtagsJson.parse(result).get("dependencies").get(0).asString())
+                .isEqualTo("dir\\sub\"q\u0001.h");
     }
 
-    @Test
-    void formatCtagsDependencies_nullOutput() {
-        String result = CtagsDepsTool.formatCtagsDependencies("NullFile.java", null);
+    @ParameterizedTest
+    @NullAndEmptySource
+    void formatCtagsDependencies_noOutput(String ctagsJson) {
+        String result = CtagsDepsTool.formatCtagsDependencies("Empty.java", ctagsJson);
 
-        assertThat(result).contains("\"file\":\"NullFile.java\"");
-        assertThat(result).contains("\"declared_namespace_or_package\":\"none\"");
-        assertThat(result).contains("\"dependencies\":[]");
+        assertThat(result).isEqualTo(
+                "{\"file\":\"Empty.java\",\"declared_namespace_or_package\":\"none\",\"dependencies\":[]}");
     }
 
     @Test

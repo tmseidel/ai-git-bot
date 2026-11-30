@@ -8,6 +8,8 @@ import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.File;
 import java.io.IOException;
@@ -67,57 +69,32 @@ public class CtagsDepsTool implements WorkspaceTool {
         List<String> deps = new ArrayList<>();
         String namespace = null;
 
-        if (ctagsJsonOutput != null && !ctagsJsonOutput.isBlank()) {
-            for (String line : ctagsJsonOutput.split("\n")) {
-                line = line.strip();
-                if (line.isEmpty()) continue;
-                String name = CtagsJson.field(line, "name");
-                String kind = CtagsJson.field(line, "kind");
-                if (name == null || kind == null) continue;
-                String kindLower = kind.toLowerCase();
-                // ctags tags imports/includes with extras=reference.
-                // This is the reliable cross-language signal — the kind
-                // letter alone is ambiguous (e.g. Java emits kind=package
-                // for both "package com.foo" and "import com.foo.Bar").
-                String extras = CtagsJson.field(line, "extras");
-                boolean isReference = extras != null && extras.contains("reference");
-                if (isReference) {
-                    deps.add(name);
-                } else if ("namespace".equals(kindLower) || "package".equals(kindLower)
-                        || "module".equals(kindLower)) {
-                    if (namespace == null) {
-                        namespace = name;
-                    }
+        for (JsonNode tag : CtagsJson.tags(ctagsJsonOutput)) {
+            String name = CtagsJson.field(tag, "name");
+            String kind = CtagsJson.field(tag, "kind");
+            if (name == null || kind == null) continue;
+            String kindLower = kind.toLowerCase();
+            // ctags tags imports/includes with extras=reference.
+            // This is the reliable cross-language signal — the kind
+            // letter alone is ambiguous (e.g. Java emits kind=package
+            // for both "package com.foo" and "import com.foo.Bar").
+            String extras = CtagsJson.field(tag, "extras");
+            boolean isReference = extras != null && extras.contains("reference");
+            if (isReference) {
+                deps.add(name);
+            } else if ("namespace".equals(kindLower) || "package".equals(kindLower)
+                    || "module".equals(kindLower)) {
+                if (namespace == null) {
+                    namespace = name;
                 }
             }
         }
 
         // Compact single-line JSON (not pretty-printed — the AI doesn't care)
-        StringBuilder json = new StringBuilder();
-        json.append("{\"file\":\"").append(escapeJson(fileName)).append("\"");
-        json.append(",\"declared_namespace_or_package\":\"").append(
-                namespace != null ? escapeJson(namespace) : "none").append("\"");
-        json.append(",\"dependencies\":[");
-        for (int i = 0; i < deps.size(); i++) {
-            if (i > 0) json.append(",");
-            json.append("\"").append(escapeJson(deps.get(i))).append("\"");
-        }
-        json.append("]}");
+        ObjectNode json = CtagsJson.newObject();
+        json.put("file", fileName);
+        json.put("declared_namespace_or_package", namespace != null ? namespace : "none");
+        deps.forEach(json.putArray("dependencies")::add);
         return json.toString();
-    }
-
-    private static String escapeJson(String s) {
-        StringBuilder sb = new StringBuilder(s.length() + 4);
-        for (char c : s.toCharArray()) {
-            switch (c) {
-                case '"' -> sb.append("\\\"");
-                case '\\' -> sb.append("\\\\");
-                case '\n' -> sb.append("\\n");
-                case '\r' -> sb.append("\\r");
-                case '\t' -> sb.append("\\t");
-                default -> sb.append(c);
-            }
-        }
-        return sb.toString();
     }
 }

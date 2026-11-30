@@ -8,6 +8,7 @@ import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.util.NumberSupport;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 import java.io.File;
 import java.io.IOException;
@@ -75,10 +76,8 @@ public class CtagsSignaturesTool implements WorkspaceTool {
         }
 
         List<CtagsTag> tags = new ArrayList<>();
-        for (String line : ctagsJsonOutput.split("\n")) {
-            line = line.strip();
-            if (line.isEmpty()) continue;
-            CtagsTag tag = parseCtagsLine(line);
+        for (JsonNode json : CtagsJson.tags(ctagsJsonOutput)) {
+            CtagsTag tag = toCtagsTag(json);
             if (tag != null) {
                 tags.add(tag);
             }
@@ -112,14 +111,14 @@ public class CtagsSignaturesTool implements WorkspaceTool {
 
     private record CtagsTag(String name, String kind, String signature, String scope, String scopeKind) {}
 
-    private static CtagsTag parseCtagsLine(String jsonLine) {
-        String name = CtagsJson.field(jsonLine, "name");
-        String kind = CtagsJson.field(jsonLine, "kind");
+    private static CtagsTag toCtagsTag(JsonNode json) {
+        String name = CtagsJson.field(json, "name");
+        String kind = CtagsJson.field(json, "kind");
         if (name == null || kind == null) return null;
         return new CtagsTag(name, kind,
-                CtagsJson.field(jsonLine, "signature"),
-                CtagsJson.field(jsonLine, "scope"),
-                CtagsJson.field(jsonLine, "scopeKind"));
+                CtagsJson.field(json, "signature"),
+                CtagsJson.field(json, "scope"),
+                CtagsJson.field(json, "scopeKind"));
     }
 
     /**

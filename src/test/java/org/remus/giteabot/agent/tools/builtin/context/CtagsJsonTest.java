@@ -7,21 +7,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CtagsJsonTest {
 
     @Test
-    void readsAStringFieldWithOrWithoutSpaceAfterTheColon() {
-        assertThat(CtagsJson.field("{\"name\": \"Foo\", \"kind\":\"class\"}", "name")).isEqualTo("Foo");
-        assertThat(CtagsJson.field("{\"name\": \"Foo\", \"kind\":\"class\"}", "kind")).isEqualTo("class");
-    }
-
-    @Test
-    void unescapesEscapedCharacters() {
-        assertThat(CtagsJson.field("{\"signature\":\"(String \\\"a\\\")\"}", "signature"))
-                .isEqualTo("(String \"a\")");
-    }
-
-    @Test
     void missingEmptyOrNonStringFieldsAreNull() {
-        assertThat(CtagsJson.field("{\"name\":\"Foo\"}", "scope")).isNull();
-        assertThat(CtagsJson.field("{\"scope\":\"\"}", "scope")).isNull();
-        assertThat(CtagsJson.field("{\"line\": 12}", "line")).isNull();
+        assertThat(CtagsJson.field(CtagsJson.parse("{\"name\":\"Foo\"}"), "scope")).isNull();
+        assertThat(CtagsJson.field(CtagsJson.parse("{\"scope\":\"\"}"), "scope")).isNull();
+        assertThat(CtagsJson.field(CtagsJson.parse("{\"line\": 12}"), "line")).isNull();
+    }
+
+    @Test
+    void linesThatAreNotJsonObjectsAreSkipped() {
+        String output = """
+                ctags: Warning: cannot open input file "x"
+                {"_type":"tag","name":"Foo"}
+
+                [1,2]
+                {"_type": "tag", "name": "Ba""";
+
+        assertThat(CtagsJson.tags(output))
+                .singleElement()
+                .satisfies(tag -> assertThat(CtagsJson.field(tag, "name")).isEqualTo("Foo"));
+        assertThat(CtagsJson.tags(null)).isEmpty();
     }
 }
