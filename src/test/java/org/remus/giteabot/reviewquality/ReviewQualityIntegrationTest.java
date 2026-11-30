@@ -222,6 +222,17 @@ class ReviewQualityIntegrationTest {
     }
 
     @Test
+    void aPageFarPastTheLastShowsAnEmptyPageInsteadOfAnError() throws Exception {
+        review(8, "alex", finding("a", ReviewSeverity.MEDIUM, "security", "Missing check", "src/main/java/A.java", 1));
+        String project = OWNER + "/" + repo;
+        for (String tab : List.of("", "/prs", "/repositories", "/authors", "/topics", "/accuracy", "/cost")) {
+            mockMvc.perform(get("/review-quality" + tab).param("project", project)
+                            .param("page", String.valueOf(Integer.MAX_VALUE)).param("size", "100").with(user("admin")))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
     void theAssumptionsAreSavedWithCsrfAndRefusedOutOfRange() throws Exception {
         mockMvc.perform(post("/review-quality/assumptions").param("minutesBlocker", "60").param("minutesMedium", "20")
                         .param("minutesLow", "2").param("minutesIncorrect", "15").param("hourlyRate", "100")

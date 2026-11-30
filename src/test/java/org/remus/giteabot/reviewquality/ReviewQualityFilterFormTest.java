@@ -86,6 +86,9 @@ class ReviewQualityFilterFormTest {
         assertThat(filter.effectiveSize()).isEqualTo(ReviewQualityFilterForm.MAX_PAGE_SIZE);
         filter.setDepth(99);
         assertThat(filter.effectiveDepth()).isEqualTo(ReviewQualityFilterForm.MAX_DEPTH);
+        filter.setPage(Integer.MAX_VALUE);
+        assertThat(filter.pageIndex()).isEqualTo(ReviewQualityFilterForm.MAX_PAGE - 1);
+        assertThat((long) filter.pageIndex() * filter.effectiveSize()).isLessThan(Integer.MAX_VALUE);
     }
 
     @Test

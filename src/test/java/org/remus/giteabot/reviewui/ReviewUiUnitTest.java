@@ -3,12 +3,36 @@ package org.remus.giteabot.reviewui;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.learning.feedback.FeedbackSource;
 import org.remus.giteabot.learning.knowledge.LessonRejectedException;
+import org.remus.giteabot.reviewui.ReviewUiViews.PageOf;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The small rules of the Reviews pages that need no database. */
 class ReviewUiUnitTest {
+
+    @Test
+    void aSliceIsEmptyPastTheLastPageHoweverLargeTheIndex() {
+        List<Integer> rows = List.of(1, 2, 3, 4, 5);
+        assertThat(PageOf.slice(rows, 0, 2)).containsExactly(1, 2);
+        assertThat(PageOf.slice(rows, 2, 2)).containsExactly(5);
+        assertThat(PageOf.slice(rows, 3, 2)).isEmpty();
+        assertThat(PageOf.slice(rows, Integer.MAX_VALUE - 1, 20)).as("index × size overflows an int").isEmpty();
+        assertThat(PageOf.slice(rows, -1, 2)).containsExactly(1, 2);
+    }
+
+    @Test
+    void thePageIsCappedSoTheRowOffsetFitsAnInt() {
+        ReviewUiFilterForm filter = new ReviewUiFilterForm();
+        filter.setPage(Integer.MAX_VALUE);
+        filter.setSize(ReviewUiFilterForm.MAX_PAGE_SIZE);
+        assertThat(filter.pageIndex()).isEqualTo(ReviewUiFilterForm.MAX_PAGE - 1);
+        assertThat((long) filter.pageIndex() * filter.effectiveSize()).isLessThan(Integer.MAX_VALUE);
+        filter.setPage(0);
+        assertThat(filter.pageIndex()).isZero();
+    }
 
     @Test
     void returnTargetsStayOnTheReviewsPages() {

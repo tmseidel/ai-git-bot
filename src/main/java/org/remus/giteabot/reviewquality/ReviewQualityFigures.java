@@ -13,7 +13,6 @@ import org.remus.giteabot.reviewquality.ReviewQualityFilterForm.Window;
 import org.remus.giteabot.reviewquality.ReviewQualityViews.Counts;
 import org.remus.giteabot.reviewquality.ReviewQualityViews.Kpi;
 import org.remus.giteabot.reviewquality.ReviewQualityViews.Rate;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Sparkline;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -33,7 +32,9 @@ import java.util.stream.Collectors;
 
 /**
  * The facts of one Review quality page, indexed once, and the figures every tab shares. Pure: no
- * database, no clock — so every counting rule can be tested with plain data. Each tab of the page
+ * database, no clock — so every counting rule can be tested with plain data. Derived facts and
+ * figures only: chart geometry belongs to {@link ReviewQualityCharts}, paging to
+ * {@link org.remus.giteabot.reviewui.ReviewUiViews.PageOf#slice}. Each tab of the page
  * ({@link OverviewTab}, {@link PullRequestsTab}, {@link RepositoriesTab}, {@link AuthorsTab},
  * {@link TopicsTab}, {@link AccuracyTab}, {@link CostTab}) aggregates its view from these figures.
  *
@@ -358,8 +359,11 @@ final class ReviewQualityFigures {
         }).toList();
     }
 
-    /** Findings per pull request (first review) per bucket, as a sparkline. */
-    Sparkline trend(List<PrStats> prs, List<Instant> buckets) {
+    /**
+     * Findings per pull request (first review) per bucket, as {@code {bucket index, average}} points;
+     * buckets without a pull request are left out.
+     */
+    List<double[]> findingsPerPrByBucket(List<PrStats> prs, List<Instant> buckets) {
         double[] sums = new double[buckets.size()];
         long[] counts = new long[buckets.size()];
         for (PrStats stats : prs) {
@@ -375,23 +379,6 @@ final class ReviewQualityFigures {
                 points.add(new double[]{b, sums[b] / counts[b]});
             }
         }
-        if (points.size() < 2) {
-            return null;
-        }
-        double min = points.stream().mapToDouble(p -> p[1]).min().orElse(0);
-        double max = points.stream().mapToDouble(p -> p[1]).max().orElse(0);
-        double span = max - min == 0 ? 1 : max - min;
-        int last = Math.max(1, buckets.size() - 1);
-        String svg = points.stream().map(p -> String.format(Locale.ROOT, "%.1f,%.1f",
-                        p[0] / last * Sparkline.WIDTH, Sparkline.HEIGHT - 2 - (p[1] - min) / span * (Sparkline.HEIGHT - 4)))
-                .collect(Collectors.joining(" "));
-        return new Sparkline(svg, points.getLast()[1] < points.getFirst()[1]);
-    }
-
-    // ================================================================== paging
-
-    static <T> List<T> page(List<T> rows, int pageIndex, int pageSize) {
-        int from = Math.min(rows.size(), pageIndex * pageSize);
-        return rows.subList(from, Math.min(rows.size(), from + pageSize));
+        return points;
     }
 }

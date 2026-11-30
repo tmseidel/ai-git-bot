@@ -67,7 +67,7 @@ final class PullRequestsTab {
         List<PrStats> repeated = prs.stream().filter(stats -> stats.rounds() >= 2)
                 .sorted(Comparator.comparing((PrStats stats) -> stats.lastReview().createdAt()).reversed())
                 .toList();
-        List<PrRow> rows = ReviewQualityFigures.page(repeated, pageIndex, pageSize).stream().map(stats -> {
+        List<PrRow> rows = PageOf.slice(repeated, pageIndex, pageSize).stream().map(stats -> {
             ReviewFact first = stats.firstReview();
             OutcomeFact outcome = stats.outcome();
             String outcomeKey = outcome == null ? "reviewQuality.outcome.open"

@@ -92,7 +92,7 @@ final class TopicsTab {
             return new HotSpotRow(parts[0], parts[1], entry.getValue()[0], spotPrs.get(entry.getKey()).size(), top);
         }).sorted(Comparator.comparingLong(HotSpotRow::findings).reversed()
                 .thenComparing(HotSpotRow::project).thenComparing(HotSpotRow::directory)).toList();
-        return new TopicsView(charts, new PageOf<>(ReviewQualityFigures.page(rows, pageIndex, pageSize), pageIndex + 1,
+        return new TopicsView(charts, new PageOf<>(PageOf.slice(rows, pageIndex, pageSize), pageIndex + 1,
                 pageSize, rows.size()), depth);
     }
 

@@ -21,6 +21,8 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static org.remus.giteabot.reviewquality.ReviewQualityCharts.sparkline;
+
 /** The "Repositories" tab: one row per repository, the ones with the most blockers per pull request first. */
 final class RepositoriesTab {
 
@@ -60,14 +62,14 @@ final class RepositoriesTab {
             all.add(new RepositoryRow(project, prs.size(), reviews.size(), fmt.ratio(reviews.size(), prs.size(), 1),
                     fmt.ratio(findings, prs.size(), 1), fmt.ratio(totals[0], prs.size(), 2), blockersPerPr,
                     mix(totals), figures.resolvedShare(prs), figures.precision(figures.findingsOf(reviews)),
-                    figures.trend(prs, buckets),
+                    sparkline(figures.findingsPerPrByBucket(prs, buckets), buckets.size()),
                     figures.costText(costByProject.getOrDefault(project, Cost.NONE), prs.size()),
                     reviewsQuery.apply(project)));
         });
         all.sort(Comparator.comparingDouble(RepositoryRow::blockersPerPrValue).reversed()
                 .thenComparing(RepositoryRow::project));
-        return new RepositoriesView(new PageOf<>(ReviewQualityFigures.page(all, pageIndex, pageSize), pageIndex + 1,
-                pageSize, all.size()),
+        return new RepositoriesView(new PageOf<>(PageOf.slice(all, pageIndex, pageSize), pageIndex + 1, pageSize,
+                all.size()),
                 List.of(new Since("reviewQuality.since.fingerprints", in.data().since().fingerprints()),
                         new Since("reviewQuality.since.runLinks", in.data().since().runLinks())));
     }

@@ -306,9 +306,8 @@ public class ReviewUiQueryService {
         if (attention) {
             summaries = summaries.stream().filter(ReviewUiQueryService::needsAttention).toList();
         }
-        int from = Math.min(summaries.size(), filter.pageIndex() * filter.effectiveSize());
-        List<KnowledgeLessonService.Summary> page = summaries.subList(from,
-                Math.min(summaries.size(), from + filter.effectiveSize()));
+        List<KnowledgeLessonService.Summary> page = PageOf.slice(summaries, filter.pageIndex(),
+                filter.effectiveSize());
         List<Long> botIds = page.stream().map(summary -> botOf.get(summary.id())).toList();
         Map<Long, String> bots = botNames(botIds);
         Map<Long, Boolean> curated = curatedByBot(botIds);

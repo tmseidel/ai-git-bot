@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import static org.remus.giteabot.reviewquality.ReviewQualityCharts.sparkline;
+
 /**
  * The "Authors" tab: one row per pull request author, authors with fewer than the minimum number of
  * pull requests grouped as "others". Only computed when author metrics are enabled.
@@ -58,7 +60,7 @@ final class AuthorsTab {
         if (!others.isEmpty()) {
             rows.add(authorRow(null, true, otherAuthors, others, buckets));
         }
-        return new AuthorsView(true, minPrs, new PageOf<>(ReviewQualityFigures.page(rows, pageIndex, pageSize),
+        return new AuthorsView(true, minPrs, new PageOf<>(PageOf.slice(rows, pageIndex, pageSize),
                 pageIndex + 1, pageSize, rows.size()), notes);
     }
 
@@ -81,6 +83,6 @@ final class AuthorsTab {
                 .limit(3).map(Map.Entry::getKey).toList();
         return new AuthorRow(author, others, othersCount, prs.size(), fmt.ratio(findings, prs.size(), 1),
                 fmt.ratio(blockers, prs.size(), 2), top, figures.resolvedShare(prs), fmt.ratio(rounds, prs.size(), 1),
-                figures.trend(prs, buckets));
+                sparkline(figures.findingsPerPrByBucket(prs, buckets), buckets.size()));
     }
 }

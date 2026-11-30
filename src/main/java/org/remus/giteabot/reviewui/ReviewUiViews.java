@@ -31,12 +31,14 @@ public final class ReviewUiViews {
             return (int) Math.max(1, (total + pageSize - 1) / pageSize);
         }
 
-        public boolean hasPrevious() {
-            return page > 1;
-        }
-
-        public boolean hasNext() {
-            return page < pages();
+        /**
+         * The rows of the 0-based page {@code pageIndex} of {@code rows}; empty past the last page,
+         * however large the index (computed in {@code long}, so it cannot overflow).
+         */
+        public static <T> List<T> slice(List<T> rows, int pageIndex, int pageSize) {
+            long from = Math.min(rows.size(), (long) Math.max(0, pageIndex) * Math.max(0, pageSize));
+            long to = Math.min(rows.size(), from + Math.max(0, pageSize));
+            return rows.subList((int) from, (int) to);
         }
     }
 
@@ -106,9 +108,6 @@ public final class ReviewUiViews {
             return summary.repoOwner() + "/" + summary.repoName();
         }
 
-        public boolean needsAttention() {
-            return ReviewUiQueryService.needsAttention(summary);
-        }
     }
 
     /** One review a lesson revision was supplied to. */

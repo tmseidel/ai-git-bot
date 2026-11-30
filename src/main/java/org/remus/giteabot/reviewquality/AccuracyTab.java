@@ -109,8 +109,7 @@ final class AccuracyTab {
                         .thenComparing(WrongRow::category))
                 .limit(WRONG_ROWS).toList();
 
-        List<LessonRow> rows = ReviewQualityFigures.page(lessons, pageIndex, pageSize).stream()
-                .map(this::lessonRow).toList();
+        List<LessonRow> rows = PageOf.slice(lessons, pageIndex, pageSize).stream().map(this::lessonRow).toList();
         return new AccuracyView(kpis, charts, wrong, new PageOf<>(rows, pageIndex + 1, pageSize, lessons.size()),
                 LESSON_WINDOW_DAYS);
     }

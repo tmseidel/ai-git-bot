@@ -144,6 +144,16 @@ class ReviewUiIntegrationTest {
     }
 
     @Test
+    void aPageFarPastTheLastShowsAnEmptyPageInsteadOfAnError() throws Exception {
+        propose("Inspect the security filter chain first.", "src/**");
+        for (String page : List.of("/reviews", "/reviews/feedback", "/reviews/lessons")) {
+            mockMvc.perform(get(page).param("page", String.valueOf(Integer.MAX_VALUE)).param("size", "100")
+                            .with(user("alice")))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    @Test
     void theNavigationAndPagesAreTranslated() throws Exception {
         mockMvc.perform(get("/reviews/lessons").param("lang", "de").with(user("alice")))
                 .andExpect(status().isOk())
@@ -273,7 +283,7 @@ class ReviewUiIntegrationTest {
     }
 
     @Test
-    void listingsTakeAFixedNumberOfQueriesWhateverTheNumberOfRows() throws Exception {
+    void listingsTakeAFixedNumberOfQueriesWhateverTheNumberOfRows() {
         ReviewUiFilterForm filter = new ReviewUiFilterForm();
         filter.setProject(OWNER + "/" + repo);
         long reviewsWithOne = statements(() -> queryService.reviews(filter));
