@@ -59,6 +59,7 @@ import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
@@ -463,6 +464,34 @@ class OpenRouterProviderTest {
                             assertThat(response.getResponseBodyAsString()).doesNotContain("private-reasoning-and-key");
                             assertThat(response.getResponseHeaders()).isEqualTo(HttpHeaders.EMPTY);
                         }
+                    });
+            server.verify();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {429, 503})
+    void sanitizedProviderErrorsKeepOnlyTheRetryAfterHeader(int status) {
+        RestClient.Builder http = RestClient.builder();
+        try (var context = providerContext(http)) {
+            var server = MockRestServiceServer.bindTo(http).build();
+            HttpHeaders headers = new HttpHeaders();
+            headers.set(HttpHeaders.RETRY_AFTER, "5");
+            headers.set("X-Account", "private-account-id");
+            server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions"))
+                    .andRespond(withStatus(HttpStatusCode.valueOf(status)).headers(headers)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"error\":{\"code\":429,\"message\":\"private-reasoning-and-key\"}}"));
+            AiIntegration integration = new AiIntegration();
+            integration.setModel("author/test-model");
+            var provider = context.getBean(OpenRouterProviderMetadata.class);
+            var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
+
+            assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+                    .isInstanceOfSatisfying(RestClientResponseException.class, response -> {
+                        assertThat(response.getResponseBodyAsString()).doesNotContain("private-reasoning-and-key");
+                        assertThat(response.getResponseHeaders().toSingleValueMap())
+                                .containsExactly(Map.entry(HttpHeaders.RETRY_AFTER, "5"));
                     });
             server.verify();
         }
