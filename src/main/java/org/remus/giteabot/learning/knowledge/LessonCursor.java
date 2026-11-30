@@ -10,6 +10,10 @@ import org.remus.giteabot.learning.feedback.FeedbackScope;
  */
 public final class LessonCursor {
 
+    /**
+     * Part of the fingerprint since lesson cursors existed ({@code v1|lessons|…}); changing or
+     * dropping it invalidates every lesson cursor already handed out.
+     */
     private static final String KIND = "lessons";
 
     private LessonCursor() {

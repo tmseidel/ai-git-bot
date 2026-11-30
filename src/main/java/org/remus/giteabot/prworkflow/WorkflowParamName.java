@@ -29,8 +29,8 @@ public interface WorkflowParamName {
     String key();
 
     /**
-     * This parameter's value in {@code params} as an int: numbers directly, text when it parses;
-     * {@code fallback} when it is absent or not a number.
+     * This parameter's value in {@code params} as an int: whole numbers in int range directly, text
+     * when it parses; {@code fallback} when it is absent, not a number, fractional or out of range.
      */
     default int readInt(Map<String, Object> params, int fallback) {
         return NumberSupport.toInt(params.get(key()), fallback);
