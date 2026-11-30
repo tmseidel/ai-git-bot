@@ -11,8 +11,9 @@ class ListingCursorTest {
 
     @Test
     void tokensKeepTheirWireFormat() {
-        // Pinned from the per-listing cursors this class replaced: a client paging across the
-        // upgrade must still be able to continue.
+        // Pinned from the per-listing cursors this class replaced (FeedbackCursor without a kind,
+        // LessonCursor with "lessons"): a client paging across the upgrade must still be able to
+        // continue.
         assertThat(ListingCursor.encode(123L, null, SCOPE, "pr:9")).isEqualTo("MTIzLjhkYWZkNzZkOWQ5NWQ0NjA");
         assertThat(ListingCursor.encode(5L, null, SCOPE, "repository")).isEqualTo("NS5hMjk3NDE4M2E4ODAyNzVl");
         assertThat(ListingCursor.encode(77L, "lessons", SCOPE, "all")).isEqualTo("NzcuMTg5ZGM1YjA0NDQxYTkxNQ");

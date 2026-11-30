@@ -1,7 +1,5 @@
 package org.remus.giteabot.ai.google;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.ai.AbstractAiClient;
@@ -13,6 +11,8 @@ import org.remus.giteabot.ai.ToolDescriptor;
 import org.remus.giteabot.ai.ToolNameSanitizer;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,8 +33,6 @@ import java.util.Map;
 @Slf4j
 public class GoogleAiClient extends AbstractAiClient {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-
     /**
      * Key used in {@link ToolCall#providerMetadata()} to carry the Gemini 3.x
      * {@code thoughtSignature} between turns. The signature must be replayed
@@ -53,8 +51,7 @@ public class GoogleAiClient extends AbstractAiClient {
 
     private final RestClient restClient;
     private final boolean nativeToolsEnabled;
-    private final tools.jackson.databind.ObjectMapper jackson3 = AgentJackson.mapper();
-
+    private final ObjectMapper objectMapper = AgentJackson.mapper();
 
     public GoogleAiClient(RestClient restClient, String model, int maxTokens,
                           boolean nativeToolsEnabled) {
@@ -198,7 +195,7 @@ public class GoogleAiClient extends AbstractAiClient {
                             .functionCall(GoogleAiRequest.FunctionCall.builder()
                                     .name(sanitizeFunctionName(call.name()))
                                     .args(call.args() != null
-                                            ? jackson3.convertValue(call.args(), Map.class)
+                                            ? objectMapper.convertValue(call.args(), Map.class)
                                             : Map.of())
                                     .build())
                             .thoughtSignature(thoughtSignature)
@@ -234,7 +231,7 @@ public class GoogleAiClient extends AbstractAiClient {
         try {
             schema = descriptor.jsonSchema() == null
                     ? Map.of("type", "object")
-                    : jackson3.convertValue(descriptor.jsonSchema(), Map.class);
+                    : objectMapper.convertValue(descriptor.jsonSchema(), Map.class);
         } catch (RuntimeException e) {
             schema = Map.of("type", "object");
         }
@@ -263,7 +260,7 @@ public class GoogleAiClient extends AbstractAiClient {
             } else if (part.getFunctionCall() != null) {
                 Map<String, Object> args = part.getFunctionCall().getArgs() != null
                         ? part.getFunctionCall().getArgs() : new LinkedHashMap<>();
-                tools.jackson.databind.JsonNode args3 = jackson3.valueToTree(args);
+                JsonNode jsonArgs = objectMapper.valueToTree(args);
                 // Reverse the colon-sanitisation applied in toFunctionDeclaration so
                 // the rest of the system sees the original tool name (e.g. MCP tools
                 // such as "mcp:github:issue_read" were sent as "mcp__github__issue_read").
@@ -281,7 +278,7 @@ public class GoogleAiClient extends AbstractAiClient {
                 calls.add(new ToolCall(
                         syntheticId,
                         originalName,
-                        args3,
+                        jsonArgs,
                         meta));
             }
         }
@@ -422,8 +419,8 @@ public class GoogleAiClient extends AbstractAiClient {
             return null;
         }
         try {
-            JsonNode message = OBJECT_MAPPER.readTree(responseBody).path("error").path("message");
-            return message.isTextual() ? message.asText() : null;
+            JsonNode message = objectMapper.readTree(responseBody).path("error").path("message");
+            return message.isString() ? message.asString() : null;
         } catch (Exception ignored) {
             return null;
         }

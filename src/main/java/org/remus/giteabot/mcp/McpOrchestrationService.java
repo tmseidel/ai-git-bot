@@ -1,7 +1,5 @@
 package org.remus.giteabot.mcp;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
@@ -13,12 +11,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.EncryptionService;
 import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.util.JsonMappers;
 import org.remus.giteabot.util.Throwables;
 import org.remus.giteabot.config.ApplicationVersion;
 import org.remus.giteabot.secret.KeyResolveException;
 import org.remus.giteabot.secret.SecretTemplate;
 import org.remus.giteabot.systemsettings.McpConfiguration;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -63,7 +64,7 @@ public class McpOrchestrationService {
 
     private static final String CLIENT_NAME = "ai-git-bot";
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMappers.lenient();
     private final Map<CacheKey, McpToolCatalog> toolCache = new ConcurrentHashMap<>();
     private final McpServerDiscovery serverDiscovery;
     private final EncryptionService encryptionService;

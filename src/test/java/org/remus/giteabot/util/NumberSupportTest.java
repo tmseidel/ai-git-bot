@@ -18,10 +18,23 @@ class NumberSupportTest {
     @Test
     void toInt_parsesNumbersAndNumericTextAndFallsBackOtherwise() {
         assertThat(NumberSupport.toInt(7, -1)).isEqualTo(7);
-        assertThat(NumberSupport.toInt(7.8d, -1)).isEqualTo(7);
+        assertThat(NumberSupport.toInt(7.0d, -1)).isEqualTo(7);
         assertThat(NumberSupport.toInt(" 12 ", -1)).isEqualTo(12);
         assertThat(NumberSupport.toInt("twelve", -1)).isEqualTo(-1);
         assertThat(NumberSupport.toInt(null, -1)).isEqualTo(-1);
+    }
+
+    @Test
+    void toInt_fallsBackForFractionsAndOutOfRangeValuesWhetherNumberOrText() {
+        assertThat(NumberSupport.toInt(2.9d, -1)).isEqualTo(-1);
+        assertThat(NumberSupport.toInt(2.5f, -1)).isEqualTo(-1);
+        assertThat(NumberSupport.toInt("3.5", -1)).isEqualTo(-1);
+        assertThat(NumberSupport.toInt(3_000_000_000L, -1)).isEqualTo(-1);
+        assertThat(NumberSupport.toInt("3000000000", -1)).isEqualTo(-1);
+        assertThat(NumberSupport.toInt(3.0e9d, -1)).isEqualTo(-1);
+        assertThat(NumberSupport.toInt(Double.NaN, -1)).isEqualTo(-1);
+        assertThat(NumberSupport.toInt(Double.POSITIVE_INFINITY, -1)).isEqualTo(-1);
+        assertThat(NumberSupport.toInt((long) Integer.MIN_VALUE, -1)).isEqualTo(Integer.MIN_VALUE);
     }
 
     @Test

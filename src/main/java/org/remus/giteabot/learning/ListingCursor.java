@@ -28,8 +28,10 @@ public final class ListingCursor {
     }
 
     /**
-     * @param kind    distinguishes listings over the same scope; {@code null} for the feedback
-     *                listing, whose tokens predate the kind
+     * @param kind    distinguishes listings over the same scope and is part of the fingerprint;
+     *                {@code null} adds nothing. Each caller passes what its pre-{@code ListingCursor}
+     *                fingerprint contained, so issued tokens stay valid: {@code null} for feedback
+     *                cursors, {@code "lessons"} for lesson cursors
      * @param listing the listing-specific part of the identity
      */
     public static String encode(long lastId, String kind, FeedbackScope scope, String listing) {

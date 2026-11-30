@@ -1,5 +1,6 @@
 package org.remus.giteabot.util;
 
+import java.math.BigDecimal;
 import java.util.regex.Pattern;
 
 /** Number checks and conversions for values that arrive as text or as untyped JSON/map values. */
@@ -32,11 +33,17 @@ public final class NumberSupport {
 
     /**
      * The value of a {@link Number}, or of its trimmed string form when that parses as an int;
-     * {@code fallback} for {@code null} and unparseable values.
+     * {@code fallback} for {@code null}, unparseable values and numbers that are not a whole value
+     * in int range ({@code 2.9}, {@code 3_000_000_000L}) — never a truncated or wrapped value.
      */
     public static int toInt(Object value, int fallback) {
         if (value instanceof Number n) {
-            return n.intValue();
+            try {
+                return new BigDecimal(n.toString()).intValueExact();
+            } catch (ArithmeticException | NumberFormatException e) {
+                // fraction, out of int range, NaN or infinity
+                return fallback;
+            }
         }
         if (value == null) {
             return fallback;

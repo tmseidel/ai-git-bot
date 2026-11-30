@@ -1,7 +1,5 @@
 package org.remus.giteabot.workflowrun;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.ai.TriggerKind;
@@ -13,6 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
 import org.springframework.test.context.ActiveProfiles;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.ByteArrayOutputStream;
 import java.time.Instant;
@@ -236,19 +236,19 @@ class WorkflowRunQueryServiceTest {
     }
 
     @Test
-    void exportContainsRunsWithInteractionsAndToolCalls() throws Exception {
+    void exportContainsRunsWithInteractionsAndToolCalls() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         service.export(new WorkflowRunFilter(review.getId(), null, null, null, null, null, false, false, null, null), out);
 
         JsonNode runs = new ObjectMapper().readTree(out.toByteArray());
         assertThat(runs).hasSize(1);
         JsonNode run = runs.get(0);
-        assertThat(run.get("workflowType").asText()).isEqualTo("agentic-review");
-        assertThat(run.get("triggerKind").asText()).isEqualTo("PULL_REQUEST");
+        assertThat(run.get("workflowType").asString()).isEqualTo("agentic-review");
+        assertThat(run.get("triggerKind").asString()).isEqualTo("PULL_REQUEST");
         assertThat(run.get("interactions")).hasSize(3);
         assertThat(run.get("interactions").get(1).get("toolCalls")).hasSize(2);
-        assertThat(run.get("interactions").get(0).get("errorMessage").asText()).isEqualTo("529 overloaded");
-        assertThat(run.get("startedAt").asText()).isEqualTo(review.getStartedAt().toString());
+        assertThat(run.get("interactions").get(0).get("errorMessage").asString()).isEqualTo("529 overloaded");
+        assertThat(run.get("startedAt").asString()).isEqualTo(review.getStartedAt().toString());
         assertThat(run.get("interactions").get(0).get("roundNumber").asInt()).isEqualTo(1);
         assertThat(run.get("interactions").get(1).get("toolCalls").get(0).has("interaction")).isFalse();
     }

@@ -1,13 +1,14 @@
 package org.remus.giteabot.agent.critic;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.agent.shared.AgentMetricsHolder;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.util.StreamUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -45,7 +46,7 @@ public class CriticAgent {
                        ObjectMapper objectMapper) {
         this.config = config;
         this.budget = budget;
-        this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
+        this.objectMapper = objectMapper != null ? objectMapper : AgentJackson.mapper();
         this.systemPrompt = loadSystemPrompt();
     }
 
@@ -120,9 +121,9 @@ public class CriticAgent {
         String json = extractJson(response);
         try {
             JsonNode node = objectMapper.readTree(json);
-            String outcome = node.path("outcome").asText("APPROVE")
+            String outcome = node.path("outcome").asString("APPROVE")
                     .trim().toUpperCase(Locale.ROOT);
-            String feedback = node.path("feedback").asText("").trim();
+            String feedback = node.path("feedback").asString("").trim();
             return switch (outcome) {
                 case "ITERATE" -> ReflectionResult.iterate(feedback);
                 case "ABORT"   -> ReflectionResult.abort(feedback);
