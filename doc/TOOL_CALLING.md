@@ -45,7 +45,6 @@ Useful metrics, when Prometheus is enabled:
 | Metric | Look for |
 |---|---|
 | `agent.tool_call.mode_total` | Unexpected legacy/native mode changes. |
-| `agent.tool_call.parse_failures_total` | Models returning malformed tool calls. |
 | `agent.tool_call.latency_seconds` | Native vs legacy latency differences. |
 | `agent.plan.schema_violations_total` | Structured plan/schema issues. |
 
@@ -68,7 +67,6 @@ Choose this when:
 
 ### Step 2 — Check logs, metrics, and comments
 
-- Rising `agent.tool_call.parse_failures_total` means malformed tool responses.
 - Provider `400` errors usually point to native history/schema/name restrictions.
 - Issue/PR comments show visible validation errors and workflow progress.
 - Application logs contain provider errors and any dropped invalid history entries.

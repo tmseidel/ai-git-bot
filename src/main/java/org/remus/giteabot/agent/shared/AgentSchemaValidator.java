@@ -17,7 +17,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -102,7 +101,7 @@ public class AgentSchemaValidator {
         }
         recordViolation(schema);
         log.warn("Schema violation for agent={}: {} error(s). First: {}. Snippet: {}",
-                schema.agentLabel(), errors.size(), errors.get(0), snippet(json));
+                schema.agentLabel(), errors.size(), errors.getFirst(), snippet(json));
         return Optional.of(List.copyOf(errors));
     }
 
@@ -131,21 +130,6 @@ public class AgentSchemaValidator {
             return "";
         }
         return json.length() <= 500 ? json : json.substring(0, 500) + "…";
-    }
-
-    /**
-     * Test/utility constructor that wires no metrics or config, e.g. for unit
-     * tests that just want to assert schema conformance.
-     */
-    public static AgentSchemaValidator forTesting() {
-        AgentSchemaValidator v = new AgentSchemaValidator(null, null);
-        v.init();
-        return v;
-    }
-
-    /** Returns an unmodifiable snapshot of the loaded schemas (for diagnostics). */
-    public Map<AgentSchema, Schema> loadedSchemas() {
-        return Collections.unmodifiableMap(schemas);
     }
 }
 

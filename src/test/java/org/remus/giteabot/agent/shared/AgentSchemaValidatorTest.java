@@ -24,7 +24,9 @@ class AgentSchemaValidatorTest {
 
     @BeforeAll
     static void setUp() {
-        validator = AgentSchemaValidator.forTesting();
+        // No metrics and no config: what the schemas say, with enforcement off.
+        validator = new AgentSchemaValidator(null, null);
+        validator.init();
     }
 
     @ParameterizedTest(name = "coding snapshot ''{0}'' is valid")
@@ -79,7 +81,7 @@ class AgentSchemaValidatorTest {
     @Test
     @DisplayName("Non-enforce mode is the default")
     void enforceDefaultsToFalse() {
-        // forTesting() builds a validator without AgentConfigProperties so
+        // The validator is built without AgentConfigProperties, so
         // isEnforce() must be false.
         assertThat(validator.isEnforce()).isFalse();
     }

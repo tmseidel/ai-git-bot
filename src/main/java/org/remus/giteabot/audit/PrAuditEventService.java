@@ -11,7 +11,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -90,18 +89,6 @@ public class PrAuditEventService {
         }
     }
 
-
-    @Transactional(readOnly = true)
-    public List<PrAuditEvent> findByBotAndRepoAndPr(Long botId, String repoOwner,
-                                                     String repoName, Long prNumber) {
-        return auditRepository.findByBotIdAndRepoOwnerAndRepoNameAndPrNumberOrderByIdAsc(
-                botId, repoOwner, repoName, prNumber);
-    }
-
-    @Transactional(readOnly = true)
-    public List<PrAuditEvent> findByBot(Long botId) {
-        return auditRepository.findByBotIdOrderByIdAsc(botId);
-    }
 
     private String resolvePreviousHash(PrAuditEvent event) {
         PrAuditEvent previous;

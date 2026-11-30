@@ -341,13 +341,6 @@ class StructuredReviewServiceTest {
     }
 
     @Test
-    void findFinalizedReturnsEmptyForDraftAndUnknownReviews() {
-        assertTrue(service.findFinalized(1L).isEmpty());
-        when(reviewRepository.findById(99L)).thenReturn(Optional.empty());
-        assertTrue(service.findFinalized(99L).isEmpty());
-    }
-
-    @Test
     void draftSnapshotReportsCurrentAssessment() {
         service.upsertFinding(1L, null, finding("settings-auth", ReviewSeverity.MEDIUM, "First"));
         service.setAssessment(1L, 1, assessment(ReviewConclusion.FINDINGS_PRESENT));

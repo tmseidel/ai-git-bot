@@ -1,6 +1,5 @@
 package org.remus.giteabot.learning.feedback;
 
-import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -18,9 +17,5 @@ public final class FeedbackReferences {
         Matcher matcher = REFERENCE.matcher(raw == null ? "" : raw.trim());
         return matcher.matches()
                 ? matcher.group(1).toUpperCase(java.util.Locale.ROOT) : null;
-    }
-
-    public static Optional<String> tryParse(String raw) {
-        return Optional.ofNullable(parse(raw));
     }
 }

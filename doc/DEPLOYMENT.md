@@ -584,7 +584,6 @@ Included metrics:
 | `agent.tool_calls_total{provider}` | counter | Individual tool-call invocations per provider |
 | `agent.tool_call.mode_total{mode,provider}` | counter | Tool-call mode distribution |
 | `agent.tool_call.latency_seconds` | timer | Tool-call latencies |
-| `agent.tool_call.parse_failures_total` | counter | Tool-call parse failures |
 | `agent.critic.outcome_total{outcome}` | counter | Critic/reflection outcomes |
 
 Labels are deliberately low-cardinality: `integration`, `provider`, `mode`, and `outcome`. Repository names, PR numbers, session IDs, branch names, and error messages are never used as labels.

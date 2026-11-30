@@ -287,7 +287,6 @@ public class PrWorkflowOrchestrator {
         return switch (status) {
             case SUCCESS, SKIPPED -> PrWorkflowRunStatus.SUCCESS;
             case FAILED -> PrWorkflowRunStatus.FAILED;
-            case WAITING_DEPLOY -> PrWorkflowRunStatus.WAITING_DEPLOY;
         };
     }
 

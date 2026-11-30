@@ -15,11 +15,6 @@ public interface PrAuditEventRepository extends JpaRepository<PrAuditEvent, Long
 
     List<PrAuditEvent> findByRunIdOrderByIdAsc(Long runId);
 
-    List<PrAuditEvent> findByBotIdAndRepoOwnerAndRepoNameAndPrNumberOrderByIdAsc(
-            Long botId, String repoOwner, String repoName, Long prNumber);
-
-    List<PrAuditEvent> findByBotIdOrderByIdAsc(Long botId);
-
     /** Returns the most recent event for a run (for previous-hash lookup). */
     PrAuditEvent findTopByRunIdOrderByIdDesc(Long runId);
 

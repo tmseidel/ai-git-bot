@@ -18,9 +18,6 @@ import java.util.concurrent.ConcurrentMap;
  * <ul>
  *     <li>{@code agent.tool_call.mode_total{mode=native|legacy, provider=…}} — one
  *     increment per AI round, indicating which API path the loop took.</li>
- *     <li>{@code agent.tool_call.parse_failures_total{provider=…}} — incremented
- *     whenever the agent parser cannot turn the assistant response (or a
- *     tool-call payload) into a structured plan.</li>
  *     <li>{@code agent.tool_call.latency_seconds{provider=…, mode=…}} — wall
  *     clock for one AI round-trip (chat or chatWithTools).</li>
  * </ul>
@@ -36,7 +33,6 @@ public class AgentMetrics {
 
     private final MeterRegistry meterRegistry;
     private final ConcurrentMap<String, Counter> modeCounters = new ConcurrentHashMap<>();
-    private final ConcurrentMap<String, Counter> parseFailureCounters = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Timer> latencyTimers = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Counter> criticOutcomeCounters = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Counter> toolCallCounters = new ConcurrentHashMap<>();
@@ -57,16 +53,6 @@ public class AgentMetrics {
                 Counter.builder("agent.tool_call.mode_total")
                         .description("Number of AI rounds per tool-calling mode and provider")
                         .tag("mode", safeMode)
-                        .tag("provider", safeProvider)
-                        .register(meterRegistry)
-        ).increment();
-    }
-
-    public void recordParseFailure(String provider) {
-        String safeProvider = MetricTags.normalise(provider);
-        parseFailureCounters.computeIfAbsent(safeProvider, key ->
-                Counter.builder("agent.tool_call.parse_failures_total")
-                        .description("Number of tool-call/plan parse failures per provider")
                         .tag("provider", safeProvider)
                         .register(meterRegistry)
         ).increment();

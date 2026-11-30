@@ -398,13 +398,6 @@ public class StructuredReviewService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<FinalizedReview> findFinalized(long reviewId) {
-        return reviewRepository.findById(reviewId)
-                .filter(record -> record.getState() == ReviewState.FINALIZED)
-                .map(StructuredReviewService::toFinalized);
-    }
-
-    @Transactional(readOnly = true)
     public Optional<FinalizedReview> findFinalizedByReference(String outputReference) {
         if (outputReference == null || outputReference.isBlank()) {
             return Optional.empty();
