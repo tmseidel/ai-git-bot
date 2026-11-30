@@ -9,10 +9,10 @@ import com.tngtech.archunit.lang.ArchRule;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
- * Jackson 3 ({@code tools.jackson}) is the only JSON library of the code base. Jackson 2 is still on
- * the classpath because Flyway depends on it, so an IDE auto-import can pull any of its artifacts
- * back in (databind, core, datatype, module, dataformat, jaxrs, …). Only
- * {@code com.fasterxml.jackson.annotation} is shared by both versions and allowed.
+ * Jackson 3 ({@code tools.jackson}) is the only JSON library of the code base. The Maven enforcer
+ * keeps Jackson 2 databind off the classpath; this rule is the source-level guard against an IDE
+ * auto-import of any Jackson 2 package (databind, core, datatype, module, dataformat, jaxrs, …).
+ * Only {@code com.fasterxml.jackson.annotation} is shared by both versions and allowed.
  *
  * <p>Unlike {@link ArchitectureTest} this rule scans test code as well: the auto-import risk is
  * the same there.</p>
