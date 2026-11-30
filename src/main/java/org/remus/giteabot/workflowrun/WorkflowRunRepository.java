@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
@@ -39,17 +40,25 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
     void finish(@Param("id") Long id, @Param("state") RunStatus state, @Param("endedAt") Instant endedAt,
                 @Param("errorMessage") String errorMessage, @Param("roundLimitReached") boolean roundLimitReached);
 
-    /** Marks every run that is still running as failed (startup recovery). */
+    /** A queued run got its AI integration's slot: it is running from {@code startedAt} on. */
+    @Modifying
+    @Transactional
+    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.RunStatus.RUNNING, "
+            + "r.startedAt = :startedAt "
+            + "where r.id = :id and r.state = org.remus.giteabot.workflowrun.RunStatus.QUEUED")
+    void admit(@Param("id") Long id, @Param("startedAt") Instant startedAt);
+
+    /** Marks every run in one of {@code states} as failed (startup recovery: {@link RunStatus#ACTIVE}). */
     @Modifying
     @Transactional
     @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.RunStatus.ERROR, "
-            + "r.endedAt = :endedAt, r.errorMessage = :message "
-            + "where r.state = org.remus.giteabot.workflowrun.RunStatus.RUNNING")
-    int failAllRunning(@Param("endedAt") Instant endedAt, @Param("message") String message);
+            + "r.endedAt = :endedAt, r.errorMessage = :message where r.state in :states")
+    int failAllIn(@Param("states") Collection<RunStatus> states, @Param("endedAt") Instant endedAt,
+                  @Param("message") String message);
 
-    /** Deletes every run that is not running. Their interactions and tool calls must be deleted first. */
+    /** Deletes every run in one of {@code states}. Their interactions and tool calls must be deleted first. */
     @Modifying
     @Transactional
-    @Query("delete from WorkflowRun r where r.state <> org.remus.giteabot.workflowrun.RunStatus.RUNNING")
-    void deleteAllFinished();
+    @Query("delete from WorkflowRun r where r.state in :states")
+    void deleteAllIn(@Param("states") Collection<RunStatus> states);
 }

@@ -82,7 +82,7 @@
                             <span class="badge text-bg-secondary ms-1"
                                   th:text="${allCount}">0</span>
                         </a>
-                        <a th:each="s : ${ {'SUCCEEDED', 'ERROR', 'RUNNING'} }"
+                        <a th:each="s : ${ {'SUCCEEDED', 'ERROR', 'RUNNING', 'QUEUED'} }"
                            th:with="selected=${filter.selectedState()?.name()}"
                            th:href="|@{/workflow-runs}?${filter.with('state', s)}|"
                            th:class="${selected == s} ? 'btn btn-secondary' : 'btn btn-outline-secondary'"
@@ -221,6 +221,7 @@
                                         </span>
                                         <span><span class="text-secondary" th:text="#{workflowRuns.aiIntegration}">AI integration</span> <span th:text="${r.run.aiIntegrationName ?: '—'}">ai</span></span>
                                         <span><span class="text-secondary" th:text="#{workflowRuns.gitIntegration}">Git integration</span> <span th:text="${r.run.gitIntegrationName ?: '—'}">git</span></span>
+                                        <span th:if="${r.run.queuedAt != null}" th:title="#{workflowRuns.queuedForHint}"><span class="text-secondary" th:text="#{workflowRuns.queuedFor}">Queued for</span> <span th:data-duration-ms="${r.queuedMs}" th:text="|${r.queuedMs} ms|">0 ms</span></span>
                                         <a th:if="${r.triggerUrl != null}" th:href="${r.triggerUrl}" target="_blank" rel="noopener noreferrer">
                                             <span th:text="${r.run.triggerKind != null} ? ${#messages.msg('workflowRuns.ref.' + r.run.triggerKind.name(), r.run.triggerNumber)} : ''">PR #1</span>
                                             <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
@@ -379,6 +380,7 @@
         <span th:if="${state == 'SUCCEEDED'}" class="badge text-bg-success"><i class="bi bi-check-circle" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.SUCCEEDED}">Succeeded</span></span>
         <span th:if="${state == 'ERROR'}" class="badge text-bg-danger"><i class="bi bi-x-octagon" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.ERROR}">Error</span></span>
         <span th:if="${state == 'RUNNING'}" class="badge text-bg-primary"><i class="bi bi-hourglass-split" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.RUNNING}">Running</span></span>
+        <span th:if="${state == 'QUEUED'}" class="badge text-bg-secondary"><i class="bi bi-clock" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.QUEUED}">Queued</span></span>
     </th:block>
 </body>
 </html>

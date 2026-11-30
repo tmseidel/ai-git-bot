@@ -95,18 +95,26 @@ public class PrWorkflowOrchestrator {
                     + "owner=" + owner + ", repo=" + repoName + ", pr=" + prNumber + ")");
         }
 
-        // The integration's slot is taken *before* the run row exists: a job queued
-        // behind the limit must not be reported as RUNNING (UI, audit log, outgoing
-        // webhooks), must not have the waiting time counted into its duration, and —
-        // having no run row yet — cannot be started after the operator cancelled it.
-        return concurrencyLimiter.withPermit(bot.getAiIntegration(),
-                () -> runWithPermit(bot, payload, workflow, hints, owner, repoName, prNumber));
+        // The workflow run (see AiAuditContext) is opened before the integration's slot is taken, so
+        // a job waiting behind the limit shows as QUEUED; the PR run row, its audit events and
+        // webhooks only start once the slot is granted.
+        AuditRun auditRun = AiAuditContext.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
+        try {
+            return concurrencyLimiter.withPermit(bot.getAiIntegration(),
+                    () -> runWithPermit(bot, payload, workflow, hints, owner, repoName, prNumber, auditRun));
+        } catch (WorkflowCancelledException cancelled) {
+            // Interrupted while waiting for the slot (shutdown): the job never started.
+            auditRun.fail("Cancelled: " + cancelled.getMessage());
+            throw cancelled;
+        } finally {
+            auditRun.close();
+        }
     }
 
     /** The run itself, executed while holding the AI integration's slot. */
     private PrWorkflowRun runWithPermit(Bot bot, WebhookPayload payload, PrWorkflow workflow,
                                         Map<String, String> hints, String owner, String repoName,
-                                        Long prNumber) {
+                                        Long prNumber, AuditRun auditRun) {
         PrWorkflowRun run = lockManager.withLock(bot.getId(), owner, repoName, prNumber, workflow.key(),
                 () -> runService.start(bot.getId(), owner, repoName, prNumber, workflow.key()));
         log.debug("[Workflow '{}'] Started run id={}", workflow.key(), run.getId());
@@ -155,8 +163,6 @@ public class PrWorkflowOrchestrator {
                 hints == null ? Map.of() : hints,
                 toolCallConsumer);
 
-        // Collects the AI interactions of this invocation as one workflow run (see AiAuditContext).
-        AuditRun auditRun = AiAuditContext.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
         try {
             retryNotices.installForPullRequest(bot, workflow.key(), owner, repoName, prNumber);
             WorkflowResult result = workflow.run(context);
@@ -268,7 +274,6 @@ public class PrWorkflowOrchestrator {
             throw e;
         } finally {
             AiRetryContext.clear();
-            auditRun.close();
         }
     }
 

@@ -1,0 +1,11 @@
+-- ---------------------------------------------------------------------------------------------
+-- Queued workflow runs (#632)
+--
+-- A workflow that has to wait for a free slot of its AI integration (parallel worker limit) is
+-- stored as QUEUED while it waits. queued_at is when the wait began; started_at is when the run
+-- got its slot, so the run's duration does not include the wait. NULL: the run never waited.
+--
+-- Nothing is backfilled: runs recorded before this migration never waited as far as is known.
+-- Idempotent: the statement can be re-applied.
+-- ---------------------------------------------------------------------------------------------
+ALTER TABLE workflow_run ADD COLUMN IF NOT EXISTS queued_at TIMESTAMP;
