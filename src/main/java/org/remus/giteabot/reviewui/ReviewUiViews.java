@@ -38,6 +38,16 @@ public final class ReviewUiViews {
         public boolean hasNext() {
             return page < pages();
         }
+
+        /**
+         * The rows of the 0-based page {@code pageIndex} of {@code rows}; empty past the last page,
+         * however large the index (computed in {@code long}, so it cannot overflow).
+         */
+        public static <T> List<T> slice(List<T> rows, int pageIndex, int pageSize) {
+            long from = Math.min(rows.size(), (long) Math.max(0, pageIndex) * Math.max(0, pageSize));
+            long to = Math.min(rows.size(), from + Math.max(0, pageSize));
+            return rows.subList((int) from, (int) to);
+        }
     }
 
     /** One agentic review in the list. */
