@@ -25,7 +25,6 @@ import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.Review;
 import org.remus.giteabot.repository.model.ReviewComment;
-import org.slf4j.helpers.MessageFormatter;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -745,7 +744,7 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
             T result = request.get();
             return result != null ? result : fallback;
         } catch (Exception e) {
-            log.error("Failed to {}: {}", MessageFormatter.basicArrayFormat(action, args), e.getMessage(), e);
+            log.error("Failed to {}: {}", action, e.getMessage(), e);
             return fallback;
         }
     }
