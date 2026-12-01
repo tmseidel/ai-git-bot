@@ -513,4 +513,19 @@ class PrWorkflowOrchestratorTest {
         run.setStatus(status);
         return run;
     }
+
+    private static WebhookPayload payloadFor(String owner, String repo, long prNumber) {
+        WebhookPayload payload = new WebhookPayload();
+        WebhookPayload.Repository repository = new WebhookPayload.Repository();
+        WebhookPayload.Owner user = new WebhookPayload.Owner();
+        user.setLogin(owner);
+        repository.setOwner(user);
+        repository.setName(repo);
+        payload.setRepository(repository);
+        WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
+        pr.setNumber(prNumber);
+        payload.setPullRequest(pr);
+        return payload;
+    }
+
 }
