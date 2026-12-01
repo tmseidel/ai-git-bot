@@ -12,6 +12,7 @@ import org.remus.giteabot.ai.AiMessage;
 import org.remus.giteabot.ai.ChatTurn;
 import org.remus.giteabot.ai.ToolCall;
 import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunnerSupport;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolContext;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
@@ -92,47 +93,8 @@ public final class E2eAgentRunner {
         this.maxTokens = maxTokens;
         this.agentLabel = agentLabel == null ? "e2e-agent" : agentLabel;
         this.compactor = new HistoryCompactor(maxHistoryChars, 4);
-        this.argOrderByTool = buildArgOrderIndex(this.toolDescriptors);
+        this.argOrderByTool = WorkflowAgentRunnerSupport.buildArgOrderIndex(this.toolDescriptors);
         this.argTypeByTool = buildArgTypeIndex(this.toolDescriptors);
-    }
-
-    /**
-     * Builds an ordered list of argument-property names per tool, derived from
-     * each descriptor's JSON schema. Required props come first (in declared
-     * schema order), then any remaining optional props (also in declared
-     * order). Mirrors the convention used by
-     * {@link org.remus.giteabot.agent.tools.ToolCatalog#legacyUsageExample(String)}
-     * so the positional shape the model produces in the legacy envelope can be
-     * reversed back to a named {@code Map<String, Object>}.
-     */
-    private static Map<String, List<String>> buildArgOrderIndex(List<ToolDescriptor> descriptors) {
-        Map<String, List<String>> out = new HashMap<>();
-        for (ToolDescriptor d : descriptors) {
-            JsonNode schema = d.jsonSchema();
-            if (schema == null) continue;
-            JsonNode properties = schema.get("properties");
-            if (properties == null || !properties.isObject()) {
-                out.put(d.name(), List.of());
-                continue;
-            }
-            List<String> ordered = new ArrayList<>();
-            JsonNode required = schema.get("required");
-            if (required != null && required.isArray()) {
-                for (JsonNode r : required) {
-                    String n = r.isString() ? r.asString() : null;
-                    if (n != null && properties.get(n) != null && !ordered.contains(n)) {
-                        ordered.add(n);
-                    }
-                }
-            }
-            for (Map.Entry<String, JsonNode> p : properties.properties()) {
-                if (!ordered.contains(p.getKey())) {
-                    ordered.add(p.getKey());
-                }
-            }
-            out.put(d.name(), List.copyOf(ordered));
-        }
-        return out;
     }
 
     /** Builds the tool-name → property-name → schema-type lookup. */
@@ -185,7 +147,7 @@ public final class E2eAgentRunner {
      * "agent failed" outcome without crashing the workflow.
      */
     public Result run(String initialUserMessage) {
-        ToolingMode mode = resolveMode();
+        ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, toolDescriptors);
         List<AiMessage> history = new ArrayList<>();
         String currentMessage = initialUserMessage;
         List<ToolInvocation> invocations = new ArrayList<>();
@@ -250,7 +212,7 @@ public final class E2eAgentRunner {
 
             // Dispatch every tool call to the executor and feed results back.
             for (ToolCall call : turn.toolCalls()) {
-                Map<String, Object> args = extractArgs(call.args());
+                Map<String, Object> args = WorkflowAgentRunnerSupport.extractArgs(call.args());
                 String result = surface != null && !surface.handles(call.name())
                         ? surface.executeRouted(call.name(), call.args())
                         : toolExecutor.execute(call.name(), args, toolContext);
@@ -268,13 +230,6 @@ public final class E2eAgentRunner {
         log.warn("[{}] exhausted {} rounds without a terminal text turn", agentLabel, maxRounds);
         AiAuditContext.markRoundLimitReached();
         return new Result(lastAssistantText, invocations, maxRounds, true);
-    }
-
-    private ToolingMode resolveMode() {
-        return ToolingMode.resolve(
-                ToolingMode.NATIVE,
-                aiClient != null && aiClient.supportsNativeTools(),
-                !toolDescriptors.isEmpty());
     }
 
     /**
@@ -303,7 +258,7 @@ public final class E2eAgentRunner {
 
     /**
      * Coerces a stringified positional arg back to the type its schema declares.
-     * {@link AiResponseParser#normalizeArgs} serialises any non-string element
+     * AiResponseParser#normalizeArgs serialises any non-string element
      * (arrays, objects, numbers, booleans) as a JSON string; we undo that here
      * so {@link PrWorkflowToolExecutor} receives the runtime type it expects
      * (e.g. {@code List<String>} for {@code pr-test-run}'s {@code args}).
@@ -314,7 +269,7 @@ public final class E2eAgentRunner {
         }
         try {
             return switch (schemaType) {
-                case "array", "object" -> jsonNodeToJava(JSON.readTree(raw));
+                case "array", "object" -> WorkflowAgentRunnerSupport.jsonToJava(JSON.readTree(raw));
                 case "integer" -> Long.parseLong(raw.trim());
                 case "number"  -> Double.parseDouble(raw.trim());
                 case "boolean" -> Boolean.parseBoolean(raw.trim());
@@ -325,66 +280,6 @@ public final class E2eAgentRunner {
             // error to the model rather than crashing the loop.
             return raw;
         }
-    }
-
-    private static Object jsonNodeToJava(JsonNode node) {
-        if (node == null || node.isMissingNode() || node.isNull()) return null;
-        if (node.isString()) return node.asString();
-        if (node.isInt() || node.isLong()) return node.asLong();
-        if (node.isDouble() || node.isFloat()) return node.asDouble();
-        if (node.isBoolean()) return node.asBoolean();
-        if (node.isArray()) {
-            List<Object> arr = new ArrayList<>(node.size());
-            for (JsonNode item : node) {
-                arr.add(jsonNodeToJava(item));
-            }
-            return arr;
-        }
-        if (node.isObject()) {
-            Map<String, Object> obj = new LinkedHashMap<>();
-            for (Map.Entry<String, JsonNode> e : node.properties()) {
-                obj.put(e.getKey(), jsonNodeToJava(e.getValue()));
-            }
-            return obj;
-        }
-        return node.toString();
-    }
-
-    /**
-     * Flattens a model-supplied {@code args} JSON object into a plain
-     * {@link Map} for {@link PrWorkflowToolExecutor}. Array values (used by
-     * {@code pr-test-run}'s {@code args} param) are preserved as
-     * {@code List<String>}; numbers/booleans are unboxed to native Java types
-     * so the executor's {@code optInt}/{@code stringList} helpers can consume
-     * them without further parsing.
-     */
-    static Map<String, Object> extractArgs(JsonNode root) {
-        Map<String, Object> out = new HashMap<>();
-        if (root == null || root.isMissingNode() || root.isNull() || !root.isObject()) {
-            return out;
-        }
-        for (Map.Entry<String, JsonNode> entry : root.properties()) {
-            out.put(entry.getKey(), jsonToJava(entry.getValue()));
-        }
-        return out;
-    }
-
-    private static Object jsonToJava(JsonNode node) {
-        if (node == null || node.isMissingNode() || node.isNull()) return null;
-        if (node.isString()) return node.asString();
-        if (node.isInt() || node.isLong()) return node.asLong();
-        if (node.isDouble() || node.isFloat()) return node.asDouble();
-        if (node.isBoolean()) return node.asBoolean();
-        if (node.isArray()) {
-            List<Object> list = new ArrayList<>(node.size());
-            for (JsonNode child : node) {
-                list.add(jsonToJava(child));
-            }
-            return list;
-        }
-        // Objects: keep as JSON string so the executor's arg validation can fail loud
-        // rather than us silently passing a Map that no executor branch handles.
-        return node.toString();
     }
 
     /**

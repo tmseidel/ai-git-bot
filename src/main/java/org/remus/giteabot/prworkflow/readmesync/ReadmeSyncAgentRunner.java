@@ -10,11 +10,10 @@ import org.remus.giteabot.ai.AiMessage;
 import org.remus.giteabot.ai.ChatTurn;
 import org.remus.giteabot.ai.ToolCall;
 import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunnerSupport;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
-import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +63,7 @@ public final class ReadmeSyncAgentRunner {
         this.maxRounds = maxRounds;
         this.maxTokens = maxTokens;
         this.agentLabel = agentLabel == null ? "readme-sync" : agentLabel;
-        this.argOrderByTool = buildArgOrderIndex(this.toolDescriptors);
+        this.argOrderByTool = WorkflowAgentRunnerSupport.buildArgOrderIndex(this.toolDescriptors);
     }
 
     /** One executed tool call with the textual result returned to the model. */
@@ -89,7 +88,7 @@ public final class ReadmeSyncAgentRunner {
     }
 
     public Result run(String initialUserMessage) {
-        ToolingMode mode = resolveMode();
+        ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, toolDescriptors);
         List<AiMessage> history = new ArrayList<>();
         String currentMessage = initialUserMessage;
         List<ToolInvocation> invocations = new ArrayList<>();
@@ -150,7 +149,7 @@ public final class ReadmeSyncAgentRunner {
             history.add(turn.toAssistantMessage());
 
             for (ToolCall call : turn.toolCalls()) {
-                Map<String, Object> mapped = extractArgs(call.args());
+                Map<String, Object> mapped = WorkflowAgentRunnerSupport.extractArgs(call.args());
                 String result = surface != null && !surface.handles(call.name())
                         ? surface.executeRouted(call.name(), call.args())
                         : toolExecutor.execute(call.name(), mapped, toolContext);
@@ -169,45 +168,6 @@ public final class ReadmeSyncAgentRunner {
         return new Result(lastAssistantText, invocations, maxRounds, true);
     }
 
-    private ToolingMode resolveMode() {
-        return ToolingMode.resolve(
-                ToolingMode.NATIVE,
-                aiClient != null && aiClient.supportsNativeTools(),
-                !toolDescriptors.isEmpty());
-    }
-
-    private static Map<String, List<String>> buildArgOrderIndex(List<ToolDescriptor> descriptors) {
-        Map<String, List<String>> out = new HashMap<>();
-        for (ToolDescriptor d : descriptors) {
-            JsonNode schema = d.jsonSchema();
-            if (schema == null) {
-                continue;
-            }
-            JsonNode properties = schema.get("properties");
-            if (properties == null || !properties.isObject()) {
-                out.put(d.name(), List.of());
-                continue;
-            }
-            List<String> ordered = new ArrayList<>();
-            JsonNode required = schema.get("required");
-            if (required != null && required.isArray()) {
-                for (JsonNode r : required) {
-                    String n = r.isString() ? r.asString() : null;
-                    if (n != null && properties.get(n) != null && !ordered.contains(n)) {
-                        ordered.add(n);
-                    }
-                }
-            }
-            for (Map.Entry<String, JsonNode> p : properties.properties()) {
-                if (!ordered.contains(p.getKey())) {
-                    ordered.add(p.getKey());
-                }
-            }
-            out.put(d.name(), List.copyOf(ordered));
-        }
-        return out;
-    }
-
     Map<String, Object> positionalToNamedArgs(String toolName, List<String> positional) {
         Map<String, Object> out = new LinkedHashMap<>();
         List<String> order = argOrderByTool.getOrDefault(toolName, List.of());
@@ -219,42 +179,5 @@ public final class ReadmeSyncAgentRunner {
             out.put(order.get(i), positional.get(i));
         }
         return out;
-    }
-
-    static Map<String, Object> extractArgs(JsonNode root) {
-        Map<String, Object> out = new HashMap<>();
-        if (root == null || root.isMissingNode() || root.isNull() || !root.isObject()) {
-            return out;
-        }
-        for (Map.Entry<String, JsonNode> entry : root.properties()) {
-            out.put(entry.getKey(), jsonToJava(entry.getValue()));
-        }
-        return out;
-    }
-
-    private static Object jsonToJava(JsonNode node) {
-        if (node == null || node.isMissingNode() || node.isNull()) {
-            return null;
-        }
-        if (node.isString()) {
-            return node.asString();
-        }
-        if (node.isInt() || node.isLong()) {
-            return node.asLong();
-        }
-        if (node.isDouble() || node.isFloat()) {
-            return node.asDouble();
-        }
-        if (node.isBoolean()) {
-            return node.asBoolean();
-        }
-        if (node.isArray()) {
-            List<Object> list = new ArrayList<>(node.size());
-            for (JsonNode child : node) {
-                list.add(jsonToJava(child));
-            }
-            return list;
-        }
-        return node.toString();
     }
 }
