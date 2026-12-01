@@ -214,7 +214,7 @@ class TestAuthorAgentTest {
      * <code>{"summary": "...", "runTools": [{"id": "...", "tool": "pr-test-write",
      * "args": ["&lt;path&gt;", "&lt;content&gt;", "&lt;title&gt;"]}]}</code>.
      *
-     * <p>Before the legacy-dispatch path was added to {@code E2eAgentRunner},
+     * <p>Before the legacy-dispatch path was added to {@code WorkflowAgentRunner},
      * this envelope was treated as a terminal text turn and zero files were
      * written even though the model's intent was crystal clear. This test
      * pins the new behaviour: the envelope is parsed, each {@code runTools}
@@ -247,7 +247,7 @@ class TestAuthorAgentTest {
                 ```
                 """;
 
-        // nativeTools=false → E2eAgentRunner resolves to LEGACY mode.
+        // nativeTools=false → WorkflowAgentRunner resolves to LEGACY mode.
         StubAiClient ai = new StubAiClient(false)
                 .withTextTurn(envelope)
                 .withTextTurn("DONE");

@@ -6,6 +6,8 @@ import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunnerSupport;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolContext;
@@ -76,26 +78,25 @@ public class TestRunnerAgent {
         // System prompt = role description (E2ePromptLibrary or the
         // operator-edited SystemPrompt) + tool protocol section rendered
         // from ToolCatalog by SystemPromptAssembler — same pipeline as the
-        // issue / writer agents. Mode mirrors what E2eAgentRunner will
+        // issue / writer agents. Mode mirrors what WorkflowAgentRunner will
         // resolve so prompt and dispatch stay aligned.
-        ToolingMode mode = ToolingMode.resolve(ToolingMode.NATIVE,
-                aiClient.supportsNativeTools(), !descriptors.isEmpty());
+        ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, descriptors);
         String systemPromptText = promptAssembler.assemble(
                 E2ePromptLibrary.runnerSystemPromptOrDefault(systemPrompt, toolContext.framework()),
                 toolCatalog, allowed, surface == null ? null : surface.mcpCatalog(), mode,
                 SystemPromptAssembler.PromptKind.E2E_TEST_RUNNER);
 
         int maxRounds = Math.max(2, maxRetries) + OVERHEAD_ROUNDS;
-        E2eAgentRunner runner = new E2eAgentRunner(
-                aiClient, toolExecutor, toolContext, surface, descriptors,
-                systemPromptText,
-                maxRounds, DEFAULT_MAX_TOKENS, 120_000, "test-runner");
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(
+                aiClient, (name, args) -> toolExecutor.execute(name, args, toolContext), surface, descriptors,
+                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS,
+                "test-runner");
 
-        E2eAgentRunner.Result raw = runner.run(renderUserMessage(toolContext.framework(), plan, maxRetries));
+        WorkflowAgentRunner.Result raw = runner.run(renderUserMessage(toolContext.framework(), plan, maxRetries));
 
         int runs = 0;
         int artifacts = 0;
-        for (E2eAgentRunner.ToolInvocation inv : raw.toolInvocations()) {
+        for (WorkflowAgentRunner.ToolInvocation inv : raw.toolInvocations()) {
             String name = inv.toolName() == null ? "" : inv.toolName().toLowerCase();
             if ("pr-test-run".equals(name)) runs++;
             else if ("attach-artifact".equals(name)) artifacts++;

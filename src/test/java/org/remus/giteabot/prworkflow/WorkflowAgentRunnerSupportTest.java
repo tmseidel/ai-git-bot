@@ -54,6 +54,34 @@ class WorkflowAgentRunnerSupportTest {
     }
 
     @Test
+    void buildArgTypeIndex_recordsTheDeclaredTypeOfEachProperty() {
+        List<ToolDescriptor> tools = List.of(
+                new ToolDescriptor("run", "d", json("""
+                        {"type":"object","properties":{"args":{"type":"array"},"n":{"type":"integer"},"x":{}}}""")),
+                new ToolDescriptor("noProps", "d", json("{\"type\":\"object\"}")),
+                new ToolDescriptor("noSchema", "d", null));
+
+        Map<String, Map<String, String>> index = WorkflowAgentRunnerSupport.buildArgTypeIndex(tools);
+
+        assertThat(index).containsOnlyKeys("run");
+        assertThat(index.get("run")).containsExactlyInAnyOrderEntriesOf(Map.of("args", "array", "n", "integer"));
+    }
+
+    @Test
+    void coerceByType_convertsToTheSchemaTypeAndKeepsUnparseableValuesRaw() {
+        assertThat(WorkflowAgentRunnerSupport.coerceByType("[\"a\",1]", "array")).isEqualTo(List.of("a", 1L));
+        assertThat(WorkflowAgentRunnerSupport.coerceByType("{\"k\":1}", "object")).isEqualTo("{\"k\":1}");
+        assertThat(WorkflowAgentRunnerSupport.coerceByType(" 42 ", "integer")).isEqualTo(42L);
+        assertThat(WorkflowAgentRunnerSupport.coerceByType("1.5", "number")).isEqualTo(1.5);
+        assertThat(WorkflowAgentRunnerSupport.coerceByType("true", "boolean")).isEqualTo(true);
+        assertThat(WorkflowAgentRunnerSupport.coerceByType("12", "string")).isEqualTo("12");
+        assertThat(WorkflowAgentRunnerSupport.coerceByType("12", null)).isEqualTo("12");
+        assertThat(WorkflowAgentRunnerSupport.coerceByType("abc", "integer")).isEqualTo("abc");
+        assertThat(WorkflowAgentRunnerSupport.coerceByType("[broken", "array")).isEqualTo("[broken");
+        assertThat(WorkflowAgentRunnerSupport.coerceByType(null, "integer")).isNull();
+    }
+
+    @Test
     void extractArgs_convertsScalarsAndArraysAndKeepsObjectsAsJson() {
         Map<String, Object> args = WorkflowAgentRunnerSupport.extractArgs(json("""
                 {"s":"x","i":3,"d":1.5,"b":true,"n":null,"a":["p",2],"o":{"k":"v"}}"""));

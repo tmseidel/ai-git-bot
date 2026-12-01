@@ -74,6 +74,25 @@ class CommentAcknowledgementTest {
         verifyNoInteractions(repositoryPlatformFactory);
     }
 
+    @Test
+    void acknowledge_clientResolutionFailure_isSwallowed() {
+        when(repositoryPlatformFactory.getApiClient(any())).thenThrow(new IllegalStateException("no integration"));
+
+        assertDoesNotThrow(() -> acknowledgement.acknowledge(bot, commentPayload()));
+    }
+
+    @Test
+    void acknowledgeWithClient_addsEyesReactionAndSwallowsFailures() {
+        CommentId commentId = CommentId.NumericCommentId.of(9L);
+
+        CommentAcknowledgement.acknowledge(repositoryApiClient, "Test", "my-repo", commentId);
+        verify(repositoryApiClient).addReaction("Test", "my-repo", commentId, "eyes");
+
+        doThrow(new RuntimeException("reaction api down"))
+                .when(repositoryApiClient).addReaction(any(), any(), any(), any());
+        assertDoesNotThrow(() -> CommentAcknowledgement.acknowledge(repositoryApiClient, "Test", "my-repo", commentId));
+    }
+
     private static WebhookPayload commentPayload() {
         WebhookPayload payload = new WebhookPayload();
         WebhookPayload.Repository repository = new WebhookPayload.Repository();

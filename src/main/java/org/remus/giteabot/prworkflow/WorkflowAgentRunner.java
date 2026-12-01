@@ -1,8 +1,7 @@
-package org.remus.giteabot.prworkflow.e2e.agents;
+package org.remus.giteabot.prworkflow;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.issueimpl.AiResponseParser;
-import org.remus.giteabot.agent.loop.AgentLoop;
 import org.remus.giteabot.agent.loop.HistoryCompactor;
 import org.remus.giteabot.agent.loop.ToolingMode;
 import org.remus.giteabot.agent.model.ImplementationPlan;
@@ -12,46 +11,48 @@ import org.remus.giteabot.ai.AiMessage;
 import org.remus.giteabot.ai.ChatTurn;
 import org.remus.giteabot.ai.ToolCall;
 import org.remus.giteabot.ai.ToolDescriptor;
-import org.remus.giteabot.prworkflow.WorkflowAgentRunnerSupport;
-import org.remus.giteabot.prworkflow.WorkflowToolSurface;
-import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolContext;
-import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
 import org.springframework.web.client.HttpClientErrorException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Lightweight chat-and-dispatch loop used by the three E2E agents
- * ({@code TestPlannerAgent}, {@code TestAuthorAgent}, {@code TestRunnerAgent}).
+ * Lightweight chat-and-dispatch loop shared by the PR-workflow agents (E2E planner, author and
+ * runner, unit-test author, readme-sync, i18n-coverage).
  *
  * <p>This is intentionally a separate, simpler runner than
- * {@link org.remus.giteabot.agent.loop.AgentLoop}: the coding/writer loop is
- * tied to {@code AgentSession} persistence, the {@code AgentToolRouter},
- * branch switching and an {@code AgentRunContext} that assumes a cloned
- * source-repository workspace. E2E agents have none of these — they only
- * dispatch {@code PR_WORKFLOW} tools against the sandboxed PR test
- * workspace and care about chat turns + tool results. Sharing
- * {@link AgentLoop} would force us to fabricate fake sessions, fake
- * branches and fake source-workspace paths, so we keep this loop dedicated
- * but mirror its tooling-mode resolution semantics one-to-one (native
- * function calling when supported, transparent legacy fallback otherwise).</p>
+ * {@link org.remus.giteabot.agent.loop.AgentLoop}: the coding/writer loop is tied to
+ * {@code AgentSession} persistence, the {@code AgentToolRouter}, branch switching and an
+ * {@code AgentRunContext} that assumes a cloned source-repository workspace. The workflow agents
+ * have none of these — they only dispatch their own {@code PR_WORKFLOW} tools (plus the read-only
+ * catalogue tools of the {@link WorkflowToolSurface}) and care about chat turns and tool results.
+ * The loop mirrors the agent loop's tooling-mode resolution: native function calling when the
+ * provider supports it, transparent legacy-envelope fallback otherwise.</p>
+ *
+ * <p>What differs per workflow — the executor and its context — comes in as a
+ * {@link ToolDispatcher}.</p>
  */
 @Slf4j
-public final class E2eAgentRunner {
+public final class WorkflowAgentRunner {
 
+    /** History budget (characters) the E2E agents have always used; the default for every agent. */
+    public static final int DEFAULT_MAX_HISTORY_CHARS = 120_000;
+
+    private static final int MAX_AI_ATTEMPTS = 2;
+
+    /** Executes one of the workflow's own tools with named arguments and returns its textual result. */
+    @FunctionalInterface
+    public interface ToolDispatcher {
+        String execute(String toolName, Map<String, Object> args);
+    }
 
     private final AiClient aiClient;
-    private final PrWorkflowToolExecutor toolExecutor;
-    private final PrWorkflowToolContext toolContext;
+    private final ToolDispatcher toolDispatcher;
     /**
      * The run's tool surface: the workflow's own tools plus the read-only catalogue tools. A
-     * {@code null} surface (tests that build the runner directly) means own-tools-only, as before.
+     * {@code null} surface (tests that build the runner directly) means own-tools-only.
      */
     private final WorkflowToolSurface surface;
     private final List<ToolDescriptor> toolDescriptors;
@@ -60,72 +61,55 @@ public final class E2eAgentRunner {
     private final Integer maxTokens;
     private final String agentLabel;
     private final HistoryCompactor compactor;
-    /** Tool name → ordered argument-property names (required first, then optional,
-     *  schema-insertion order) — used to zip the legacy envelope's positional
-     *  `args` array back to a named map for {@link PrWorkflowToolExecutor}. */
+    /**
+     * Tool name → ordered argument-property names (required first, then optional, schema order) —
+     * used to zip the legacy envelope's positional {@code args} array back to a named map.
+     */
     private final Map<String, List<String>> argOrderByTool;
-    /** Tool name → property name → JSON schema type ("string", "array", "object", ...).
-     *  Used so legacy-envelope positional args that are arrays/objects can be
-     *  JSON-decoded back to {@link List}/{@link Map} instances (the upstream
-     *  {@link AiResponseParser} serialises any non-string positional element
-     *  to a JSON string). */
+    /** Tool name → property name → JSON schema type, used to coerce legacy positional args. */
     private final Map<String, Map<String, String>> argTypeByTool;
     private final AiResponseParser legacyEnvelopeParser = new AiResponseParser();
-    private static final ObjectMapper JSON = new ObjectMapper();
 
-    public E2eAgentRunner(AiClient aiClient,
-                          PrWorkflowToolExecutor toolExecutor,
-                          PrWorkflowToolContext toolContext,
-                          WorkflowToolSurface surface,
-                          List<ToolDescriptor> toolDescriptors,
-                          String systemPrompt,
-                          int maxRounds,
-                          Integer maxTokens,
-                          int maxHistoryChars,
-                          String agentLabel) {
+    public WorkflowAgentRunner(AiClient aiClient,
+                               ToolDispatcher toolDispatcher,
+                               WorkflowToolSurface surface,
+                               List<ToolDescriptor> toolDescriptors,
+                               String systemPrompt,
+                               int maxRounds,
+                               Integer maxTokens,
+                               int maxHistoryChars,
+                               String agentLabel) {
         this.aiClient = aiClient;
-        this.toolExecutor = toolExecutor;
-        this.toolContext = toolContext;
+        this.toolDispatcher = toolDispatcher;
         this.surface = surface;
         this.toolDescriptors = toolDescriptors == null ? List.of() : List.copyOf(toolDescriptors);
         this.systemPrompt = systemPrompt;
         this.maxRounds = maxRounds;
         this.maxTokens = maxTokens;
-        this.agentLabel = agentLabel == null ? "e2e-agent" : agentLabel;
+        this.agentLabel = agentLabel == null ? "workflow-agent" : agentLabel;
         this.compactor = new HistoryCompactor(maxHistoryChars, 4);
         this.argOrderByTool = WorkflowAgentRunnerSupport.buildArgOrderIndex(this.toolDescriptors);
-        this.argTypeByTool = buildArgTypeIndex(this.toolDescriptors);
+        this.argTypeByTool = WorkflowAgentRunnerSupport.buildArgTypeIndex(this.toolDescriptors);
     }
 
-    /** Builds the tool-name → property-name → schema-type lookup. */
-    private static Map<String, Map<String, String>> buildArgTypeIndex(List<ToolDescriptor> descriptors) {
-        Map<String, Map<String, String>> out = new HashMap<>();
-        for (ToolDescriptor d : descriptors) {
-            JsonNode schema = d.jsonSchema();
-            if (schema == null) continue;
-            JsonNode properties = schema.get("properties");
-            if (properties == null || !properties.isObject()) continue;
-            Map<String, String> perTool = new HashMap<>();
-            for (Map.Entry<String, JsonNode> p : properties.properties()) {
-                JsonNode typeNode = p.getValue() == null ? null : p.getValue().get("type");
-                if (typeNode != null && typeNode.isString()) {
-                    perTool.put(p.getKey(), typeNode.asString());
-                }
-            }
-            out.put(d.name(), Map.copyOf(perTool));
+    /** One executed tool call with the textual result returned to the model. */
+    public record ToolInvocation(String toolName, Map<String, Object> args, String result) {
+
+        /** Whether the executor reported success (its result starts with {@code OK}). */
+        public boolean succeeded() {
+            return result != null && result.startsWith("OK");
         }
-        return out;
     }
 
     /**
      * Result of one {@link #run(String)} call.
      *
-     * @param lastAssistantText final assistant text (empty when the model only
-     *                          emitted tool calls in the last round)
-     * @param toolInvocations   every PR-workflow tool that was dispatched, in order
+     * @param lastAssistantText final assistant text (empty when the model only emitted tool calls
+     *                          in the last round)
+     * @param toolInvocations   every tool that was dispatched, in order
      * @param rounds            number of round-trips actually consumed
-     * @param budgetExhausted   {@code true} when the loop hit {@link #maxRounds}
-     *                          without ever observing a text-only assistant turn
+     * @param budgetExhausted   {@code true} when the loop hit {@link #maxRounds} without a
+     *                          text-only assistant turn, or the AI call failed
      */
     public record Result(String lastAssistantText,
                          List<ToolInvocation> toolInvocations,
@@ -134,17 +118,26 @@ public final class E2eAgentRunner {
         public Result {
             toolInvocations = toolInvocations == null ? List.of() : List.copyOf(toolInvocations);
         }
+
+        /** Number of successful tool calls, whatever the tool. */
+        public int successCount() {
+            return (int) toolInvocations.stream().filter(ToolInvocation::succeeded).count();
+        }
+
+        /** Number of successful calls of {@code toolName} (case-insensitive). */
+        public int successCount(String toolName) {
+            return (int) toolInvocations.stream()
+                    .filter(i -> toolName.equalsIgnoreCase(i.toolName()))
+                    .filter(ToolInvocation::succeeded)
+                    .count();
+        }
     }
 
-    /** One executed tool call with the textual result returned to the model. */
-    public record ToolInvocation(String toolName, Map<String, Object> args, String result) { }
-
     /**
-     * Runs the loop. Returns when the model produces a text-only turn (final
-     * answer), the loop runs out of rounds, or the AI client throws. The
-     * exception path returns a {@link Result} flagged as
-     * {@code budgetExhausted=true} so callers can surface it as a graceful
-     * "agent failed" outcome without crashing the workflow.
+     * Runs the loop. Returns when the model produces a text-only turn (final answer), the loop runs
+     * out of rounds, or the AI client throws. The exception path returns a {@link Result} flagged
+     * as {@code budgetExhausted=true} so callers can surface it as a graceful "agent failed"
+     * outcome without crashing the workflow.
      */
     public Result run(String initialUserMessage) {
         ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, toolDescriptors);
@@ -156,7 +149,7 @@ public final class E2eAgentRunner {
         for (int round = 1; round <= maxRounds; round++) {
             ChatTurn turn;
             try {
-                turn = callAiWithRetry(history, currentMessage, mode, maxTokens);
+                turn = callAiWithRetry(history, currentMessage, mode);
             } catch (RuntimeException e) {
                 log.warn("[{}] AI call failed in round {}: {}", agentLabel, round, e.getMessage(), e);
                 return new Result(lastAssistantText, invocations, round - 1, true);
@@ -188,7 +181,7 @@ public final class E2eAgentRunner {
                     Map<String, Object> args = positionalToNamedArgs(req.getTool(), req.getArgs());
                     String result = surface != null && !surface.handles(req.getTool())
                             ? surface.executeRouted(req.getTool(), req.getArgs())
-                            : toolExecutor.execute(req.getTool(), args, toolContext);
+                            : toolDispatcher.execute(req.getTool(), args);
                     invocations.add(new ToolInvocation(req.getTool(), args, result));
                     feedback.append("### `").append(req.getId() == null ? "?" : req.getId())
                             .append("` (").append(req.getTool()).append(")\n")
@@ -199,7 +192,7 @@ public final class E2eAgentRunner {
                 continue;
             }
 
-            // -------- NATIVE mode (unchanged behaviour) ------------------------
+            // -------- NATIVE mode ------------------------------------------------
             if (!turn.hasToolCalls()) {
                 return new Result(lastAssistantText, invocations, round, false);
             }
@@ -215,7 +208,7 @@ public final class E2eAgentRunner {
                 Map<String, Object> args = WorkflowAgentRunnerSupport.extractArgs(call.args());
                 String result = surface != null && !surface.handles(call.name())
                         ? surface.executeRouted(call.name(), call.args())
-                        : toolExecutor.execute(call.name(), args, toolContext);
+                        : toolDispatcher.execute(call.name(), args);
                 invocations.add(new ToolInvocation(call.name(), args, result));
                 history.add(AiMessage.builder()
                         .role("tool")
@@ -233,11 +226,10 @@ public final class E2eAgentRunner {
     }
 
     /**
-     * Zips the legacy envelope's positional {@code args} array back to the
-     * named-parameter map expected by {@link PrWorkflowToolExecutor}, using
-     * the property order recorded in {@link #argOrderByTool}. Extra args
-     * beyond the schema are dropped (the executor would reject them anyway);
-     * missing args are simply absent from the map so the executor's own
+     * Zips the legacy envelope's positional {@code args} array back to the named-parameter map the
+     * executors expect, using the property order recorded in {@link #argOrderByTool} and coercing
+     * each value to its schema type. Extra args beyond the schema are dropped (the executor would
+     * reject them anyway); missing args are simply absent from the map so the executor's own
      * required-argument validation can surface a clean error to the model.
      */
     Map<String, Object> positionalToNamedArgs(String toolName, List<String> positional) {
@@ -250,54 +242,19 @@ public final class E2eAgentRunner {
         int n = Math.min(positional.size(), order.size());
         for (int i = 0; i < n; i++) {
             String prop = order.get(i);
-            String raw = positional.get(i);
-            out.put(prop, coerceByType(raw, types.get(prop)));
+            out.put(prop, WorkflowAgentRunnerSupport.coerceByType(positional.get(i), types.get(prop)));
         }
         return out;
     }
 
     /**
-     * Coerces a stringified positional arg back to the type its schema declares.
-     * AiResponseParser#normalizeArgs serialises any non-string element
-     * (arrays, objects, numbers, booleans) as a JSON string; we undo that here
-     * so {@link PrWorkflowToolExecutor} receives the runtime type it expects
-     * (e.g. {@code List<String>} for {@code pr-test-run}'s {@code args}).
+     * Calls the AI, retrying once after aggressively compacting the in-memory history (keeping only
+     * the last 2 compaction units) when the provider rejects the request because the prompt
+     * exceeds its context window. Any other error, or a second prompt-too-long rejection, is
+     * re-thrown.
      */
-    private static Object coerceByType(String raw, String schemaType) {
-        if (raw == null || schemaType == null || "string".equals(schemaType)) {
-            return raw;
-        }
-        try {
-            return switch (schemaType) {
-                case "array", "object" -> WorkflowAgentRunnerSupport.jsonToJava(JSON.readTree(raw));
-                case "integer" -> Long.parseLong(raw.trim());
-                case "number"  -> Double.parseDouble(raw.trim());
-                case "boolean" -> Boolean.parseBoolean(raw.trim());
-                default -> raw;
-            };
-        } catch (Exception e) {
-            // Best effort — let the executor's own validation surface a clean
-            // error to the model rather than crashing the loop.
-            return raw;
-        }
-    }
-
-    /**
-     * Calls the AI with retry-and-compact logic for "prompt too long" errors.
-     * When the provider rejects the request because the prompt exceeds its
-     * context window, this method aggressively compacts the in-memory history
-     * (keeping only the last 2 compaction units) and retries once.
-     *
-     * <p>If the second attempt also fails with a prompt-too-long error, the
-     * exception is re-thrown to the caller.</p>
-     *
-     * @return the {@link ChatTurn} from the successful AI call
-     * @throws RuntimeException if the retry also fails
-     */
-    private ChatTurn callAiWithRetry(List<AiMessage> history, String currentMessage,
-                                     ToolingMode mode, int maxTokens) {
-        int maxRetries = 2;
-        for (int attempt = 1; attempt <= maxRetries; attempt++) {
+    private ChatTurn callAiWithRetry(List<AiMessage> history, String currentMessage, ToolingMode mode) {
+        for (int attempt = 1; attempt <= MAX_AI_ATTEMPTS; attempt++) {
             try {
                 if (attempt > 1) {
                     // A retry repeats the round's AI call; the audit log keeps its round number.
@@ -306,23 +263,20 @@ public final class E2eAgentRunner {
                 if (mode == ToolingMode.NATIVE) {
                     return aiClient.chatWithTools(history, currentMessage, toolDescriptors,
                             systemPrompt, null, maxTokens);
-                } else {
-                    String text = aiClient.chat(history, currentMessage, systemPrompt, null, maxTokens);
-                    return ChatTurn.text(text);
                 }
+                String text = aiClient.chat(history, currentMessage, systemPrompt, null, maxTokens);
+                return ChatTurn.text(text);
             } catch (HttpClientErrorException e) {
-                if (!aiClient.isPromptTooLongError(e) || attempt == maxRetries) {
+                if (!aiClient.isPromptTooLongError(e) || attempt == MAX_AI_ATTEMPTS) {
                     throw e;
                 }
                 log.warn("[{}] AI call failed with prompt-too-long error on attempt {}/{}. "
-                        + "Aggressively compacting history and retrying. Error: {}",
-                        agentLabel, attempt, maxRetries, e.getMessage());
-                // Aggressive compaction: keep only the last 2 compaction units
+                                + "Aggressively compacting history and retrying. Error: {}",
+                        agentLabel, attempt, MAX_AI_ATTEMPTS, e.getMessage());
                 compactor.compactAggressively(history);
             }
         }
         // Unreachable, but keeps the compiler happy
         throw new IllegalStateException("callAiWithRetry: exceeded max retries");
     }
-
 }

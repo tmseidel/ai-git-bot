@@ -6,6 +6,8 @@ import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunnerSupport;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolContext;
@@ -68,24 +70,23 @@ public class TestAuthorAgent {
         // role description (from E2ePromptLibrary or the operator-edited
         // SystemPrompt) + tool protocol section rendered from the ToolCatalog
         // by SystemPromptAssembler. The mode chosen here matches the one
-        // E2eAgentRunner will resolve so the prompt and the actual dispatch
+        // WorkflowAgentRunner will resolve so the prompt and the actual dispatch
         // path stay aligned.
-        ToolingMode mode = ToolingMode.resolve(ToolingMode.NATIVE,
-                aiClient.supportsNativeTools(), !descriptors.isEmpty());
+        ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, descriptors);
         String systemPromptText = promptAssembler.assemble(
                 E2ePromptLibrary.authorSystemPromptOrDefault(systemPrompt, toolContext.framework()),
                 toolCatalog, allowed, surface == null ? null : surface.mcpCatalog(), mode,
                 SystemPromptAssembler.PromptKind.E2E_TEST_AUTHOR);
 
         int maxRounds = Math.max(BASELINE_ROUNDS, plan.journeys().size() + 2);
-        E2eAgentRunner runner = new E2eAgentRunner(
-                aiClient, toolExecutor, toolContext, surface, descriptors,
-                systemPromptText,
-                maxRounds, DEFAULT_MAX_TOKENS, 120_000, "test-author");
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(
+                aiClient, (name, args) -> toolExecutor.execute(name, args, toolContext), surface, descriptors,
+                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS,
+                "test-author");
 
         String userMessage = renderUserMessage(toolContext.framework(), plan);
-        E2eAgentRunner.Result raw = runner.run(userMessage);
-        int writes = countWrites(raw);
+        WorkflowAgentRunner.Result raw = runner.run(userMessage);
+        int writes = raw.successCount("pr-test-write");
 
         // Recovery for the "narrated tool call" failure mode:
         //
@@ -140,18 +141,6 @@ public class TestAuthorAgent {
                     writes, plan.journeys().size());
         }
         return new Result(writes, raw.lastAssistantText(), exhausted);
-    }
-
-    private static int countWrites(E2eAgentRunner.Result raw) {
-        int writes = 0;
-        for (E2eAgentRunner.ToolInvocation inv : raw.toolInvocations()) {
-            if ("pr-test-write".equalsIgnoreCase(inv.toolName())
-                    && inv.result() != null
-                    && inv.result().startsWith("OK:")) {
-                writes++;
-            }
-        }
-        return writes;
     }
 
     /**

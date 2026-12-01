@@ -6,6 +6,8 @@ import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunnerSupport;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.e2e.agents.NarratedToolCallParser;
 import org.remus.giteabot.systemsettings.SystemPrompt;
@@ -84,20 +86,20 @@ public class I18nCoverageAgent {
                 : toolCatalog.nativeDescriptors(ToolCatalog.Role.PR_WORKFLOW, null, WORKFLOW_TOOLS);
         Set<String> callable = surface != null ? surface.callable() : WORKFLOW_TOOLS;
 
-        ToolingMode mode = ToolingMode.resolve(ToolingMode.NATIVE,
-                aiClient.supportsNativeTools(), !descriptors.isEmpty());
+        ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, descriptors);
         String systemPromptText = promptAssembler.assemble(
                 I18nCoveragePromptLibrary.systemPrompt(systemPrompt, includePatterns, baselineLocale),
                 toolCatalog, callable, surface == null ? null : surface.mcpCatalog(), mode,
                 SystemPromptAssembler.PromptKind.I18N_COVERAGE_AGENT);
 
         int maxRounds = Math.max(BASELINE_ROUNDS, Math.min(maxToolRounds, 30) + 2);
-        I18nCoverageAgentRunner runner = new I18nCoverageAgentRunner(
-                aiClient, toolExecutor, toolContext, surface, descriptors,
-                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, "i18n-coverage");
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(
+                aiClient, (name, args) -> toolExecutor.execute(name, args, toolContext), surface, descriptors,
+                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS,
+                "i18n-coverage");
 
-        I18nCoverageAgentRunner.Result raw = runner.run(userMessage);
-        int applied = countApplied(raw);
+        WorkflowAgentRunner.Result raw = runner.run(userMessage);
+        int applied = raw.successCount();
 
         // Recovery for the "narrated tool call" failure mode (see ReadmeSyncAgent).
         if (applied == 0) {
@@ -124,11 +126,5 @@ public class I18nCoverageAgent {
 
         boolean exhausted = raw.budgetExhausted() && applied == 0;
         return new Result(applied, raw.lastAssistantText(), exhausted);
-    }
-
-    private static int countApplied(I18nCoverageAgentRunner.Result raw) {
-        return (int) raw.toolInvocations().stream()
-                .filter(i -> i.result() != null && i.result().startsWith("OK"))
-                .count();
     }
 }

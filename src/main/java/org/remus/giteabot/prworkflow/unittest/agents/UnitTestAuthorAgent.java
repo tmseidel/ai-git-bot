@@ -6,6 +6,8 @@ import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunnerSupport;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.e2e.agents.NarratedToolCallParser;
 import org.remus.giteabot.prworkflow.unittest.tools.UnitTestToolContext;
@@ -82,20 +84,20 @@ public class UnitTestAuthorAgent {
                 : toolCatalog.nativeDescriptors(ToolCatalog.Role.PR_WORKFLOW, null, WORKFLOW_TOOLS);
         Set<String> callable = surface != null ? surface.callable() : WORKFLOW_TOOLS;
 
-        ToolingMode mode = ToolingMode.resolve(ToolingMode.NATIVE,
-                aiClient.supportsNativeTools(), !descriptors.isEmpty());
+        ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, descriptors);
         String systemPromptText = promptAssembler.assemble(
                 UnitTestPromptLibrary.authorSystemPromptOrDefault(systemPrompt, toolContext.framework()),
                 toolCatalog, callable, surface == null ? null : surface.mcpCatalog(), mode,
                 SystemPromptAssembler.PromptKind.UNIT_TEST_AUTHOR_AGENT);
 
         int maxRounds = Math.max(BASELINE_ROUNDS, Math.min(maxTestCases, 12) + 2);
-        UnitTestAgentRunner runner = new UnitTestAgentRunner(
-                aiClient, toolExecutor, toolContext, surface, descriptors,
-                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, "unit-test-author");
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(
+                aiClient, (name, args) -> toolExecutor.execute(name, args, toolContext), surface, descriptors,
+                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS,
+                "unit-test-author");
 
-        UnitTestAgentRunner.Result raw = runner.run(userMessage);
-        int writes = (int) raw.writeCount();
+        WorkflowAgentRunner.Result raw = runner.run(userMessage);
+        int writes = raw.successCount("unit-test-write");
 
         // Recovery for the "narrated tool call" failure mode (see TestAuthorAgent).
         if (writes == 0) {

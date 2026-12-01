@@ -6,6 +6,8 @@ import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunnerSupport;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.e2e.agents.NarratedToolCallParser;
 import org.remus.giteabot.systemsettings.SystemPrompt;
@@ -79,20 +81,20 @@ public class ReadmeSyncAgent {
                 : toolCatalog.nativeDescriptors(ToolCatalog.Role.PR_WORKFLOW, null, WORKFLOW_TOOLS);
         Set<String> callable = surface != null ? surface.callable() : WORKFLOW_TOOLS;
 
-        ToolingMode mode = ToolingMode.resolve(ToolingMode.NATIVE,
-                aiClient.supportsNativeTools(), !descriptors.isEmpty());
+        ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, descriptors);
         String systemPromptText = promptAssembler.assemble(
                 ReadmeSyncPromptLibrary.systemPrompt(systemPrompt, toolContext.includeGlobs().patterns()),
                 toolCatalog, callable, surface == null ? null : surface.mcpCatalog(), mode,
                 SystemPromptAssembler.PromptKind.README_SYNC_AGENT);
 
         int maxRounds = Math.max(BASELINE_ROUNDS, Math.min(maxToolRounds, 30) + 2);
-        ReadmeSyncAgentRunner runner = new ReadmeSyncAgentRunner(
-                aiClient, toolExecutor, toolContext, surface, descriptors,
-                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, "readme-sync");
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(
+                aiClient, (name, args) -> toolExecutor.execute(name, args, toolContext), surface, descriptors,
+                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS,
+                "readme-sync");
 
-        ReadmeSyncAgentRunner.Result raw = runner.run(userMessage);
-        int applied = countApplied(raw);
+        WorkflowAgentRunner.Result raw = runner.run(userMessage);
+        int applied = raw.successCount();
 
         // Recovery for the "narrated tool call" failure mode (see TestAuthorAgent).
         if (applied == 0) {
@@ -119,11 +121,5 @@ public class ReadmeSyncAgent {
 
         boolean exhausted = raw.budgetExhausted() && applied == 0;
         return new Result(applied, raw.lastAssistantText(), exhausted);
-    }
-
-    private static int countApplied(ReadmeSyncAgentRunner.Result raw) {
-        return (int) raw.toolInvocations().stream()
-                .filter(i -> i.result() != null && i.result().startsWith("OK"))
-                .count();
     }
 }
