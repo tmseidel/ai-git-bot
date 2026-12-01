@@ -174,8 +174,7 @@ public class GitLabApiClient implements RepositoryApiClient {
     }
 
     private String readSourceBranchSha(Object sourceProjectId, String sourceBranch) {
-        if (sourceBranch == null || !(sourceProjectId instanceof Integer || sourceProjectId instanceof Long)
-                || ((Number) sourceProjectId).longValue() <= 0) {
+        if (sourceBranch == null || RepositoryApiClient.positiveIntegral(sourceProjectId) == null) {
             return null;
         }
         Map<String, Object> branch = gitlabRestClient.get()
