@@ -20,4 +20,17 @@ final class AzureDevopsServiceHookPayloads {
     private AzureDevopsServiceHookPayloads() {
     }
 
+    /** Copies the payload with one {@code resource} field replaced, or removed when {@code value} is null. */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> withResource(Map<String, Object> raw, String key, Object value) {
+        Map<String, Object> copy = new HashMap<>(raw);
+        Map<String, Object> resource = new HashMap<>((Map<String, Object>) raw.get("resource"));
+        if (value == null) {
+            resource.remove(key);
+        } else {
+            resource.put(key, value);
+        }
+        copy.put("resource", resource);
+        return copy;
+    }
 }
