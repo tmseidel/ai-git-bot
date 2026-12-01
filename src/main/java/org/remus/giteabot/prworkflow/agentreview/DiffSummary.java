@@ -1,7 +1,6 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -39,7 +38,7 @@ public final class DiffSummary {
     private final int totalDeletions;
 
     private DiffSummary(List<FileEntry> entries, int totalAdditions, int totalDeletions) {
-        this.entries = Collections.unmodifiableList(entries);
+        this.entries = List.copyOf(entries);
         this.totalAdditions = totalAdditions;
         this.totalDeletions = totalDeletions;
     }

@@ -5,8 +5,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -105,8 +103,8 @@ public record McpDeploymentConfig(
             argsTemplate = objectMapper.convertValue(argsNode, Map.class);
             if (argsTemplate == null) argsTemplate = Map.of();
         }
-        return new McpDeploymentConfig(mcpConfigurationId, deployTool, statusTool, teardownTool,
-                Collections.unmodifiableMap(new LinkedHashMap<>(argsTemplate)));
+        // The canonical constructor takes the immutable copy.
+        return new McpDeploymentConfig(mcpConfigurationId, deployTool, statusTool, teardownTool, argsTemplate);
     }
 
     /**
