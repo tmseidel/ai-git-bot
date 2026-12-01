@@ -88,6 +88,42 @@ class CodeReviewServiceTest {
     }
 
     @Test
+    void reviewPullRequest_aiFailurePropagatesAndPostsNothing() {
+        WebhookPayload payload = createTestPayload();
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY)).thenReturn(session);
+        when(repositoryClient.getPullRequestDiff("testowner", "testrepo", 1L))
+                .thenReturn("diff --git a/file.txt b/file.txt\n+new line");
+        when(aiClient.submitReviewPrompt(eq(TEST_PROMPT), isNull(), anyString()))
+                .thenThrow(new IllegalStateException("HTTP 429"));
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> codeReviewService.reviewPullRequest(payload, null));
+
+        assertEquals("All 1 chunk(s) failed during review", thrown.getMessage());
+        verify(repositoryClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
+        verify(sessionService, never()).addMessage(any(), anyString(), anyString());
+    }
+
+    @Test
+    void reviewPullRequest_existingSession_aiFailurePropagatesAndPostsNothing() {
+        WebhookPayload payload = createTestPayload();
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
+        session.addMessage("user", "Previous question");
+        session.addMessage("assistant", "Previous answer");
+        IllegalStateException aiFailure = new IllegalStateException("HTTP 429");
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY)).thenReturn(session);
+        when(repositoryClient.getPullRequestDiff("testowner", "testrepo", 1L)).thenReturn("new diff content");
+        when(aiClient.chat(anyList(), anyString(), eq(TEST_PROMPT), isNull())).thenThrow(aiFailure);
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> codeReviewService.reviewPullRequest(payload, null));
+
+        assertEquals(aiFailure, thrown);
+        verify(repositoryClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
+    }
+
+    @Test
     void reviewPullRequest_excludedFilePatterns_stripsMatchingFilesFromDiff() {
         codeReviewService = new CodeReviewService(repositoryClient, aiClient,
                 sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
@@ -459,6 +495,25 @@ class CodeReviewServiceTest {
     }
 
     @Test
+    void handleInlineComment_aiFailurePropagatesAndPostsNothing() {
+        WebhookPayload payload = createInlineCommentPayload(
+                "@ai_bot explain this", "src/main/java/Foo.java",
+                "@@ -10,7 +10,7 @@\n code context", 15);
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
+        IllegalStateException aiFailure = new IllegalStateException("HTTP 429");
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY)).thenReturn(session);
+        when(aiClient.chat(anyList(), anyString(), eq(TEST_PROMPT), isNull())).thenThrow(aiFailure);
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> codeReviewService.handleInlineComment(payload, null));
+
+        assertEquals(aiFailure, thrown);
+        verify(repositoryClient, never()).postInlineReviewComment(
+                anyString(), anyString(), anyLong(), anyString(), anyInt(), anyString());
+        verify(repositoryClient, never()).postPullRequestComment(anyString(), anyString(), anyLong(), anyString());
+    }
+
+    @Test
     void handleInlineComment_fallsBackToRegularComment_whenNoLine() {
         WebhookPayload payload = createInlineCommentPayload(
                 "@ai_bot explain this", "src/main/java/Foo.java",
@@ -574,6 +629,80 @@ class CodeReviewServiceTest {
     }
 
     @Test
+    void handleReviewSubmitted_oneFailedCommentDoesNotFailTheOthers() {
+        stubReviewWithBotMentions(mentionOn("src/main/java/Foo.java", 100L), mentionOn("src/main/java/Bar.java", 101L));
+        when(aiClient.chat(anyList(), contains("src/main/java/Foo.java"), eq(TEST_PROMPT), isNull()))
+                .thenThrow(new IllegalStateException("HTTP 429"));
+        when(aiClient.chat(anyList(), contains("src/main/java/Bar.java"), eq(TEST_PROMPT), isNull()))
+                .thenReturn("Here's the explanation");
+
+        assertDoesNotThrow(() -> codeReviewService.handleReviewSubmitted(createReviewSubmittedPayload(), null));
+
+        verify(repositoryClient).postInlineReviewComment(eq("testowner"), eq("testrepo"), eq(2L),
+                eq("src/main/java/Bar.java"), eq(15), contains("Here's the explanation"));
+    }
+
+    @Test
+    void handleReviewSubmitted_failsWhenEveryCommentFailed() {
+        stubReviewWithBotMentions(mentionOn("src/main/java/Foo.java", 100L), mentionOn("src/main/java/Bar.java", 101L));
+        IllegalStateException aiFailure = new IllegalStateException("HTTP 429");
+        when(aiClient.chat(anyList(), anyString(), eq(TEST_PROMPT), isNull())).thenThrow(aiFailure);
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> codeReviewService.handleReviewSubmitted(createReviewSubmittedPayload(), null));
+
+        assertEquals("All 2 review comment(s) failed", thrown.getMessage());
+        assertEquals(aiFailure, thrown.getCause());
+        verify(repositoryClient, never()).postInlineReviewComment(
+                anyString(), anyString(), anyLong(), anyString(), anyInt(), anyString());
+    }
+
+    private void stubReviewWithBotMentions(GiteaReviewComment... comments) {
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 2L, null);
+        session.addMessage("user", "Initial context");
+        session.addMessage("assistant", "Initial review");
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 2L, SESSION_PROMPT_KEY)).thenReturn(session);
+        lenient().when(sessionService.addMessage(any(), anyString(), anyString())).thenReturn(session);
+        GiteaReview review = new GiteaReview();
+        review.setId(10L);
+        when(repositoryClient.getReviews("testowner", "testrepo", 2L)).thenReturn(List.of(review));
+        when(repositoryClient.getReviewComments("testowner", "testrepo", 2L, 10L)).thenReturn(List.of(comments));
+    }
+
+    private static GiteaReviewComment mentionOn(String path, long id) {
+        GiteaReviewComment comment = new GiteaReviewComment();
+        comment.setId(CommentId.NumericCommentId.of(id));
+        comment.setBody("@ai_bot explain this");
+        comment.setPath(path);
+        comment.setDiffHunk("@@ -10,7 +10,7 @@\n code");
+        comment.setLine(15);
+        return comment;
+    }
+
+    @Test
+    void handleReviewSubmitted_reviewsUnavailable_answersNothingAndDoesNotThrow() {
+        when(repositoryClient.getReviews("testowner", "testrepo", 2L))
+                .thenThrow(new IllegalStateException("Git provider unavailable"));
+
+        assertDoesNotThrow(() -> codeReviewService.handleReviewSubmitted(createReviewSubmittedPayload(), null));
+
+        verify(sessionService, never()).getOrCreateSession(any(), any(), any(), any());
+        verify(aiClient, never()).chat(anyList(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void handleReviewSubmitted_failureAfterMentionsWereFound_failsTheRun() {
+        stubReviewWithBotMentions(mentionOn("src/main/java/Foo.java", 100L));
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 2L, SESSION_PROMPT_KEY))
+                .thenThrow(new IllegalStateException("database unavailable"));
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> codeReviewService.handleReviewSubmitted(createReviewSubmittedPayload(), null));
+
+        assertEquals("database unavailable", thrown.getMessage());
+    }
+
+    @Test
     void handleReviewSubmitted_noReviews_doesNothing() {
         WebhookPayload payload = createReviewSubmittedPayload();
 
@@ -648,6 +777,7 @@ class CodeReviewServiceTest {
     @Test
     void handleReviewSubmitted_botAccountUnresolvable_answersNothingAndDoesNotThrow() {
         // Without the bot's account its own comments cannot be told apart, so none is answered.
+        // Most submitted reviews are not meant for the bot, so this does not fail the run either.
         codeReviewService = new CodeReviewService(repositoryClient, aiClient,
                 sessionService, owner -> {
                     throw new IllegalStateException("provider down");

@@ -98,6 +98,20 @@ class ReviewWorkflowTest {
     }
 
     @Test
+    void reviewFailureIsExposedInsteadOfBeingReportedAsSkipped() {
+        Bot bot = botWith(PostReviewAction.APPROVE);
+        WebhookPayload payload = pullRequestPayload("acme", "web", 9L);
+        IllegalStateException aiFailure = new IllegalStateException("All 1 chunk(s) failed during review");
+        when(codeReviewService.reviewPullRequest(payload, null)).thenThrow(aiFailure);
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> workflow.run(ctx(bot, payload)));
+
+        assertEquals(aiFailure, thrown);
+        verify(repoClient, never()).postReviewAction(any(), any(), anyLong(), any());
+    }
+
+    @Test
     void botCommandFailureIsExposedInsteadOfReturningSuccess() {
         Bot bot = botWith(PostReviewAction.NONE);
         WebhookPayload payload = pullRequestPayload("acme", "web", 10L);

@@ -173,11 +173,12 @@ public class IssueImplementationService {
                 implementIssue(workspace, session, payload, issueCommentsContext, baseBranch);
             }
         } catch (Exception e) {
-            log.error("Failed to implement issue #{} in {}: {}", issueNumber, repoFullName, e.getMessage(), e);
+            log.error("Failed to implement issue #{} in {}: {}", issueNumber, repoFullName, e.getMessage());
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
                     "AI Agent",
                     "Please try again or mention me again with more details.", e);
+            throw e;
         }
     }
 
@@ -407,7 +408,7 @@ public class IssueImplementationService {
                 applyFollowUp(workspace, session, payload, defaultBranch, workingBranch);
             }
         } catch (Exception e) {
-            log.error("Failed to handle comment on issue #{}: {}", issueNumber, e.getMessage(), e);
+            log.error("Failed to handle comment on issue #{}: {}", issueNumber, e.getMessage());
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
                     "AI Agent",
                     "Please try again or mention me again with more details.", e);
@@ -416,6 +417,7 @@ public class IssueImplementationService {
                         session.getPrNumber() != null ? AgentSession.AgentSessionStatus.PR_CREATED
                                                       : AgentSession.AgentSessionStatus.FAILED);
             }
+            throw e;
         }
     }
 

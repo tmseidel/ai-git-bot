@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyBoolean;
 import static org.mockito.Mockito.anyInt;
@@ -342,7 +343,7 @@ class IssueImplementationServiceTest {
     }
 
     @Test
-    void handleIssueAssigned_unhandledFailure_postsUnifiedInternalErrorComment() {
+    void handleIssueAssigned_unhandledFailure_postsUnifiedInternalErrorCommentAndFails() {
         WebhookPayload payload = createIssuePayload();
 
         when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
@@ -355,7 +356,9 @@ class IssueImplementationServiceTest {
         when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
                 .thenThrow(new RuntimeException("simulated coding failure"));
 
-        service.handleIssueAssigned(payload);
+        // The failure is passed on, so the workflow run is recorded as failed.
+        assertThatThrownBy(() -> service.handleIssueAssigned(payload))
+                .hasMessage("simulated coding failure");
 
         verify(repositoryClient, atLeastOnce()).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L),
                 contains("I hit an internal error while processing this request: `simulated coding failure`"));
@@ -784,7 +787,7 @@ class IssueImplementationServiceTest {
     }
 
     @Test
-    void handleIssueComment_unhandledFailure_postsUnifiedInternalErrorComment() {
+    void handleIssueComment_unhandledFailure_postsUnifiedInternalErrorCommentAndFails() {
         WebhookPayload payload = createCommentPayload("Please continue");
 
         AgentSession session = new AgentSession("testowner", "testrepo", 42L, "Add new feature X");
@@ -805,7 +808,9 @@ class IssueImplementationServiceTest {
         when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
                 .thenThrow(new RuntimeException("follow-up coding failure"));
 
-        service.handleIssueComment(payload);
+        // The failure is passed on, so the workflow run is recorded as failed.
+        assertThatThrownBy(() -> service.handleIssueComment(payload))
+                .hasMessage("follow-up coding failure");
 
         verify(repositoryClient).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L),
                 contains("I hit an internal error while processing this request: `follow-up coding failure`"));

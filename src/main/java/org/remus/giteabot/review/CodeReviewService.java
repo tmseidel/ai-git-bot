@@ -83,6 +83,12 @@ public class CodeReviewService {
         return DiffFileFilter.filter(diff, excludedFiles);
     }
 
+                                                                                                                                            /**
+     * Reviews the pull request's diff and posts the review.
+     *
+     * @return {@code true} when a review was posted, {@code false} when there was no diff to review
+     * @throws RuntimeException when the review failed, e.g. because every AI call failed
+     */
     public boolean reviewPullRequest(WebhookPayload payload, String promptName) {
         String owner = payload.getRepository().getOwner().getLogin();
         String repo = payload.getRepository().getName();
@@ -163,8 +169,8 @@ public class CodeReviewService {
             log.info("Code review completed for PR #{} in {}/{}", prNumber, owner, repo);
             return true;
         } catch (Exception e) {
-            log.error("Code review failed for PR #{} in {}/{}: {}", prNumber, owner, repo, e.getMessage(), e);
-            return false;
+            log.error("Code review failed for PR #{} in {}/{}: {}", prNumber, owner, repo, e.getMessage());
+            throw e;
         }
     }
 
@@ -232,7 +238,7 @@ public class CodeReviewService {
             log.info("Bot command handled for comment #{} on PR #{} in {}/{}", commentId, prNumber, owner, repo);
         } catch (Exception e) {
             log.error("Failed to handle bot command for comment #{} on PR #{} in {}/{}: {}",
-                    commentId, prNumber, owner, repo, e.getMessage(), e);
+                    commentId, prNumber, owner, repo, e.getMessage());
             if (e instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
@@ -348,7 +354,8 @@ public class CodeReviewService {
                     commentId, prNumber, owner, repo);
         } catch (Exception e) {
             log.error("Failed to handle inline comment #{} on PR #{} in {}/{}: {}",
-                    commentId, prNumber, owner, repo, e.getMessage(), e);
+                    commentId, prNumber, owner, repo, e.getMessage());
+            throw e;
         }
     }
 
@@ -393,46 +400,13 @@ public class CodeReviewService {
 
         log.info("Handling review submitted event for PR #{} in {}/{}", prNumber, owner, repo);
 
+        List<ReviewComment> botMentionComments = findBotMentionComments(owner, repo, prNumber);
+        if (botMentionComments.isEmpty()) {
+            return;
+        }
+
         try {
             String systemPrompt = reviewSystemPrompt;
-
-            // Fetch all reviews for the PR to find the latest one
-            List<Review> reviews = repositoryClient.getReviews(owner, repo, prNumber);
-            if (reviews.isEmpty()) {
-                log.warn("No reviews found for PR #{} in {}/{}", prNumber, owner, repo);
-                return;
-            }
-
-            // Take the latest review (highest ID)
-            Review latestReview = reviews.stream()
-                    .reduce((a, b) -> (b.getId() != null && (a.getId() == null || b.getId() > a.getId())) ? b : a)
-                    .orElse(null);
-
-            if (latestReview.getId() == null) {
-                log.warn("No valid review found for PR #{} in {}/{}", prNumber, owner, repo);
-                return;
-            }
-
-            log.info("Processing latest review #{} for PR #{} in {}/{}", latestReview.getId(), prNumber, owner, repo);
-
-            // Fetch comments for this review
-            List<ReviewComment> comments = repositoryClient.getReviewComments(
-                    owner, repo, prNumber, latestReview.getId());
-
-            // Filter for comments that mention the bot, excluding the bot's own comments
-            BotIdentity bot = new BotIdentity(botAccount.apply(owner));
-            List<ReviewComment> botMentionComments = comments.stream()
-                    .filter(c -> BotMention.isMentioned(c.getBody(), bot.alias()))
-                    .filter(c -> !bot.hasId(c.getUserId()))
-                    .toList();
-
-            if (botMentionComments.isEmpty()) {
-                log.debug("No bot-mentioning comments in review #{} for PR #{}", latestReview.getId(), prNumber);
-                return;
-            }
-
-            log.info("Found {} bot-mentioning comment(s) in review #{} for PR #{}",
-                    botMentionComments.size(), latestReview.getId(), prNumber);
 
             // Get or create session
             ReviewSession session = sessionService.getOrCreateSession(owner, repo, prNumber, sessionPromptKey);
@@ -467,15 +441,21 @@ public class CodeReviewService {
                         "I've reviewed the pull request context. How can I help you?");
             }
 
-            // Process each bot-mentioning comment
+            // Process each bot-mentioning comment; one that fails does not stop the others
+            List<RuntimeException> failures = new ArrayList<>();
             for (ReviewComment reviewComment : botMentionComments) {
                 try {
                     processReviewComment(owner, repo, prNumber, reviewComment,
                             session, systemPrompt, null);
-                } catch (Exception e) {
+                } catch (RuntimeException e) {
                     log.error("Failed to process review comment #{} on PR #{} in {}/{}: {}",
                             reviewComment.getId(), prNumber, owner, repo, e.getMessage(), e);
+                    failures.add(e);
                 }
+            }
+            if (failures.size() == botMentionComments.size()) {
+                throw new IllegalStateException(
+                        "All " + failures.size() + " review comment(s) failed", failures.getLast());
             }
 
             // Compact context window after processing all comments
@@ -484,7 +464,59 @@ public class CodeReviewService {
             log.info("Review submitted event handled for PR #{} in {}/{}", prNumber, owner, repo);
         } catch (Exception e) {
             log.error("Failed to handle review submitted event for PR #{} in {}/{}: {}",
-                    prNumber, owner, repo, e.getMessage(), e);
+                    prNumber, owner, repo, e.getMessage());
+            throw e;
+        }
+    }
+
+    /**
+     * The comments of the PR's latest review that mention the bot, excluding the bot's own.
+     * Best effort: every submitted review arrives here, most of them not meant for the bot, so a
+     * Git provider failure before any mention is known is logged and treated as "no mentions"
+     * instead of failing the workflow run.
+     */
+    private List<ReviewComment> findBotMentionComments(String owner, String repo, Long prNumber) {
+        try {
+            List<Review> reviews = repositoryClient.getReviews(owner, repo, prNumber);
+            if (reviews.isEmpty()) {
+                log.warn("No reviews found for PR #{} in {}/{}", prNumber, owner, repo);
+                return List.of();
+            }
+
+            // Take the latest review (highest ID)
+            Review latestReview = reviews.stream()
+                    .reduce((a, b) -> (b.getId() != null && (a.getId() == null || b.getId() > a.getId())) ? b : a)
+                    .orElse(null);
+
+            if (latestReview.getId() == null) {
+                log.warn("No valid review found for PR #{} in {}/{}", prNumber, owner, repo);
+                return List.of();
+            }
+
+            log.info("Processing latest review #{} for PR #{} in {}/{}", latestReview.getId(), prNumber, owner, repo);
+
+            // Fetch comments for this review
+            List<ReviewComment> comments = repositoryClient.getReviewComments(
+                    owner, repo, prNumber, latestReview.getId());
+
+            // Filter for comments that mention the bot, excluding the bot's own comments
+            BotIdentity bot = new BotIdentity(botAccount.apply(owner));
+            List<ReviewComment> botMentionComments = comments.stream()
+                    .filter(c -> BotMention.isMentioned(c.getBody(), bot.alias()))
+                    .filter(c -> !bot.hasId(c.getUserId()))
+                    .toList();
+
+            if (botMentionComments.isEmpty()) {
+                log.debug("No bot-mentioning comments in review #{} for PR #{}", latestReview.getId(), prNumber);
+            } else {
+                log.info("Found {} bot-mentioning comment(s) in review #{} for PR #{}",
+                        botMentionComments.size(), latestReview.getId(), prNumber);
+            }
+            return botMentionComments;
+        } catch (RuntimeException e) {
+            log.warn("Could not look for bot mentions in the latest review of PR #{} in {}/{}: {}",
+                    prNumber, owner, repo, e.getMessage());
+            return List.of();
         }
     }
 
