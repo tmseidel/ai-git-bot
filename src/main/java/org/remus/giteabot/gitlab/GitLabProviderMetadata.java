@@ -1,11 +1,9 @@
 package org.remus.giteabot.gitlab;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.remus.giteabot.admin.GitIntegration;
+import org.remus.giteabot.repository.AbstractRepositoryProviderMetadata;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.repository.RepositoryProviderMetadata;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.SshCredentials;
@@ -23,20 +21,21 @@ import java.util.function.Supplier;
  * GitLab uses the {@code PRIVATE-TOKEN} header for authentication and
  * URL-encoded project paths ({@code owner%2Frepo}) in its REST API v4.
  */
-@Slf4j
 @Component
-@RequiredArgsConstructor
-public class GitLabProviderMetadata implements RepositoryProviderMetadata {
+public class GitLabProviderMetadata extends AbstractRepositoryProviderMetadata {
 
     private static final String DEFAULT_WEB_URL = "https://gitlab.com";
 
-    private final ObjectProvider<RestClient.Builder> restClientBuilder;
+    public GitLabProviderMetadata(ObjectProvider<RestClient.Builder> restClientBuilder) {
+        super(restClientBuilder);
+    }
 
     @Override
     public RepositoryType getProviderType() {
         return RepositoryType.GITLAB;
     }
 
+    @Override
     public String resolveApiUrl(GitIntegration integration) {
         // GitLab's API is at the same base URL; the client adds /api/v4 paths
         return integration.getUrl();
@@ -56,26 +55,15 @@ public class GitLabProviderMetadata implements RepositoryProviderMetadata {
         return url;
     }
 
+    @Override
     public String buildAuthorizationHeader(String token) {
         // GitLab uses "PRIVATE-TOKEN: <token>" header format
         return token;
     }
 
-    private RestClient buildRestClient(GitIntegration integration, String decryptedToken) {
-        String apiUrl = resolveApiUrl(integration);
-
-        log.debug("Building GitLab RestClient: apiUrl={}", apiUrl);
-
-        return restClientBuilder.getObject()
-                .baseUrl(apiUrl)
-                .defaultHeader("PRIVATE-TOKEN", decryptedToken)
-                .defaultHeader("Accept", "application/json")
-                .build();
-    }
-
     @Override
-    public HttpCredentials createHttpCredentials(GitIntegration integration, String decryptedToken) {
-        return new HttpCredentials(null, decryptedToken);
+    protected String authorizationHeaderName() {
+        return "PRIVATE-TOKEN";
     }
 
     @Override

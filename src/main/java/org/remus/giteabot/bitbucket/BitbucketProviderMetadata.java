@@ -1,11 +1,10 @@
 package org.remus.giteabot.bitbucket;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.remus.giteabot.admin.GitIntegration;
+import org.remus.giteabot.repository.AbstractRepositoryProviderMetadata;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.repository.RepositoryProviderMetadata;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.SshCredentials;
@@ -30,8 +29,7 @@ import java.util.function.Supplier;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
-public class BitbucketProviderMetadata implements RepositoryProviderMetadata {
+public class BitbucketProviderMetadata extends AbstractRepositoryProviderMetadata {
 
     /** Static Git username Bitbucket Cloud expects for HTTPS operations authenticated with an API token. */
     public static final String GIT_API_TOKEN_USERNAME = "x-bitbucket-api-token-auth";
@@ -39,13 +37,16 @@ public class BitbucketProviderMetadata implements RepositoryProviderMetadata {
     private static final String DEFAULT_WEB_URL = "https://bitbucket.org";
     private static final String DEFAULT_API_URL = "https://api.bitbucket.org/2.0";
 
-    private final ObjectProvider<RestClient.Builder> restClientBuilder;
+    public BitbucketProviderMetadata(ObjectProvider<RestClient.Builder> restClientBuilder) {
+        super(restClientBuilder);
+    }
 
     @Override
     public RepositoryType getProviderType() {
         return RepositoryType.BITBUCKET;
     }
 
+    @Override
     public String resolveApiUrl(GitIntegration integration) {
         String url = integration.getUrl();
         if (url == null || url.isBlank()) {
@@ -92,25 +93,13 @@ public class BitbucketProviderMetadata implements RepositoryProviderMetadata {
     /**
      * Builds the API {@code Authorization} header: Bearer with the Atlassian account API token.
      */
+    @Override
     public String buildAuthorizationHeader(@Nullable String token) {
         if (token == null || token.isBlank()) {
             log.warn("Bitbucket API token is empty or null");
             return "";
         }
         return "Bearer " + token;
-    }
-
-    private RestClient buildRestClient(GitIntegration integration, String decryptedToken) {
-        String apiUrl = resolveApiUrl(integration);
-        String authHeader = buildAuthorizationHeader(decryptedToken);
-
-        log.debug("Building Bitbucket RestClient: apiUrl={}", apiUrl);
-
-        return restClientBuilder.getObject()
-                .baseUrl(apiUrl)
-                .defaultHeader("Authorization", authHeader)
-                .defaultHeader("Accept", "application/json")
-                .build();
     }
 
     /**
