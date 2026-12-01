@@ -108,10 +108,10 @@ public abstract class PrWorkflowSlashCommandHandler {
         log.info("[Bot '{}'] slash command '{}' detected (argument='{}'), dispatching {} workflow",
                 bot.getName(), command.verb(),
                 TextSupport.abbreviate(command.argument(), MAX_LOGGED_ARGUMENT_CHARS), workflowKey);
-        // The downstream workflow needs head ref / SHA / base, so hydrate them now from the
-        // provider API while we are still on the synchronous webhook thread.
-        PrPayloadHydrator.hydrate(payload, () -> repositoryPlatformFactory.getApiClient(bot.getGitIntegration()));
         try {
+            // The downstream workflow needs head ref / SHA / base, so hydrate them now from the
+            // provider API while we are still on the synchronous webhook thread.
+            PrPayloadHydrator.hydrate(payload, () -> repositoryPlatformFactory.getApiClient(bot.getGitIntegration()));
             orchestrator.run(bot, payload, workflowKey, command.hints());
         } catch (RuntimeException e) {
             log.warn("[Bot '{}'] slash command '{}' dispatch failed: {}",
@@ -136,7 +136,7 @@ public abstract class PrWorkflowSlashCommandHandler {
         }
         String owner = payload.getRepository().getOwner().getLogin();
         String repo = payload.getRepository().getName();
-        String reason = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+        String reason = error.getClass().getSimpleName();
         String body = "⚠️ **Internal error** while handling `@bot " + verb + "`.\n\n"
                 + "The bot could not dispatch the " + workflowName
                 + " workflow because of an unexpected error:\n\n"
