@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
 
@@ -12,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ReadmeSyncSummaryRendererTest {
 
     private ReadmeSyncToolContext ctx() {
-        return new ReadmeSyncToolContext(Path.of("/tmp/ws"), List.of("README.md"));
+        return new ReadmeSyncToolContext(Path.of("/tmp/ws"), GlobSet.of(List.of("README.md")));
     }
 
     @Test

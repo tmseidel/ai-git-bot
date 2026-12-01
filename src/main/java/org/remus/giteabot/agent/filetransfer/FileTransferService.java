@@ -5,6 +5,7 @@ import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.AgentConfigProperties.FileTransferConfig;
+import org.remus.giteabot.util.GlobSet;
 import org.remus.giteabot.util.TextSupport;
 import org.remus.giteabot.util.UrlRedaction;
 import org.remus.giteabot.util.WorkspacePaths;
@@ -41,6 +42,8 @@ public class FileTransferService {
     private final AgentConfigProperties agentConfig;
     private final FileTransferGuard guard;
     private final FileTransferClient client;
+    private final GlobSet downloadPaths;
+    private final GlobSet uploadPaths;
 
     @Autowired
     public FileTransferService(AgentConfigProperties agentConfig) {
@@ -53,6 +56,8 @@ public class FileTransferService {
         FileTransferConfig config = agentConfig.getFileTransfer();
         this.guard = new FileTransferGuard(config.isAllowPrivateAddresses(), resolver);
         this.client = new FileTransferClient(guard, sslContext, config.getMaxRedirects(), agentConfig.getValidation().getToolTimeoutSeconds());
+        this.downloadPaths = FileTransferGuard.allowedPaths(config.getDownload().getAllowedPaths(), DOWNLOAD_PATHS);
+        this.uploadPaths = FileTransferGuard.allowedPaths(config.getUpload().getAllowedPaths(), UPLOAD_PATHS);
     }
 
     public ToolResult download(Workspace workspace, List<String> arguments) {
@@ -68,7 +73,7 @@ public class FileTransferService {
         try {
             URI uri = guard.checkUrl(url, download.getAllowedHosts(), DOWNLOAD_HOSTS);
             Path target = resolve(workspace.path(), relativePath);
-            if (!FileTransferGuard.pathMatches(relativePath, download.getAllowedPaths())) {
+            if (!FileTransferGuard.pathMatches(relativePath, downloadPaths)) {
                 return failure("Path '" + relativePath + "' is not in " + DOWNLOAD_PATHS);
             }
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
@@ -126,7 +131,7 @@ public class FileTransferService {
                 return failure("method must be PUT or POST");
             }
             Path source = resolve(workspace.path(), relativePath);
-            if (!FileTransferGuard.pathMatches(relativePath, upload.getAllowedPaths())) {
+            if (!FileTransferGuard.pathMatches(relativePath, uploadPaths)) {
                 return failure("Path '" + relativePath + "' is not in " + UPLOAD_PATHS);
             }
             if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {

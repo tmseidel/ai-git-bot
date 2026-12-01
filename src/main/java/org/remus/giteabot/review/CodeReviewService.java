@@ -16,6 +16,7 @@ import org.remus.giteabot.review.enrichment.PrContextEnricher;
 import org.remus.giteabot.session.ReviewSession;
 import org.remus.giteabot.session.SessionService;
 import org.remus.giteabot.util.BotMention;
+import org.remus.giteabot.util.GlobSet;
 import org.remus.giteabot.util.Globs;
 import org.springframework.web.client.HttpClientErrorException;
 
@@ -44,7 +45,7 @@ public class CodeReviewService {
     private final int maxDiffCharsPerChunk;
     private final int maxDiffChunks;
     private final int retryTruncatedChunkChars;
-    private final List<String> excludedFilePatterns;
+    private final GlobSet excludedFiles;
 
     public CodeReviewService(RepositoryApiClient repositoryClient, AiClient aiClient,
                              SessionService sessionService, Function<String, RepositoryUser> botAccount,
@@ -68,7 +69,8 @@ public class CodeReviewService {
         this.maxDiffCharsPerChunk = maxDiffCharsPerChunk;
         this.maxDiffChunks = maxDiffChunks;
         this.retryTruncatedChunkChars = retryTruncatedChunkChars;
-        this.excludedFilePatterns = Globs.parsePatterns(excludedFilePatterns);
+        this.excludedFiles = GlobSet.ofValid(Globs.splitList(excludedFilePatterns),
+                problem -> log.warn("Ignoring excluded file pattern. {}", problem));
     }
 
     /**
@@ -77,7 +79,7 @@ public class CodeReviewService {
      */
     private String fetchFilteredDiff(String owner, String repo, Long prNumber) {
         String diff = repositoryClient.getPullRequestDiff(owner, repo, prNumber);
-        return DiffFileFilter.filter(diff, excludedFilePatterns);
+        return DiffFileFilter.filter(diff, excludedFiles);
     }
 
     public boolean reviewPullRequest(WebhookPayload payload, String promptName) {

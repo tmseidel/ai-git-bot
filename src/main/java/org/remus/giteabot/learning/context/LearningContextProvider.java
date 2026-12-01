@@ -5,6 +5,7 @@ import org.remus.giteabot.agent.loop.TokenUsageTracker;
 import org.remus.giteabot.config.LearningProperties;
 import org.remus.giteabot.learning.feedback.FeedbackScope;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
+import org.remus.giteabot.learning.knowledge.LessonPathScope;
 import org.remus.giteabot.learning.knowledge.LessonReference;
 import org.remus.giteabot.learning.knowledge.LessonState;
 import org.remus.giteabot.learning.knowledge.LessonUsage;
@@ -17,10 +18,6 @@ import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.file.FileSystems;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
-import java.nio.file.PathMatcher;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -249,33 +246,10 @@ public class LearningContextProvider {
     }
 
     static List<String> matchingPaths(List<String> patterns, List<String> changedPaths) {
-        if (patterns.isEmpty() || changedPaths.isEmpty()) {
+        if (patterns.isEmpty()) {
             return List.of();
         }
-        List<PathMatcher> matchers = new ArrayList<>();
-        for (String pattern : patterns) {
-            try {
-                matchers.add(FileSystems.getDefault().getPathMatcher("glob:" + pattern));
-            } catch (IllegalArgumentException e) {
-                // Validated on proposal; a pattern that no longer compiles matches nothing.
-                log.debug("Ignoring unusable lesson path pattern '{}': {}", pattern, e.getMessage());
-            }
-        }
-        List<String> matched = new ArrayList<>();
-        for (String changed : changedPaths) {
-            if (changed == null || changed.isBlank()) {
-                continue;
-            }
-            try {
-                Path path = Path.of(changed);
-                if (matchers.stream().anyMatch(matcher -> matcher.matches(path))) {
-                    matched.add(changed);
-                }
-            } catch (InvalidPathException e) {
-                log.debug("Ignoring unusable changed path '{}': {}", changed, e.getMessage());
-            }
-        }
-        return matched;
+        return changedPaths.stream().filter(LessonPathScope.covers(patterns)).toList();
     }
 
     // ------------------------------------------------------------------ usage

@@ -72,7 +72,7 @@ public class I18nToolExecutor {
         String content = WorkflowToolArguments.requireString(args, "content");
         String normalized = path.replace('\\', '/');
 
-        if (!I18nPathGuard.isAllowedI18nPath(ctx.includePatterns(), normalized)) {
+        if (!I18nPathGuard.isAllowedI18nPath(ctx.includeGlobs(), normalized)) {
             return scopeRejection(normalized, ctx);
         }
 
@@ -100,7 +100,7 @@ public class I18nToolExecutor {
         String path = WorkflowToolArguments.requireString(args, "path");
         String normalized = path.replace('\\', '/');
 
-        if (!I18nPathGuard.isAllowedI18nPath(ctx.includePatterns(), normalized)) {
+        if (!I18nPathGuard.isAllowedI18nPath(ctx.includeGlobs(), normalized)) {
             return scopeRejection(normalized, ctx);
         }
 
@@ -120,7 +120,7 @@ public class I18nToolExecutor {
     private static String scopeRejection(String path, I18nCoverageToolContext ctx) {
         return "ERROR: path '" + path + "' is outside the configured i18n scope. "
                 + "This workflow may only create/update/delete locale files (*.properties / *.json) "
-                + "matching the configured include patterns " + ctx.includePatterns()
+                + "matching the configured include patterns " + ctx.includeGlobs()
                 + " — production code and other files are off-limits.";
     }
 }

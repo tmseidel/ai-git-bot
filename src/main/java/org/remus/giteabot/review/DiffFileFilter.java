@@ -2,9 +2,8 @@ package org.remus.giteabot.review;
 
 import lombok.extern.slf4j.Slf4j;
 
-import java.nio.file.FileSystems;
-import java.nio.file.PathMatcher;
-import java.nio.file.Paths;
+import org.remus.giteabot.util.GlobSet;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -12,7 +11,8 @@ import java.util.regex.Pattern;
 
 /**
  * Strips per-file sections from a unified diff whose file path matches an
- * operator-configured exclude pattern (glob or bare filename/extension).
+ * operator-configured exclude pattern ({@link org.remus.giteabot.util.Globs} syntax: {@code *.lock} at any
+ * depth, {@code generated/**} from the root, {@code !} to keep a file again).
  *
  * <p>Stateless and side-effect free. Splits the diff on {@code diff --git}
  * headers, drops any section whose new path (the {@code b/} side, or the
@@ -29,17 +29,12 @@ public final class DiffFileFilter {
      * Removes every diff section whose file path matches a pattern.
      *
      * @param rawDiff  the full unified diff (may be {@code null}/blank)
-     * @param patterns exclude patterns; when empty the diff is returned as-is
+     * @param excludes the exclude patterns; when empty the diff is returned as-is
      * @return the filtered diff, or the original when nothing matched or input
      *         was not a recognizable diff
      */
-    public static String filter(String rawDiff, List<String> patterns) {
-        if (rawDiff == null || rawDiff.isBlank() || patterns == null || patterns.isEmpty()) {
-            return rawDiff;
-        }
-
-        List<PathMatcher> matchers = compile(patterns);
-        if (matchers.isEmpty()) {
+    public static String filter(String rawDiff, GlobSet excludes) {
+        if (rawDiff == null || rawDiff.isBlank() || excludes.isEmpty()) {
             return rawDiff;
         }
 
@@ -62,7 +57,7 @@ public final class DiffFileFilter {
             int segStart = starts.get(i);
             int segEnd = (i + 1 < starts.size()) ? starts.get(i + 1) : rawDiff.length();
             String path = paths.get(i);
-            if (isExcluded(path, matchers)) {
+            if (excludes.matches(path)) {
                 excluded++;
                 log.debug("Excluding file from review diff: {}", path);
             } else {
@@ -74,32 +69,6 @@ public final class DiffFileFilter {
             log.info("Filtered {} file section(s) from review diff", excluded);
         }
         return out.toString();
-    }
-
-    private static List<PathMatcher> compile(List<String> patterns) {
-        List<PathMatcher> matchers = new ArrayList<>();
-        for (String p : patterns) {
-            try {
-                matchers.add(FileSystems.getDefault().getPathMatcher("glob:" + p));
-            } catch (IllegalArgumentException e) {
-                log.warn("Ignoring invalid exclude pattern '{}': {}", p, e.getMessage());
-            }
-        }
-        return matchers;
-    }
-
-    private static boolean isExcluded(String path, List<PathMatcher> matchers) {
-        var full = Paths.get(path);
-        var fileName = full.getFileName();
-        for (PathMatcher matcher : matchers) {
-            if (matcher.matches(full)) {
-                return true;
-            }
-            if (fileName != null && matcher.matches(fileName)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private DiffFileFilter() {

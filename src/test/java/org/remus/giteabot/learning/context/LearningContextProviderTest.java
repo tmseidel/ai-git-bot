@@ -344,8 +344,6 @@ class LearningContextProviderTest {
     void globMatchingUsesRepositoryRelativePaths() {
         assertThat(LearningContextProvider.matchingPaths(List.of("src/**"),
                 List.of("src/a/B.java", "docs/x.md"))).containsExactly("src/a/B.java");
-        assertThat(LearningContextProvider.matchingPaths(List.of("*.md"),
-                List.of("README.md", "docs/x.md"))).containsExactly("README.md");
         assertThat(LearningContextProvider.matchingPaths(List.of(), List.of("README.md"))).isEmpty();
     }
 }

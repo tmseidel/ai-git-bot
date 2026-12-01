@@ -82,7 +82,7 @@ public class ReadmeSyncAgent {
         ToolingMode mode = ToolingMode.resolve(ToolingMode.NATIVE,
                 aiClient.supportsNativeTools(), !descriptors.isEmpty());
         String systemPromptText = promptAssembler.assemble(
-                ReadmeSyncPromptLibrary.systemPrompt(systemPrompt, toolContext.includePatterns()),
+                ReadmeSyncPromptLibrary.systemPrompt(systemPrompt, toolContext.includeGlobs().patterns()),
                 toolCatalog, callable, surface == null ? null : surface.mcpCatalog(), mode,
                 SystemPromptAssembler.PromptKind.README_SYNC_AGENT);
 

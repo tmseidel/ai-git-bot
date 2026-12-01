@@ -5,7 +5,7 @@ import org.remus.giteabot.agent.tools.builtin.WorkspaceFiles;
 import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.util.Globs;
+import org.remus.giteabot.util.GlobSet;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -23,6 +23,19 @@ import java.util.stream.Stream;
  */
 @Component
 public class FindTool implements WorkspaceTool {
+
+    /**
+     * The {@code --include} globs as ripgrep reads {@code -g}: when none selects files (no globs, or
+     * only {@code !} ones), every file is selected first and the {@code !} ones take files out.
+     */
+    private static List<String> includeFilter(List<String> includeGlobs) {
+        if (includeGlobs.stream().anyMatch(glob -> !glob.startsWith("!"))) {
+            return includeGlobs;
+        }
+        List<String> filter = new ArrayList<>(List.of("**"));
+        filter.addAll(includeGlobs);
+        return filter;
+    }
 
     private record FindRequest(String relativePath, String globPattern,
                                boolean caseInsensitive, List<String> includeGlobs) {
@@ -44,6 +57,15 @@ public class FindTool implements WorkspaceTool {
             return new ToolResult(false, -1, "", "find requires a glob pattern");
         }
 
+        GlobSet nameGlob;
+        GlobSet fileFilter;
+        try {
+            nameGlob = GlobSet.of(List.of(request.globPattern()), request.caseInsensitive());
+            fileFilter = GlobSet.of(includeFilter(request.includeGlobs()), request.caseInsensitive());
+        } catch (IllegalArgumentException e) {
+            return new ToolResult(false, -1, "", e.getMessage());
+        }
+
         Path workspaceDir = workspace.path();
         String globPattern = request.globPattern();
         String relativePath = request.relativePath();
@@ -61,8 +83,8 @@ public class FindTool implements WorkspaceTool {
                     .sorted()
                     .map(workspaceDir::relativize)
                     .map(Path::toString)
-                    .filter(path -> Globs.matches(path, globPattern, request.caseInsensitive()))
-                    .filter(path -> Globs.matchesAny(path, request.includeGlobs(), request.caseInsensitive()))
+                    .filter(nameGlob::matches)
+                    .filter(fileFilter::matches)
                     .toList();
 
             String output = matches.isEmpty()

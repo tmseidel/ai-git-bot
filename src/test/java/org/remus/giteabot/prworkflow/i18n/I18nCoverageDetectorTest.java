@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.i18n;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -13,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class I18nCoverageDetectorTest {
 
-    private final List<String> patterns = List.of("i18n/*.properties", "i18n/*.json");
+    private final GlobSet patterns = GlobSet.of(List.of("i18n/*.properties", "i18n/*.json"));
 
     private void write(Path ws, String rel, String content) throws IOException {
         Path p = ws.resolve(rel);

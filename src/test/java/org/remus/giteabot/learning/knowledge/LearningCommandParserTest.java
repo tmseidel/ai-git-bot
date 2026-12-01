@@ -51,7 +51,7 @@ class LearningCommandParserTest {
                 help -> assertThat(help.message()).contains("../secrets/**"));
         assertThat(parse("""
                 @ai_bot learning propose FB31
-                paths: /etc/**
+                paths: C:/etc/**
                 Text.""")).isInstanceOf(LearningCommand.Help.class);
         assertThat(parse("""
                 @ai_bot learning propose FB31

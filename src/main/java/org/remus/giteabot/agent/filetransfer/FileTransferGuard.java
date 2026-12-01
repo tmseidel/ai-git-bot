@@ -1,5 +1,7 @@
 package org.remus.giteabot.agent.filetransfer;
 
+import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.util.GlobSet;
 import org.remus.giteabot.util.UrlRedaction;
 
 import java.net.Inet4Address;
@@ -8,7 +10,6 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
-import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +18,7 @@ import java.util.Locale;
  * Scheme, host, address and path checks for file transfers. {@link #resolve} is the HTTP client's
  * DNS resolver, so connections go to exactly the addresses validated here.
  */
+@Slf4j
 public class FileTransferGuard {
 
     @FunctionalInterface
@@ -100,22 +102,18 @@ public class FileTransferGuard {
         return false;
     }
 
-    public static boolean pathMatches(String path, List<String> patterns) {
-        if (patterns == null) {
-            return false;
-        }
-        Path candidate = Path.of(path).normalize();
-        for (String raw : patterns) {
-            if (raw == null || raw.isBlank()) {
-                continue;
-            }
-            String pattern = raw.strip();
-            if ("**".equals(pattern)
-                    || FileSystems.getDefault().getPathMatcher("glob:" + pattern).matches(candidate)) {
-                return true;
-            }
-        }
-        return false;
+    /**
+     * Whether the repository path is on the allowlist: {@link org.remus.giteabot.util.Globs} patterns, a {@code !} one
+     * taking a path off again. No patterns, or only {@code !} ones, allow nothing.
+     */
+    public static boolean pathMatches(String path, GlobSet allowed) {
+        return allowed.matches(Path.of(path).normalize().toString());
+    }
+
+    /** Compiles a configured allowlist once; each invalid pattern is logged and left out. */
+    static GlobSet allowedPaths(List<String> patterns, String property) {
+        return GlobSet.ofValid(patterns,
+                problem -> log.warn("Ignoring a pattern in {}. {}", property, problem));
     }
 
     static boolean isInternalAddress(InetAddress address) {

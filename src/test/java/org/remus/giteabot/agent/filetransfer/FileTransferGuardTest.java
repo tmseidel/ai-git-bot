@@ -1,5 +1,6 @@
 package org.remus.giteabot.agent.filetransfer;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -91,9 +92,18 @@ class FileTransferGuardTest {
 
     @Test
     void pathMatchesGlobs() {
-        assertThat(FileTransferGuard.pathMatches("assets/request-1/01.png", List.of("assets/**"))).isTrue();
-        assertThat(FileTransferGuard.pathMatches("src/Main.java", List.of("assets/**"))).isFalse();
-        assertThat(FileTransferGuard.pathMatches("anything/at/all.bin", List.of("**"))).isTrue();
-        assertThat(FileTransferGuard.pathMatches("inputs/ref.jpg", List.of())).isFalse();
+        assertThat(FileTransferGuard.pathMatches("assets/request-1/01.png", allowed("assets/**"))).isTrue();
+        assertThat(FileTransferGuard.pathMatches("src/Main.java", allowed("assets/**"))).isFalse();
+        assertThat(FileTransferGuard.pathMatches("inputs/ref.jpg", allowed())).isFalse();
+        // the path is normalized before matching, so ".." cannot step around an exclusion
+        assertThat(FileTransferGuard.pathMatches("assets/x/../secret/key.pem",
+                allowed("assets/**", "!assets/secret/**"))).isFalse();
+        // blank and invalid patterns allow nothing, and neither do exclusions alone
+        assertThat(FileTransferGuard.pathMatches("assets/a.png", allowed("[broken", " "))).isFalse();
+        assertThat(FileTransferGuard.pathMatches("assets/a.png", allowed("!assets/private/**"))).isFalse();
+    }
+
+    private static GlobSet allowed(String... patterns) {
+        return FileTransferGuard.allowedPaths(List.of(patterns), "test.allowed-paths");
     }
 }

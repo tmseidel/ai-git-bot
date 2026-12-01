@@ -68,8 +68,8 @@ class ReadmeSyncWorkflowTest {
         ReadmeSyncService.Request req = captor.getValue();
         assertEquals(12, req.maxToolRounds());
         assertEquals(SuiteLifecycleMode.COMMIT_TO_PR, req.lifecycleMode());
-        // Default patterns parsed into individual globs, README included.
-        assertTrue(req.includePatterns().contains("README.md"), req.includePatterns().toString());
+        // Default patterns parsed into individual globs, the root README included.
+        assertTrue(req.includeGlobs().patterns().contains("/README.md"), req.includeGlobs().patterns().toString());
     }
 
     @Test
@@ -96,7 +96,7 @@ class ReadmeSyncWorkflowTest {
         ReadmeSyncService.Request req = captor.getValue();
         assertEquals(5, req.maxToolRounds());
         assertEquals(SuiteLifecycleMode.OFFER_AS_PR, req.lifecycleMode());
-        assertEquals(java.util.List.of("docs/**/*.md"), req.includePatterns());
+        assertEquals(java.util.List.of("docs/**/*.md"), req.includeGlobs().patterns());
         assertEquals("add a docker run example", req.userGuidance());
     }
 

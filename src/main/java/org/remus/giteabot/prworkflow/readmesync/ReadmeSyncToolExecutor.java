@@ -74,7 +74,7 @@ public class ReadmeSyncToolExecutor {
         String content = WorkflowToolArguments.requireString(args, "content");
         String normalized = path.replace('\\', '/');
 
-        if (!DocPathGuard.isAllowedDocPath(ctx.includePatterns(), normalized)) {
+        if (!DocPathGuard.isAllowedDocPath(ctx.includeGlobs(), normalized)) {
             return scopeRejection(normalized, ctx);
         }
 
@@ -102,7 +102,7 @@ public class ReadmeSyncToolExecutor {
         String path = WorkflowToolArguments.requireString(args, "path");
         String normalized = path.replace('\\', '/');
 
-        if (!DocPathGuard.isAllowedDocPath(ctx.includePatterns(), normalized)) {
+        if (!DocPathGuard.isAllowedDocPath(ctx.includeGlobs(), normalized)) {
             return scopeRejection(normalized, ctx);
         }
 
@@ -122,7 +122,7 @@ public class ReadmeSyncToolExecutor {
     private static String scopeRejection(String path, ReadmeSyncToolContext ctx) {
         return "ERROR: path '" + path + "' is outside the configured documentation scope. "
                 + "This workflow may only create/update/delete Markdown files matching the "
-                + "configured include patterns " + ctx.includePatterns()
+                + "configured include patterns " + ctx.includeGlobs()
                 + " — production code and non-Markdown files are off-limits.";
     }
 }

@@ -1,7 +1,8 @@
 package org.remus.giteabot.prworkflow.i18n;
 
+import org.remus.giteabot.util.GlobSet;
+
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -18,29 +19,29 @@ import java.util.TreeSet;
  *
  * @param workspace       the repository checkout (PR head branch); writes are
  *                        sandboxed to stay inside it
- * @param includePatterns the operator-configured i18n include globs — define
+ * @param includeGlobs    the operator-configured i18n include globs — define
  *                        both the detection input scope and the allowed output
  *                        scope
  */
 public final class I18nCoverageToolContext {
 
     private final Path workspace;
-    private final List<String> includePatterns;
+    private final GlobSet includeGlobs;
     private final Set<String> created = new TreeSet<>();
     private final Set<String> updated = new TreeSet<>();
     private final Set<String> deleted = new TreeSet<>();
 
-    public I18nCoverageToolContext(Path workspace, List<String> includePatterns) {
+    public I18nCoverageToolContext(Path workspace, GlobSet includeGlobs) {
         this.workspace = workspace;
-        this.includePatterns = includePatterns == null ? List.of() : List.copyOf(includePatterns);
+        this.includeGlobs = includeGlobs;
     }
 
     public Path workspace() {
         return workspace;
     }
 
-    public List<String> includePatterns() {
-        return includePatterns;
+    public GlobSet includeGlobs() {
+        return includeGlobs;
     }
 
     public void recordCreated(String path) {
