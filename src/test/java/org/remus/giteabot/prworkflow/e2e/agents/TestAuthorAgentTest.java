@@ -193,18 +193,6 @@ class TestAuthorAgentTest {
         verify(toolExecutor, times(2)).execute(eq("pr-test-write"), anyMap(), any());
     }
 
-    @Test
-    void heuristicRecognisesBothNarratedFormats() {        assertThat(TestAuthorAgent.looksLikeNarratedToolCall(
-                "```json\n{\"name\":\"pr-test-write\",\"parameters\":{...}}\n```")).isTrue();
-        assertThat(TestAuthorAgent.looksLikeNarratedToolCall(
-                "<function_calls><invoke name=\"pr-test-write\">"
-                        + "<parameter name=\"path\">x</parameter></invoke></function_calls>")).isTrue();
-        assertThat(TestAuthorAgent.looksLikeNarratedToolCall(
-                "Sorry, I cannot help with this request.")).isFalse();
-        assertThat(TestAuthorAgent.looksLikeNarratedToolCall(null)).isFalse();
-        assertThat(TestAuthorAgent.looksLikeNarratedToolCall("")).isFalse();
-    }
-
     /**
      * Regression for the case where the AI client is NOT in native-tool mode
      * (or the operator toggled {@code use_legacy_tool_calling=true}). The

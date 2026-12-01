@@ -15,6 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -72,9 +73,8 @@ class WorkflowAgentRunnerTest {
         assertThat(result.lastAssistantText()).isEqualTo("done");
         assertThat(result.rounds()).isEqualTo(2);
         assertThat(result.budgetExhausted()).isFalse();
-        assertThat(result.successCount()).isEqualTo(1);
-        assertThat(result.successCount("DOC-WRITE")).isEqualTo(1);
-        assertThat(result.successCount("doc-delete")).isZero();
+        assertThat(result.successCount(Set.of("doc-write"))).isEqualTo(1);
+        assertThat(result.successCount(Set.of("doc-delete"))).isZero();
     }
 
     @Test
@@ -133,6 +133,45 @@ class WorkflowAgentRunnerTest {
         assertThat(result.budgetExhausted()).isTrue();
         assertThat(result.rounds()).isEqualTo(3);
         assertThat(result.toolInvocations()).hasSize(3);
+    }
+
+    @Test
+    void narratedCalls_areExecutedOnlyForTheGivenToolsAndCountedWhenNothingSucceeded() {
+        WorkflowAgentRunner runner = runner(1);
+        String narrated = """
+                <function_calls>
+                <invoke name="DOC-WRITE"><parameter name="path">README.md</parameter></invoke>
+                <invoke name="attach-artifact"><parameter name="path">x.png</parameter></invoke>
+                </function_calls>""";
+        WorkflowAgentRunner.Result result = new WorkflowAgentRunner.Result(narrated, List.of(), 1, false);
+
+        assertThat(runner.successesWithNarratedRecovery(result, Set.of("doc-write"))).isEqualTo(1);
+
+        assertThat(dispatched).containsExactly("doc-write");
+        assertThat(dispatchedArgs.getFirst()).containsEntry("path", "README.md");
+    }
+
+    @Test
+    void narratedCalls_areNotReplayedWhenTheRunAlreadySucceeded() {
+        WorkflowAgentRunner runner = runner(1);
+        WorkflowAgentRunner.Result result = new WorkflowAgentRunner.Result(
+                "<invoke name=\"doc-write\"><parameter name=\"path\">a</parameter></invoke>",
+                List.of(new WorkflowAgentRunner.ToolInvocation("doc-write", Map.of(), "OK: written")), 1, false);
+
+        assertThat(runner.successesWithNarratedRecovery(result, Set.of("doc-write"))).isEqualTo(1);
+        assertThat(dispatched).isEmpty();
+    }
+
+    @Test
+    void executeNarratedToolCalls_returnsFailedCallsToo() {
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(ai, (name, args) -> "ERROR: boom", null, List.of(WRITE),
+                "system", 1, 1000, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS, "test");
+
+        List<WorkflowAgentRunner.ToolInvocation> executed = runner.executeNarratedToolCalls(
+                "<invoke name=\"doc-write\"><parameter name=\"path\">a</parameter></invoke>", Set.of("doc-write"));
+
+        assertThat(executed).singleElement().satisfies(i -> assertThat(i.succeeded()).isFalse());
+        assertThat(runner.executeNarratedToolCalls("plain text", Set.of("doc-write"))).isEmpty();
     }
 
     @Test

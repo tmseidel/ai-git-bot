@@ -11,12 +11,15 @@ import org.remus.giteabot.ai.AiMessage;
 import org.remus.giteabot.ai.ChatTurn;
 import org.remus.giteabot.ai.ToolCall;
 import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.web.client.HttpClientErrorException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Lightweight chat-and-dispatch loop shared by the PR-workflow agents (E2E planner, author and
@@ -119,17 +122,9 @@ public final class WorkflowAgentRunner {
             toolInvocations = toolInvocations == null ? List.of() : List.copyOf(toolInvocations);
         }
 
-        /** Number of successful tool calls, whatever the tool. */
-        public int successCount() {
-            return (int) toolInvocations.stream().filter(ToolInvocation::succeeded).count();
-        }
-
-        /** Number of successful calls of {@code toolName} (case-insensitive). */
-        public int successCount(String toolName) {
-            return (int) toolInvocations.stream()
-                    .filter(i -> toolName.equalsIgnoreCase(i.toolName()))
-                    .filter(ToolInvocation::succeeded)
-                    .count();
+        /** Number of successful calls of {@code toolNames} (lower-case, matched case-insensitively). */
+        public int successCount(Set<String> toolNames) {
+            return countSucceeded(toolInvocations, toolNames);
         }
     }
 
@@ -223,6 +218,63 @@ public final class WorkflowAgentRunner {
         log.warn("[{}] exhausted {} rounds without a terminal text turn", agentLabel, maxRounds);
         AiAuditContext.markRoundLimitReached();
         return new Result(lastAssistantText, invocations, maxRounds, true);
+    }
+
+    /**
+     * The number of successful calls of {@code toolNames} in {@code result}; when there are none,
+     * the calls the model narrated in its final text are {@link #executeNarratedToolCalls executed}
+     * and their successes counted instead.
+     */
+    public int successesWithNarratedRecovery(Result result, Set<String> toolNames) {
+        int successes = result.successCount(toolNames);
+        if (successes > 0) {
+            return successes;
+        }
+        return countSucceeded(executeNarratedToolCalls(result.lastAssistantText(), toolNames), toolNames);
+    }
+
+    private static int countSucceeded(List<ToolInvocation> invocations, Set<String> toolNames) {
+        return (int) invocations.stream()
+                .filter(i -> i.toolName() != null && toolNames.contains(i.toolName().toLowerCase(Locale.ROOT)))
+                .filter(ToolInvocation::succeeded)
+                .count();
+    }
+
+    /**
+     * Recovery for the "narrated tool call" failure mode: some models (and any model when the
+     * prompt grows large) describe their tool invocations as plain text — fenced JSON, leaked
+     * {@code <function_calls><invoke ...>} XML or {@code <tool_call>} blocks — instead of emitting
+     * them, so {@link #run} sees a text-only turn and dispatches nothing. A second LLM round can
+     * fail exactly the same way, so the calls are parsed from {@code assistantText} with
+     * {@link NarratedToolCallParser} and executed directly through the workflow's dispatcher; the
+     * payloads are fully present in the text.
+     *
+     * <p>Callers use this when the run dispatched none of the calls they expected. Only calls of
+     * {@code toolNames} (lower-case, matched case-insensitively) are executed — the caller decides
+     * which tools are safe to replay.</p>
+     *
+     * @return the executed calls, in order (check {@link ToolInvocation#succeeded()})
+     */
+    public List<ToolInvocation> executeNarratedToolCalls(String assistantText, Set<String> toolNames) {
+        List<ToolInvocation> executed = new ArrayList<>();
+        for (NarratedToolCallParser.Call call : NarratedToolCallParser.parse(assistantText)) {
+            String name = call.name() == null ? "" : call.name().toLowerCase(Locale.ROOT);
+            if (!toolNames.contains(name)) {
+                continue;
+            }
+            String result = toolDispatcher.execute(name, call.args());
+            executed.add(new ToolInvocation(name, call.args(), result));
+            log.warn("[{}] executed narrated `{}` call (path={}): {}",
+                    agentLabel, name, call.args().get("path"), TextSupport.abbreviate(result, 160));
+        }
+        if (!executed.isEmpty()) {
+            log.warn("[{}] recovered {} narrated tool call(s) from assistant text after the run "
+                    + "dispatched none", agentLabel, executed.size());
+        } else if (NarratedToolCallParser.looksLikeNarratedCall(assistantText, toolNames)) {
+            log.warn("[{}] assistant text contains narrated tool-call markers but no calls could be "
+                    + "recovered — see DEBUG-level AI response dump", agentLabel);
+        }
+        return executed;
     }
 
     /**
