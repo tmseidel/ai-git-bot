@@ -125,7 +125,9 @@ class PrWorkflowSlashCommandHandlerTest {
         assertThat(body.getValue())
                 .startsWith("⚠️ **Internal error** while handling `@bot demo`.")
                 .contains("could not dispatch the demo workflow")
-                .contains("queue full");
+                .doesNotContain("queue full")
+                .contains("IllegalStateException");
+
     }
 
     @Test
