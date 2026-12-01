@@ -41,6 +41,7 @@ import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.ApplicationName;
 import org.remus.giteabot.prworkflow.agentreview.ReviewAgentStrategy;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -501,6 +502,7 @@ class OpenRouterProviderTest {
         var context = new AnnotationConfigApplicationContext();
         context.registerBean(RestClient.Builder.class, () -> http);
         context.registerBean(HttpClientSettings.class, HttpClientSettings::defaults);
+        context.registerBean(ClientHttpRequestFactoryBuilder.class, () -> ClientHttpRequestFactoryBuilder.detect());
         context.registerBean(ApplicationName.class, OpenRouterProviderTest::applicationName);
         context.register(AiProviderRegistry.class);
         context.scan("org.remus.giteabot.ai.openrouter");

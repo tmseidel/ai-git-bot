@@ -355,14 +355,15 @@ If these columns were added manually, verify the following definitions on `ai_in
 | `openrouter_data_collection` | `VARCHAR(16)` | `'DENY'` |
 | `openrouter_zdr` | `BOOLEAN` | `FALSE` |
 
-### HTTP Client Timeouts (Optional)
+### HTTP Client Timeouts and Connections (Optional)
 
-These timeouts apply to all outbound HTTP clients, including AI providers and Git host APIs:
+These settings apply to all outbound HTTP clients, including AI providers and Git host APIs:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `HTTP_CLIENT_CONNECT_TIMEOUT` | `10s` | Outbound HTTP connection timeout. |
 | `HTTP_CLIENT_READ_TIMEOUT` | `120s` | Outbound HTTP read timeout. |
+| `HTTP_CLIENT_MAX_CONNECTIONS` | `100` | Connections each AI or Git integration may hold open at the same time. Requests beyond that wait for a free connection. Keep it above the AI integrations' [parallel worker limit](USER_GUIDE.md#parallel-worker-limit). |
 
 ### Audit Retention (Optional)
 
