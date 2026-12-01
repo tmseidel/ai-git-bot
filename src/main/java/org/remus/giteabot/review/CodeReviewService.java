@@ -7,6 +7,7 @@ import org.remus.giteabot.ai.AiMessage;
 import org.remus.giteabot.config.ReviewConfigProperties;
 import org.remus.giteabot.event.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.RepositoryUser;
@@ -177,12 +178,7 @@ public class CodeReviewService {
         log.info("Handling bot command in comment #{} for PR #{} in {}/{}", commentId, prNumber, owner, repo);
 
         try {
-            // Add eyes reaction to acknowledge the comment
-            try {
-                repositoryClient.addReaction(owner, repo, commentId, "eyes");
-            } catch (Exception e) {
-                log.warn("Failed to add reaction to comment #{}: {}", commentId, e.getMessage());
-            }
+            CommentAcknowledgement.acknowledge(repositoryClient, owner, repo, commentId);
 
             String systemPrompt = reviewSystemPrompt;
 
@@ -295,12 +291,7 @@ public class CodeReviewService {
                 commentId, filePath, prNumber, owner, repo);
 
         try {
-            // Add eyes reaction to acknowledge the comment
-            try {
-                repositoryClient.addReaction(owner, repo, commentId, "eyes");
-            } catch (Exception e) {
-                log.warn("Failed to add reaction to inline comment #{}: {}", commentId, e.getMessage());
-            }
+            CommentAcknowledgement.acknowledge(repositoryClient, owner, repo, commentId);
 
             String systemPrompt = reviewSystemPrompt;
 
@@ -508,12 +499,7 @@ public class CodeReviewService {
 
         log.info("Processing review comment #{} on file {} for PR #{}", commentId, filePath, prNumber);
 
-        // Add eyes reaction to acknowledge
-        try {
-            repositoryClient.addReaction(owner, repo, commentId, "eyes");
-        } catch (Exception e) {
-            log.warn("Failed to add reaction to review comment #{}: {}", commentId, e.getMessage());
-        }
+        CommentAcknowledgement.acknowledge(repositoryClient, owner, repo, commentId);
 
         // Build context message
         var formattedResponse = buildInlineCommentAndSend(filePath, diffHunk, commentBody, session, systemPrompt, modelOverride);

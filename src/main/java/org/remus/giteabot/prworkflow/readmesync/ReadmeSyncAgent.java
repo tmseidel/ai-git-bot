@@ -1,17 +1,14 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
-import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.loop.ToolingMode;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
+import org.remus.giteabot.prworkflow.WorkflowAgentSetup;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
-import org.remus.giteabot.prworkflow.e2e.agents.NarratedToolCallParser;
 import org.remus.giteabot.systemsettings.SystemPrompt;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -20,12 +17,9 @@ import java.util.Set;
  * necessary Markdown documentation changes directly into the repository
  * checkout via the {@code doc-write} / {@code doc-delete} tools.
  *
- * <p>Mirrors {@code UnitTestAuthorAgent} — including the "narrated tool call"
- * recovery for models that describe their tool calls as plain text instead of
- * emitting native {@code tool_use} blocks — but operates on documentation
- * rather than tests.</p>
+ * <p>Runs on the shared {@link WorkflowAgentRunner}, including its recovery of
+ * tool calls the model narrated as text instead of emitting them.</p>
  */
-@Slf4j
 @Component
 public class ReadmeSyncAgent {
 
@@ -37,12 +31,10 @@ public class ReadmeSyncAgent {
 
     private final ToolCatalog toolCatalog;
     private final ReadmeSyncToolExecutor toolExecutor;
-    private final SystemPromptAssembler promptAssembler;
 
     public ReadmeSyncAgent(ToolCatalog toolCatalog, ReadmeSyncToolExecutor toolExecutor) {
         this.toolCatalog = toolCatalog;
         this.toolExecutor = toolExecutor;
-        this.promptAssembler = new SystemPromptAssembler();
     }
 
     /**
@@ -74,56 +66,16 @@ public class ReadmeSyncAgent {
         if (aiClient == null) {
             return new Result(0, "AI client unavailable", true);
         }
-        List<ToolDescriptor> descriptors = surface != null
-                ? surface.advertised()
-                : toolCatalog.nativeDescriptors(ToolCatalog.Role.PR_WORKFLOW, null, WORKFLOW_TOOLS);
-        Set<String> callable = surface != null ? surface.callable() : WORKFLOW_TOOLS;
-
-        ToolingMode mode = ToolingMode.resolve(ToolingMode.NATIVE,
-                aiClient.supportsNativeTools(), !descriptors.isEmpty());
-        String systemPromptText = promptAssembler.assemble(
+        WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 ReadmeSyncPromptLibrary.systemPrompt(systemPrompt, toolContext.includeGlobs().patterns()),
-                toolCatalog, callable, surface == null ? null : surface.mcpCatalog(), mode,
                 SystemPromptAssembler.PromptKind.README_SYNC_AGENT);
-
         int maxRounds = Math.max(BASELINE_ROUNDS, Math.min(maxToolRounds, 30) + 2);
-        ReadmeSyncAgentRunner runner = new ReadmeSyncAgentRunner(
-                aiClient, toolExecutor, toolContext, surface, descriptors,
-                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, "readme-sync");
+        WorkflowAgentRunner runner = setup.runner(aiClient,
+                (name, args) -> toolExecutor.execute(name, args, toolContext), surface,
+                maxRounds, DEFAULT_MAX_TOKENS, "readme-sync");
 
-        ReadmeSyncAgentRunner.Result raw = runner.run(userMessage);
-        int applied = countApplied(raw);
-
-        // Recovery for the "narrated tool call" failure mode (see TestAuthorAgent).
-        if (applied == 0) {
-            int recovered = 0;
-            for (NarratedToolCallParser.Call call : NarratedToolCallParser.parse(raw.lastAssistantText())) {
-                String name = call.name() == null ? "" : call.name().toLowerCase(java.util.Locale.ROOT);
-                if (!WORKFLOW_TOOLS.contains(name)) {
-                    continue;
-                }
-                String result = toolExecutor.execute(name, call.args(), toolContext);
-                if (result != null && result.startsWith("OK")) {
-                    recovered++;
-                } else {
-                    log.warn("ReadmeSyncAgent: recovered narrated `{}` for path={} failed: {}",
-                            name, call.args().get("path"), result);
-                }
-            }
-            if (recovered > 0) {
-                log.warn("ReadmeSyncAgent: recovered {} narrated doc tool call(s) from assistant text "
-                        + "after native tool_use produced 0 calls", recovered);
-                applied = recovered;
-            }
-        }
-
-        boolean exhausted = raw.budgetExhausted() && applied == 0;
-        return new Result(applied, raw.lastAssistantText(), exhausted);
-    }
-
-    private static int countApplied(ReadmeSyncAgentRunner.Result raw) {
-        return (int) raw.toolInvocations().stream()
-                .filter(i -> i.result() != null && i.result().startsWith("OK"))
-                .count();
+        WorkflowAgentRunner.Result raw = runner.run(userMessage);
+        int applied = runner.successesWithNarratedRecovery(raw, WORKFLOW_TOOLS);
+        return new Result(applied, raw.lastAssistantText(), raw.budgetExhausted() && applied == 0);
     }
 }

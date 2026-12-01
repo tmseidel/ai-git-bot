@@ -1,4 +1,4 @@
-package org.remus.giteabot.prworkflow.e2e.agents;
+package org.remus.giteabot.prworkflow;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -6,7 +6,9 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -71,6 +73,28 @@ public final class NarratedToolCallParser {
             Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
 
     private NarratedToolCallParser() { }
+
+    /**
+     * Best-effort heuristic: whether {@code assistantText} mentions one of {@code toolNames} in one
+     * of the narrated forms (JSON call object, {@code <invoke>}/{@code <parameter>} XML, or a
+     * {@code <tool_call>} tag). Only used to log a diagnostic when {@link #parse} recovered nothing.
+     */
+    public static boolean looksLikeNarratedCall(String assistantText, Set<String> toolNames) {
+        if (assistantText == null || assistantText.isBlank()) {
+            return false;
+        }
+        String lower = assistantText.toLowerCase(Locale.ROOT);
+        if (toolNames.stream().noneMatch(tool -> lower.contains(tool.toLowerCase(Locale.ROOT)))) {
+            return false;
+        }
+        boolean jsonForm = (lower.contains("\"name\"") || lower.contains("'name'"))
+                && (lower.contains("\"parameters\"")
+                    || lower.contains("\"arguments\"")
+                    || lower.contains("\"input\""));
+        boolean xmlForm = lower.contains("<invoke") && lower.contains("<parameter");
+        boolean toolCallTag = lower.contains("<tool_call>");
+        return jsonForm || xmlForm || toolCallTag;
+    }
 
     /**
      * Scans {@code assistantText} and returns every tool call it can recover,

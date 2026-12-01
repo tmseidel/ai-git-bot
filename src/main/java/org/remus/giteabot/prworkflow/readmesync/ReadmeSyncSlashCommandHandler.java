@@ -1,17 +1,11 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
-import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrPayloadHydrator;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
+import org.remus.giteabot.prworkflow.PrWorkflowSlashCommandHandler;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.repository.model.CommentId;
-import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
@@ -20,96 +14,34 @@ import java.util.regex.Pattern;
 
 /**
  * Detects and dispatches the {@code @bot regenerate-readme [instruction]} slash
- * command for the {@link ReadmeSyncWorkflow}.
- *
- * <p>Mirrors {@code E2eTestSlashCommandHandler} / {@code UnitTestSlashCommandHandler}:
- * it acknowledges the comment with a 👀 reaction, hydrates the PR details when
- * the webhook payload only carries an issue block, then re-triggers the
- * {@code readme-sync} workflow via the orchestrator, threading any trailing
- * free-text as the {@link PrWorkflowContext#HINT_README_SYNC_GUIDANCE} hint.
- * The command is ignored (returns {@code false}) when the bot does not have the
- * workflow enabled, so the regular comment handling still runs.</p>
+ * command for the {@link ReadmeSyncWorkflow}, threading any trailing free text as
+ * the {@link PrWorkflowContext#HINT_README_SYNC_GUIDANCE} hint. The shared flow
+ * lives in {@link PrWorkflowSlashCommandHandler}.
  */
-@Slf4j
 @Service
-@RequiredArgsConstructor
-public class ReadmeSyncSlashCommandHandler {
+public class ReadmeSyncSlashCommandHandler extends PrWorkflowSlashCommandHandler {
 
     private static final Pattern COMMAND_PATTERN = Pattern.compile(
             "(?im)(?:^|\\s)@\\S+\\s+regenerate-readme\\b\\s*(.*)$");
 
-    private final PrWorkflowOrchestrator orchestrator;
-    private final WorkflowSelectionService selectionService;
-    private final RepositoryPlatformFactory repositoryPlatformFactory;
+    public ReadmeSyncSlashCommandHandler(PrWorkflowOrchestrator orchestrator,
+                                         WorkflowSelectionService selectionService,
+                                         RepositoryPlatformFactory repositoryPlatformFactory,
+                                         CommentAcknowledgement commentAcknowledgement) {
+        super(orchestrator, selectionService, repositoryPlatformFactory, commentAcknowledgement,
+                ReadmeSyncWorkflow.KEY, "README sync");
+    }
 
-    /**
-     * @return {@code true} when the comment was recognized as the
-     *         {@code regenerate-readme} slash command and dispatched;
-     *         {@code false} otherwise.
-     */
-    public boolean tryHandle(Bot bot, WebhookPayload payload) {
-        if (bot == null || payload == null || payload.getComment() == null) {
-            return false;
-        }
-        String body = payload.getComment().getBody();
-        if (body == null || body.isBlank()) {
-            return false;
-        }
+    @Override
+    protected SlashCommand parse(String body) {
         Matcher matcher = COMMAND_PATTERN.matcher(body);
         if (!matcher.find()) {
-            return false;
+            return null;
         }
-        String guidance = matcher.group(1) == null ? "" : matcher.group(1).trim();
-
-        if (!isEnabledOnBot(bot)) {
-            log.info("[Bot '{}'] readme-sync slash command ignored — workflow not enabled", bot.getName());
-            return false;
-        }
-
-        addEyesReaction(bot, payload);
-        log.info("[Bot '{}'] readme-sync slash command detected (guidance='{}'), dispatching {} workflow",
-                bot.getName(), TextSupport.abbreviate(TextSupport.nullToEmpty(guidance), 80), ReadmeSyncWorkflow.KEY);
-        PrPayloadHydrator.hydrate(payload, () -> repositoryPlatformFactory.getApiClient(bot.getGitIntegration()));
-        try {
-            Map<String, String> hints = guidance.isBlank()
-                    ? Map.of()
-                    : Map.of(PrWorkflowContext.HINT_README_SYNC_GUIDANCE, guidance);
-            orchestrator.run(bot, payload, ReadmeSyncWorkflow.KEY, hints);
-        } catch (RuntimeException e) {
-            log.warn("[Bot '{}'] readme-sync slash command dispatch failed: {}",
-                    bot.getName(), e.getMessage(), e);
-        }
-        return true;
-    }
-
-    private boolean isEnabledOnBot(Bot bot) {
-        if (bot.getWorkflowConfiguration() == null) {
-            return false;
-        }
-        try {
-            return selectionService
-                    .enabledWorkflowKeys(bot.getWorkflowConfiguration().getId())
-                    .contains(ReadmeSyncWorkflow.KEY);
-        } catch (RuntimeException e) {
-            log.debug("[Bot '{}'] readme-sync enabled-check failed: {}", bot.getName(), e.getMessage());
-            return false;
-        }
-    }
-
-    private void addEyesReaction(Bot bot, WebhookPayload payload) {
-        if (payload.getComment() == null || payload.getComment().getId() == null
-                || payload.getRepository() == null || payload.getRepository().getOwner() == null) {
-            return;
-        }
-        String owner = payload.getRepository().getOwner().getLogin();
-        String repo = payload.getRepository().getName();
-        CommentId commentId = payload.getComment().getId();
-        try {
-            RepositoryApiClient client = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());
-            client.addReaction(owner, repo, commentId, "eyes");
-        } catch (RuntimeException e) {
-            log.warn("[Bot '{}'] Failed to add 👀 reaction to comment #{}: {}",
-                    bot.getName(), commentId, e.getMessage());
-        }
+        String guidance = trimmedGroup(matcher, 1);
+        Map<String, String> hints = guidance.isBlank()
+                ? Map.of()
+                : Map.of(PrWorkflowContext.HINT_README_SYNC_GUIDANCE, guidance);
+        return new SlashCommand("regenerate-readme", guidance, hints);
     }
 }

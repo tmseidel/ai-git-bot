@@ -369,7 +369,7 @@ public class BotWebhookService {
             if (agentReviewSlashCommandHandler.tryHandle(bot, payload)) {
                 return;
             }
-            if (isWorkflowEnabled(bot, ReviewWorkflow.KEY)) {
+            if (PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReviewWorkflow.KEY, workflowSelectionService)) {
                 // Route through the PrWorkflow orchestrator for uniform lifecycle management.
                 var hints = Map.of(ReviewWorkflow.HINT_REVIEW_ACTION, ReviewWorkflow.ACTION_BOT_COMMAND);
                 prWorkflowOrchestrator.run(bot, payload, ReviewWorkflow.KEY, hints);
@@ -450,8 +450,10 @@ public class BotWebhookService {
         if (!isCallerAllowed(bot, payload)) {
             return;
         }
-        boolean agenticEnabled = isWorkflowEnabled(bot, AgentReviewWorkflow.KEY);
-        boolean reviewEnabled  = isWorkflowEnabled(bot, ReviewWorkflow.KEY);
+        boolean agenticEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, AgentReviewWorkflow.KEY, workflowSelectionService);
+        boolean reviewEnabled  = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, ReviewWorkflow.KEY, workflowSelectionService);
         if (!agenticEnabled && !reviewEnabled) {
             log.debug("[Bot '{}'] Neither review nor agentic-review enabled — ignoring inline review comment", bot.getName());
             return;
@@ -481,8 +483,10 @@ public class BotWebhookService {
         if (!isCallerAllowed(bot, payload)) {
             return;
         }
-        boolean agenticEnabled = isWorkflowEnabled(bot, AgentReviewWorkflow.KEY);
-        boolean reviewEnabled  = isWorkflowEnabled(bot, ReviewWorkflow.KEY);
+        boolean agenticEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, AgentReviewWorkflow.KEY, workflowSelectionService);
+        boolean reviewEnabled  = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, ReviewWorkflow.KEY, workflowSelectionService);
         if (!agenticEnabled && !reviewEnabled) {
             log.debug("[Bot '{}'] Neither review nor agentic-review enabled — ignoring submitted review", bot.getName());
             return;
@@ -521,7 +525,7 @@ public class BotWebhookService {
      */
     public void handlePrClosed(Bot bot, WebhookPayload payload) {
         try {
-            if (isWorkflowEnabled(bot, ReviewWorkflow.KEY)) {
+            if (PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReviewWorkflow.KEY, workflowSelectionService)) {
                 var hints = Map.of(ReviewWorkflow.HINT_REVIEW_ACTION, ReviewWorkflow.ACTION_PR_CLOSED);
                 prWorkflowOrchestrator.run(bot, payload, ReviewWorkflow.KEY, hints);
             }
@@ -639,33 +643,6 @@ public class BotWebhookService {
     }
 
     /**
-     * Checks whether a given workflow key is enabled on the bot's
-     * {@link org.remus.giteabot.prworkflow.config.WorkflowConfiguration}.
-     *
-     * <p>Bots without a workflow configuration fall back to the legacy
-     * default (only {@link ReviewWorkflow} is implicitly enabled), matching
-     * the behaviour of {@link PrWorkflowOrchestrator#runAll(Bot, WebhookPayload)}.</p>
-     */
-    boolean isWorkflowEnabled(Bot bot, String workflowKey) {
-        if (bot == null || workflowKey == null) {
-            return false;
-        }
-        if (bot.getWorkflowConfiguration() == null) {
-            // Legacy: bots without an explicit configuration only run the review workflow.
-            return ReviewWorkflow.KEY.equals(workflowKey);
-        }
-        try {
-            return workflowSelectionService
-                    .enabledWorkflowKeys(bot.getWorkflowConfiguration().getId())
-                    .contains(workflowKey);
-        } catch (RuntimeException e) {
-            log.debug("[Bot '{}'] enabled-check for workflow '{}' failed: {}",
-                    bot.getName(), workflowKey, e.getMessage());
-            return false;
-        }
-    }
-
-    /**
      * Returns {@code true} when the bot has an explicit PR
      * {@link org.remus.giteabot.prworkflow.config.WorkflowConfiguration}
      * that enables <em>no</em> workflows at all. Such bots ignore PR comment
@@ -754,8 +731,10 @@ public class BotWebhookService {
         sb.append("🤖 Sorry, I did not understand that command.\n\n");
         sb.append("This bot is not configured to run code reviews, so I can only respond ");
         sb.append("to the slash commands listed below. Anything else will be ignored.\n\n");
-        boolean e2eEnabled = isWorkflowEnabled(bot, E2ETestWorkflow.KEY);
-        boolean unitEnabled = isWorkflowEnabled(bot, UnitTestWorkflow.KEY);
+        boolean e2eEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, E2ETestWorkflow.KEY, workflowSelectionService);
+        boolean unitEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, UnitTestWorkflow.KEY, workflowSelectionService);
         if (e2eEnabled || unitEnabled) {
             sb.append("Available commands:\n");
             if (e2eEnabled) {

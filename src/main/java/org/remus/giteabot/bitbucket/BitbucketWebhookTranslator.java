@@ -282,7 +282,7 @@ public class BitbucketWebhookTranslator implements WebhookTranslator {
         Map<String, Object> inline = (Map<String, Object>) comment.get("inline");
         if (inline != null) {
             c.setPath((String) inline.get("path"));
-            c.setLine(inline.get("to") instanceof Number n ? n.intValue() : null);
+            c.setLine(NumberSupport.toInteger(inline.get("to")));
         }
 
         return c;

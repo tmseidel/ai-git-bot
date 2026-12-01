@@ -77,6 +77,25 @@ public class PrWorkflowOrchestrator {
         return workflowSelectionService.enabledWorkflowKeys(bot.getWorkflowConfiguration().getId());
     }
 
+    /**
+     * Whether {@code workflowKey} is among the {@link #enabledWorkflowKeys enabled PR workflows} of
+     * {@code bot}. A failing lookup counts as disabled, so a slash command falls through to the
+     * regular comment handling instead of failing the webhook.
+     */
+    public static boolean isWorkflowEnabled(Bot bot, String workflowKey,
+                                            WorkflowSelectionService workflowSelectionService) {
+        if (bot == null || workflowKey == null) {
+            return false;
+        }
+        try {
+            return enabledWorkflowKeys(bot, workflowSelectionService).contains(workflowKey);
+        } catch (RuntimeException e) {
+            log.debug("[Bot '{}'] enabled-check for workflow '{}' failed: {}",
+                    bot.getName(), workflowKey, e.getMessage());
+            return false;
+        }
+    }
+
     public PrWorkflowRun run(Bot bot, WebhookPayload payload, String workflowKey) {
         return run(bot, payload, workflowKey, Map.of());
     }

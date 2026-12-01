@@ -19,7 +19,9 @@ import org.remus.giteabot.eventhook.EventHookEventType;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
+import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -512,6 +514,33 @@ class PrWorkflowOrchestratorTest {
         PrWorkflowRun run = runWithId(id);
         run.setStatus(status);
         return run;
+    }
+
+    @Test
+    void isWorkflowEnabled_withoutConfiguration_onlyTheReviewWorkflowIsEnabled() {
+        WorkflowSelectionService selection = org.mockito.Mockito.mock(WorkflowSelectionService.class);
+        Bot bot = new Bot();
+
+        assertTrue(PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReviewWorkflow.KEY, selection));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(bot, "unit-test-author", selection));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(null, ReviewWorkflow.KEY, selection));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(bot, null, selection));
+    }
+
+    @Test
+    void isWorkflowEnabled_withConfiguration_checksTheEnabledKeysAndTreatsALookupFailureAsDisabled() {
+        WorkflowSelectionService selection = org.mockito.Mockito.mock(WorkflowSelectionService.class);
+        WorkflowConfiguration configuration = new WorkflowConfiguration();
+        configuration.setId(7L);
+        Bot bot = new Bot();
+        bot.setWorkflowConfiguration(configuration);
+        when(selection.enabledWorkflowKeys(7L)).thenReturn(List.of("unit-test-author"));
+
+        assertTrue(PrWorkflowOrchestrator.isWorkflowEnabled(bot, "unit-test-author", selection));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReviewWorkflow.KEY, selection));
+
+        when(selection.enabledWorkflowKeys(7L)).thenThrow(new IllegalStateException("db down"));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(bot, "unit-test-author", selection));
     }
 
     private static WebhookPayload payloadFor(String owner, String repo, long prNumber) {

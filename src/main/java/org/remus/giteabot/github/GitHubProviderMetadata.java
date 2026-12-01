@@ -1,11 +1,9 @@
 package org.remus.giteabot.github;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.remus.giteabot.admin.GitIntegration;
+import org.remus.giteabot.repository.AbstractRepositoryProviderMetadata;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.repository.RepositoryProviderMetadata;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.SshCredentials;
@@ -22,21 +20,22 @@ import java.util.function.Supplier;
  * Handles URL transformations between github.com and api.github.com,
  * and creates properly configured GitHub API clients.
  */
-@Slf4j
 @Component
-@RequiredArgsConstructor
-public class GitHubProviderMetadata implements RepositoryProviderMetadata {
+public class GitHubProviderMetadata extends AbstractRepositoryProviderMetadata {
 
     private static final String DEFAULT_WEB_URL = "https://github.com";
     private static final String DEFAULT_API_URL = "https://api.github.com";
 
-    private final ObjectProvider<RestClient.Builder> restClientBuilder;
+    public GitHubProviderMetadata(ObjectProvider<RestClient.Builder> restClientBuilder) {
+        super(restClientBuilder);
+    }
 
     @Override
     public RepositoryType getProviderType() {
         return RepositoryType.GITHUB;
     }
 
+    @Override
     public String resolveApiUrl(GitIntegration integration) {
         String url = integration.getUrl();
         if (url == null || url.isBlank()) {
@@ -77,26 +76,9 @@ public class GitHubProviderMetadata implements RepositoryProviderMetadata {
         return url;
     }
 
+    @Override
     public String buildAuthorizationHeader(String token) {
         return "Bearer " + token;
-    }
-
-    private RestClient buildRestClient(GitIntegration integration, String decryptedToken) {
-        String apiUrl = resolveApiUrl(integration);
-        String authHeader = buildAuthorizationHeader(decryptedToken);
-
-        log.debug("Building GitHub RestClient: apiUrl={}", apiUrl);
-
-        return restClientBuilder.getObject()
-                .baseUrl(apiUrl)
-                .defaultHeader("Authorization", authHeader)
-                .defaultHeader("Accept", "application/json")
-                .build();
-    }
-
-    @Override
-    public HttpCredentials createHttpCredentials(GitIntegration integration, String decryptedToken) {
-        return new HttpCredentials(null, decryptedToken);
     }
 
     @Override
@@ -116,5 +98,4 @@ public class GitHubProviderMetadata implements RepositoryProviderMetadata {
         return host != null && host.equalsIgnoreCase("github.com");
     }
 }
-
 

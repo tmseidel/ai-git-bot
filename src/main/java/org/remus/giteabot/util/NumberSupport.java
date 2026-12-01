@@ -31,6 +31,11 @@ public final class NumberSupport {
         return value instanceof Number n ? n.longValue() : null;
     }
 
+    /** {@code value} as an {@link Integer} when it is a {@link Number} ({@code intValue()}), else {@code null}. */
+    public static Integer toInteger(Object value) {
+        return value instanceof Number n ? n.intValue() : null;
+    }
+
     /**
      * The value of a {@link Number}, or of its trimmed string form when that parses as an int;
      * {@code fallback} for {@code null}, unparseable values and numbers that are not a whole value

@@ -1,12 +1,11 @@
 package org.remus.giteabot.azuredevops;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.agent.validation.GitDiffService;
+import org.remus.giteabot.repository.AbstractRepositoryProviderMetadata;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.repository.RepositoryProviderMetadata;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.SshCredentials;
@@ -44,19 +43,24 @@ import java.util.function.Supplier;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
-public class AzureDevopsProviderMetadata implements RepositoryProviderMetadata {
+public class AzureDevopsProviderMetadata extends AbstractRepositoryProviderMetadata {
 
     private static final String DEFAULT_URL = "https://dev.azure.com";
 
-    private final ObjectProvider<RestClient.Builder> restClientBuilder;
     private final GitDiffService gitDiffService;
+
+    public AzureDevopsProviderMetadata(ObjectProvider<RestClient.Builder> restClientBuilder,
+                                       GitDiffService gitDiffService) {
+        super(restClientBuilder);
+        this.gitDiffService = gitDiffService;
+    }
 
     @Override
     public RepositoryType getProviderType() {
         return RepositoryType.AZURE_DEVOPS;
     }
 
+    @Override
     public String resolveApiUrl(GitIntegration integration) {
         String url = integration.getUrl();
         if (url == null || url.isBlank()) {
@@ -68,6 +72,11 @@ public class AzureDevopsProviderMetadata implements RepositoryProviderMetadata {
         return url;
     }
 
+    /**
+     * Basic auth with an empty username and the Personal Access Token. Azure DevOps ignores the
+     * username of a PAT, so Git over HTTP uses the inherited token-only credentials as well.
+     */
+    @Override
     public String buildAuthorizationHeader(String token) {
         if (token == null || token.isBlank()) {
             log.warn("Azure DevOps token is empty or null");
@@ -76,26 +85,6 @@ public class AzureDevopsProviderMetadata implements RepositoryProviderMetadata {
         String encoded = Base64.getEncoder()
                 .encodeToString((":" + token).getBytes(StandardCharsets.UTF_8));
         return "Basic " + encoded;
-    }
-
-    private RestClient buildRestClient(GitIntegration integration, String decryptedToken) {
-        String apiUrl = resolveApiUrl(integration);
-        log.debug("Building Azure DevOps RestClient: apiUrl={}", apiUrl);
-        return restClientBuilder.getObject()
-                .baseUrl(apiUrl)
-                .defaultHeader("Authorization", buildAuthorizationHeader(decryptedToken))
-                .defaultHeader("Accept", "application/json")
-                .build();
-    }
-
-    /**
-     * The token alone: Azure DevOps ignores the username of a Personal Access Token, so Git sends
-     * the same {@code Authorization: Basic} header as the API client, see
-     * {@link #buildAuthorizationHeader}.
-     */
-    @Override
-    public HttpCredentials createHttpCredentials(GitIntegration integration, String decryptedToken) {
-        return new HttpCredentials(null, decryptedToken);
     }
 
     @Override

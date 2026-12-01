@@ -15,7 +15,7 @@ import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.eventhook.EventHookEventType;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.notification.IssueCommentAcknowledgement;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
 import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
@@ -53,7 +53,7 @@ class IssueWorkflowOrchestratorTest {
     @Mock private BotService botService;
     @Mock private EventHookPublisher eventHookPublisher;
     @Mock private WorkflowRetryNotices retryNotices;
-    @Mock private IssueCommentAcknowledgement commentAcknowledgement;
+    @Mock private CommentAcknowledgement commentAcknowledgement;
 
     private IssueWorkflowOrchestrator orchestrator;
     private RecordingWorkflow recording;

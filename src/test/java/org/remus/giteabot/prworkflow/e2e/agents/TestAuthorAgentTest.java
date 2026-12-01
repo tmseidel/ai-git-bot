@@ -193,18 +193,6 @@ class TestAuthorAgentTest {
         verify(toolExecutor, times(2)).execute(eq("pr-test-write"), anyMap(), any());
     }
 
-    @Test
-    void heuristicRecognisesBothNarratedFormats() {        assertThat(TestAuthorAgent.looksLikeNarratedToolCall(
-                "```json\n{\"name\":\"pr-test-write\",\"parameters\":{...}}\n```")).isTrue();
-        assertThat(TestAuthorAgent.looksLikeNarratedToolCall(
-                "<function_calls><invoke name=\"pr-test-write\">"
-                        + "<parameter name=\"path\">x</parameter></invoke></function_calls>")).isTrue();
-        assertThat(TestAuthorAgent.looksLikeNarratedToolCall(
-                "Sorry, I cannot help with this request.")).isFalse();
-        assertThat(TestAuthorAgent.looksLikeNarratedToolCall(null)).isFalse();
-        assertThat(TestAuthorAgent.looksLikeNarratedToolCall("")).isFalse();
-    }
-
     /**
      * Regression for the case where the AI client is NOT in native-tool mode
      * (or the operator toggled {@code use_legacy_tool_calling=true}). The
@@ -214,7 +202,7 @@ class TestAuthorAgentTest {
      * <code>{"summary": "...", "runTools": [{"id": "...", "tool": "pr-test-write",
      * "args": ["&lt;path&gt;", "&lt;content&gt;", "&lt;title&gt;"]}]}</code>.
      *
-     * <p>Before the legacy-dispatch path was added to {@code E2eAgentRunner},
+     * <p>Before the legacy-dispatch path was added to {@code WorkflowAgentRunner},
      * this envelope was treated as a terminal text turn and zero files were
      * written even though the model's intent was crystal clear. This test
      * pins the new behaviour: the envelope is parsed, each {@code runTools}
@@ -247,7 +235,7 @@ class TestAuthorAgentTest {
                 ```
                 """;
 
-        // nativeTools=false → E2eAgentRunner resolves to LEGACY mode.
+        // nativeTools=false → WorkflowAgentRunner resolves to LEGACY mode.
         StubAiClient ai = new StubAiClient(false)
                 .withTextTurn(envelope)
                 .withTextTurn("DONE");

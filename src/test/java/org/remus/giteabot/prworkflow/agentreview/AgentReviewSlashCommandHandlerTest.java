@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.agentreview;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -41,23 +42,22 @@ class AgentReviewSlashCommandHandlerTest {
 
     private PrWorkflowOrchestrator orchestrator;
     private WorkflowSelectionService selectionService;
-    private RepositoryPlatformFactory repositoryPlatformFactory;
     private RepositoryApiClient repoClient;
     private AgentReviewSlashCommandHandler handler;
 
     private Bot bot;
-    private WorkflowConfiguration workflowConfig;
 
     @BeforeEach
     void setUp() {
         orchestrator = mock(PrWorkflowOrchestrator.class);
         selectionService = mock(WorkflowSelectionService.class);
-        repositoryPlatformFactory = mock(RepositoryPlatformFactory.class);
+        RepositoryPlatformFactory repositoryPlatformFactory = mock(RepositoryPlatformFactory.class);
         repoClient = mock(RepositoryApiClient.class);
         when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repoClient);
-        handler = new AgentReviewSlashCommandHandler(orchestrator, selectionService, repositoryPlatformFactory);
+        handler = new AgentReviewSlashCommandHandler(orchestrator, selectionService, repositoryPlatformFactory,
+                new CommentAcknowledgement(repositoryPlatformFactory));
 
-        workflowConfig = new WorkflowConfiguration();
+        WorkflowConfiguration workflowConfig = new WorkflowConfiguration();
         workflowConfig.setId(7L);
         workflowConfig.setName("Review Bot Config");
 

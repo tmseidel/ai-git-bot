@@ -20,17 +20,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class IssueCommentAcknowledgementTest {
+class CommentAcknowledgementTest {
 
     @Mock private RepositoryPlatformFactory repositoryPlatformFactory;
     @Mock private RepositoryApiClient repositoryApiClient;
 
-    private IssueCommentAcknowledgement acknowledgement;
+    private CommentAcknowledgement acknowledgement;
     private Bot bot;
 
     @BeforeEach
     void setUp() {
-        acknowledgement = new IssueCommentAcknowledgement(repositoryPlatformFactory);
+        acknowledgement = new CommentAcknowledgement(repositoryPlatformFactory);
         bot = new Bot();
         bot.setName("test-bot");
         bot.setGitIntegration(new GitIntegration());
@@ -62,6 +62,35 @@ class IssueCommentAcknowledgementTest {
         acknowledgement.acknowledge(bot, payload);
 
         verifyNoInteractions(repositoryPlatformFactory);
+    }
+
+    @Test
+    void acknowledge_payloadWithoutRepositoryOwner_isIgnored() {
+        WebhookPayload payload = commentPayload();
+        payload.getRepository().setOwner(null);
+
+        acknowledgement.acknowledge(bot, payload);
+
+        verifyNoInteractions(repositoryPlatformFactory);
+    }
+
+    @Test
+    void acknowledge_clientResolutionFailure_isSwallowed() {
+        when(repositoryPlatformFactory.getApiClient(any())).thenThrow(new IllegalStateException("no integration"));
+
+        assertDoesNotThrow(() -> acknowledgement.acknowledge(bot, commentPayload()));
+    }
+
+    @Test
+    void acknowledgeWithClient_addsEyesReactionAndSwallowsFailures() {
+        CommentId commentId = CommentId.NumericCommentId.of(9L);
+
+        CommentAcknowledgement.acknowledge(repositoryApiClient, "Test", "my-repo", commentId);
+        verify(repositoryApiClient).addReaction("Test", "my-repo", commentId, "eyes");
+
+        doThrow(new RuntimeException("reaction api down"))
+                .when(repositoryApiClient).addReaction(any(), any(), any(), any());
+        assertDoesNotThrow(() -> CommentAcknowledgement.acknowledge(repositoryApiClient, "Test", "my-repo", commentId));
     }
 
     private static WebhookPayload commentPayload() {

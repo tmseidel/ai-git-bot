@@ -1,0 +1,187 @@
+package org.remus.giteabot.prworkflow;
+
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.ChatTurn;
+import org.remus.giteabot.ai.StopReason;
+import org.remus.giteabot.ai.ToolCall;
+import org.remus.giteabot.ai.ToolDescriptor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class WorkflowAgentRunnerTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private static final ToolDescriptor WRITE = new ToolDescriptor("doc-write", "Writes a document", json("""
+            {"type":"object",
+             "properties":{"path":{"type":"string"},"content":{"type":"string"},"retries":{"type":"integer"}},
+             "required":["path","content"]}"""));
+
+    private final AiClient ai = mock(AiClient.class);
+    private final List<String> dispatched = new ArrayList<>();
+    private final List<Map<String, Object>> dispatchedArgs = new ArrayList<>();
+
+    private static JsonNode json(String text) {
+        return JSON.readTree(text);
+    }
+
+    private WorkflowAgentRunner runner(int maxRounds) {
+        return new WorkflowAgentRunner(ai, (name, args) -> {
+            dispatched.add(name);
+            dispatchedArgs.add(args);
+            return "OK: " + name;
+        }, null, List.of(WRITE), "system", maxRounds, 1000,
+                WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS, "test");
+    }
+
+    private static ChatTurn toolTurn(String id, String args) {
+        return new ChatTurn("", List.of(new ToolCall(id, "doc-write", json(args))), StopReason.TOOL_USE, 0, 0);
+    }
+
+    @Test
+    void nativeMode_dispatchesEachToolCallUntilATextOnlyTurn() {
+        when(ai.supportsNativeTools()).thenReturn(true);
+        when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any()))
+                .thenReturn(toolTurn("c1", "{\"path\":\"README.md\",\"content\":\"x\",\"retries\":2}"))
+                .thenReturn(ChatTurn.text("done"));
+
+        WorkflowAgentRunner.Result result = runner(5).run("go");
+
+        assertThat(dispatched).containsExactly("doc-write");
+        assertThat(dispatchedArgs.getFirst())
+                .containsEntry("path", "README.md").containsEntry("content", "x").containsEntry("retries", 2L);
+        assertThat(result.lastAssistantText()).isEqualTo("done");
+        assertThat(result.rounds()).isEqualTo(2);
+        assertThat(result.budgetExhausted()).isFalse();
+        assertThat(result.successCount(Set.of("doc-write"))).isEqualTo(1);
+        assertThat(result.successCount(Set.of("doc-delete"))).isZero();
+    }
+
+    @Test
+    void legacyMode_mapsPositionalArgsBySchemaAndFeedsTheResultsBackWithTheCallId() {
+        String envelope = """
+                {"summary":"write","runTools":[
+                  {"id":"t1","tool":"doc-write","args":["README.md","hello","3"]}]}""";
+        when(ai.chat(anyList(), any(), any(), isNull(), any())).thenReturn(envelope).thenReturn("DONE");
+
+        WorkflowAgentRunner.Result result = runner(5).run("go");
+
+        assertThat(dispatchedArgs.getFirst())
+                .containsEntry("path", "README.md").containsEntry("content", "hello").containsEntry("retries", 3L);
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(ai, times(2)).chat(anyList(), message.capture(), any(), isNull(), any());
+        assertThat(message.getAllValues().get(1))
+                .startsWith("## Tool Execution Results")
+                .contains("### `t1` (doc-write)\nOK: doc-write");
+        assertThat(result.lastAssistantText()).isEqualTo("DONE");
+        assertThat(result.budgetExhausted()).isFalse();
+    }
+
+    @Test
+    void promptTooLong_isRetriedOnceAfterCompactingTheHistory() {
+        HttpClientErrorException tooLong = HttpClientErrorException.create(
+                HttpStatus.BAD_REQUEST, "Bad Request", null, "prompt is too long".getBytes(), null);
+        when(ai.isPromptTooLongError(any())).thenReturn(true);
+        when(ai.chat(anyList(), anyString(), any(), isNull(), any())).thenThrow(tooLong).thenReturn("DONE");
+
+        WorkflowAgentRunner.Result result = runner(5).run("go");
+
+        assertThat(result.lastAssistantText()).isEqualTo("DONE");
+        assertThat(result.budgetExhausted()).isFalse();
+        verify(ai, times(2)).chat(anyList(), eq("go"), any(), isNull(), any());
+    }
+
+    @Test
+    void aiFailure_endsTheRunAsExhaustedWithoutCountingTheRound() {
+        when(ai.chat(anyList(), any(), any(), isNull(), any())).thenThrow(new IllegalStateException("down"));
+
+        WorkflowAgentRunner.Result result = runner(5).run("go");
+
+        assertThat(result.budgetExhausted()).isTrue();
+        assertThat(result.rounds()).isZero();
+        assertThat(result.toolInvocations()).isEmpty();
+    }
+
+    @Test
+    void roundLimit_endsTheRunAsExhausted() {
+        when(ai.supportsNativeTools()).thenReturn(true);
+        when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any()))
+                .thenReturn(toolTurn("c1", "{\"path\":\"a\",\"content\":\"b\"}"));
+
+        WorkflowAgentRunner.Result result = runner(3).run("go");
+
+        assertThat(result.budgetExhausted()).isTrue();
+        assertThat(result.rounds()).isEqualTo(3);
+        assertThat(result.toolInvocations()).hasSize(3);
+    }
+
+    @Test
+    void narratedCalls_areExecutedOnlyForTheGivenToolsAndCountedWhenNothingSucceeded() {
+        WorkflowAgentRunner runner = runner(1);
+        String narrated = """
+                <function_calls>
+                <invoke name="DOC-WRITE"><parameter name="path">README.md</parameter></invoke>
+                <invoke name="attach-artifact"><parameter name="path">x.png</parameter></invoke>
+                </function_calls>""";
+        WorkflowAgentRunner.Result result = new WorkflowAgentRunner.Result(narrated, List.of(), 1, false);
+
+        assertThat(runner.successesWithNarratedRecovery(result, Set.of("doc-write"))).isEqualTo(1);
+
+        assertThat(dispatched).containsExactly("doc-write");
+        assertThat(dispatchedArgs.getFirst()).containsEntry("path", "README.md");
+    }
+
+    @Test
+    void narratedCalls_areNotReplayedWhenTheRunAlreadySucceeded() {
+        WorkflowAgentRunner runner = runner(1);
+        WorkflowAgentRunner.Result result = new WorkflowAgentRunner.Result(
+                "<invoke name=\"doc-write\"><parameter name=\"path\">a</parameter></invoke>",
+                List.of(new WorkflowAgentRunner.ToolInvocation("doc-write", Map.of(), "OK: written")), 1, false);
+
+        assertThat(runner.successesWithNarratedRecovery(result, Set.of("doc-write"))).isEqualTo(1);
+        assertThat(dispatched).isEmpty();
+    }
+
+    @Test
+    void executeNarratedToolCalls_returnsFailedCallsToo() {
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(ai, (name, args) -> "ERROR: boom", null, List.of(WRITE),
+                "system", 1, 1000, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS, "test");
+
+        List<WorkflowAgentRunner.ToolInvocation> executed = runner.executeNarratedToolCalls(
+                "<invoke name=\"doc-write\"><parameter name=\"path\">a</parameter></invoke>", Set.of("doc-write"));
+
+        assertThat(executed).singleElement().satisfies(i -> assertThat(i.succeeded()).isFalse());
+        assertThat(runner.executeNarratedToolCalls("plain text", Set.of("doc-write"))).isEmpty();
+    }
+
+    @Test
+    void positionalToNamedArgs_dropsSurplusArgsAndLeavesMissingOnesOut() {
+        WorkflowAgentRunner runner = runner(1);
+
+        assertThat(runner.positionalToNamedArgs("doc-write", List.of("a", "b", "1", "surplus")))
+                .containsExactly(Map.entry("path", "a"), Map.entry("content", "b"), Map.entry("retries", 1L));
+        assertThat(runner.positionalToNamedArgs("doc-write", List.of("a"))).containsExactly(Map.entry("path", "a"));
+        assertThat(runner.positionalToNamedArgs("unknown", List.of("a"))).isEmpty();
+        assertThat(runner.positionalToNamedArgs("doc-write", null)).isEmpty();
+    }
+}

@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.readmesync;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -28,8 +29,6 @@ class ReadmeSyncSlashCommandHandlerTest {
 
     private PrWorkflowOrchestrator orchestrator;
     private WorkflowSelectionService selectionService;
-    private RepositoryPlatformFactory repositoryPlatformFactory;
-    private RepositoryApiClient repoClient;
     private ReadmeSyncSlashCommandHandler handler;
 
     private Bot bot;
@@ -38,10 +37,11 @@ class ReadmeSyncSlashCommandHandlerTest {
     void setUp() {
         orchestrator = mock(PrWorkflowOrchestrator.class);
         selectionService = mock(WorkflowSelectionService.class);
-        repositoryPlatformFactory = mock(RepositoryPlatformFactory.class);
-        repoClient = mock(RepositoryApiClient.class);
+        RepositoryPlatformFactory repositoryPlatformFactory = mock(RepositoryPlatformFactory.class);
+        RepositoryApiClient repoClient = mock(RepositoryApiClient.class);
         when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repoClient);
-        handler = new ReadmeSyncSlashCommandHandler(orchestrator, selectionService, repositoryPlatformFactory);
+        handler = new ReadmeSyncSlashCommandHandler(orchestrator, selectionService, repositoryPlatformFactory,
+                new CommentAcknowledgement(repositoryPlatformFactory));
 
         WorkflowConfiguration cfg = new WorkflowConfiguration();
         cfg.setId(7L);
