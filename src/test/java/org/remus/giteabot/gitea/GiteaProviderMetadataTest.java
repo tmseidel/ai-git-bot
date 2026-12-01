@@ -1,12 +1,12 @@
 package org.remus.giteabot.gitea;
 
-import lombok.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.repository.RepositoryType;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,16 +16,7 @@ class GiteaProviderMetadataTest {
 
     @BeforeEach
     void setUp() {
-        metadata = new GiteaProviderMetadata(builderProvider());
-    }
-
-    private static ObjectProvider<RestClient.Builder> builderProvider() {
-        return new ObjectProvider<>() {
-            @Override
-            public @NonNull RestClient.Builder getObject() {
-                return RestClient.builder();
-            }
-        };
+        metadata = new GiteaProviderMetadata(TestRestClientBuilders.fresh());
     }
 
     @Test
@@ -35,35 +26,18 @@ class GiteaProviderMetadataTest {
 
     @Test
     void resolveApiUrl_returnsOriginalUrl() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://gitea.example.com");
-        integration.setProviderType(RepositoryType.GITEA);
-
-        String apiUrl = metadata.resolveApiUrl(integration);
+        String apiUrl = metadata.resolveApiUrl(integration("https://gitea.example.com"));
 
         assertThat(apiUrl).isEqualTo("https://gitea.example.com");
     }
 
-    @Test
-    void resolveCloneUrl_removesApiV1Suffix() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://gitea.example.com/api/v1");
-        integration.setProviderType(RepositoryType.GITEA);
-
-        String cloneUrl = metadata.resolveCloneUrl(integration);
-
-        assertThat(cloneUrl).isEqualTo("https://gitea.example.com");
-    }
-
-    @Test
-    void resolveCloneUrl_regularUrl_unchanged() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://gitea.example.com");
-        integration.setProviderType(RepositoryType.GITEA);
-
-        String cloneUrl = metadata.resolveCloneUrl(integration);
-
-        assertThat(cloneUrl).isEqualTo("https://gitea.example.com");
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "removes /api/v1 suffix, https://gitea.example.com/api/v1, https://gitea.example.com",
+            "regular URL unchanged,  https://gitea.example.com,        https://gitea.example.com"
+    })
+    void resolveCloneUrl(String scenario, String url, String expected) {
+        assertThat(metadata.resolveCloneUrl(integration(url))).isEqualTo(expected);
     }
 
     @Test
@@ -72,5 +46,11 @@ class GiteaProviderMetadataTest {
 
         assertThat(header).isEqualTo("token mytoken123");
     }
-}
 
+    private static GitIntegration integration(String url) {
+        GitIntegration integration = new GitIntegration();
+        integration.setUrl(url);
+        integration.setProviderType(RepositoryType.GITEA);
+        return integration;
+    }
+}

@@ -3,6 +3,7 @@ package org.remus.giteabot.gitlab;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotService;
@@ -47,13 +48,19 @@ class GitLabWebhookTranslatorTest {
 
     // ---- Merge request lifecycle ----
 
-    @Test
-    void mergeRequestOpenedWithBotReviewer_isPrOpenedWithTheBotAsReviewer() {
+    @ParameterizedTest
+    @CsvSource({
+            "open, ai_bot, PR_OPENED, true",
+            "open, human, PR_OPENED, false",
+            "reopen, ai_bot, PR_REOPENED, true"
+    })
+    void mergeRequestOpenedOrReopened_hasTheBotAsReviewerOnlyWhenRequested(
+            String action, String reviewer, WebhookEventKind kind, boolean botIsReviewer) {
         WebhookEvent event = translate("Merge Request Hook",
-                mergeRequestPayload("open", List.of(user("ai_bot")), null));
+                mergeRequestPayload(action, List.of(user(reviewer)), null));
 
-        assertEquals(WebhookEventKind.PR_OPENED, event.kind());
-        assertTrue(event.botIsReviewer());
+        assertEquals(kind, event.kind());
+        assertEquals(botIsReviewer, event.botIsReviewer());
         assertFalse(event.fromBot());
     }
 
@@ -81,30 +88,12 @@ class GitLabWebhookTranslatorTest {
     }
 
     @Test
-    void mergeRequestOpenedWithoutBotReviewer_isPrOpenedWithoutTheBotAsReviewer() {
-        WebhookEvent event = translate("Merge Request Hook",
-                mergeRequestPayload("open", List.of(user("human")), null));
-
-        assertEquals(WebhookEventKind.PR_OPENED, event.kind());
-        assertFalse(event.botIsReviewer());
-    }
-
-    @Test
     void mergeRequestOpenedWithBotAssignee_isNotAnAssignment() {
         // Only assigning the bot to an existing merge request counts.
         Map<String, Object> payload = mergeRequestPayload("open", List.of(user("human")), null);
         payload.put("assignees", List.of(user("ai_bot")));
 
         assertEquals(WebhookEventKind.PR_OPENED, translate("Merge Request Hook", payload).kind());
-    }
-
-    @Test
-    void mergeRequestReopenedWithBotReviewer_isPrReopenedWithTheBotAsReviewer() {
-        WebhookEvent event = translate("Merge Request Hook",
-                mergeRequestPayload("reopen", List.of(user("ai_bot")), null));
-
-        assertEquals(WebhookEventKind.PR_REOPENED, event.kind());
-        assertTrue(event.botIsReviewer());
     }
 
     @ParameterizedTest
@@ -281,14 +270,10 @@ class GitLabWebhookTranslatorTest {
 
     // ---- Issues ----
 
-    @Test
-    void issueOpen_isIssueOpened() {
-        assertEquals(WebhookEventKind.ISSUE_OPENED, translate("Issue Hook", issuePayload("open")).kind());
-    }
-
-    @Test
-    void issueReopen_isIssueReopened() {
-        assertEquals(WebhookEventKind.ISSUE_REOPENED, translate("Issue Hook", issuePayload("reopen")).kind());
+    @ParameterizedTest
+    @CsvSource({"open, ISSUE_OPENED", "reopen, ISSUE_REOPENED"})
+    void issueOpenedOrReopened_isTheMatchingIssueKind(String action, WebhookEventKind kind) {
+        assertEquals(kind, translate("Issue Hook", issuePayload(action)).kind());
     }
 
     @Test

@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
+import static org.remus.giteabot.azuredevops.AzureDevopsServiceHookPayloads.RESOURCE_CONTAINERS;
+import static org.remus.giteabot.azuredevops.AzureDevopsServiceHookPayloads.withResource;
 
 /**
  * Covers how {@link AzureDevopsWebhookTranslator} turns Azure DevOps Service Hook events into
@@ -440,20 +442,6 @@ class AzureDevopsWebhookTranslatorTest {
         return withResource(pullRequestPayload(eventType), "status", status);
     }
 
-    /** Copies the payload with one {@code resource} field replaced, or removed when {@code value} is null. */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> withResource(Map<String, Object> raw, String key, Object value) {
-        Map<String, Object> copy = new java.util.HashMap<>(raw);
-        Map<String, Object> resource = new java.util.HashMap<>((Map<String, Object>) raw.get("resource"));
-        if (value == null) {
-            resource.remove(key);
-        } else {
-            resource.put(key, value);
-        }
-        copy.put("resource", resource);
-        return copy;
-    }
-
     private static Map<String, Object> pullRequestPayload(String eventType) {
         return Map.of("eventType", eventType,
                 "resource", Map.of(
@@ -471,10 +459,6 @@ class AzureDevopsWebhookTranslatorTest {
                                 "url", "https://dev.azure.com/contoso/"
                                         + "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/_apis/git/"
                                         + "repositories/my-service")),
-                "resourceContainers", Map.of(
-                        "collection", Map.of("id", "c12d0eb8-e382-443b-9f9c-c52cba5014c2",
-                                "baseUrl", "https://dev.azure.com/contoso/"),
-                        "project", Map.of("id", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-                                "baseUrl", "https://dev.azure.com/contoso/")));
+                "resourceContainers", RESOURCE_CONTAINERS);
     }
 }

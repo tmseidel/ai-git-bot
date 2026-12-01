@@ -4,9 +4,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AuditRun;
+import org.remus.giteabot.ai.RecordedToolCalls;
 import tools.jackson.databind.ObjectMapper;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,34 +20,17 @@ class ReviewLookupToolExecutorTest {
 
     private final PublishedReviewLookup lookup = mock(PublishedReviewLookup.class);
     private final ReviewLookupToolExecutor executor = new ReviewLookupToolExecutor(lookup);
-    private final List<AuditRun.ToolCallRecord> records = new ArrayList<>();
 
     @AfterEach
     void tearDown() {
         AiAuditContext.clear();
     }
 
-    private void openRecordingRun() {
-        AuditRun run = AiAuditContext.openRun("agentic-review", null);
-        run.attach(1L, new AuditRun.Sink() {
-            @Override
-            public void runFinished(AuditRun finished) {
-            }
-
-            @Override
-            public void toolCallFinished(AuditRun current, AuditRun.ToolCallRecord record) {
-                records.add(record);
-            }
-        });
-        run.beginAttempt();
-        run.setInteractionId(10L);
-    }
-
     @Test
     void lookupsAreRecordedWithTheirOutcome() {
         when(lookup.list(1L, 2L, "owner", "repo", 3L)).thenReturn("[]");
         ReviewLookupInvocation invocation = new ReviewLookupInvocation(1L, 2L, "owner", "repo", 3L, () -> false);
-        openRecordingRun();
+        List<AuditRun.ToolCallRecord> records = RecordedToolCalls.openRun("agentic-review");
 
         assertTrue(executor.execute(invocation, ReviewToolCall.of(ReviewLookupToolExecutor.LOOKUP,
                 new ObjectMapper().createObjectNode())).success());

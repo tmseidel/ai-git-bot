@@ -21,8 +21,6 @@ import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiMessage;
 import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolCall;
 import org.remus.giteabot.ai.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -34,8 +32,6 @@ import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.systemsettings.BotToolSelectionService;
 import org.remus.giteabot.systemsettings.McpToolSelectionService;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -59,6 +55,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.issueworkflow.triage.TriageToolTurns.toolTurn;
 
 /**
  * Unit tests for {@link IssueTriageService}: the agent loop wiring (read-only
@@ -68,7 +65,6 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class IssueTriageServiceTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, Object> PARAMS = Map.of(
             "systemPrompt", "ROUTING PROMPT",
             "assignees", "Alice,Bob,claude-bot,issue_hemingway");
@@ -358,19 +354,5 @@ class IssueTriageServiceTest {
         service.triage(bot, empty, PARAMS);
 
         verifyNoInteractions(aiClient, repoClient);
-    }
-
-    private static ChatTurn toolTurn(String toolName, String argsJson) {
-        return new ChatTurn("", List.of(toolCall(toolName, argsJson)), StopReason.END_TURN, 0, 0);
-    }
-
-    private static ToolCall toolCall(String toolName, String argsJson) {
-        JsonNode args;
-        try {
-            args = JSON.readTree(argsJson);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-        return new ToolCall("call-1", toolName, args, Map.of());
     }
 }

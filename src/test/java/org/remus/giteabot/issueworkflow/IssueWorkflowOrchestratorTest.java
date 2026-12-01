@@ -42,6 +42,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.admin.TestBots.withIntegrations;
 
 @ExtendWith(MockitoExtension.class)
 class IssueWorkflowOrchestratorTest {
@@ -319,15 +320,5 @@ class IssueWorkflowOrchestratorTest {
 
         assertEquals(1, recording.assigned.size());
         verify(retryNotices).installForIssue(bot, "issue-x", "Test", "my-repo", null);
-    }
-
-    /** A bot always has an AI and a Git integration (not nullable); the audit trigger reads their names. */
-    private static void withIntegrations(Bot bot) {
-        org.remus.giteabot.admin.AiIntegration ai = new org.remus.giteabot.admin.AiIntegration();
-        ai.setName("test-ai");
-        bot.setAiIntegration(ai);
-        org.remus.giteabot.admin.GitIntegration git = new org.remus.giteabot.admin.GitIntegration();
-        git.setName("test-git");
-        bot.setGitIntegration(git);
     }
 }

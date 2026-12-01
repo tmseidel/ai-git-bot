@@ -1,16 +1,11 @@
 package org.remus.giteabot.agent.tools.builtin.file;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
+import org.remus.giteabot.agent.tools.builtin.LogCapture;
 import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,21 +22,8 @@ class PatchFileToolTest {
     @TempDir
     Path tempDir;
 
-    private Logger toolLogger;
-    private ListAppender<ILoggingEvent> logEvents;
-
-    @BeforeEach
-    void attachLogAppender() {
-        toolLogger = (Logger) LoggerFactory.getLogger(PatchFileTool.class);
-        logEvents = new ListAppender<>();
-        logEvents.start();
-        toolLogger.addAppender(logEvents);
-    }
-
-    @AfterEach
-    void detachLogAppender() {
-        toolLogger.detachAppender(logEvents);
-    }
+    @RegisterExtension
+    final LogCapture log = LogCapture.of(PatchFileTool.class);
 
     @Test
     void replacesExactText() throws IOException {
@@ -135,10 +117,6 @@ class PatchFileToolTest {
 
     /** INFO-and-above messages the service logged about {@code patch-file}. */
     private List<String> patchFileLogLines() {
-        return logEvents.list.stream()
-                .filter(e -> e.getLevel().isGreaterOrEqual(Level.INFO))
-                .map(ILoggingEvent::getFormattedMessage)
-                .filter(m -> m.startsWith("patch-file:"))
-                .toList();
+        return log.infoLines("patch-file:");
     }
 }

@@ -1,8 +1,10 @@
 package org.remus.giteabot.agent.codeexecution;
 
 import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.ai.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
@@ -18,11 +20,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.remus.giteabot.agent.codeexecution.PythonTestSupport.assumePython3;
+import static org.remus.giteabot.agent.codeexecution.PythonTestSupport.ok;
+import static org.remus.giteabot.agent.codeexecution.PythonTestSupport.returns;
 
 /**
  * The sandbox end to end, against a real interpreter: the argv, the bridge socket, the limits and the
@@ -32,22 +37,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProcessPythonExecutionServiceTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-
-    private static boolean pythonAvailable;
-
-    @BeforeAll
-    static void detectPython() {
-        try {
-            Process process = new ProcessBuilder("python3", "--version")
-                    .redirectErrorStream(true).start();
-            pythonAvailable = process.waitFor(10, TimeUnit.SECONDS) && process.exitValue() == 0;
-        } catch (IOException e) {
-            pythonAvailable = false;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            pythonAvailable = false;
-        }
-    }
 
     private static ProcessPythonExecutionService service(Consumer<AgentConfigProperties> tweak) {
         AgentConfigProperties config = new AgentConfigProperties();
@@ -77,23 +66,14 @@ class ProcessPythonExecutionServiceTest {
                 .toList();
     }
 
-    private static ToolResult ok(String output) {
-        return new ToolResult(true, 0, output, "");
-    }
-
     private static CodeExecutionScope scope(List<ToolDescriptor> available,
                                             PythonToolExecutor executor) {
         return new CodeExecutionScope(available, executor);
     }
 
-    private static PythonToolExecutor returns(ToolResult result) {
-        return (tool, arguments) -> result;
-    }
-
-
     @Test
     void multiByteOutputWithinTheCapIsNotCalledTruncated() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
         PythonExecutionOutcome outcome =
                 service(config -> config.getBudget().setMaxToolResultChars(50))
                         .execute("print(chr(252) * 40)", scope(List.of(), returns(ok(""))));
@@ -104,7 +84,7 @@ class ProcessPythonExecutionServiceTest {
 
     @Test
     void truncationKeepsTheCapAndNeverSplitsASurrogatePair() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
         PythonExecutionOutcome outcome =
                 service(config -> config.getBudget().setMaxToolResultChars(5))
                         .execute("print(chr(0x1F600) * 4)", scope(List.of(), returns(ok(""))));
@@ -115,7 +95,7 @@ class ProcessPythonExecutionServiceTest {
 
     @Test
     void stdoutBecomesTheResult() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
 
         PythonExecutionOutcome outcome = service(config -> { })
                 .execute("print('hello from python')", scope(List.of(), returns(ok(""))));
@@ -231,7 +211,7 @@ class ProcessPythonExecutionServiceTest {
      */
     @Test
     void aSandboxedRunOpensItsWorkspaceToItsOwnSlot() throws IOException {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
         Path directory = Files.createTempDirectory("execute-code-slots-");
         try {
             long slot = SandboxTestSupport.slotGid(directory);
@@ -267,7 +247,7 @@ class ProcessPythonExecutionServiceTest {
      */
     @Test
     void aSlotIsHandedOutAgainAfterARun() throws IOException {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
         Path directory = Files.createTempDirectory("execute-code-slots-");
         try {
             long slot = SandboxTestSupport.slotGid(directory);
@@ -432,15 +412,16 @@ class ProcessPythonExecutionServiceTest {
         return decoy;
     }
 
-    @Test
-    void aProgramCanCallAToolThroughTheBridge() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
-        String program = """
-                import ai_git_bot
-
-                result = ai_git_bot.tools.call("cat", {"path": "README.md"})
-                print("tool said: " + result["output"])
-                """;
+    /**
+     * A program reaches a tool over the bridge both through the imported module and through the bare
+     * {@code tools} the tool description tells the model to call — the program's own namespace
+     * carries that name, so no import is needed. A program that writes it and gets a NameError loses
+     * the round and reads as "execute-code is broken".
+     */
+    @ParameterizedTest
+    @MethodSource("programsCallingCat")
+    void aProgramCanCallAToolThroughTheBridge(String program) {
+        assumePython3();
         AtomicInteger relayed = new AtomicInteger();
 
         PythonExecutionOutcome outcome = service(config -> { }).execute(program,
@@ -454,34 +435,23 @@ class ProcessPythonExecutionServiceTest {
         assertThat(relayed).hasValue(1);
     }
 
-    /**
-     * The tool description tells the model to call {@code tools.call(...)} — the program's own
-     * namespace carries that name, so no import is needed. A program that writes it and gets a
-     * NameError loses the round and reads as "execute-code is broken".
-     */
-    @Test
-    void theToolSurfaceIsBoundWithoutAnImport() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
-        String program = """
-                result = tools.call("cat", {"path": "README.md", "startLine": None, "endLine": None})
-                print("tool said: " + result["output"])
-                """;
-        AtomicInteger relayed = new AtomicInteger();
+    static Stream<Arguments> programsCallingCat() {
+        return Stream.of(
+                Arguments.argumentSet("through the imported module", """
+                        import ai_git_bot
 
-        PythonExecutionOutcome outcome = service(config -> { }).execute(program,
-                scope(advertised("cat"), (tool, arguments) -> {
-                    relayed.incrementAndGet();
-                    return ok("FILE-CONTENT");
-                }));
-
-        assertThat(outcome.error()).isEmpty();
-        assertThat(outcome.output()).isEqualTo("tool said: FILE-CONTENT\n");
-        assertThat(relayed).hasValue(1);
+                        result = ai_git_bot.tools.call("cat", {"path": "README.md"})
+                        print("tool said: " + result["output"])
+                        """),
+                Arguments.argumentSet("through the bare name, without an import", """
+                        result = tools.call("cat", {"path": "README.md", "startLine": None, "endLine": None})
+                        print("tool said: " + result["output"])
+                        """));
     }
 
     @Test
     void aRefusedToolIsReadableFromTheProgramWithoutAnException() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
         String program = """
                 import ai_git_bot
 
@@ -501,7 +471,7 @@ class ProcessPythonExecutionServiceTest {
 
     @Test
     void theToolListIsReachableFromTheProgram() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
         String program = """
                 import ai_git_bot
 
@@ -517,7 +487,7 @@ class ProcessPythonExecutionServiceTest {
 
     @Test
     void theNetworkModulesAreRefusedInsideTheProgram() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
 
         // The C modules behind socket/ssl are separate import names, so the guard has to name them too.
         for (String module : List.of("socket", "_socket", "ssl", "_ssl")) {
@@ -531,7 +501,7 @@ class ProcessPythonExecutionServiceTest {
 
     @Test
     void anEndlessProgramIsStoppedByTheTimeout() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
 
         PythonExecutionOutcome outcome =
                 service(config -> config.getValidation().setToolTimeoutSeconds(2))
@@ -547,7 +517,7 @@ class ProcessPythonExecutionServiceTest {
 
     @Test
     void anOversizedOutputIsTruncatedAndMarked() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
 
         PythonExecutionOutcome outcome =
                 service(config -> config.getBudget().setMaxToolResultChars(1024))
@@ -564,7 +534,7 @@ class ProcessPythonExecutionServiceTest {
      */
     @Test
     void everythingTheProgramPrintsIsTheResult() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
 
         PythonExecutionOutcome outcome = service(config -> { }).execute("""
                 print("CHARS", 11)
@@ -581,7 +551,7 @@ class ProcessPythonExecutionServiceTest {
      */
     @Test
     void theLinesPrintedBeforeAFailureStillReachTheModel() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
 
         PythonExecutionOutcome outcome = service(config -> { }).execute("""
                 print("got this far")
@@ -607,7 +577,7 @@ class ProcessPythonExecutionServiceTest {
      */
     @Test
     void theProgramsWorkingDirectoryHoldsNothingButTheSandbox() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
 
         PythonExecutionOutcome outcome = service(config -> { })
                 .execute("import os\nprint(sorted(os.listdir('.')))",
@@ -636,7 +606,7 @@ class ProcessPythonExecutionServiceTest {
      */
     @Test
     void multiByteOutputCutByTheByteBudgetIsMarkedTruncated() {
-        Assumptions.assumeTrue(pythonAvailable, "python3 is not installed");
+        assumePython3();
 
         // 2000 two-byte characters are 4000 bytes: past the byte budget (2000 + 1024), while the
         // character count stays under the 2000-character cap, so only the byte test can see the cut.

@@ -1,12 +1,12 @@
 package org.remus.giteabot.azuredevops;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.agent.validation.GitDiffService;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.model.HttpCredentials;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -21,16 +21,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class AzureDevopsProviderMetadataTest {
 
     private final AzureDevopsProviderMetadata metadata =
-            new AzureDevopsProviderMetadata(builderProvider(), null);
-
-    private static ObjectProvider<RestClient.Builder> builderProvider() {
-        return new ObjectProvider<>() {
-            @Override
-            public RestClient.Builder getObject() {
-                return RestClient.builder();
-            }
-        };
-    }
+            new AzureDevopsProviderMetadata(TestRestClientBuilders.fresh(), null);
 
     @Test
     void httpCredentials_carryTheTokenWithoutUsername() {
@@ -99,12 +90,8 @@ class AzureDevopsProviderMetadataTest {
                         + "\"sourceRefCommit\":{\"commitId\":\"3333333333333333333333333333333333333333\"}}]}",
                 MediaType.APPLICATION_JSON));
         GitDiffService gitDiffService = mock(GitDiffService.class);
-        AzureDevopsProviderMetadata bindingMetadata = new AzureDevopsProviderMetadata(new ObjectProvider<>() {
-            @Override
-            public RestClient.Builder getObject() {
-                return builder;
-            }
-        }, gitDiffService);
+        AzureDevopsProviderMetadata bindingMetadata = new AzureDevopsProviderMetadata(
+                TestRestClientBuilders.of(builder), gitDiffService);
         GitIntegration integration = new GitIntegration();
         integration.setUrl("https://dev.azure.com");
 

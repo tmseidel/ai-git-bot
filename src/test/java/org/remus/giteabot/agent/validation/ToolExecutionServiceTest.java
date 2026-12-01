@@ -1,6 +1,8 @@
 package org.remus.giteabot.agent.validation;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.tools.builtin.validation.PathBinaryTool;
@@ -26,7 +28,8 @@ import static org.mockito.Mockito.when;
  * The service only routes: a call that the catalog allows for the family reaches the tool registered
  * under its name, anything else is refused before a tool runs; what a tool lets propagate becomes a
  * failed result. What the tools do is tested in
- * their own classes under {@code org.remus.giteabot.agent.tools.builtin}.
+ * their own classes under {@code org.remus.giteabot.agent.tools.builtin}; {@link ProductionWiring}
+ * checks the component-scanned registry.
  */
 class ToolExecutionServiceTest {
 
@@ -229,6 +232,39 @@ class ToolExecutionServiceTest {
         assertThatThrownBy(() -> service(cat, other))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("'cat' is claimed by both");
+    }
+
+    /**
+     * The production wiring, with the tools found by component scan: every context and file tool the
+     * catalog offers has a component behind it.
+     */
+    @Nested
+    class ProductionWiring {
+
+        /** Catalog CONTEXT names that {@code AgentToolRouter} answers itself, before this service. */
+        private static final Set<String> ROUTER_HANDLED = Set.of("pr-diff");
+
+        private final ToolCatalog catalog = new ToolCatalog(config);
+        private final ToolExecutionService wired = ToolExecutionServices.create(config, catalog);
+
+        @TempDir
+        Path tempDir;
+
+        @Test
+        void everyCatalogContextAndFileToolHasAComponent() {
+            Workspace workspace = Workspace.unmanaged(tempDir);
+            for (String name : catalog.contextToolNames()) {
+                if (ROUTER_HANDLED.contains(name)) {
+                    continue;
+                }
+                assertThat(wired.executeContextTool(workspace, name, List.of()).error())
+                        .as("context tool %s", name).doesNotContain("not implemented");
+            }
+            for (String name : catalog.fileToolNames()) {
+                assertThat(wired.executeFileTool(workspace, name, List.of()).error())
+                        .as("file tool %s", name).doesNotContain("not implemented");
+            }
+        }
     }
 
     /** A tool that records its calls and answers with a result of its own, or fails when told to. */

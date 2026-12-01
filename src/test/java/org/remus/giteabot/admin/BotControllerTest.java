@@ -1,6 +1,7 @@
 package org.remus.giteabot.admin;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.config.TestMessageSources;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.systemsettings.BotToolConfiguration;
 import org.remus.giteabot.systemsettings.BotToolConfigurationService;
@@ -39,15 +40,7 @@ class BotControllerTest {
                 botToolSelectionService,
                 mock(WorkflowConfigurationService.class),
                 mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
-                mock(RepositoryPlatformFactory.class), messageSource());
-    }
-
-    private static org.springframework.context.MessageSource messageSource() {
-        org.springframework.context.support.ResourceBundleMessageSource ms =
-                new org.springframework.context.support.ResourceBundleMessageSource();
-        ms.setBasename("messages");
-        ms.setDefaultEncoding("UTF-8");
-        return ms;
+                mock(RepositoryPlatformFactory.class), TestMessageSources.messages());
     }
 
     @Test
@@ -86,7 +79,7 @@ class BotControllerTest {
                 mock(BotToolSelectionService.class),
                 mock(WorkflowConfigurationService.class),
                 mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
-                platformFactory, messageSource());
+                platformFactory, TestMessageSources.messages());
 
         org.springframework.ui.Model model = new org.springframework.ui.ExtendedModelMap();
         String view = controller.newForm(model);
@@ -120,7 +113,7 @@ class BotControllerTest {
                 mock(BotToolSelectionService.class),
                 workflowConfigurationService,
                 mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
-                mock(RepositoryPlatformFactory.class), messageSource());
+                mock(RepositoryPlatformFactory.class), TestMessageSources.messages());
 
         org.springframework.ui.Model model = new org.springframework.ui.ExtendedModelMap();
         String view = controller.newForm(model);
@@ -161,7 +154,7 @@ class BotControllerTest {
                 botToolConfigurationService, mock(BotToolSelectionService.class),
                 workflowConfigurationService,
                 mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
-                mock(RepositoryPlatformFactory.class), messageSource());
+                mock(RepositoryPlatformFactory.class), TestMessageSources.messages());
 
         Bot bot = new Bot();
         String view = controller.save(bot, 1L, 2L, 3L, null, 4L, null, 9L, null, false,

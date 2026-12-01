@@ -1,12 +1,11 @@
 package org.remus.giteabot.reviewui;
 
 import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
+import org.remus.giteabot.database.PreparedStatementCounter;
 import org.remus.giteabot.learning.feedback.FeedbackEventType;
 import org.remus.giteabot.learning.feedback.FeedbackScope;
 import org.remus.giteabot.learning.feedback.FeedbackService;
@@ -96,9 +95,11 @@ class ReviewUiIntegrationTest {
     private String review;
     private String feedback;
     private AgentReviewLearningSettings settings = curated();
+    private PreparedStatementCounter statements;
 
     @BeforeEach
     void setUp() {
+        statements = new PreparedStatementCounter(entityManagerFactory);
         Bot bot = new Bot();
         bot.setId(BOT);
         bot.setName("review-bot");
@@ -286,16 +287,16 @@ class ReviewUiIntegrationTest {
     void listingsTakeAFixedNumberOfQueriesWhateverTheNumberOfRows() {
         ReviewUiFilterForm filter = new ReviewUiFilterForm();
         filter.setProject(OWNER + "/" + repo);
-        long reviewsWithOne = statements(() -> queryService.reviews(filter));
-        long feedbackWithOne = statements(() -> queryService.feedback(filter));
+        long reviewsWithOne = statements.count(() -> queryService.reviews(filter));
+        long feedbackWithOne = statements.count(() -> queryService.feedback(filter));
         for (long pr = 50; pr < 54; pr++) {
             String more = finalizedReview(pr);
             feedbackService.submit(scope(pr), comment(pr), FeedbackTarget.finding(more, 1),
                     FeedbackVerdict.USEFUL, "Right.", "alex");
         }
         assertThat(queryService.reviews(filter).rows()).hasSize(5);
-        assertThat(statements(() -> queryService.reviews(filter))).as("reviews").isEqualTo(reviewsWithOne);
-        assertThat(statements(() -> queryService.feedback(filter))).as("feedback").isEqualTo(feedbackWithOne);
+        assertThat(statements.count(() -> queryService.reviews(filter))).as("reviews").isEqualTo(reviewsWithOne);
+        assertThat(statements.count(() -> queryService.feedback(filter))).as("feedback").isEqualTo(feedbackWithOne);
     }
 
     @Test
@@ -349,18 +350,6 @@ class ReviewUiIntegrationTest {
     private List<LearningEvent> events(String lesson) {
         return learningEventRepository.findByLessonIdOrderByIdAsc(
                 lessonRepository.findByReference(lesson).orElseThrow().getId());
-    }
-
-    private long statements(Runnable read) {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        statistics.clear();
-        try {
-            read.run();
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(false);
-        }
     }
 
     private static AgentReviewLearningSettings curated() {

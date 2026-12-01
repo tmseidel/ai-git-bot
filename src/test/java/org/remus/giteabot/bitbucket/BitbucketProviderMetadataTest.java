@@ -1,13 +1,13 @@
 package org.remus.giteabot.bitbucket;
 
-import lombok.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.model.HttpCredentials;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,16 +17,7 @@ class BitbucketProviderMetadataTest {
 
     @BeforeEach
     void setUp() {
-        metadata = new BitbucketProviderMetadata(builderProvider());
-    }
-
-    private static ObjectProvider<RestClient.Builder> builderProvider() {
-        return new ObjectProvider<>() {
-            @Override
-            public @NonNull RestClient.Builder getObject() {
-                return RestClient.builder();
-            }
-        };
+        metadata = new BitbucketProviderMetadata(TestRestClientBuilders.fresh());
     }
 
     @Test
@@ -34,70 +25,27 @@ class BitbucketProviderMetadataTest {
         assertThat(metadata.getProviderType()).isEqualTo(RepositoryType.BITBUCKET);
     }
 
-    @Test
-    void resolveApiUrl_publicBitbucket_convertsToApi() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://bitbucket.org");
-        integration.setProviderType(RepositoryType.BITBUCKET);
-
-        String apiUrl = metadata.resolveApiUrl(integration);
-
-        assertThat(apiUrl).isEqualTo("https://api.bitbucket.org/2.0");
+    // An empty URL column is null: no URL configured.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "public Bitbucket converts to API, https://bitbucket.org,         https://api.bitbucket.org/2.0",
+            "API URL unchanged,                https://api.bitbucket.org/2.0, https://api.bitbucket.org/2.0",
+            "self-hosted adds /rest/api/1.0,   https://bitbucket.example.com, https://bitbucket.example.com/rest/api/1.0",
+            "null URL returns default,         ,                              https://api.bitbucket.org/2.0"
+    })
+    void resolveApiUrl(String scenario, String url, String expected) {
+        assertThat(metadata.resolveApiUrl(integration(url))).isEqualTo(expected);
     }
 
-    @Test
-    void resolveApiUrl_alreadyApiUrl_unchanged() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://api.bitbucket.org/2.0");
-        integration.setProviderType(RepositoryType.BITBUCKET);
-
-        String apiUrl = metadata.resolveApiUrl(integration);
-
-        assertThat(apiUrl).isEqualTo("https://api.bitbucket.org/2.0");
-    }
-
-    @Test
-    void resolveApiUrl_selfHosted_addsRestApi() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://bitbucket.example.com");
-        integration.setProviderType(RepositoryType.BITBUCKET);
-
-        String apiUrl = metadata.resolveApiUrl(integration);
-
-        assertThat(apiUrl).isEqualTo("https://bitbucket.example.com/rest/api/1.0");
-    }
-
-    @Test
-    void resolveCloneUrl_publicBitbucketApi_convertsToWeb() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://api.bitbucket.org/2.0");
-        integration.setProviderType(RepositoryType.BITBUCKET);
-
-        String cloneUrl = metadata.resolveCloneUrl(integration);
-
-        assertThat(cloneUrl).isEqualTo("https://bitbucket.org");
-    }
-
-    @Test
-    void resolveCloneUrl_selfHostedApi_removesRestApi() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://bitbucket.example.com/rest/api/1.0");
-        integration.setProviderType(RepositoryType.BITBUCKET);
-
-        String cloneUrl = metadata.resolveCloneUrl(integration);
-
-        assertThat(cloneUrl).isEqualTo("https://bitbucket.example.com");
-    }
-
-    @Test
-    void resolveCloneUrl_regularUrl_unchanged() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://bitbucket.org");
-        integration.setProviderType(RepositoryType.BITBUCKET);
-
-        String cloneUrl = metadata.resolveCloneUrl(integration);
-
-        assertThat(cloneUrl).isEqualTo("https://bitbucket.org");
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "public Bitbucket API converts to web,  https://api.bitbucket.org/2.0,              https://bitbucket.org",
+            "self-hosted API removes /rest/api/1.0, https://bitbucket.example.com/rest/api/1.0, https://bitbucket.example.com",
+            "regular URL unchanged,                 https://bitbucket.org,                      https://bitbucket.org",
+            "null URL returns default,              ,                                           https://bitbucket.org"
+    })
+    void resolveCloneUrl(String scenario, String url, String expected) {
+        assertThat(metadata.resolveCloneUrl(integration(url))).isEqualTo(expected);
     }
 
     @Test
@@ -112,35 +60,16 @@ class BitbucketProviderMetadataTest {
 
     @Test
     void createHttpCredentials_usesStaticGitUsernameInsteadOfEmail() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://bitbucket.org");
-        integration.setProviderType(RepositoryType.BITBUCKET);
-
-        HttpCredentials credentials = metadata.createHttpCredentials(integration, "api-token");
+        HttpCredentials credentials = metadata.createHttpCredentials(integration("https://bitbucket.org"), "api-token");
 
         assertThat(credentials.username()).isEqualTo("x-bitbucket-api-token-auth");
         assertThat(credentials.password()).isEqualTo("api-token");
     }
 
-    @Test
-    void resolveApiUrl_nullUrl_returnsDefault() {
+    private static GitIntegration integration(String url) {
         GitIntegration integration = new GitIntegration();
-        integration.setUrl(null);
+        integration.setUrl(url);
         integration.setProviderType(RepositoryType.BITBUCKET);
-
-        String apiUrl = metadata.resolveApiUrl(integration);
-
-        assertThat(apiUrl).isEqualTo("https://api.bitbucket.org/2.0");
-    }
-
-    @Test
-    void resolveCloneUrl_nullUrl_returnsDefault() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl(null);
-        integration.setProviderType(RepositoryType.BITBUCKET);
-
-        String cloneUrl = metadata.resolveCloneUrl(integration);
-
-        assertThat(cloneUrl).isEqualTo("https://bitbucket.org");
+        return integration;
     }
 }

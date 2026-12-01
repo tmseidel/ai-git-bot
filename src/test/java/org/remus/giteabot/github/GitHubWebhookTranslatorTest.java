@@ -2,6 +2,8 @@ package org.remus.giteabot.github;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.event.TestBotAccounts;
@@ -93,37 +95,30 @@ class GitHubWebhookTranslatorTest {
         assertEquals(WebhookEventKind.IGNORED, translate("issues", payload).kind());
     }
 
-    @Test
-    void issueOpened_isIssueOpened() {
-        Map<String, Object> payload = issuePayload("opened", issueMapWithAssigneeAndRef(42L, null, null));
+    @ParameterizedTest
+    @CsvSource({"opened, ISSUE_OPENED", "reopened, ISSUE_REOPENED"})
+    void issueOpenedOrReopened_isTheMatchingIssueKind(String action, WebhookEventKind kind) {
+        Map<String, Object> payload = issuePayload(action, issueMapWithAssigneeAndRef(42L, null, null));
 
-        assertEquals(WebhookEventKind.ISSUE_OPENED, translate("issues", payload).kind());
-    }
-
-    @Test
-    void issueReopened_isIssueReopened() {
-        Map<String, Object> payload = issuePayload("reopened", issueMapWithAssigneeAndRef(42L, null, null));
-
-        assertEquals(WebhookEventKind.ISSUE_REOPENED, translate("issues", payload).kind());
+        assertEquals(kind, translate("issues", payload).kind());
     }
 
     // ---- Pull request lifecycle ----
 
-    @Test
-    void pullRequestOpenedWithBotReviewer_isPrOpenedWithTheBotAsReviewer() {
-        WebhookEvent event = translate("pull_request", prPayload("opened", List.of(ownerMap("ai_bot"))));
+    @ParameterizedTest
+    @CsvSource({
+            "opened, ai_bot, PR_OPENED, true",
+            "opened, human, PR_OPENED, false",
+            "reopened, ai_bot, PR_REOPENED, true",
+            "reopened, human, PR_REOPENED, false"
+    })
+    void pullRequestOpenedOrReopened_hasTheBotAsReviewerOnlyWhenRequested(
+            String action, String reviewer, WebhookEventKind kind, boolean botIsReviewer) {
+        WebhookEvent event = translate("pull_request", prPayload(action, List.of(ownerMap(reviewer))));
 
-        assertEquals(WebhookEventKind.PR_OPENED, event.kind());
-        assertTrue(event.botIsReviewer());
+        assertEquals(kind, event.kind());
+        assertEquals(botIsReviewer, event.botIsReviewer());
         assertFalse(event.fromBot());
-    }
-
-    @Test
-    void pullRequestOpenedWithoutBotReviewer_isPrOpenedWithoutTheBotAsReviewer() {
-        WebhookEvent event = translate("pull_request", prPayload("opened", List.of(ownerMap("human"))));
-
-        assertEquals(WebhookEventKind.PR_OPENED, event.kind());
-        assertFalse(event.botIsReviewer());
     }
 
     @Test
@@ -151,22 +146,6 @@ class GitHubWebhookTranslatorTest {
         WebhookEvent event = translate("pull_request", prPayload("synchronize", List.of(ownerMap("ai_bot"))));
 
         assertEquals(WebhookEventKind.PR_SYNCHRONIZED, event.kind());
-    }
-
-    @Test
-    void pullRequestReopenedWithBotReviewer_isPrReopenedWithTheBotAsReviewer() {
-        WebhookEvent event = translate("pull_request", prPayload("reopened", List.of(ownerMap("ai_bot"))));
-
-        assertEquals(WebhookEventKind.PR_REOPENED, event.kind());
-        assertTrue(event.botIsReviewer());
-    }
-
-    @Test
-    void pullRequestReopenedWithoutBotReviewer_isPrReopenedWithoutTheBotAsReviewer() {
-        WebhookEvent event = translate("pull_request", prPayload("reopened", List.of(ownerMap("human"))));
-
-        assertEquals(WebhookEventKind.PR_REOPENED, event.kind());
-        assertFalse(event.botIsReviewer());
     }
 
     @Test

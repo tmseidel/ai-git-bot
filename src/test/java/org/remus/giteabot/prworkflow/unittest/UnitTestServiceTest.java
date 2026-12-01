@@ -28,6 +28,7 @@ import org.remus.giteabot.systemsettings.SystemPrompt;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,6 +36,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.event.WebhookPayloads.pullRequestPayload;
 
 @ExtendWith(MockitoExtension.class)
 class UnitTestServiceTest {
@@ -133,20 +135,46 @@ class UnitTestServiceTest {
         assertThat(result.summary()).contains("could not be committed");
     }
 
+    @Test
+    void parseChangedFiles_extractsPostImagePathsAndStripsBPrefix() {
+        String diff = """
+                diff --git a/src/main/java/Foo.java b/src/main/java/Foo.java
+                index 111..222 100644
+                --- a/src/main/java/Foo.java
+                +++ b/src/main/java/Foo.java
+                @@ -1 +1 @@
+                -old
+                +new
+                diff --git a/README.md b/README.md
+                --- a/README.md
+                +++ b/README.md
+                @@ -1 +1 @@
+                +doc
+                """;
+        Set<String> files = UnitTestService.parseChangedFiles(diff);
+        assertThat(files).containsExactly("src/main/java/Foo.java", "README.md");
+    }
+
+    @Test
+    void parseChangedFiles_skipsDeletedFiles() {
+        String diff = """
+                diff --git a/Gone.java b/Gone.java
+                --- a/Gone.java
+                +++ /dev/null
+                """;
+        assertThat(UnitTestService.parseChangedFiles(diff)).isEmpty();
+    }
+
+    @Test
+    void parseChangedFiles_handlesNullDiff() {
+        assertThat(UnitTestService.parseChangedFiles(null)).isEmpty();
+    }
+
     private static WebhookPayload payload() {
-        WebhookPayload.Owner owner = new WebhookPayload.Owner();
-        owner.setLogin("acme");
-        WebhookPayload.Repository repository = new WebhookPayload.Repository();
-        repository.setOwner(owner);
-        repository.setName("repo");
+        WebhookPayload payload = pullRequestPayload("acme", "repo", 42L);
         WebhookPayload.Head head = new WebhookPayload.Head();
         head.setRef("feature/test");
-        WebhookPayload.PullRequest pullRequest = new WebhookPayload.PullRequest();
-        pullRequest.setNumber(42L);
-        pullRequest.setHead(head);
-        WebhookPayload payload = new WebhookPayload();
-        payload.setRepository(repository);
-        payload.setPullRequest(pullRequest);
+        payload.getPullRequest().setHead(head);
         return payload;
     }
 }

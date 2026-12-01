@@ -2,6 +2,8 @@ package org.remus.giteabot.gitea;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotService;
 import org.remus.giteabot.admin.GitIntegration;
@@ -141,11 +143,12 @@ class GiteaWebhookTranslatorTest {
 
     // ---- Pull request lifecycle ----
 
-    @Test
-    void prOpened_isPrOpenedWithTheBotAsReviewer() {
-        WebhookEvent event = translate("pull_request", buildPrEventPayload("opened"));
+    @ParameterizedTest
+    @CsvSource({"opened, PR_OPENED", "reopened, PR_REOPENED"})
+    void prOpenedOrReopened_isTheMatchingKindWithTheBotAsReviewer(String action, WebhookEventKind kind) {
+        WebhookEvent event = translate("pull_request", buildPrEventPayload(action));
 
-        assertEquals(WebhookEventKind.PR_OPENED, event.kind());
+        assertEquals(kind, event.kind());
         assertTrue(event.botIsReviewer());
     }
 
@@ -165,14 +168,6 @@ class GiteaWebhookTranslatorTest {
     void prSynchronized_isPrSynchronized() {
         assertEquals(WebhookEventKind.PR_SYNCHRONIZED,
                 translate("pull_request", buildPrEventPayload("synchronized")).kind());
-    }
-
-    @Test
-    void prReopened_isPrReopenedWithTheBotAsReviewer() {
-        WebhookEvent event = translate("pull_request", buildPrEventPayload("reopened"));
-
-        assertEquals(WebhookEventKind.PR_REOPENED, event.kind());
-        assertTrue(event.botIsReviewer());
     }
 
     @Test
@@ -243,24 +238,13 @@ class GiteaWebhookTranslatorTest {
         assertEquals(WebhookEventKind.ISSUE_ASSIGNED, translate("issues", payload).kind());
     }
 
-    @Test
-    void issueOpened_isIssueOpened() {
-        assertEquals(WebhookEventKind.ISSUE_OPENED, translate("issues", buildIssueCreatedPayload("opened")).kind());
-    }
-
-    @Test
-    void issueReopened_isIssueReopened() {
-        assertEquals(WebhookEventKind.ISSUE_REOPENED, translate("issues", buildIssueCreatedPayload("reopened")).kind());
+    @ParameterizedTest
+    @CsvSource({"opened, ISSUE_OPENED", "reopened, ISSUE_REOPENED", "closed, IGNORED"})
+    void issueLifecycleAction_isTheMatchingIssueKind(String action, WebhookEventKind kind) {
+        assertEquals(kind, translate("issues", buildIssueCreatedPayload(action)).kind());
     }
 
     // ---- Classification ----
-
-    @Test
-    void issueClosed_isIgnored() {
-        WebhookEvent event = translator.translate(bot, headers("issues"), buildIssueCreatedPayload("closed"));
-
-        assertEquals(WebhookEventKind.IGNORED, event.kind());
-    }
 
     @Test
     void reviewedWithoutReview_isIgnored() {

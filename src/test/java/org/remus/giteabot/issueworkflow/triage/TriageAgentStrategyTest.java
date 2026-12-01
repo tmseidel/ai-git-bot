@@ -18,17 +18,13 @@ import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.ai.ChatTurn;
 import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolCall;
 import org.remus.giteabot.ai.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.mcp.McpToolCatalog;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +36,8 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.issueworkflow.triage.TriageToolTurns.toolCall;
+import static org.remus.giteabot.issueworkflow.triage.TriageToolTurns.toolTurn;
 
 /**
  * Unit tests for {@link TriageAgentStrategy}: the terminal-decision protocol
@@ -49,7 +47,6 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TriageAgentStrategyTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> ALLOWED =
             new LinkedHashSet<>(List.of("Alice", "Bob", "none"));
 
@@ -218,19 +215,5 @@ class TriageAgentStrategyTest {
     private static LoopOutcome assertFinish(StepDecision decision) {
         StepDecision.Finish finish = assertInstanceOf(StepDecision.Finish.class, decision);
         return finish.outcome();
-    }
-
-    private static ChatTurn toolTurn(String toolName, String argsJson) {
-        return new ChatTurn("", List.of(toolCall(toolName, argsJson)), StopReason.END_TURN, 0, 0);
-    }
-
-    private static ToolCall toolCall(String toolName, String argsJson) {
-        JsonNode args;
-        try {
-            args = JSON.readTree(argsJson);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-        return new ToolCall("call-" + toolName, toolName, args, Map.of());
     }
 }
