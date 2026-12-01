@@ -130,7 +130,7 @@ public class WorkflowSelectionService {
 
         List<WorkflowSelection> replacement = new ArrayList<>();
         for (String key : requested) {
-            Optional<? extends WorkflowDescriptor> registered = findWorkflow(kind, key);
+            WorkflowDescriptor registered = findWorkflow(kind, key).orElse(null);
             WorkflowSelection row = new WorkflowSelection();
             row.setConfiguration(configuration);
             row.setWorkflowKey(key);
@@ -139,17 +139,17 @@ public class WorkflowSelectionService {
             if (rawParams == null) {
                 rawParams = existingParams.get(key);
             }
-            if (registered.isPresent()) {
+            if (registered != null) {
                 try {
                     Map<String, String> canonical = paramsValidator.validate(
-                            rawParams, registered.get().paramsSchema());
-                    List<String> crossField = registered.get().validateParams(canonical);
+                            rawParams, registered.paramsSchema());
+                    List<String> crossField = registered.validateParams(canonical);
                     if (!crossField.isEmpty()) {
                         throw new IllegalArgumentException(String.join("; ", crossField));
                     }
                     row.replaceParams(canonical);
                 } catch (IllegalArgumentException e) {
-                    errors.add("Workflow '" + workflowTextResolver.displayName(registered.get()) + "': " + e.getMessage());
+                    errors.add("Workflow '" + workflowTextResolver.displayName(registered) + "': " + e.getMessage());
                     continue;
                 }
             } else {

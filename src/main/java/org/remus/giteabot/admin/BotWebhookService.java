@@ -327,55 +327,60 @@ public class BotWebhookService {
         }
         Long prNumber = payload.getPullRequest().getNumber();
 
-        Optional<AgentSession> agentSession = findAgentSession(bot, payload);
-        if (agentSession.isPresent()) {
-            // The PR was created by the bot's issue workflow (an agent session
-            // exists): the comment continues that same flow, so it routes
-            // through the configured issue-workflow resolution exactly like a
-            // comment on the original issue would.
-            log.debug("[Bot '{}'] Agent session found for PR #{}, routing to issue workflow", bot.getName(), prNumber);
-            try {
-                issueWorkflowOrchestrator.runComment(bot, payloadFromSession(bot, payload, agentSession.get()));
-            } catch (Exception e) {
-                log.error("[Bot '{}'] Failed to handle PR comment via issue workflow: {}", bot.getName(), e.getMessage(), e);
-                botService.recordError(bot, e.getMessage());
-            }
-        } else {
-            if (hasNoEnabledPrWorkflows(bot)) {
-                log.debug("[Bot '{}'] No PR workflows enabled, ignoring pull request comment", bot.getName());
+        findAgentSession(bot, payload).ifPresentOrElse(
+                session -> continueIssueWorkflow(bot, payload, session, prNumber),
+                () -> handleReviewComment(bot, payload, prNumber));
+    }
+
+    private void continueIssueWorkflow(Bot bot, WebhookPayload payload, AgentSession session, Long prNumber) {
+        // The PR was created by the bot's issue workflow (an agent session
+        // exists): the comment continues that same flow, so it routes
+        // through the configured issue-workflow resolution exactly like a
+        // comment on the original issue would.
+        log.debug("[Bot '{}'] Agent session found for PR #{}, routing to issue workflow", bot.getName(), prNumber);
+        try {
+            issueWorkflowOrchestrator.runComment(bot, payloadFromSession(bot, payload, session));
+        } catch (Exception e) {
+            log.error("[Bot '{}'] Failed to handle PR comment via issue workflow: {}", bot.getName(), e.getMessage(), e);
+            botService.recordError(bot, e.getMessage());
+        }
+    }
+
+    private void handleReviewComment(Bot bot, WebhookPayload payload, Long prNumber) {
+        if (hasNoEnabledPrWorkflows(bot)) {
+            log.debug("[Bot '{}'] No PR workflows enabled, ignoring pull request comment", bot.getName());
+            return;
+        }
+        log.debug("[Bot '{}'] No agent session for PR #{}, routing to code-review handler",
+                bot.getName(), prNumber);
+        try {
+            if (e2eTestSlashCommandHandler.tryHandle(bot, payload)) {
                 return;
             }
-            log.debug("[Bot '{}'] No agent session for PR #{}, routing to code-review handler",
-                    bot.getName(), prNumber);
-            try {
-                if (e2eTestSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (unitTestSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (readmeSyncSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (i18nCoverageSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (agentReviewSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (isWorkflowEnabled(bot, ReviewWorkflow.KEY)) {
-                    // Route through the PrWorkflow orchestrator for uniform lifecycle management.
-                    var hints = Map.of(ReviewWorkflow.HINT_REVIEW_ACTION, ReviewWorkflow.ACTION_BOT_COMMAND);
-                    prWorkflowOrchestrator.run(bot, payload, ReviewWorkflow.KEY, hints);
-                    return;
-                }
-                log.info("[Bot '{}'] Comment mentions bot but no slash command matched and review workflow is not enabled — replying with unrecognised-command notice",
-                        bot.getName());
-                postUnrecognisedCommandComment(bot, payload);
-            } catch (Exception e) {
-                log.error("[Bot '{}'] Failed to handle PR comment via review handler: {}", bot.getName(), e.getMessage(), e);
-                botService.recordError(bot, e.getMessage());
+            if (unitTestSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
             }
+            if (readmeSyncSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
+            }
+            if (i18nCoverageSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
+            }
+            if (agentReviewSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
+            }
+            if (isWorkflowEnabled(bot, ReviewWorkflow.KEY)) {
+                // Route through the PrWorkflow orchestrator for uniform lifecycle management.
+                var hints = Map.of(ReviewWorkflow.HINT_REVIEW_ACTION, ReviewWorkflow.ACTION_BOT_COMMAND);
+                prWorkflowOrchestrator.run(bot, payload, ReviewWorkflow.KEY, hints);
+                return;
+            }
+            log.info("[Bot '{}'] Comment mentions bot but no slash command matched and review workflow is not enabled — replying with unrecognised-command notice",
+                    bot.getName());
+            postUnrecognisedCommandComment(bot, payload);
+        } catch (Exception e) {
+            log.error("[Bot '{}'] Failed to handle PR comment via review handler: {}", bot.getName(), e.getMessage(), e);
+            botService.recordError(bot, e.getMessage());
         }
     }
 

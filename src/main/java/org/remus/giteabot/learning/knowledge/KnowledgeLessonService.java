@@ -679,14 +679,12 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         }
         List<String> labels = new ArrayList<>();
         for (KnowledgeLessonEvidence cited : evidenceRepository.findByFeedbackId(feedbackId)) {
-            Optional<KnowledgeLesson> lesson = lessonRepository.findById(cited.getLessonId())
-                    .filter(candidate -> inScope(scope, candidate));
-            Optional<KnowledgeLessonRevision> revision = revisionRepository.findById(cited.getRevisionId());
-            if (lesson.isPresent() && revision.isPresent()) {
-                labels.add(LessonReference.revision(lesson.get().getReference(),
-                        revision.get().getRevisionNumber()) + " (" + revision.get().getState().label()
-                        + ")");
-            }
+            lessonRepository.findById(cited.getLessonId())
+                    .filter(candidate -> inScope(scope, candidate))
+                    .flatMap(lesson -> revisionRepository.findById(cited.getRevisionId())
+                            .map(revision -> LessonReference.revision(lesson.getReference(),
+                                    revision.getRevisionNumber()) + " (" + revision.getState().label() + ")"))
+                    .ifPresent(labels::add);
         }
         return labels;
     }
@@ -717,13 +715,12 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
             reread.setReadOnly(true);
             Optional<Recorded> winner = reread.execute(status -> eventRepository
                     .findBySourceKey(source.sourceKey()).map(this::replayed));
-            if (winner.isPresent()) {
-                return winner.get();
-            }
-            log.info("Lesson command lost a concurrent change: {}", conflict.getMessage());
-            throw new LessonRejectedException("concurrent-change",
-                    "The lesson was changed by another command at the same moment, so nothing was "
-                            + "changed. Check its current state with `learning show` and try again.");
+            return winner.orElseThrow(() -> {
+                log.info("Lesson command lost a concurrent change: {}", conflict.getMessage());
+                return new LessonRejectedException("concurrent-change",
+                        "The lesson was changed by another command at the same moment, so nothing was "
+                                + "changed. Check its current state with `learning show` and try again.");
+            });
         }
     }
 

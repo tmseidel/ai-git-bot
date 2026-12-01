@@ -76,8 +76,10 @@ public class SystemPromptService {
             throw new IllegalArgumentException("A system prompt with this name already exists");
         }
         if (systemPrompt.isDefaultEntry()) {
-            Optional<SystemPrompt> existingDefault = systemPromptRepository.findByDefaultEntryTrue();
-            if (existingDefault.isPresent() && !Objects.equals(existingDefault.get().getId(), systemPrompt.getId())) {
+            boolean otherDefault = systemPromptRepository.findByDefaultEntryTrue()
+                    .filter(existingDefault -> !Objects.equals(existingDefault.getId(), systemPrompt.getId()))
+                    .isPresent();
+            if (otherDefault) {
                 throw new IllegalArgumentException("Only one default system prompt is allowed");
             }
         }

@@ -160,9 +160,7 @@ public class RetryAiClient implements AiClient {
                             null, null, List.copyOf(plannedDelays), e, retryAfter.isPresent()));
                     throw e;
                 }
-                if (retryAfter.isPresent()) {
-                    plannedDelays.set(attempt - 1, retryAfter.get());
-                }
+                plannedDelays.set(attempt - 1, retryAfter.orElse(plannedDelays.get(attempt - 1)));
                 Duration delay = withJitter(plannedDelays.get(attempt - 1), retryAfter.isPresent());
                 Instant nextAttemptAt = Instant.now().plus(delay);
                 log.warn("AI provider {} — attempt {}/{} failed{}, retrying at {} (in {}ms): {}",

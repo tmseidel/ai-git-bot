@@ -373,17 +373,15 @@ public class PrWorkflowToolExecutor {
                 if (!seenSpecFiles.contains(relativePath)) {
                     seenSpecFiles.add(relativePath);
                 }
-                Optional<PrTestCase> caseOpt = findCaseByReportPath(ctx, relativePath);
-                if (caseOpt.isPresent()) {
-                    PrTestCase pc = caseOpt.get();
+                updated += findCaseByReportPath(ctx, relativePath).map(pc -> {
                     PlaywrightSpecOutcome rollup = rollupSpecs(e.getValue());
                     pc.setLastStatus(rollup.status());
                     pc.setLastRunAt(now);
                     pc.setLastDurationMs(rollup.durationMs());
                     pc.setLastLog(TextSupport.truncate(rollup.log(), 8 * 1024, "\n…(truncated)"));
                     caseRepository.save(pc);
-                    updated++;
-                }
+                    return 1;
+                }).orElse(0);
             }
         }
         JsonNode nested = suite.get("suites");

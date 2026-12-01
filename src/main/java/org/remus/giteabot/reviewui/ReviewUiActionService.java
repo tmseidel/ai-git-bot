@@ -75,44 +75,32 @@ public class ReviewUiActionService {
 
     public Result propose(String feedbackReference, String text, String paths, String requestId,
                           String admin) {
-        return withFeedback(feedbackReference, record -> {
-            Optional<Result> gate = curationGate(record.getBotId());
-            if (gate.isPresent()) {
-                return gate.get();
-            }
+        return withFeedback(feedbackReference, record -> curationGate(record.getBotId()).orElseGet(() -> {
             FeedbackSource source = FeedbackSource.adminUi(record.getGitIntegrationId(),
                     record.getBotId(), record.getRepoOwner(), record.getRepoName(),
                     record.getProviderRepositoryId(), requestIdOf(requestId));
             KnowledgeLessonService.Recorded recorded = lessonService.propose(scopeOf(record), source,
                     record.getReference(), pathsOf(paths), text, actorOf(admin));
             return Result.done("reviews.action.proposed", recorded.revisionReference());
-        });
+        }));
     }
 
     public Result revise(String lessonReference, String text, String paths, String requestId,
                          String admin) {
-        return withLesson(lessonReference, lesson -> {
-            Optional<Result> gate = curationGate(lesson.getBotId());
-            if (gate.isPresent()) {
-                return gate.get();
-            }
+        return withLesson(lessonReference, lesson -> curationGate(lesson.getBotId()).orElseGet(() -> {
             KnowledgeLessonService.Recorded recorded = lessonService.revise(scopeOf(lesson),
                     sourceOf(lesson, requestId), lesson.getReference(), pathsOf(paths), text,
                     actorOf(admin));
             return Result.done("reviews.action.revised", recorded.revisionReference());
-        });
+        }));
     }
 
     public Result activate(String lessonReference, int revision, String requestId, String admin) {
-        return withLesson(lessonReference, lesson -> {
-            Optional<Result> gate = curationGate(lesson.getBotId());
-            if (gate.isPresent()) {
-                return gate.get();
-            }
+        return withLesson(lessonReference, lesson -> curationGate(lesson.getBotId()).orElseGet(() -> {
             KnowledgeLessonService.Recorded recorded = lessonService.activate(scopeOf(lesson),
                     sourceOf(lesson, requestId), lesson.getReference(), revision, actorOf(admin));
             return Result.done("reviews.action.activated", recorded.revisionReference());
-        });
+        }));
     }
 
     public Result reject(String lessonReference, int revision, String requestId, String admin) {
