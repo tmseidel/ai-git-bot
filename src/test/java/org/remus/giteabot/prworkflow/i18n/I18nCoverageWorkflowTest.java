@@ -98,9 +98,9 @@ class I18nCoverageWorkflowTest {
         // Baseline defaults to blank (auto-detect per family), NOT a hard "en" —
         // a blank value must be persistable, so it can't carry a non-blank default.
         assertEquals("", req.baselineLocale());
-        assertTrue(req.includePatterns().contains("messages_*.properties"),
-                req.includePatterns().toString());
-        assertTrue(req.includePatterns().contains("i18n/*.json"), req.includePatterns().toString());
+        assertTrue(req.includeGlobs().patterns().contains("messages_*.properties"),
+                req.includeGlobs().patterns().toString());
+        assertTrue(req.includeGlobs().patterns().contains("i18n/*.json"), req.includeGlobs().patterns().toString());
     }
 
     @Test
@@ -129,7 +129,7 @@ class I18nCoverageWorkflowTest {
         assertEquals(5, req.maxToolRounds());
         assertEquals("de", req.baselineLocale());
         assertEquals(SuiteLifecycleMode.OFFER_AS_PR, req.lifecycleMode());
-        assertEquals(List.of("i18n/*.json"), req.includePatterns());
+        assertEquals(List.of("i18n/*.json"), req.includeGlobs().patterns());
         assertEquals("use flâner for french", req.userGuidance());
     }
 

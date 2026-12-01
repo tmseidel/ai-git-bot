@@ -1,5 +1,6 @@
 package org.remus.giteabot.issueworkflow;
 
+import org.remus.giteabot.aiusage.AiUsageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import static org.mockito.Mockito.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,7 +88,7 @@ class IssueWorkflowOrchestratorTest {
         orchestrator = new IssueWorkflowOrchestrator(
                 new IssueWorkflowRegistry(List.of(recording)),
                 workflowSelectionService, botService, eventHookPublisher,
-                retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter());
+                retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter(mock(AiUsageService.class)));
         bot = new Bot();
         withIntegrations(bot);
         bot.setName("test-bot");
@@ -106,7 +108,7 @@ class IssueWorkflowOrchestratorTest {
         integration.setId(3L);
         integration.setParallelWorkerLimit(1);
         bot.setAiIntegration(integration);
-        AiIntegrationConcurrencyLimiter limiter = new AiIntegrationConcurrencyLimiter();
+        AiIntegrationConcurrencyLimiter limiter = new AiIntegrationConcurrencyLimiter(mock(AiUsageService.class));
         IssueWorkflowOrchestrator limitedOrchestrator = new IssueWorkflowOrchestrator(
                 new IssueWorkflowRegistry(List.of(recording)), workflowSelectionService, botService,
                 eventHookPublisher, retryNotices, commentAcknowledgement, limiter);
@@ -270,7 +272,7 @@ class IssueWorkflowOrchestratorTest {
         orchestrator = new IssueWorkflowOrchestrator(
                 new IssueWorkflowRegistry(List.of(failing)),
                 workflowSelectionService, botService, eventHookPublisher,
-                retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter());
+                retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter(mock(AiUsageService.class)));
 
         orchestrator.runComment(bot, issuePayload());
 

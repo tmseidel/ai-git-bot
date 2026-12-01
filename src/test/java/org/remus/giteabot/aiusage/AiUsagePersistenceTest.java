@@ -70,6 +70,113 @@ class AiUsagePersistenceTest {
     }
 
     @Test
+    void queuedRunIsStoredBeforeItsFirstAiCall_andRunsFromItsAdmissionOn() {
+        Long runId;
+        try (AuditRun run = AiAuditContext.openRun("agentic-review", TRIGGER)) {
+            service.runQueued();
+            runId = run.getRunId();
+            WorkflowRun queued = runRepository.findById(runId).orElseThrow();
+            assertThat(queued.getState()).isEqualTo(RunStatus.QUEUED);
+            assertThat(queued.getQueuedAt()).isNotNull().isEqualTo(queued.getStartedAt());
+
+            service.runAdmitted();
+            WorkflowRun admitted = runRepository.findById(runId).orElseThrow();
+            assertThat(admitted.getState()).isEqualTo(RunStatus.RUNNING);
+            assertThat(admitted.getQueuedAt()).isEqualTo(queued.getQueuedAt());
+            assertThat(admitted.getStartedAt()).isAfterOrEqualTo(admitted.getQueuedAt());
+
+            run.beginCall();
+            service.attemptStarted("claude");
+            service.attemptSucceeded(StopReason.END_TURN);
+        }
+
+        // The first AI call goes to the row written while queued.
+        assertThat(runRepository.findAll()).singleElement().satisfies(stored -> {
+            assertThat(stored.getId()).isEqualTo(runId);
+            assertThat(stored.getState()).isEqualTo(RunStatus.SUCCEEDED);
+        });
+        assertThat(interactionRepository.findAll()).singleElement()
+                .satisfies(interaction -> assertThat(interaction.getWorkflowRun().getId()).isEqualTo(runId));
+    }
+
+    @Test
+    void queuedRunWithoutAiCallsIsKeptAndFinishesWithoutRounds() {
+        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+            service.runQueued();
+            service.runAdmitted();
+        }
+
+        assertThat(runRepository.findAll()).singleElement().satisfies(stored -> {
+            assertThat(stored.getState()).isEqualTo(RunStatus.SUCCEEDED);
+            assertThat(stored.getEndedAt()).isNotNull();
+        });
+        assertThat(interactionRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void runThatWasCancelledWhileQueuedEndsAsError() {
+        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+            service.runQueued();
+            run.fail("Cancelled: interrupted");
+        }
+
+        assertThat(runRepository.findAll()).singleElement().satisfies(stored -> {
+            assertThat(stored.getState()).isEqualTo(RunStatus.ERROR);
+            assertThat(stored.getErrorMessage()).isEqualTo("Cancelled: interrupted");
+        });
+    }
+
+    @Test
+    void runThatNeverWaitedHasNoQueuedTime() {
+        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+            run.beginCall();
+            service.attemptStarted("claude");
+            service.attemptSucceeded(StopReason.END_TURN);
+            service.runAdmitted();
+        }
+
+        assertThat(runRepository.findAll()).singleElement()
+                .satisfies(stored -> assertThat(stored.getQueuedAt()).isNull());
+    }
+
+    @Test
+    void queuedOrAdmittedWithoutAnOpenRunRecordsNothing() {
+        service.runQueued();
+        service.runAdmitted();
+
+        assertThat(runRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void clearingUsageKeepsQueuedRuns() {
+        Long queuedId = runRepository.save(queuedRun()).getId();
+
+        service.clearUsage();
+
+        assertThat(runRepository.findById(queuedId)).isPresent();
+    }
+
+    @Test
+    void startupRecoveryFailsRunsLeftQueuedByAPreviousProcess() {
+        Long queuedId = runRepository.save(queuedRun()).getId();
+
+        service.failInterruptedRuns();
+
+        WorkflowRun recovered = runRepository.findById(queuedId).orElseThrow();
+        assertThat(recovered.getState()).isEqualTo(RunStatus.ERROR);
+        assertThat(recovered.getEndedAt()).isNotNull();
+    }
+
+    private static WorkflowRun queuedRun() {
+        WorkflowRun run = new WorkflowRun();
+        run.setWorkflowType("review");
+        run.setState(RunStatus.QUEUED);
+        run.setQueuedAt(java.time.Instant.now());
+        run.setStartedAt(run.getQueuedAt());
+        return run;
+    }
+
+    @Test
     void workflowRunIsStoredWithRoundsAttemptsToolCallsAndTotals() {
         Long runId;
         try (AuditRun run = AiAuditContext.openRun("agentic-review", TRIGGER)) {

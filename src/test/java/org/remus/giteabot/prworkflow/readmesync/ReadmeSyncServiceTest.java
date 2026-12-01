@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -69,7 +70,7 @@ class ReadmeSyncServiceTest {
     private ReadmeSyncService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
         PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
-        return new ReadmeSyncService.Request(ctx, List.of("README.md"), 12, mode, null);
+        return new ReadmeSyncService.Request(ctx, GlobSet.of(List.of("README.md")), 12, mode, null);
     }
 
     /** issue_comment-style payload: repo + PR number present, but no head ref. */

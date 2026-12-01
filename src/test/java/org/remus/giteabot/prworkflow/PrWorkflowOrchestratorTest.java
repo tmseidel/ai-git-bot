@@ -1,5 +1,8 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.ai.AuditRun;
+import org.remus.giteabot.ai.AiAuditContext;
+import org.remus.giteabot.aiusage.AiUsageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +27,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,6 +54,7 @@ class PrWorkflowOrchestratorTest {
     @Mock private PrAuditEventService auditService;
     @Mock private EventHookPublisher eventHookPublisher;
     @Mock private WorkflowRetryNotices retryNotices;
+    @Mock private AiUsageService aiUsageService;
 
     private final PrWorkflowRunLockManager lockManager = new PrWorkflowRunLockManager();
 
@@ -66,7 +72,7 @@ class PrWorkflowOrchestratorTest {
         PrWorkflowRegistry registry = new PrWorkflowRegistry(List.of(workflows));
         return new PrWorkflowOrchestrator(registry, runService, metrics, lockManager,
                 org.mockito.Mockito.mock(WorkflowSelectionService.class), auditService,
-                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter());
+                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter(aiUsageService));
     }
 
     /** Makes the mocked notice component install a real notice, as production does. */
@@ -461,12 +467,24 @@ class PrWorkflowOrchestratorTest {
         first.start();
         assertTrue(inside.await(5, TimeUnit.SECONDS), "the first run must reach the workflow");
 
-        Thread second = new Thread(() -> orchestrator.run(bot, pullRequestPayload("o", "r", 2), "test-wf"));
+        // The second job reports itself as queued with its workflow run already open, so the
+        // workflow runs page shows it as QUEUED while it waits.
+        AtomicReference<String> queuedRunType = new AtomicReference<>();
+        doAnswer(invocation -> {
+            AuditRun open = AiAuditContext.currentRun();
+            queuedRunType.set(open != null ? open.getWorkflowType() : null);
+            return null;
+        }).when(aiUsageService).runQueued();
+
+        Thread second = new Thread(() -> orchestrator.run(bot, payloadFor("o", "r", 2), "test-wf"));
         second.start();
-        // While the second job waits for a slot there must be no run row (and with
+        // While the second job waits for a slot there must be no PR run row (and with
         // it no RUNNING status, STARTED audit event or started webhook).
+        verify(aiUsageService, timeout(5000)).runQueued();
         Thread.sleep(200);
         verify(runService, times(1)).start(anyLong(), any(), any(), anyLong(), any());
+        assertEquals("test-wf", queuedRunType.get());
+        verify(aiUsageService, never()).runAdmitted();
 
         release.countDown();
         first.join(5000);
@@ -474,6 +492,7 @@ class PrWorkflowOrchestratorTest {
         assertFalse(first.isAlive(), "the first run thread must have finished");
         assertFalse(second.isAlive(), "the second run thread must have finished");
         verify(runService, times(2)).start(anyLong(), any(), any(), anyLong(), any());
+        verify(aiUsageService).runAdmitted();
     }
 
     private static PrWorkflowRun runWithId(long id) {

@@ -1,6 +1,7 @@
 package org.remus.giteabot.reviewquality;
 
 import org.remus.giteabot.learning.feedback.FeedbackVerdict;
+import org.remus.giteabot.learning.knowledge.LessonPathScope;
 import org.remus.giteabot.reviewquality.ReviewQualityFacts.FeedbackFact;
 import org.remus.giteabot.reviewquality.ReviewQualityFacts.FindingFact;
 import org.remus.giteabot.reviewquality.ReviewQualityFacts.ReviewFact;
@@ -15,10 +16,6 @@ import org.remus.giteabot.reviewquality.ReviewQualityViews.Rate;
 import org.remus.giteabot.reviewquality.ReviewQualityViews.WrongRow;
 import org.remus.giteabot.reviewui.ReviewUiViews.PageOf;
 
-import java.nio.file.FileSystems;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
-import java.nio.file.PathMatcher;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -30,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import static org.remus.giteabot.reviewquality.ReviewQualityCharts.BLOCKER_COLOR;
 import static org.remus.giteabot.reviewquality.ReviewQualityCharts.INFO_COLOR;
@@ -166,9 +164,9 @@ final class AccuracyTab {
         Window before = new Window(activated.minus(LESSON_WINDOW_DAYS, ChronoUnit.DAYS), activated);
         Instant afterEnd = activated.plus(LESSON_WINDOW_DAYS, ChronoUnit.DAYS);
         Window after = new Window(activated, afterEnd.isAfter(in.now()) ? in.now() : afterEnd);
-        List<PathMatcher> matchers = matchers(lesson.paths());
-        long[] beforeStats = lessonStats(lesson, matchers, before);
-        long[] afterStats = lessonStats(lesson, matchers, after);
+        Predicate<String> covered = LessonPathScope.covers(lesson.paths());
+        long[] beforeStats = lessonStats(lesson, covered, before);
+        long[] afterStats = lessonStats(lesson, covered, after);
         return new LessonRow(lesson.reference(), lesson.revision(), lesson.owner() + "/" + lesson.repo(),
                 in.data().botNames().get(lesson.botId()), lesson.category(), lesson.paths(), activated, lesson.usage(),
                 lesson.reviewRequired(), figures.rate(beforeStats[2], beforeStats[3]),
@@ -177,7 +175,7 @@ final class AccuracyTab {
     }
 
     /** Reviews, matching findings, incorrect and judged feedback on them, for one lesson and window. */
-    private long[] lessonStats(ActiveLesson lesson, List<PathMatcher> matchers, Window window) {
+    private long[] lessonStats(ActiveLesson lesson, Predicate<String> covered, Window window) {
         long[] stats = new long[4];
         for (ReviewFact review : in.data().reviews()) {
             if (!review.finalized() || !window.contains(review.createdAt())
@@ -188,7 +186,7 @@ final class AccuracyTab {
             stats[0]++;
             for (FindingFact finding : figures.findings(review)) {
                 if ((lesson.category() != null && !lesson.category().equals(finding.category()))
-                        || !matches(matchers, finding.path())) {
+                        || !covered.test(finding.path())) {
                     continue;
                 }
                 stats[1]++;
@@ -203,32 +201,5 @@ final class AccuracyTab {
             }
         }
         return stats;
-    }
-
-    private static List<PathMatcher> matchers(List<String> patterns) {
-        List<PathMatcher> matchers = new ArrayList<>();
-        for (String pattern : patterns) {
-            try {
-                matchers.add(FileSystems.getDefault().getPathMatcher("glob:" + pattern));
-            } catch (IllegalArgumentException e) {
-                // Validated when the lesson was written; a pattern that no longer compiles matches nothing.
-            }
-        }
-        return matchers;
-    }
-
-    private static boolean matches(List<PathMatcher> matchers, String path) {
-        if (matchers.isEmpty()) {
-            return true;
-        }
-        if (path == null || path.isBlank()) {
-            return false;
-        }
-        try {
-            Path candidate = Path.of(path);
-            return matchers.stream().anyMatch(matcher -> matcher.matches(candidate));
-        } catch (InvalidPathException e) {
-            return false;
-        }
     }
 }

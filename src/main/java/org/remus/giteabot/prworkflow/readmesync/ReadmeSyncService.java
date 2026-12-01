@@ -16,6 +16,7 @@ import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.util.GlobSet;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -78,7 +79,7 @@ public class ReadmeSyncService {
 
     /** Inputs resolved from the workflow params by {@link ReadmeSyncWorkflow}. */
     public record Request(PrWorkflowContext context,
-                          List<String> includePatterns,
+                          GlobSet includeGlobs,
                           int maxToolRounds,
                           SuiteLifecycleMode lifecycleMode,
                           String userGuidance) {
@@ -102,7 +103,7 @@ public class ReadmeSyncService {
         String prTitle = payload.getPullRequest() == null ? null : payload.getPullRequest().getTitle();
         String prBody = payload.getPullRequest() == null ? null : payload.getPullRequest().getBody();
 
-        if (request.includePatterns().isEmpty()) {
+        if (request.includeGlobs().isEmpty()) {
             postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderSkipped(prNumber,
                     "no documentation include patterns are configured — nothing is in scope."));
             return Result.skipped("No include patterns configured");
@@ -151,12 +152,12 @@ public class ReadmeSyncService {
             }
             try (Workspace workspace = ws.workspace()) {
                 postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderStarting(
-                        prNumber, request.includePatterns(), request.lifecycleMode()));
+                        prNumber, request.includeGlobs().patterns(), request.lifecycleMode()));
                 context.appendStep("readme-sync-start",
-                        "Checking documentation drift (patterns=" + request.includePatterns()
+                        "Checking documentation drift (patterns=" + request.includeGlobs()
                                 + ", lifecycle=" + request.lifecycleMode().key() + ")");
 
-                ReadmeSyncToolContext toolContext = new ReadmeSyncToolContext(workspace.path(), request.includePatterns());
+                ReadmeSyncToolContext toolContext = new ReadmeSyncToolContext(workspace.path(), request.includeGlobs());
                 WorkflowToolSurface surface = surfaceFactory.create(request.context().bot(), repositoryClient,
                         ReadmeSyncAgent.WORKFLOW_TOOLS, owner, repo, prNumber, workspace);
                 String kickoff = buildKickoffMessage(workspace.path(), request, prTitle, prBody, diff);
@@ -178,11 +179,11 @@ public class ReadmeSyncService {
                 // re-verify every changed file is inside the configured documentation
                 // scope. If anything else was touched we must not push it.
                 List<String> offending = workspace.listChangedFiles().stream()
-                        .filter(p -> !DocPathGuard.isAllowedDocPath(request.includePatterns(), p))
+                        .filter(p -> !DocPathGuard.isAllowedDocPath(request.includeGlobs(), p))
                         .toList();
                 if (!offending.isEmpty()) {
                     log.warn("Aborting readme-sync commit for PR #{}: changed files outside documentation "
-                            + "scope {}: {}", prNumber, request.includePatterns(), offending);
+                            + "scope {}: {}", prNumber, request.includeGlobs(), offending);
                     postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderFailed(prNumber,
                             "the agent touched files outside the configured documentation scope "
                                     + "(" + offending + ") — no changes were committed."));
@@ -304,15 +305,15 @@ public class ReadmeSyncService {
         }
         sb.append("\nUnified diff:\n```diff\n").append(truncatedDiff).append("\n```\n\n");
 
-        appendInScopeDocs(sb, workspace, request.includePatterns());
+        appendInScopeDocs(sb, workspace, request.includeGlobs());
 
         sb.append("\nApply the necessary documentation changes now via `doc-write` / `doc-delete`. "
                 + "When finished (or if no change is needed), reply with a final `DONE` line.");
         return sb.toString();
     }
 
-    private void appendInScopeDocs(StringBuilder sb, Path workspace, List<String> includePatterns) {
-        List<String> docs = findInScopeDocs(workspace, includePatterns);
+    private void appendInScopeDocs(StringBuilder sb, Path workspace, GlobSet includeGlobs) {
+        List<String> docs = findInScopeDocs(workspace, includeGlobs);
         if (docs.isEmpty()) {
             sb.append("There are currently no documentation files in scope. You may create new ones "
                     + "matching the configured patterns if the change warrants documentation.\n");
@@ -346,7 +347,7 @@ public class ReadmeSyncService {
      * existing file that is in the configured documentation scope (Markdown +
      * matches an include pattern), skipping the {@code .git} directory.
      */
-    List<String> findInScopeDocs(Path workspace, List<String> includePatterns) {
+    List<String> findInScopeDocs(Path workspace, GlobSet includeGlobs) {
         List<String> result = new ArrayList<>();
         if (workspace == null) {
             return result;
@@ -360,7 +361,7 @@ public class ReadmeSyncService {
                         if (rel.startsWith(".git/") || rel.equals(".git")) {
                             return;
                         }
-                        if (DocPathGuard.isAllowedDocPath(includePatterns, rel)) {
+                        if (DocPathGuard.isAllowedDocPath(includeGlobs, rel)) {
                             result.add(rel);
                         }
                     });

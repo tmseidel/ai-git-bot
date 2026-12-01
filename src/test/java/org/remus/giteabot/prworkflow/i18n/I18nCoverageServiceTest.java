@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.i18n;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -60,7 +61,7 @@ class I18nCoverageServiceTest {
     private I18nCoverageService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
         PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
-        return new I18nCoverageService.Request(ctx, List.of("i18n/*.properties", "i18n/*.json"),
+        return new I18nCoverageService.Request(ctx, GlobSet.of(List.of("i18n/*.properties", "i18n/*.json")),
                 "en", 12, mode, null);
     }
 
@@ -141,7 +142,7 @@ class I18nCoverageServiceTest {
         PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.Bot(),
                 payloadWithHead("feature/x"), 1L, (n, l) -> { }, () -> false);
         I18nCoverageService.Request req = new I18nCoverageService.Request(
-                ctx, List.of(), "en", 12, SuiteLifecycleMode.COMMIT_TO_PR, null);
+                ctx, GlobSet.of(List.of()), "en", 12, SuiteLifecycleMode.COMMIT_TO_PR, null);
 
         I18nCoverageService.Result result = service.run(req);
 
@@ -212,7 +213,7 @@ class I18nCoverageServiceTest {
                 "greeting=Hallo\nfarewell=Tschuess", StandardCharsets.UTF_8);
 
         I18nCoverageDetector.Report report =
-                I18nCoverageDetector.detect(ws, List.of("i18n/*.properties"), "en");
+                I18nCoverageDetector.detect(ws, GlobSet.of(List.of("i18n/*.properties")), "en");
         assertThat(report.hasGaps()).isTrue();
 
         String kickoff = service.buildKickoffMessage(ws,

@@ -1,5 +1,6 @@
 package org.remus.giteabot.aiusage;
 
+import org.remus.giteabot.workflowrun.RunStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -25,11 +26,10 @@ public interface AiToolCallRepository extends JpaRepository<AiToolCall, Long> {
             + "from AiToolCall t where t.interaction.workflowRun.id in :runIds group by t.interaction.id")
     List<ToolTotals> totalsByInteraction(@Param("runIds") Collection<Long> runIds);
 
-    /** Deletes the tool calls of every run that is not running. */
+    /** Deletes the tool calls of every run in one of {@code states}. */
     @Modifying
     @Transactional
     @Query("delete from AiToolCall t where t.interaction.id in (select i.id from AiInteraction i "
-            + "where i.workflowRun.id in (select r.id from WorkflowRun r "
-            + "where r.state <> org.remus.giteabot.workflowrun.RunStatus.RUNNING))")
-    void deleteAllOfFinishedRuns();
+            + "where i.workflowRun.id in (select r.id from WorkflowRun r where r.state in :states))")
+    void deleteAllOfRunsIn(@Param("states") Collection<RunStatus> states);
 }

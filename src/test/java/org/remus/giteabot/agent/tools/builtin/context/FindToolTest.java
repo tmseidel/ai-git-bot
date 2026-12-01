@@ -57,6 +57,26 @@ class FindToolTest {
     }
 
     @Test
+    void includeWithOnlyExclusionsKeepsEverythingElse() throws IOException {
+        Files.createDirectories(tempDir.resolve("src"));
+        Files.writeString(tempDir.resolve("src/App.java"), "class App {}");
+        Files.writeString(tempDir.resolve("src/AppTest.java"), "class AppTest {}");
+
+        ToolResult result = tool.execute(Workspace.unmanaged(tempDir), List.of("src", "--include=!*Test.java", "-name", "*.java"));
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.output()).isEqualTo("src/App.java");
+    }
+
+    @Test
+    void invalidGlobFailsWithTheReason() throws IOException {
+        ToolResult result = tool.execute(Workspace.unmanaged(tempDir), List.of("*.{java,kt"));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.error()).contains("*.{java,kt").contains("never closed");
+    }
+
+    @Test
     void skipsLeafSymlinks() throws IOException {
         Path workspace = tempDir.resolve("workspace");
         Path outside = tempDir.resolve("outside");

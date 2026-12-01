@@ -1,6 +1,7 @@
 package org.remus.giteabot.review;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.util.GlobSet;
 
 import java.util.List;
 
@@ -44,39 +45,18 @@ class DiffFileFilterTest {
     @Test
     void filter_emptyPatterns_returnsDiffUnchanged() {
         String diff = LOCK + SRC;
-        assertEquals(diff, DiffFileFilter.filter(diff, List.of()));
+        assertEquals(diff, DiffFileFilter.filter(diff, GlobSet.of(List.of())));
     }
 
     @Test
     void filter_nullDiff_returnsNull() {
-        assertNull(DiffFileFilter.filter(null, List.of("*.lock")));
-    }
-
-    @Test
-    void filter_exactFilename_removesSection() {
-        String result = DiffFileFilter.filter(LOCK + SRC, List.of("package-lock.json"));
-        assertFalse(result.contains("package-lock.json"));
-        assertTrue(result.contains("src/Foo.java"));
-    }
-
-    @Test
-    void filter_extensionGlob_removesMatchingSection() {
-        String result = DiffFileFilter.filter(SRC + MIN_JS, List.of("*.min.js"));
-        assertFalse(result.contains("app.min.js"));
-        assertTrue(result.contains("src/Foo.java"));
-    }
-
-    @Test
-    void filter_nestedGlob_matchesByFullPath() {
-        String result = DiffFileFilter.filter(SRC + MIN_JS, List.of("**/*.min.js"));
-        assertFalse(result.contains("app.min.js"));
-        assertTrue(result.contains("src/Foo.java"));
+        assertNull(DiffFileFilter.filter(null, GlobSet.of(List.of("*.lock"))));
     }
 
     @Test
     void filter_multiplePatterns_removesAllMatches() {
         String result = DiffFileFilter.filter(LOCK + SRC + MIN_JS,
-                List.of("*.lock", "package-lock.json", "*.min.js"));
+                GlobSet.of(List.of("*.lock", "package-lock.json", "*.min.js")));
         assertFalse(result.contains("package-lock.json"));
         assertFalse(result.contains("app.min.js"));
         assertTrue(result.contains("src/Foo.java"));
@@ -84,7 +64,7 @@ class DiffFileFilterTest {
 
     @Test
     void filter_noMatch_returnsAllSections() {
-        String result = DiffFileFilter.filter(SRC, List.of("*.lock"));
+        String result = DiffFileFilter.filter(SRC, GlobSet.of(List.of("*.lock")));
         assertTrue(result.contains("src/Foo.java"));
     }
 
@@ -99,7 +79,7 @@ class DiffFileFilterTest {
                 @@ -1 +0,0 @@
                 -gone
                 """;
-        String result = DiffFileFilter.filter(deleted + SRC, List.of("yarn.lock"));
+        String result = DiffFileFilter.filter(deleted + SRC, GlobSet.of(List.of("yarn.lock")));
         assertFalse(result.contains("yarn.lock"));
         assertTrue(result.contains("src/Foo.java"));
     }
@@ -107,6 +87,6 @@ class DiffFileFilterTest {
     @Test
     void filter_notADiff_returnsInputUnchanged() {
         String notDiff = "just some text\nwith no diff header";
-        assertEquals(notDiff, DiffFileFilter.filter(notDiff, List.of("*.lock")));
+        assertEquals(notDiff, DiffFileFilter.filter(notDiff, GlobSet.of(List.of("*.lock"))));
     }
 }

@@ -11,6 +11,7 @@ import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
 import org.remus.giteabot.prworkflow.WorkflowResult;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.util.GlobSet;
 import org.remus.giteabot.util.Globs;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -145,8 +146,9 @@ public class I18nCoverageWorkflow implements PrWorkflow {
                 ? Map.of()
                 : selectionService.resolveParams(bot.getWorkflowConfiguration().getId(), KEY);
 
-        List<String> includePatterns = Globs.parsePatterns(
-                strParam(params, I18nCoverageParam.INCLUDED_FILE_PATTERNS, DEFAULT_INCLUDED_FILE_PATTERNS));
+        GlobSet includeGlobs = GlobSet.ofValid(Globs.splitList(
+                strParam(params, I18nCoverageParam.INCLUDED_FILE_PATTERNS, DEFAULT_INCLUDED_FILE_PATTERNS)),
+                problem -> log.warn("i18n-coverage: ignoring included file pattern. {}", problem));
         String baselineLocale = strParam(params, I18nCoverageParam.BASELINE_LOCALE, DEFAULT_BASELINE_LOCALE);
         int maxToolRounds = Math.clamp(I18nCoverageParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS),
                 1, ABSOLUTE_MAX_TOOL_ROUNDS);
@@ -156,7 +158,7 @@ public class I18nCoverageWorkflow implements PrWorkflow {
         context.requireActive("before running i18n-coverage workflow");
 
         I18nCoverageService.Request request = new I18nCoverageService.Request(
-                context, includePatterns, baselineLocale, maxToolRounds, lifecycle, guidance);
+                context, includeGlobs, baselineLocale, maxToolRounds, lifecycle, guidance);
         I18nCoverageService.Result result = serviceFactory.create(bot).run(request);
 
         return switch (result.status()) {

@@ -93,10 +93,10 @@ public interface AiInteractionRepository extends JpaRepository<AiInteraction, Lo
             + "where i.status = org.remus.giteabot.workflowrun.RunStatus.RUNNING")
     int failAllRunning(@Param("message") String message);
 
-    /** Deletes the interactions of every run that is not running. */
+    /** Deletes the interactions of every run in one of {@code states}. */
     @Modifying
     @Transactional
-    @Query("delete from AiInteraction i where i.workflowRun.id in (select r.id from WorkflowRun r "
-            + "where r.state <> org.remus.giteabot.workflowrun.RunStatus.RUNNING)")
-    void deleteAllOfFinishedRuns();
+    @Query("delete from AiInteraction i where i.workflowRun.id in "
+            + "(select r.id from WorkflowRun r where r.state in :states)")
+    void deleteAllOfRunsIn(@Param("states") Collection<RunStatus> states);
 }

@@ -1,19 +1,21 @@
 package org.remus.giteabot.learning.knowledge;
 
-import java.nio.file.FileSystems;
+import org.remus.giteabot.util.GlobSet;
+import org.remus.giteabot.util.Globs;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Pattern;
+import java.util.function.Predicate;
 
 /**
  * The path restriction of a lesson revision: repository-relative glob patterns, or none at all for
  * a lesson that applies to every agentic review of its repository.
  *
  * <p>Patterns come from a {@code paths:} line a maintainer writes, so they are validated before
- * anything is stored: relative, no {@code ..}, no backslashes, valid glob syntax, bounded. The
+ * anything is stored: relative, no {@code ..}, no backslashes, valid {@link Globs} syntax, bounded. The
  * resolved form is what the bot shows before activation, so a typo cannot quietly widen a lesson to
  * the whole repository — an empty restriction is only ever the explicit absence of one.</p>
  */
@@ -24,8 +26,6 @@ public final class LessonPathScope {
 
     /** What {@code paths: **} means: no restriction. */
     private static final String EVERYTHING = "**";
-
-    private static final Pattern SEPARATORS = Pattern.compile("[,\\s]+");
 
     private LessonPathScope() {
     }
@@ -43,10 +43,7 @@ public final class LessonPathScope {
                     "`paths:` needs at least one pattern, for example `paths: src/main/java/**`. "
                             + "Use `paths: **` for the whole repository.");
         }
-        for (String token : SEPARATORS.split(line.trim())) {
-            if (token.isEmpty()) {
-                continue;
-            }
+        for (String token : Globs.split(line, c -> c == ',' || Character.isWhitespace(c))) {
             String pattern = token.startsWith("./") ? token.substring(2) : token;
             validate(pattern);
             patterns.add(pattern);
@@ -59,6 +56,18 @@ public final class LessonPathScope {
             return List.of();
         }
         return List.copyOf(patterns);
+    }
+
+    /**
+     * Which repository paths a lesson restricted to {@code patterns} covers, compiled once. No
+     * patterns means the whole repository; a stored pattern that no longer validates matches nothing.
+     */
+    public static Predicate<String> covers(List<String> patterns) {
+        if (patterns == null || patterns.isEmpty()) {
+            return path -> true;
+        }
+        GlobSet globs = GlobSet.ofValid(patterns, problem -> { });
+        return path -> path != null && !path.isBlank() && globs.matches(path);
     }
 
     /** Stored column form: one pattern per line, {@code null} for repository-wide. */
@@ -95,8 +104,9 @@ public final class LessonPathScope {
         String problem = null;
         if (pattern.length() > MAX_PATTERN_CHARS) {
             problem = "is longer than " + MAX_PATTERN_CHARS + " characters";
-        } else if (pattern.startsWith("/") || pattern.matches("^[A-Za-z]:.*")) {
-            problem = "is absolute; patterns are relative to the repository root";
+        } else if (pattern.startsWith("//") || pattern.matches("^!?[A-Za-z]:.*")) {
+            problem = "is absolute; patterns are relative to the repository root (a single leading `/` "
+                    + "anchors a pattern there)";
         } else if (pattern.contains("\\")) {
             problem = "contains a backslash; use `/` between directories";
         } else if (pattern.equals("..") || pattern.startsWith("../") || pattern.contains("/../")
@@ -106,9 +116,9 @@ public final class LessonPathScope {
             problem = "contains control characters";
         } else {
             try {
-                FileSystems.getDefault().getPathMatcher("glob:" + pattern);
+                Globs.validate(pattern);
             } catch (IllegalArgumentException e) {
-                problem = "is not a valid glob pattern";
+                problem = "is not a valid glob pattern (" + e.getMessage() + ")";
             }
         }
         if (problem != null) {

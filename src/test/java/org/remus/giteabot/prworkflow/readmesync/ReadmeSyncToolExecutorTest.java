@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,7 +19,7 @@ class ReadmeSyncToolExecutorTest {
     private final ReadmeSyncToolExecutor executor = new ReadmeSyncToolExecutor();
 
     private ReadmeSyncToolContext ctx(Path workspace) {
-        return new ReadmeSyncToolContext(workspace, List.of("README.md", "README.*.md", "doc/**/*.md"));
+        return new ReadmeSyncToolContext(workspace, GlobSet.of(List.of("README.md", "README.*.md", "doc/**/*.md")));
     }
 
     @Test
