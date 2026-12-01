@@ -5,11 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.repository.model.CommentId;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
@@ -39,6 +38,7 @@ public class UnitTestSlashCommandHandler {
     private final PrWorkflowOrchestrator orchestrator;
     private final WorkflowSelectionService selectionService;
     private final RepositoryPlatformFactory repositoryPlatformFactory;
+    private final CommentAcknowledgement commentAcknowledgement;
 
     /**
      * @return {@code true} when the comment was recognized as a unit-test
@@ -58,13 +58,13 @@ public class UnitTestSlashCommandHandler {
         }
         String verb = matcher.group(1).toLowerCase(Locale.ROOT);
 
-        if (!isEnabledOnBot(bot)) {
+        if (!PrWorkflowOrchestrator.isWorkflowEnabled(bot, UnitTestWorkflow.KEY, selectionService)) {
             log.info("[Bot '{}'] unit-test slash command '{}' ignored — workflow not enabled",
                     bot.getName(), verb);
             return false;
         }
 
-        addEyesReaction(bot, payload);
+        commentAcknowledgement.acknowledge(bot, payload);
         log.info("[Bot '{}'] unit-test slash command '{}' detected, dispatching {} workflow",
                 bot.getName(), verb, UnitTestWorkflow.KEY);
         PrPayloadHydrator.hydrate(payload, () -> repositoryPlatformFactory.getApiClient(bot.getGitIntegration()));
@@ -75,37 +75,6 @@ public class UnitTestSlashCommandHandler {
                     bot.getName(), verb, e.getMessage(), e);
         }
         return true;
-    }
-
-    private boolean isEnabledOnBot(Bot bot) {
-        if (bot.getWorkflowConfiguration() == null) {
-            return false;
-        }
-        try {
-            return selectionService
-                    .enabledWorkflowKeys(bot.getWorkflowConfiguration().getId())
-                    .contains(UnitTestWorkflow.KEY);
-        } catch (RuntimeException e) {
-            log.debug("[Bot '{}'] unit-test enabled-check failed: {}", bot.getName(), e.getMessage());
-            return false;
-        }
-    }
-
-    private void addEyesReaction(Bot bot, WebhookPayload payload) {
-        if (payload.getComment() == null || payload.getComment().getId() == null
-                || payload.getRepository() == null || payload.getRepository().getOwner() == null) {
-            return;
-        }
-        String owner = payload.getRepository().getOwner().getLogin();
-        String repo = payload.getRepository().getName();
-        CommentId commentId = payload.getComment().getId();
-        try {
-            RepositoryApiClient client = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());
-            client.addReaction(owner, repo, commentId, "eyes");
-        } catch (RuntimeException e) {
-            log.warn("[Bot '{}'] Failed to add 👀 reaction to comment #{}: {}",
-                    bot.getName(), commentId, e.getMessage());
-        }
     }
 }
 

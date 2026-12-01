@@ -5,12 +5,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 
@@ -41,6 +40,7 @@ public class ReadmeSyncSlashCommandHandler {
     private final PrWorkflowOrchestrator orchestrator;
     private final WorkflowSelectionService selectionService;
     private final RepositoryPlatformFactory repositoryPlatformFactory;
+    private final CommentAcknowledgement commentAcknowledgement;
 
     /**
      * @return {@code true} when the comment was recognized as the
@@ -61,12 +61,12 @@ public class ReadmeSyncSlashCommandHandler {
         }
         String guidance = matcher.group(1) == null ? "" : matcher.group(1).trim();
 
-        if (!isEnabledOnBot(bot)) {
+        if (!PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReadmeSyncWorkflow.KEY, selectionService)) {
             log.info("[Bot '{}'] readme-sync slash command ignored — workflow not enabled", bot.getName());
             return false;
         }
 
-        addEyesReaction(bot, payload);
+        commentAcknowledgement.acknowledge(bot, payload);
         log.info("[Bot '{}'] readme-sync slash command detected (guidance='{}'), dispatching {} workflow",
                 bot.getName(), TextSupport.abbreviate(TextSupport.nullToEmpty(guidance), 80), ReadmeSyncWorkflow.KEY);
         PrPayloadHydrator.hydrate(payload, () -> repositoryPlatformFactory.getApiClient(bot.getGitIntegration()));
@@ -80,36 +80,5 @@ public class ReadmeSyncSlashCommandHandler {
                     bot.getName(), e.getMessage(), e);
         }
         return true;
-    }
-
-    private boolean isEnabledOnBot(Bot bot) {
-        if (bot.getWorkflowConfiguration() == null) {
-            return false;
-        }
-        try {
-            return selectionService
-                    .enabledWorkflowKeys(bot.getWorkflowConfiguration().getId())
-                    .contains(ReadmeSyncWorkflow.KEY);
-        } catch (RuntimeException e) {
-            log.debug("[Bot '{}'] readme-sync enabled-check failed: {}", bot.getName(), e.getMessage());
-            return false;
-        }
-    }
-
-    private void addEyesReaction(Bot bot, WebhookPayload payload) {
-        if (payload.getComment() == null || payload.getComment().getId() == null
-                || payload.getRepository() == null || payload.getRepository().getOwner() == null) {
-            return;
-        }
-        String owner = payload.getRepository().getOwner().getLogin();
-        String repo = payload.getRepository().getName();
-        CommentId commentId = payload.getComment().getId();
-        try {
-            RepositoryApiClient client = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());
-            client.addReaction(owner, repo, commentId, "eyes");
-        } catch (RuntimeException e) {
-            log.warn("[Bot '{}'] Failed to add 👀 reaction to comment #{}: {}",
-                    bot.getName(), commentId, e.getMessage());
-        }
     }
 }

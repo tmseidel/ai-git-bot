@@ -6,12 +6,12 @@ import org.jspecify.annotations.NonNull;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.repository.model.CommentId;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
@@ -58,6 +58,7 @@ public class AgentReviewSlashCommandHandler {
      * based on {@code bot.getGitIntegration().getProviderType()}.
      */
     private final RepositoryPlatformFactory repositoryPlatformFactory;
+    private final CommentAcknowledgement commentAcknowledgement;
 
     /**
      * @return {@code true} when the comment was recognized as an agentic-review
@@ -92,14 +93,14 @@ public class AgentReviewSlashCommandHandler {
             }
         }
 
-        if (!isEnabledOnBot(bot)) {
+        if (!PrWorkflowOrchestrator.isWorkflowEnabled(bot, AgentReviewWorkflow.KEY, selectionService)) {
             log.info("[Bot '{}'] agentic-review slash command ignored — workflow not enabled",
                     bot.getName());
             return false;
         }
 
         // Acknowledge immediately with 👀 so the operator knows the bot saw it.
-        addEyesReaction(bot, payload);
+        commentAcknowledgement.acknowledge(bot, payload);
 
         log.info("[Bot '{}'] agentic-review clarification detected (question='{}'), dispatching",
                 bot.getName(), abbreviate(question, 80));
@@ -118,38 +119,6 @@ public class AgentReviewSlashCommandHandler {
             postInternalErrorComment(bot, payload, e);
         }
         return true;
-    }
-
-    private boolean isEnabledOnBot(Bot bot) {
-        if (bot.getWorkflowConfiguration() == null) {
-            return false;
-        }
-        try {
-            return selectionService
-                    .enabledWorkflowKeys(bot.getWorkflowConfiguration().getId())
-                    .contains(AgentReviewWorkflow.KEY);
-        } catch (RuntimeException e) {
-            log.debug("[Bot '{}'] agentic-review enabled-check failed: {}",
-                    bot.getName(), e.getMessage());
-            return false;
-        }
-    }
-
-    private void addEyesReaction(Bot bot, WebhookPayload payload) {
-        if (payload.getComment() == null || payload.getComment().getId() == null
-                || payload.getRepository() == null || payload.getRepository().getOwner() == null) {
-            return;
-        }
-        String owner = payload.getRepository().getOwner().getLogin();
-        String repo = payload.getRepository().getName();
-        CommentId commentId = payload.getComment().getId();
-        try {
-            RepositoryApiClient client = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());
-            client.addReaction(owner, repo, commentId, "eyes");
-        } catch (RuntimeException e) {
-            log.warn("[Bot '{}'] Failed to add 👀 reaction to comment #{}: {}",
-                    bot.getName(), commentId, e.getMessage());
-        }
     }
 
     private void postInternalErrorComment(Bot bot, WebhookPayload payload, Throwable error) {

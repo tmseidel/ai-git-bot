@@ -11,7 +11,7 @@ import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.eventhook.EventHookEventType;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.notification.IssueCommentAcknowledgement;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
@@ -58,7 +58,7 @@ public class IssueWorkflowOrchestrator {
     private final BotService botService;
     private final EventHookPublisher eventHookPublisher;
     private final WorkflowRetryNotices retryNotices;
-    private final IssueCommentAcknowledgement commentAcknowledgement;
+    private final CommentAcknowledgement commentAcknowledgement;
     private final AiIntegrationConcurrencyLimiter concurrencyLimiter;
 
     /**

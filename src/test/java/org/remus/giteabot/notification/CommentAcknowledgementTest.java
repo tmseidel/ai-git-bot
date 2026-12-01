@@ -20,17 +20,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class IssueCommentAcknowledgementTest {
+class CommentAcknowledgementTest {
 
     @Mock private RepositoryPlatformFactory repositoryPlatformFactory;
     @Mock private RepositoryApiClient repositoryApiClient;
 
-    private IssueCommentAcknowledgement acknowledgement;
+    private CommentAcknowledgement acknowledgement;
     private Bot bot;
 
     @BeforeEach
     void setUp() {
-        acknowledgement = new IssueCommentAcknowledgement(repositoryPlatformFactory);
+        acknowledgement = new CommentAcknowledgement(repositoryPlatformFactory);
         bot = new Bot();
         bot.setName("test-bot");
         bot.setGitIntegration(new GitIntegration());
@@ -58,6 +58,16 @@ class IssueCommentAcknowledgementTest {
     void acknowledge_payloadWithoutComment_isIgnored() {
         WebhookPayload payload = commentPayload();
         payload.setComment(null);
+
+        acknowledgement.acknowledge(bot, payload);
+
+        verifyNoInteractions(repositoryPlatformFactory);
+    }
+
+    @Test
+    void acknowledge_payloadWithoutRepositoryOwner_isIgnored() {
+        WebhookPayload payload = commentPayload();
+        payload.getRepository().setOwner(null);
 
         acknowledgement.acknowledge(bot, payload);
 

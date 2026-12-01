@@ -6,13 +6,13 @@ import org.jspecify.annotations.NonNull;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryProviderRegistry;
-import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 
@@ -68,6 +68,7 @@ public class E2eTestSlashCommandHandler {
      * based on {@code bot.getGitIntegration().getProviderType()}.
      */
     private final RepositoryPlatformFactory repositoryPlatformFactory;
+    private final CommentAcknowledgement commentAcknowledgement;
 
     /**
      * @return {@code true} when the comment was recognized as an E2E slash
@@ -90,7 +91,7 @@ public class E2eTestSlashCommandHandler {
         String verb = matcher.group(1).toLowerCase(Locale.ROOT);
         String feedback = matcher.group(2) == null ? "" : matcher.group(2).trim();
 
-        if (!isE2eEnabledOnBot(bot)) {
+        if (!PrWorkflowOrchestrator.isWorkflowEnabled(bot, E2ETestWorkflow.KEY, selectionService)) {
             log.info("[Bot '{}'] E2E slash command '{}' ignored — workflow not enabled on configuration",
                     bot.getName(), verb);
             return false;
@@ -99,7 +100,7 @@ public class E2eTestSlashCommandHandler {
         // Acknowledge the slash command immediately with an 👀 reaction so
         // the operator knows the bot picked it up — the actual workflow run
         // can take several minutes to complete.
-        addEyesReaction(bot, payload);
+        commentAcknowledgement.acknowledge(bot, payload);
 
         log.info("[Bot '{}'] E2E slash command '{}' detected (feedback='{}'), dispatching e2e-test workflow",
                 bot.getName(), verb, TextSupport.abbreviate(TextSupport.nullToEmpty(feedback), 80));
@@ -133,46 +134,6 @@ public class E2eTestSlashCommandHandler {
                     : Map.of(PrWorkflowContext.HINT_E2E_FEEDBACK, feedback);
         }
         return hints;
-    }
-
-    private boolean isE2eEnabledOnBot(Bot bot) {
-        if (bot.getWorkflowConfiguration() == null) {
-            return false;
-        }
-        try {
-            return selectionService
-                    .enabledWorkflowKeys(bot.getWorkflowConfiguration().getId())
-                    .contains(E2ETestWorkflow.KEY);
-        } catch (RuntimeException e) {
-            log.debug("[Bot '{}'] E2E enabled-check failed: {}", bot.getName(), e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * Best-effort 👀 reaction on the triggering comment. Mirrors the UX in
-     * {@code CodeReviewService.handleBotCommand} so {@code @bot rerun-tests}
-     * / {@code @bot regenerate-tests} get the same instant acknowledgement
-     * as the regular review slash commands. Failures are swallowed — a
-     * missing reaction must never block dispatch.
-     */
-    private void addEyesReaction(Bot bot, WebhookPayload payload) {
-        if (payload.getComment() == null
-                || payload.getComment().getId() == null
-                || payload.getRepository() == null
-                || payload.getRepository().getOwner() == null) {
-            return;
-        }
-        String owner = payload.getRepository().getOwner().getLogin();
-        String repo = payload.getRepository().getName();
-        CommentId commentId = payload.getComment().getId();
-        try {
-            RepositoryApiClient client = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());
-            client.addReaction(owner, repo, commentId, "eyes");
-        } catch (RuntimeException e) {
-            log.warn("[Bot '{}'] Failed to add 👀 reaction to comment #{}: {}",
-                    bot.getName(), commentId, e.getMessage());
-        }
     }
 
     /**
