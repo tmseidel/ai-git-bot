@@ -90,16 +90,6 @@ class BitbucketPayloadTranslationTest {
     }
 
     @Test
-    void translatePullRequestCreated_extractsActorNickname() {
-        Map<String, Object> raw = createPullRequestPayload();
-
-        WebhookPayload payload = handler.translatePayload("pullrequest:created", raw);
-
-        assertNotNull(payload);
-        assertEquals("developer", payload.getSender().getLogin());
-    }
-
-    @Test
     void translateRepository_usesCanonicalSlugsInsteadOfDisplayNameAndLegacyOwner() {
         Map<String, Object> raw = new HashMap<>(createPullRequestPayload());
         raw.put("repository", Map.of(

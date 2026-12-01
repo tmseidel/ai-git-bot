@@ -1,17 +1,22 @@
 package org.remus.giteabot.azuredevops;
 
-import org.remus.giteabot.repository.OwnerRequiredException;
-import org.remus.giteabot.repository.model.HttpCredentials;
-import org.remus.giteabot.repository.model.RepositoryUser;
-
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.remus.giteabot.agent.validation.GitDiffService;
 import org.remus.giteabot.azuredevops.model.ThreadCommentId;
 import org.remus.giteabot.config.ReviewConfigProperties;
+import org.remus.giteabot.repository.OwnerRequiredException;
 import org.remus.giteabot.repository.PostReviewAction;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
+import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.Review;
 import org.remus.giteabot.repository.model.ReviewComment;
 import org.remus.giteabot.review.enrichment.CommitMessagesEnricher;
@@ -25,12 +30,28 @@ import org.springframework.web.client.RestClient;
 
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.ExpectedCount.manyTimes;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.anything;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -46,109 +67,35 @@ class AzureDevopsApiClientTest {
 
     // ---- Organization scoping: dev.azure.com needs it in the path, the other two don't ----
 
-    @Test
-    void requestPath_onServices_carriesTheOrganization() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://dev.azure.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(
-                        "https://dev.azure.com/contoso/MyProject/_apis/git/repositories/my-service"
-                                + "/pullRequests/7/threads?api-version=6.0"))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-
-        new AzureDevopsApiClient(builder.build(), "https://dev.azure.com", null)
-                .postPullRequestComment("contoso", "MyProject/my-service", 7L, "hi");
-
-        server.verify();
-    }
-
-    @Test
-    void requestPath_onLegacyHost_omitsTheOrganization() {
-        // https://contoso.visualstudio.com already identifies the organization. Repeating
-        // it would put "contoso" where the server expects a collection, and 404.
-        String base = "https://contoso.visualstudio.com";
+    @ParameterizedTest(name = "{0} as {1}")
+    @CsvSource(textBlock = """
+            https://dev.azure.com,                         contoso,           https://dev.azure.com/contoso
+            # https://contoso.visualstudio.com already identifies the organization. Repeating
+            # it would put "contoso" where the server expects a collection, and 404.
+            https://contoso.visualstudio.com,              contoso,           https://contoso.visualstudio.com
+            https://tfs.example.com/tfs/DefaultCollection, DefaultCollection, https://tfs.example.com/tfs/DefaultCollection
+            # Only the virtual directory is configured, so the collection still has to be
+            # addressed as a path segment. Deciding this from the URL rather than from a host
+            # allow-list is what makes both Server layouts work.
+            https://tfs.example.com/tfs,                   DefaultCollection, https://tfs.example.com/tfs/DefaultCollection
+            # Host "tfs.example.com" serving a collection literally named "tfs": only
+            # *.visualstudio.com encodes the organization in the hostname.
+            https://tfs.example.com,                       tfs,               https://tfs.example.com/tfs
+            # The setup guide says not to enter https://dev.azure.com/contoso. If an operator
+            # does anyway, the organization is already the last path segment and not doubled.
+            https://dev.azure.com/contoso,                 contoso,           https://dev.azure.com/contoso
+            """)
+    void requestPath_carriesTheOrganizationOnlyWhereTheBaseUrlDoesNotAlreadyNameIt(
+            String base, String organization, String organizationRoot) {
         RestClient.Builder builder = RestClient.builder().baseUrl(base);
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/MyProject/_apis/git/repositories/my-service"
+        server.expect(requestTo(organizationRoot + "/MyProject/_apis/git/repositories/my-service"
                         + "/pullRequests/7/threads?api-version=6.0"))
                 .andExpect(method(HttpMethod.POST))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
         new AzureDevopsApiClient(builder.build(), base, null)
-                .postPullRequestComment("contoso", "MyProject/my-service", 7L, "hi");
-
-        server.verify();
-    }
-
-    @Test
-    void requestPath_onServerWithCollectionInBaseUrl_omitsTheOrganization() {
-        String base = "https://tfs.example.com/tfs/DefaultCollection";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/MyProject/_apis/git/repositories/my-service"
-                        + "/pullRequests/7/threads?api-version=6.0"))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-
-        new AzureDevopsApiClient(builder.build(), base, null)
-                .postPullRequestComment("DefaultCollection", "MyProject/my-service", 7L, "hi");
-
-        server.verify();
-    }
-
-    @Test
-    void requestPath_onServerWithoutCollectionInBaseUrl_keepsTheOrganization() {
-        // The operator configured only the virtual directory, so the collection still has
-        // to be addressed as a path segment. Deciding this from the URL rather than from
-        // a host allow-list is what makes both Server layouts work.
-        String base = "https://tfs.example.com/tfs";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/DefaultCollection/MyProject/_apis/git/repositories/"
-                        + "my-service/pullRequests/7/threads?api-version=6.0"))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-
-        new AzureDevopsApiClient(builder.build(), base, null)
-                .postPullRequestComment("DefaultCollection", "MyProject/my-service", 7L, "hi");
-
-        server.verify();
-    }
-
-    @Test
-    void requestPath_onServerHostLabelMatchingTheCollection_stillKeepsTheOrganization() {
-        // Host "tfs.example.com" serving a collection literally named "tfs". Only
-        // *.visualstudio.com encodes the organization in the hostname, so the collection
-        // must still be addressed as a path segment here.
-        String base = "https://tfs.example.com";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/tfs/MyProject/_apis/git/repositories/my-service"
-                        + "/pullRequests/7/threads?api-version=6.0"))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-
-        new AzureDevopsApiClient(builder.build(), base, null)
-                .postPullRequestComment("tfs", "MyProject/my-service", 7L, "hi");
-
-        server.verify();
-    }
-
-    @Test
-    void requestPath_onServicesUrlWronglyIncludingTheOrganization_doesNotDoubleIt() {
-        // The setup guide tells operators not to enter https://dev.azure.com/contoso.
-        // If they do anyway, the organization is already the last path segment, so it is
-        // not appended a second time.
-        String base = "https://dev.azure.com/contoso";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/MyProject/_apis/git/repositories/my-service"
-                        + "/pullRequests/7/threads?api-version=6.0"))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-
-        new AzureDevopsApiClient(builder.build(), base, null)
-                .postPullRequestComment("contoso", "MyProject/my-service", 7L, "hi");
+                .postPullRequestComment(organization, "MyProject/my-service", 7L, "hi");
 
         server.verify();
     }
@@ -405,7 +352,7 @@ class AzureDevopsApiClientTest {
                 .getReviewComments("contoso", "MyProject/my-service", 42L, null);
 
         assertEquals(3, comments.size());
-        assertEquals("src/Foo.java", comments.get(0).getPath());
+        assertEquals("src/Foo.java", comments.getFirst().getPath());
         assertEquals(12, comments.get(0).getLine());
         assertEquals("guid-dev", comments.get(0).getUserId());
         // Every comment of a thread inherits the thread's anchor.
@@ -436,7 +383,7 @@ class AzureDevopsApiClientTest {
 
         assertEquals(1, comments.size());
         assertEquals(ThreadCommentId.of(5L, 1L), comments.get(0).getId());
-        assertEquals("first", comments.get(0).getBody());
+        assertEquals("first", comments.getFirst().getBody());
         server.verify();
     }
 
@@ -626,108 +573,31 @@ class AzureDevopsApiClientTest {
     private static final String IDENTITIES = "{\"count\":1,\"value\":[{\"id\":\"guid-1\","
             + "\"properties\":{\"Mail\":{\"$type\":\"System.String\",\"$value\":\"bot@example.com\"}}}]}";
 
-    @Test
-    void getAuthenticatedUser_asksInsideTheEventsOrganizationOnBareDevAzureCom() {
-        // No account-level lookup: a token scoped to the event's organization is enough.
-        RestClient.Builder builder = RestClient.builder().baseUrl(URL);
+    @ParameterizedTest(name = "{0} as {1}")
+    @CsvSource(textBlock = """
+            # No account-level lookup: a token scoped to the event's organization is enough.
+            https://dev.azure.com,                         contoso,           https://dev.azure.com/contoso,                 https://vssps.dev.azure.com/contoso
+            https://dev.azure.com/contoso,                 contoso,           https://dev.azure.com/contoso,                 https://vssps.dev.azure.com/contoso
+            https://contoso.visualstudio.com,              contoso,           https://contoso.visualstudio.com,              https://contoso.vssps.visualstudio.com
+            https://tfs.example.com/tfs,                   DefaultCollection, https://tfs.example.com/tfs/DefaultCollection, https://tfs.example.com/tfs/DefaultCollection
+            https://tfs.example.com/tfs/DefaultCollection, DefaultCollection, https://tfs.example.com/tfs/DefaultCollection, https://tfs.example.com/tfs/DefaultCollection
+            # Without an owner (at startup and on save there is no event), the URL names the organization.
+            https://dev.azure.com/contoso,                 ,                  https://dev.azure.com/contoso,                 https://vssps.dev.azure.com/contoso
+            """)
+    void getAuthenticatedUser_asksTheOrganizationOfTheEventOrTheUrl(
+            String base, String owner, String connectionDataRoot, String identitiesRoot) {
+        RestClient.Builder builder = RestClient.builder().baseUrl(base);
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo("https://dev.azure.com/contoso/_apis/connectionData?api-version=6.0-preview.1"))
+        server.expect(requestTo(connectionDataRoot + "/_apis/connectionData?api-version=6.0-preview.1"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(IDENTITY, MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://vssps.dev.azure.com/contoso/_apis/identities"
+        server.expect(requestTo(identitiesRoot + "/_apis/identities"
                         + "?identityIds=guid-1&queryMembership=None&api-version=6.0"))
                 .andRespond(withSuccess(IDENTITIES, MediaType.APPLICATION_JSON));
 
-        RepositoryUser user = new AzureDevopsApiClient(builder.build(), URL, null).getAuthenticatedUser("contoso");
+        RepositoryUser user = new AzureDevopsApiClient(builder.build(), base, null).getAuthenticatedUser(owner);
 
         assertEquals(new RepositoryUser("guid-1", "bot@contoso.com", "AI Bot", "bot@example.com"), user);
-        server.verify();
-    }
-
-    @Test
-    void getAuthenticatedUser_asksTheOrganizationNamedInTheUrl() {
-        String base = "https://dev.azure.com/contoso";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/_apis/connectionData?api-version=6.0-preview.1"))
-                .andRespond(withSuccess(IDENTITY, MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://vssps.dev.azure.com/contoso/_apis/identities"
-                        + "?identityIds=guid-1&queryMembership=None&api-version=6.0"))
-                .andRespond(withSuccess(IDENTITIES, MediaType.APPLICATION_JSON));
-
-        RepositoryUser user = new AzureDevopsApiClient(builder.build(), base, null).getAuthenticatedUser("contoso");
-
-        assertEquals("bot@contoso.com", user.username());
-        assertEquals("bot@example.com", user.email());
-        server.verify();
-    }
-
-    @Test
-    void getAuthenticatedUser_asksTheLegacyHost() {
-        String base = "https://contoso.visualstudio.com";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/_apis/connectionData?api-version=6.0-preview.1"))
-                .andRespond(withSuccess(IDENTITY, MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://contoso.vssps.visualstudio.com/_apis/identities"
-                        + "?identityIds=guid-1&queryMembership=None&api-version=6.0"))
-                .andRespond(withSuccess(IDENTITIES, MediaType.APPLICATION_JSON));
-
-        RepositoryUser user = new AzureDevopsApiClient(builder.build(), base, null).getAuthenticatedUser("contoso");
-
-        assertEquals("bot@example.com", user.email());
-        server.verify();
-    }
-
-    @Test
-    void getAuthenticatedUser_asksTheEventsCollectionOnAServerWithoutCollection() {
-        String base = "https://tfs.example.com/tfs";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/DefaultCollection/_apis/connectionData?api-version=6.0-preview.1"))
-                .andRespond(withSuccess(IDENTITY, MediaType.APPLICATION_JSON));
-        server.expect(requestTo(base + "/DefaultCollection/_apis/identities"
-                        + "?identityIds=guid-1&queryMembership=None&api-version=6.0"))
-                .andRespond(withSuccess(IDENTITIES, MediaType.APPLICATION_JSON));
-
-        RepositoryUser user = new AzureDevopsApiClient(builder.build(), base, null).getAuthenticatedUser("DefaultCollection");
-
-        assertEquals("bot@contoso.com", user.username());
-        assertEquals("bot@example.com", user.email());
-        server.verify();
-    }
-
-    @Test
-    void getAuthenticatedUser_asksTheServerCollectionNamedInTheUrl() {
-        String base = "https://tfs.example.com/tfs/DefaultCollection";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/_apis/connectionData?api-version=6.0-preview.1"))
-                .andRespond(withSuccess(IDENTITY, MediaType.APPLICATION_JSON));
-        server.expect(requestTo(base + "/_apis/identities?identityIds=guid-1&queryMembership=None&api-version=6.0"))
-                .andRespond(withSuccess(IDENTITIES, MediaType.APPLICATION_JSON));
-
-        RepositoryUser user = new AzureDevopsApiClient(builder.build(), base, null).getAuthenticatedUser("DefaultCollection");
-
-        assertEquals("bot@example.com", user.email());
-        server.verify();
-    }
-
-    @Test
-    void getAuthenticatedUser_withoutOwner_asksTheOrganizationNamedInTheUrl() {
-        // At startup and on save there is no event, so the integration URL names the organization.
-        String base = "https://dev.azure.com/contoso";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/_apis/connectionData?api-version=6.0-preview.1"))
-                .andRespond(withSuccess(IDENTITY, MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://vssps.dev.azure.com/contoso/_apis/identities"
-                        + "?identityIds=guid-1&queryMembership=None&api-version=6.0"))
-                .andRespond(withSuccess(IDENTITIES, MediaType.APPLICATION_JSON));
-
-        RepositoryUser user = new AzureDevopsApiClient(builder.build(), base, null).getAuthenticatedUser(null);
-
-        assertEquals("guid-1", user.id());
         server.verify();
     }
 
@@ -741,8 +611,10 @@ class AzureDevopsApiClientTest {
         server.verify();
     }
 
-    @Test
-    void getAuthenticatedUser_fallsBackWhenTheTokenMayNotReadTheEmail() {
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = {"FORBIDDEN", "SERVICE_UNAVAILABLE"})
+    void getAuthenticatedUser_fallsBackWhenTheEmailCannotBeRead(HttpStatus identitiesStatus) {
+        // FORBIDDEN: the token may not read the email; SERVICE_UNAVAILABLE: reading it failed.
         String base = "https://dev.azure.com/contoso";
         RestClient.Builder builder = RestClient.builder().baseUrl(base);
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -750,24 +622,7 @@ class AzureDevopsApiClientTest {
                 .andRespond(withSuccess(IDENTITY, MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://vssps.dev.azure.com/contoso/_apis/identities"
                         + "?identityIds=guid-1&queryMembership=None&api-version=6.0"))
-                .andRespond(withStatus(HttpStatus.FORBIDDEN));
-
-        RepositoryUser user = new AzureDevopsApiClient(builder.build(), base, null).getAuthenticatedUser("contoso");
-
-        assertEquals(RepositoryUser.FALLBACK_EMAIL, user.email());
-        server.verify();
-    }
-
-    @Test
-    void getAuthenticatedUser_fallsBackWhenTheEmailCannotBeRead() {
-        String base = "https://dev.azure.com/contoso";
-        RestClient.Builder builder = RestClient.builder().baseUrl(base);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo(base + "/_apis/connectionData?api-version=6.0-preview.1"))
-                .andRespond(withSuccess(IDENTITY, MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://vssps.dev.azure.com/contoso/_apis/identities"
-                        + "?identityIds=guid-1&queryMembership=None&api-version=6.0"))
-                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+                .andRespond(withStatus(identitiesStatus));
 
         RepositoryUser user = new AzureDevopsApiClient(builder.build(), base, null).getAuthenticatedUser("contoso");
 
@@ -794,5 +649,121 @@ class AzureDevopsApiClientTest {
 
         assertThrows(OwnerRequiredException.class, () -> client.getAuthenticatedUser(null));
         assertThrows(OwnerRequiredException.class, () -> client.getAuthenticatedUser(" "));
+    }
+
+    /** {@link AzureDevopsApiClient#getPullRequestDiff}, which diffs locally through the bound platform. */
+    @Nested
+    class PullRequestDiff {
+
+        private static final String MERGE_BASE = "1111111111111111111111111111111111111111";
+        private static final String TARGET_TIP = "2222222222222222222222222222222222222222";
+        private static final String HEAD_SHA = "3333333333333333333333333333333333333333";
+        private static final String OLD_HEAD = "4444444444444444444444444444444444444444";
+
+        private final GitDiffService gitDiffService = mock(GitDiffService.class);
+
+        /** The platform the client last built is bound to; the diff must run through it. */
+        private AzureDevopsPlatform platform;
+
+        /** A client bound to its platform, as {@link AzureDevopsProviderMetadata} builds it. */
+        private AzureDevopsApiClient client(RestClient restClient) {
+            AzureDevopsApiClient client = new AzureDevopsApiClient(restClient, URL, gitDiffService);
+            platform = new AzureDevopsPlatform(URL, URL,
+                    new HttpCredentials(null, "ado_pat"), null, client, TestPlatforms.USER_TTL);
+            client.bindPlatform(platform);
+            return client;
+        }
+
+        /** A client whose iterations request answers with the given JSON. */
+        private AzureDevopsApiClient client(String iterationsJson) {
+            RestClient.Builder builder = RestClient.builder().baseUrl(URL);
+            MockRestServiceServer server = MockRestServiceServer.bindTo(builder)
+                    .ignoreExpectOrder(true).build();
+            server.expect(manyTimes(), anything()).andRespond(request ->
+                    withSuccess(iterationsJson, MediaType.APPLICATION_JSON).createResponse(request));
+            return client(builder.build());
+        }
+
+        /** One iteration; a {@code null} commit leaves its ref out, as Azure DevOps does. */
+        private static String iteration(long id, String mergeBase, String source, String target) {
+            return "{\"id\":" + id
+                    + ref("commonRefCommit", mergeBase)
+                    + ref("sourceRefCommit", source)
+                    + ref("targetRefCommit", target)
+                    + "}";
+        }
+
+        private static String ref(String name, String commitId) {
+            return commitId != null ? ",\"" + name + "\":{\"commitId\":\"" + commitId + "\"}" : "";
+        }
+
+        private static String iterations(String... iterations) {
+            return "{\"count\":" + iterations.length + ",\"value\":[" + String.join(",", iterations) + "]}";
+        }
+
+        @Test
+        void diffsTheLatestIterationsMergeBaseAgainstItsSourceHead() {
+            // The target tip moves with unrelated commits; diffing against it would mix their
+            // inverse into the patch. Both ends come from the latest (highest id) iteration.
+            AzureDevopsApiClient client = client(iterations(
+                    iteration(1, TARGET_TIP, OLD_HEAD, TARGET_TIP),
+                    iteration(2, MERGE_BASE, HEAD_SHA, TARGET_TIP)));
+            when(gitDiffService.diffCommits(platform, "contoso", "MyProject/my-service", MERGE_BASE, HEAD_SHA))
+                    .thenReturn("diff --git a/x b/x\n");
+
+            assertEquals("diff --git a/x b/x\n",
+                    client.getPullRequestDiff("contoso", "MyProject/my-service", 42L));
+        }
+
+        @Test
+        void picksTheLatestIterationByIdNotByPosition() {
+            AzureDevopsApiClient client = client(iterations(
+                    iteration(2, MERGE_BASE, HEAD_SHA, TARGET_TIP),
+                    iteration(1, TARGET_TIP, OLD_HEAD, TARGET_TIP)));
+            when(gitDiffService.diffCommits(platform, "contoso", "MyProject/my-service", MERGE_BASE, HEAD_SHA))
+                    .thenReturn("diff");
+
+            assertEquals("diff", client.getPullRequestDiff("contoso", "MyProject/my-service", 42L));
+        }
+
+        @Test
+        void fallsBackToTheTargetTipWithoutAMergeBase() {
+            AzureDevopsApiClient client = client(iterations(iteration(1, null, HEAD_SHA, TARGET_TIP)));
+            when(gitDiffService.diffCommits(platform, "contoso", "MyProject/my-service", TARGET_TIP, HEAD_SHA))
+                    .thenReturn("diff");
+
+            assertEquals("diff", client.getPullRequestDiff("contoso", "MyProject/my-service", 42L));
+        }
+
+        @Test
+        void returnsNullWithoutIterations() {
+            AzureDevopsApiClient client = client(iterations());
+
+            assertNull(client.getPullRequestDiff("contoso", "MyProject/my-service", 42L));
+            verify(gitDiffService, never()).diffCommits(any(), anyString(), anyString(), any(), any());
+        }
+
+        @Test
+        void returnsNullWhenTheIterationsRequestFails() {
+            RestClient.Builder builder = RestClient.builder().baseUrl(URL);
+            MockRestServiceServer server = MockRestServiceServer.bindTo(builder)
+                    .ignoreExpectOrder(true).build();
+            server.expect(manyTimes(), anything()).andRespond(request ->
+                    withServerError().createResponse(request));
+            AzureDevopsApiClient client = client(builder.build());
+
+            assertNull(client.getPullRequestDiff("contoso", "MyProject/my-service", 42L));
+            verify(gitDiffService, never()).diffCommits(any(), anyString(), anyString(), any(), any());
+        }
+
+        @Test
+        void refusesWithoutABoundPlatform() {
+            // Without a platform there is no remote or credentials to fetch the commits through.
+            AzureDevopsApiClient client = new AzureDevopsApiClient(null, URL, gitDiffService);
+
+            assertThrows(IllegalStateException.class,
+                    () -> client.getPullRequestDiff("contoso", "MyProject/my-service", 42L));
+            verify(gitDiffService, never()).diffCommits(any(), anyString(), anyString(), any(), any());
+        }
     }
 }
