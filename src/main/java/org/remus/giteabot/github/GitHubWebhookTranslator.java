@@ -5,17 +5,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.event.BotAccountResolver;
 import org.remus.giteabot.event.BotIdentity;
+import org.remus.giteabot.event.GitHubStylePayloads;
 import org.remus.giteabot.event.WebhookEvent;
 import org.remus.giteabot.event.WebhookEventKind;
 import org.remus.giteabot.event.WebhookSignatures;
 import org.remus.giteabot.event.WebhookTranslator;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.RepositoryType;
-import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.util.NumberSupport;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -87,7 +86,6 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
 
     // ---- Classification ----
 
-    @SuppressWarnings("unchecked")
     private WebhookEvent classifyPullRequest(BotIdentity identity, String action, WebhookPayload payload,
                                              Map<String, Object> raw) {
         return switch (action != null ? action : "") {
@@ -100,7 +98,7 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
                     : WebhookEvent.ignored("review requested from someone other than the bot");
             // GitHub sends one "assigned" event per assignee and names the user just assigned
             // in the top-level "assignee", so someone else being assigned later is ignored.
-            case "assigned" -> identity.is(extractOwner((Map<String, Object>) raw.get("assignee")))
+            case "assigned" -> identity.is(GitHubStylePayloads.owner(raw.get("assignee")))
                     ? WebhookEvent.of(WebhookEventKind.PR_ASSIGNED, payload, identity)
                     : WebhookEvent.ignored("pull request assigned to someone other than the bot");
             default -> WebhookEvent.ignored("unhandled GitHub pull_request action '" + action + "'");
@@ -141,9 +139,8 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
      * added to an issue it is already first on. It is the fallback for payloads without the
      * top-level field.
      */
-    @SuppressWarnings("unchecked")
     private boolean botWasAssigned(BotIdentity identity, WebhookPayload payload, Map<String, Object> raw) {
-        WebhookPayload.Owner assigned = extractOwner((Map<String, Object>) raw.get("assignee"));
+        WebhookPayload.Owner assigned = GitHubStylePayloads.owner(raw.get("assignee"));
         return identity.is(assigned != null ? assigned : payload.getIssue().getAssignee());
     }
 
@@ -160,13 +157,12 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
         };
     }
 
-    @SuppressWarnings("unchecked")
     private WebhookPayload translatePullRequestEvent(Map<String, Object> raw) {
         WebhookPayload payload = new WebhookPayload();
-        payload.setSender(extractSender(raw));
-        payload.setRepository(extractRepository(raw));
-        payload.setPullRequest(extractPullRequest((Map<String, Object>) raw.get("pull_request")));
-        payload.setRequestedReviewer(extractOwner((Map<String, Object>) raw.get("requested_reviewer")));
+        payload.setSender(GitHubStylePayloads.owner(raw.get("sender")));
+        payload.setRepository(GitHubStylePayloads.repository(raw.get("repository")));
+        payload.setPullRequest(GitHubStylePayloads.pullRequest(raw.get("pull_request")));
+        payload.setRequestedReviewer(GitHubStylePayloads.owner(raw.get("requested_reviewer")));
         if (payload.getPullRequest() != null) {
             payload.setNumber(payload.getPullRequest().getNumber());
         }
@@ -176,9 +172,9 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
     @SuppressWarnings("unchecked")
     private WebhookPayload translateIssueCommentEvent(Map<String, Object> raw) {
         WebhookPayload payload = new WebhookPayload();
-        payload.setSender(extractSender(raw));
-        payload.setRepository(extractRepository(raw));
-        payload.setComment(extractComment((Map<String, Object>) raw.get("comment")));
+        payload.setSender(GitHubStylePayloads.owner(raw.get("sender")));
+        payload.setRepository(GitHubStylePayloads.repository(raw.get("repository")));
+        payload.setComment(GitHubStylePayloads.comment(raw.get("comment")));
         payload.setIssue(extractIssue((Map<String, Object>) raw.get("issue")));
         return payload;
     }
@@ -186,9 +182,9 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
     @SuppressWarnings("unchecked")
     private WebhookPayload translatePullRequestReviewEvent(Map<String, Object> raw) {
         WebhookPayload payload = new WebhookPayload();
-        payload.setSender(extractSender(raw));
-        payload.setRepository(extractRepository(raw));
-        payload.setPullRequest(extractPullRequest((Map<String, Object>) raw.get("pull_request")));
+        payload.setSender(GitHubStylePayloads.owner(raw.get("sender")));
+        payload.setRepository(GitHubStylePayloads.repository(raw.get("repository")));
+        payload.setPullRequest(GitHubStylePayloads.pullRequest(raw.get("pull_request")));
         payload.setReview(extractReview((Map<String, Object>) raw.get("review")));
         if (payload.getPullRequest() != null) {
             payload.setNumber(payload.getPullRequest().getNumber());
@@ -196,13 +192,12 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
         return payload;
     }
 
-    @SuppressWarnings("unchecked")
     private WebhookPayload translatePullRequestReviewCommentEvent(Map<String, Object> raw) {
         WebhookPayload payload = new WebhookPayload();
-        payload.setSender(extractSender(raw));
-        payload.setRepository(extractRepository(raw));
-        payload.setPullRequest(extractPullRequest((Map<String, Object>) raw.get("pull_request")));
-        payload.setComment(extractReviewComment((Map<String, Object>) raw.get("comment")));
+        payload.setSender(GitHubStylePayloads.owner(raw.get("sender")));
+        payload.setRepository(GitHubStylePayloads.repository(raw.get("repository")));
+        payload.setPullRequest(GitHubStylePayloads.pullRequest(raw.get("pull_request")));
+        payload.setComment(GitHubStylePayloads.comment(raw.get("comment")));
         if (payload.getPullRequest() != null) {
             payload.setNumber(payload.getPullRequest().getNumber());
         }
@@ -212,81 +207,13 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
     @SuppressWarnings("unchecked")
     private WebhookPayload translateIssuesEvent(Map<String, Object> raw) {
         WebhookPayload payload = new WebhookPayload();
-        payload.setSender(extractSender(raw));
-        payload.setRepository(extractRepository(raw));
+        payload.setSender(GitHubStylePayloads.owner(raw.get("sender")));
+        payload.setRepository(GitHubStylePayloads.repository(raw.get("repository")));
         payload.setIssue(extractIssue((Map<String, Object>) raw.get("issue")));
         return payload;
     }
 
     // ---- Extraction helpers ----
-
-    @SuppressWarnings("unchecked")
-    private WebhookPayload.Owner extractSender(Map<String, Object> raw) {
-        return extractOwner((Map<String, Object>) raw.get("sender"));
-    }
-
-    @SuppressWarnings("unchecked")
-    private WebhookPayload.Repository extractRepository(Map<String, Object> raw) {
-        Map<String, Object> repo = (Map<String, Object>) raw.get("repository");
-        if (repo == null) return null;
-        WebhookPayload.Repository repository = new WebhookPayload.Repository();
-        repository.setId(NumberSupport.toLong(repo.get("id")));
-        repository.setName((String) repo.get("name"));
-        repository.setFullName((String) repo.get("full_name"));
-        repository.setOwner(extractOwner((Map<String, Object>) repo.get("owner")));
-        return repository;
-    }
-
-    @SuppressWarnings("unchecked")
-    private WebhookPayload.PullRequest extractPullRequest(Map<String, Object> pr) {
-        if (pr == null) return null;
-        WebhookPayload.PullRequest pullRequest = new WebhookPayload.PullRequest();
-        pullRequest.setId(NumberSupport.toLong(pr.get("id")));
-        pullRequest.setNumber(NumberSupport.toLong(pr.get("number")));
-        pullRequest.setTitle((String) pr.get("title"));
-        pullRequest.setBody((String) pr.get("body"));
-        pullRequest.setState((String) pr.get("state"));
-        pullRequest.setMerged(pr.get("merged") instanceof Boolean b ? b : null);
-        pullRequest.setDiffUrl((String) pr.get("diff_url"));
-        pullRequest.setUser(extractOwner((Map<String, Object>) pr.get("user")));
-        pullRequest.setRequestedReviewers(extractOwners((List<Map<String, Object>>) pr.get("requested_reviewers")));
-        pullRequest.setAssignees(extractOwners((List<Map<String, Object>>) pr.get("assignees")));
-        Map<String, Object> head = (Map<String, Object>) pr.get("head");
-        if (head != null) {
-            WebhookPayload.Head h = new WebhookPayload.Head();
-            h.setRef((String) head.get("ref"));
-            h.setSha((String) head.get("sha"));
-            pullRequest.setHead(h);
-        }
-        Map<String, Object> base = (Map<String, Object>) pr.get("base");
-        if (base != null) {
-            WebhookPayload.Head b = new WebhookPayload.Head();
-            b.setRef((String) base.get("ref"));
-            b.setSha((String) base.get("sha"));
-            pullRequest.setBase(b);
-        }
-        return pullRequest;
-    }
-
-    @SuppressWarnings("unchecked")
-    private WebhookPayload.Comment extractComment(Map<String, Object> comment) {
-        if (comment == null) return null;
-        WebhookPayload.Comment c = new WebhookPayload.Comment();
-        c.setId(CommentId.NumericCommentId.of(NumberSupport.toLong(comment.get("id"))));
-        c.setBody((String) comment.get("body"));
-        c.setUser(extractOwner((Map<String, Object>) comment.get("user")));
-        return c;
-    }
-
-    private WebhookPayload.Comment extractReviewComment(Map<String, Object> comment) {
-        WebhookPayload.Comment c = extractComment(comment);
-        if (c == null) return null;
-        c.setPath((String) comment.get("path"));
-        c.setDiffHunk((String) comment.get("diff_hunk"));
-        c.setLine(comment.get("line") instanceof Number n ? n.intValue() : null);
-        c.setPullRequestReviewId(NumberSupport.toLong(comment.get("pull_request_review_id")));
-        return c;
-    }
 
     @SuppressWarnings("unchecked")
     private WebhookPayload.Issue extractIssue(Map<String, Object> issue) {
@@ -295,7 +222,7 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
         i.setNumber(NumberSupport.toLong(issue.get("number")));
         i.setTitle((String) issue.get("title"));
         i.setBody((String) issue.get("body"));
-        i.setUser(extractOwner((Map<String, Object>) issue.get("user")));
+        i.setUser(GitHubStylePayloads.owner(issue.get("user")));
         // Native GitHub "issues" payloads do not include "ref". We still map it when present
         // to support translated/custom payloads that supply an explicit issue base branch.
         i.setRef((String) issue.get("ref"));
@@ -305,19 +232,9 @@ public class GitHubWebhookTranslator implements WebhookTranslator {
             ipr.setMerged(prLink.get("merged_at") != null ? Boolean.TRUE : null);
             i.setPullRequest(ipr);
         }
-        i.setAssignee(extractOwner((Map<String, Object>) issue.get("assignee")));
-        i.setAssignees(extractOwners((List<Map<String, Object>>) issue.get("assignees")));
+        i.setAssignee(GitHubStylePayloads.owner(issue.get("assignee")));
+        i.setAssignees(GitHubStylePayloads.owners(issue.get("assignees")));
         return i;
-    }
-
-    private WebhookPayload.Owner extractOwner(Map<String, Object> owner) {
-        if (owner == null) return null;
-        return WebhookPayload.Owner.of(owner.get("id"), (String) owner.get("login"));
-    }
-
-    private List<WebhookPayload.Owner> extractOwners(List<Map<String, Object>> owners) {
-        if (owners == null) return null;
-        return owners.stream().map(this::extractOwner).toList();
     }
 
     private WebhookPayload.Review extractReview(Map<String, Object> review) {

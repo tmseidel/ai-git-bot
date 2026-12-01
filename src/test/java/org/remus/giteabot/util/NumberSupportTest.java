@@ -45,4 +45,12 @@ class NumberSupportTest {
         assertThat(NumberSupport.isDigits("-3")).isFalse();
         assertThat(NumberSupport.isDigits(null)).isFalse();
     }
+
+    @Test
+    void toInteger_convertsNumbersAndReturnsNullForAnythingElse() {
+        assertThat(NumberSupport.toInteger(7L)).isEqualTo(7);
+        assertThat(NumberSupport.toInteger(7.9)).isEqualTo(7);
+        assertThat(NumberSupport.toInteger("7")).isNull();
+        assertThat(NumberSupport.toInteger(null)).isNull();
+    }
 }
