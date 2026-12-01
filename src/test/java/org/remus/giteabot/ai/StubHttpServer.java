@@ -48,6 +48,11 @@ public final class StubHttpServer implements BeforeEachCallback, AfterEachCallba
         server.start();
     }
 
+    /** The stub's base URL, for clients that are built elsewhere. */
+    public String baseUrl() {
+        return "http://localhost:" + server.getAddress().getPort();
+    }
+
     /**
      * Returns a client for the stub over Apache HttpComponents, the way production applies
      * {@code spring.http.clients.read-timeout}: the read timeout bounds each socket read.
@@ -60,7 +65,7 @@ public final class StubHttpServer implements BeforeEachCallback, AfterEachCallba
                 .build();
         CloseableHttpClient hc = HttpClients.custom().setDefaultRequestConfig(cfg).build();
         return RestClient.builder()
-                .baseUrl("http://localhost:" + server.getAddress().getPort())
+                .baseUrl(baseUrl())
                 .requestFactory(new HttpComponentsClientHttpRequestFactory(hc))
                 .defaultHeader("Content-Type", "application/json")
                 .build();

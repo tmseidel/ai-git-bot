@@ -199,7 +199,7 @@ Every AI integration has a **Parallel worker limit** that controls how many of i
 
 The value is validated when the integration is saved — the form and the server both accept only `0`–20. A job that is waiting for a free slot is not reported as running: it appears as **Queued** on the [Workflow runs page](#workflow-runs) until it gets a slot. Its pull request run, audit events and outgoing webhooks start only once the slot becomes available.
 
-The limit is applied per AI integration, so a busy integration never holds back jobs that use a different one, and every bot's jobs are bounded by the limit of the AI integration it is configured with. It is intended for self-hosted or resource-constrained providers (for example a local vLLM or llama.cpp backend) that become unstable or slow when several reviews run against them at once. The counter lives in the running application, so in a multi-instance deployment the limit applies per instance rather than globally.
+The limit is applied per AI integration, so a busy integration never holds back jobs that use a different one, and every bot's jobs are bounded by the limit of the AI integration it is configured with. It is intended for self-hosted or resource-constrained providers (for example a local vLLM or llama.cpp backend) that become unstable or slow when several reviews run against them at once, and for rate-limited providers: with `0`, every triggered job calls the provider at once, so a burst of reviews is likely to fail with HTTP 429. The counter lives in the running application, so in a multi-instance deployment the limit applies per instance rather than globally.
 
 ### Editing an AI Integration
 

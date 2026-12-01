@@ -32,9 +32,10 @@ public class OpenRouterProviderMetadata implements AiProviderMetadata {
     private final ApplicationName applicationName;
 
     /** Retains configured timeouts/TLS settings, but never redirects a credential to another host. */
-    public OpenRouterProviderMetadata(ObjectProvider<RestClient.Builder> builders, HttpClientSettings settings,
-                                      ApplicationName applicationName) {
-        this.restClientBuilder = builders.getObject().requestFactory(ClientHttpRequestFactoryBuilder.detect()
+    public OpenRouterProviderMetadata(ObjectProvider<RestClient.Builder> builders,
+                                      ClientHttpRequestFactoryBuilder<?> requestFactoryBuilder,
+                                      HttpClientSettings settings, ApplicationName applicationName) {
+        this.restClientBuilder = builders.getObject().requestFactory(requestFactoryBuilder
                 .build(settings.withRedirects(HttpRedirects.DONT_FOLLOW)));
         this.applicationName = applicationName;
     }
