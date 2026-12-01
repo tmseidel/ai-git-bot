@@ -65,7 +65,8 @@ Every completed agentic review is rendered from the stored review, so the layout
 is identical for every provider: a heading with the review reference (`O1234`),
 a verdict line with the severity totals, the overall assessment (`O1234-A`),
 one section per finding (`O1234-F1`, …) with title, source locations, evidence,
-impact and recommendation, and a "Coverage and limitations" section. Headings
+impact and recommendation, and a "Coverage and limitations" section when the
+model recorded what it inspected or could not verify. Headings
 start at `#` so the comment keeps a usable outline on every provider.
 A finding's reference is stable: correcting, withdrawing or re-sorting findings
 never renumbers it. An inconclusive review says so prominently, and a review
@@ -111,9 +112,11 @@ the model's text:
 - An unset threshold is ignored entirely, so you can enforce only the severities
   that matter to you (for example, only `BLOCKER`).
 
-The model cannot state an approval decision of its own, and the severity meaning
-it classifies against lives in the `review-upsert-finding` tool schema, so it is
-part of the tool contract rather than a free-text prompt. If the formal
+The model cannot state an approval decision of its own. The meaning of each
+severity level (must be fixed before merging / should be addressed / optional)
+lives in the `review-upsert-finding` tool schema, so it is part of the tool
+contract rather than a free-text prompt; which kinds of problems belong in which
+level, and which are worth reporting at all, is up to the review prompt. If the formal
 submission is rejected by the Git provider, the bot falls back to posting the
 same review as a plain comment, so the findings are never lost.
 
@@ -121,8 +124,19 @@ same review as a plain comment, so the findings are never lost.
 
 The bot's role description is the operator-editable **Review-Agent
 System-Prompt** under **System settings → System prompts**. Edit it to steer the
-review; the mechanics of *how* the bot explores are handled by the software and
-are not part of this prompt, so editing it can't break anything.
+review; the mechanics of *how* the bot explores and records the review are
+handled by the software and are not part of this prompt, so editing it can't
+break anything.
+
+The role description decides the content and size of the review: how long the
+assessment is, how detailed a finding is, whether code is quoted or suggested,
+which problems are worth reporting and how they are classified, and whether the
+coverage section is filled. The built-in protocol only says what each field is
+for and defers to the role description; where the role description says
+nothing, the bot keeps the review concise. The seeded role description spells
+out a detailed review (a multi-paragraph assessment for substantial changes,
+code quotes and code suggestions, severity examples and a coverage statement) —
+shorten those lines to get shorter reviews.
 
 ## Enabling it
 
