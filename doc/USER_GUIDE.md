@@ -197,7 +197,7 @@ Every AI integration has a **Parallel worker limit** that controls how many of i
 - **0** (default) — unlimited parallel execution. Jobs start immediately, exactly as before.
 - **1–20** — at most that many jobs run concurrently for the integration. Once the limit is reached, further jobs are **not dropped**: they stay queued and start as soon as a running job finishes.
 
-The value is validated when the integration is saved — the form and the server both accept only `0`–20. A job that is waiting for a free slot is not reported as running: its run row is created once the slot becomes available.
+The value is validated when the integration is saved — the form and the server both accept only `0`–20. A job that is waiting for a free slot is not reported as running: it appears as **Queued** on the [Workflow runs page](#workflow-runs) until it gets a slot. Its pull request run, audit events and outgoing webhooks start only once the slot becomes available.
 
 The limit is applied per AI integration, so a busy integration never holds back jobs that use a different one, and every bot's jobs are bounded by the limit of the AI integration it is configured with. It is intended for self-hosted or resource-constrained providers (for example a local vLLM or llama.cpp backend) that become unstable or slow when several reviews run against them at once. The counter lives in the running application, so in a multi-instance deployment the limit applies per instance rather than globally.
 
@@ -343,9 +343,11 @@ The Workflow runs page (`/workflow-runs`) shows what the bot did with the AI: on
 
 ### Run list
 
-Each run shows its **state** (Succeeded, Error or Running), its **workflow type**, the **bot**, what **triggered** it (the repository and a link to the pull request or issue in the Git provider), when it **started**, its **duration**, the number of **rounds**, its **tool calls** (with the number that failed) and its **tokens in / out**. Runs are sorted by start, newest first; click **Started** to reverse the order. **Rows per page** and the page links work as elsewhere in the app.
+Each run shows its **state** (Succeeded, Error, Running or Queued), its **workflow type**, the **bot**, what **triggered** it (the repository and a link to the pull request or issue in the Git provider), when it **started**, its **duration**, the number of **rounds**, its **tool calls** (with the number that failed) and its **tokens in / out**. Runs are sorted by start, newest first; click **Started** to reverse the order. **Rows per page** and the page links work as elsewhere in the app.
 
 <img src="screenshots/workflow-runs/run-list.png" alt="Workflow runs — filters and a run expanded to its rounds" width="700"/>
+
+A run is **Queued** while it waits for a free slot of its AI integration's [parallel worker limit](#parallel-worker-limit). It has no rounds and no duration yet; once it gets a slot it becomes Running, and its details show how long it was **queued for**. That time is not part of the run's duration. Runs that get a slot right away never show as Queued.
 
 Two warnings are shown next to the state:
 
@@ -378,7 +380,7 @@ Raw payload capture is **disabled by default** because the payloads can be large
 
 ### Export and clearing
 
-**Export as JSON** downloads the runs matching the current filters, each with its AI interactions and tool calls (without raw payloads). **Clear all** (a confirmation dialog is shown) removes every finished run with its interactions and tool calls; runs that are still running are kept.
+**Export as JSON** downloads the runs matching the current filters, each with its AI interactions and tool calls (without raw payloads). **Clear all** (a confirmation dialog is shown) removes every finished run with its interactions and tool calls; runs that are still queued or running are kept.
 
 Runs recorded before this page existed (from the former usage and error logs) appear as runs of type **Legacy**, one per pull request or issue. Such a run can cover several workflows.
 

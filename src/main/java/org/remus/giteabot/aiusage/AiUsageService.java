@@ -149,10 +149,44 @@ public class AiUsageService implements AuditRun.Sink {
         }
     }
 
-    private void ensurePersisted(AuditRun run) {
-        if (run.isPersisted()) {
+    /**
+     * The open run has to wait for a free slot of its AI integration (parallel worker limit): it is
+     * stored as {@link RunStatus#QUEUED} now, so the wait is visible before its first AI call.
+     */
+    public void runQueued() {
+        AuditRun run = AiAuditContext.currentRun();
+        if (run == null || run.isPersisted()) {
             return;
         }
+        try {
+            Instant now = Instant.now();
+            persist(run, RunStatus.QUEUED, now, now);
+        } catch (Exception e) {
+            log.warn("Failed to persist a queued workflow run: {}", e.getMessage());
+        }
+    }
+
+    /** The open run got its AI integration's slot after waiting: a queued run is running from now on. */
+    public void runAdmitted() {
+        AuditRun run = AiAuditContext.currentRun();
+        if (run == null || !run.isPersisted()) {
+            return;
+        }
+        try {
+            runRepository.admit(run.getRunId(), Instant.now());
+        } catch (Exception e) {
+            log.warn("Failed to persist the start of queued workflow run {}: {}", run.getRunId(), e.getMessage());
+        }
+    }
+
+    private void ensurePersisted(AuditRun run) {
+        if (!run.isPersisted()) {
+            persist(run, RunStatus.RUNNING, run.getAttemptStartedAt(), null);
+        }
+    }
+
+    /** Stores the run's row; {@code queuedAt} is {@code null} for a run that never waited. */
+    private void persist(AuditRun run, RunStatus state, Instant startedAt, Instant queuedAt) {
         AuditTrigger trigger = run.getTrigger();
         WorkflowRun entity = new WorkflowRun();
         entity.setWorkflowType(run.getWorkflowType());
@@ -164,8 +198,9 @@ public class AiUsageService implements AuditRun.Sink {
         entity.setRepoName(trigger.repoName());
         entity.setTriggerKind(trigger.triggerKind());
         entity.setTriggerNumber(trigger.triggerNumber());
-        entity.setState(RunStatus.RUNNING);
-        entity.setStartedAt(run.getAttemptStartedAt());
+        entity.setState(state);
+        entity.setStartedAt(startedAt);
+        entity.setQueuedAt(queuedAt);
         run.attach(runRepository.save(entity).getId(), this);
     }
 
@@ -208,14 +243,14 @@ public class AiUsageService implements AuditRun.Sink {
     }
 
     /**
-     * Runs and interactions still marked running belong to a previous process that stopped
+     * Runs and interactions still marked queued or running belong to a previous process that stopped
      * before finishing them; they will never finish.
      */
     @EventListener(ApplicationReadyEvent.class)
     public void failInterruptedRuns() {
         try {
             int interactions = interactionRepository.failAllRunning(INTERRUPTED_MESSAGE);
-            int runs = runRepository.failAllRunning(Instant.now(), INTERRUPTED_MESSAGE);
+            int runs = runRepository.failAllIn(RunStatus.ACTIVE, Instant.now(), INTERRUPTED_MESSAGE);
             if (runs > 0 || interactions > 0) {
                 log.info("Marked {} workflow run(s) and {} AI interaction(s) interrupted by the restart as failed",
                         runs, interactions);
@@ -227,12 +262,12 @@ public class AiUsageService implements AuditRun.Sink {
 
     // ------------------------------------------------------------------ housekeeping and totals
 
-    /** Removes every finished run with its interactions and tool calls. Running runs are kept. */
+    /** Removes every finished run with its interactions and tool calls. Queued and running runs are kept. */
     @Transactional
     public void clearUsage() {
-        toolCallRepository.deleteAllOfFinishedRuns();
-        interactionRepository.deleteAllOfFinishedRuns();
-        runRepository.deleteAllFinished();
+        toolCallRepository.deleteAllOfRunsIn(RunStatus.FINISHED);
+        interactionRepository.deleteAllOfRunsIn(RunStatus.FINISHED);
+        runRepository.deleteAllIn(RunStatus.FINISHED);
     }
 
     /**

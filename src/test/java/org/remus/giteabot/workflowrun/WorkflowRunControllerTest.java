@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -97,6 +98,36 @@ class WorkflowRunControllerTest {
                 .andExpect(content().string(containsString("/workflow-runs/interactions/101")))
                 .andExpect(content().string(containsString("id=\"interactionModal\"")))
                 .andExpect(content().string(containsString("Only runs with failed AI calls")));
+    }
+
+    @Test
+    void queuedRunIsShownWithItsStateAndHowLongRunsWaited() throws Exception {
+        Instant now = STARTED.plusSeconds(20);
+        WorkflowRun queued = run(43L, RunStatus.QUEUED);
+        queued.setQueuedAt(STARTED);
+        queued.setStartedAt(STARTED);
+        WorkflowRun waited = run(44L, RunStatus.SUCCEEDED);
+        waited.setQueuedAt(STARTED);
+        waited.setStartedAt(STARTED.plusSeconds(12));
+        waited.setEndedAt(STARTED.plusSeconds(15));
+        RunView queuedView = RunView.of(queued, List.of(), null, now);
+        RunView waitedView = RunView.of(waited, List.of(), null, now);
+
+        // A queued run has not started: no duration yet, and its wait is the time so far.
+        assertEquals(0, queuedView.durationMs());
+        assertEquals(20_000, queuedView.queuedMs());
+        // A run that waited: the duration excludes the 12 s it was queued.
+        assertEquals(3_000, waitedView.durationMs());
+        assertEquals(12_000, waitedView.queuedMs());
+        assertEquals(0, reviewRun().queuedMs());
+
+        stubPage(List.of(queuedView, waitedView), false);
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("bi-clock")))
+                .andExpect(content().string(containsString("Queued for")))
+                .andExpect(content().string(containsString("data-duration-ms=\"12000\"")))
+                .andExpect(content().string(containsString("state=QUEUED")));
     }
 
     @Test
@@ -295,10 +326,19 @@ class WorkflowRunControllerTest {
         counts.put(RunStatus.SUCCEEDED, (long) runs.size());
         counts.put(RunStatus.ERROR, 0L);
         counts.put(RunStatus.RUNNING, 0L);
+        counts.put(RunStatus.QUEUED, 0L);
         when(queryService.countByState(any())).thenReturn(counts);
         when(queryService.filterOptions()).thenReturn(new FilterOptions(List.of("owner/repo"),
                 List.of("agentic-review"), List.of(new BotOption(1L, "Default Bot"))));
         when(queryService.rawPayloadsEnabled()).thenReturn(rawPayloads);
+    }
+
+    private static WorkflowRun run(long id, RunStatus state) {
+        WorkflowRun run = new WorkflowRun();
+        run.setId(id);
+        run.setWorkflowType("review");
+        run.setState(state);
+        return run;
     }
 
     private static RunView reviewRun() {

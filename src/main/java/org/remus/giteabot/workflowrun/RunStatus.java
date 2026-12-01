@@ -1,9 +1,19 @@
 package org.remus.giteabot.workflowrun;
 
+import java.util.Set;
+
 /** Status of a {@link WorkflowRun} and of each of its AI interactions. */
 public enum RunStatus {
+    /** Waiting for a free slot of its AI integration (parallel worker limit); runs only. */
+    QUEUED,
     /** Still in progress. */
     RUNNING,
     SUCCEEDED,
-    ERROR
+    ERROR;
+
+    /** A run in one of these states is still in progress. */
+    public static final Set<RunStatus> ACTIVE = Set.of(QUEUED, RUNNING);
+
+    /** A run in one of these states has ended. */
+    public static final Set<RunStatus> FINISHED = Set.of(SUCCEEDED, ERROR);
 }

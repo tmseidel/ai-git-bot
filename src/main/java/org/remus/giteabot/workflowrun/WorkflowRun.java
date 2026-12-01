@@ -69,9 +69,16 @@ public class WorkflowRun {
     @Column(name = "error_message", length = 2000)
     private String errorMessage;
 
-    /** Start of the run's first AI interaction. */
+    /**
+     * When the run started: its first AI interaction, or the moment it got its AI integration's
+     * slot after waiting. While the run is {@link RunStatus#QUEUED}, when the wait began.
+     */
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;
+
+    /** When the run began to wait for a slot of its AI integration; {@code null} if it never waited. */
+    @Column(name = "queued_at")
+    private Instant queuedAt;
 
     @Column(name = "ended_at")
     private Instant endedAt;

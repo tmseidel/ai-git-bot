@@ -12,7 +12,9 @@ import java.util.function.ToLongFunction;
  * @param rounds     distinct round numbers; a retried round counts once
  * @param modelTimeMs sum of the provider request durations
  * @param toolTimeMs sum of the tool call durations
- * @param durationMs end minus start; for a running run, the time so far
+ * @param durationMs end minus start; for a running run, the time so far; 0 while the run is queued
+ * @param queuedMs   how long the run waited for a slot of its AI integration (parallel worker limit):
+ *                   the time so far while it is queued; 0 if it never waited
  * @param triggerUrl the pull request or issue in the Git provider, or {@code null}
  */
 public record RunView(WorkflowRun run,
@@ -27,11 +29,13 @@ public record RunView(WorkflowRun run,
                       long failedToolCalls,
                       long toolTimeMs,
                       long durationMs,
+                      long queuedMs,
                       boolean outputTruncated,
                       String triggerUrl) {
 
     /** The run with its attempts (in round and attempt order) and the totals summed from them. */
     public static RunView of(WorkflowRun run, List<AttemptView> attempts, String triggerUrl, Instant now) {
+        boolean queued = run.getState() == RunStatus.QUEUED;
         Instant end = run.getEndedAt() != null ? run.getEndedAt() : now;
         return new RunView(run, attempts,
                 attempts.stream().map(attempt -> attempt.row().roundNumber()).distinct().count(),
@@ -43,9 +47,14 @@ public record RunView(WorkflowRun run,
                 sum(attempts, AttemptView::toolCalls),
                 sum(attempts, AttemptView::failedToolCalls),
                 sum(attempts, AttemptView::toolTimeMs),
-                Math.max(0, Duration.between(run.getStartedAt(), end).toMillis()),
+                queued ? 0 : elapsedMs(run.getStartedAt(), end),
+                run.getQueuedAt() == null ? 0 : elapsedMs(run.getQueuedAt(), queued ? now : run.getStartedAt()),
                 attempts.stream().anyMatch(AttemptView::isTruncated),
                 triggerUrl);
+    }
+
+    private static long elapsedMs(Instant from, Instant to) {
+        return Math.max(0, Duration.between(from, to).toMillis());
     }
 
     private static long sum(List<AttemptView> attempts, ToLongFunction<AttemptView> value) {
