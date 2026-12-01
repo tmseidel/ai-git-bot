@@ -130,9 +130,9 @@ public class WriterAgentService {
             return;
         }
 
-        Optional<AgentSession> existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber);
-        if (existingSession.isPresent()) {
-            if (existingSession.get().getSessionType() != AgentSession.AgentSessionType.WRITER) {
+        AgentSession existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber).orElse(null);
+        if (existingSession != null) {
+            if (existingSession.getSessionType() != AgentSession.AgentSessionType.WRITER) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
                         "🤖 **AI Technical Writer**: A coding-agent session already exists for this issue. "
                                 + "Please clone the issue if you want the writer agent to draft a separate improved issue.");

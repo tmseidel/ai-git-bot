@@ -38,7 +38,6 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -229,7 +228,7 @@ public class ConfigExchangeRegistry {
                 null));
 
         this.tables = List.copyOf(declared);
-        this.lookups = buildLookups(declared);
+        this.lookups = Map.copyOf(buildLookups(declared));
     }
 
     /** Tables in import order. */
@@ -239,7 +238,7 @@ public class ConfigExchangeRegistry {
 
     /** Name lookup per entity type, used to resolve {@code @ManyToOne} references. */
     public Map<Class<?>, Function<String, Optional<Object>>> lookups() {
-        return Collections.unmodifiableMap(lookups);
+        return lookups;
     }
 
     @SuppressWarnings("unchecked")

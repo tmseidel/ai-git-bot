@@ -1,7 +1,5 @@
 package org.remus.giteabot.admin;
 
-import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -11,6 +9,7 @@ import java.sql.Statement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.remus.giteabot.database.H2Migrations.migrateTo;
 
 /**
  * Migration gate for the {@code ai_integrations.parallel_worker_limit} column:
@@ -26,22 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class AiIntegrationParallelWorkerLimitMigrationTest {
 
-    private static final String LOCATIONS = "filesystem:src/main/resources/db/migration/h2";
-
-    private static Flyway flyway(String url, Integer target) {
-        FluentConfiguration configuration = Flyway.configure()
-                .dataSource(url, "sa", "")
-                .locations(LOCATIONS);
-        if (target != null) {
-            configuration = configuration.target(target.toString());
-        }
-        return configuration.load();
-    }
-
     @Test
     void migrationAssignsZeroToExistingIntegrations() throws Exception {
         String url = "jdbc:h2:mem:ai-parallel-limit-upgrade;DB_CLOSE_DELAY=-1";
-        flyway(url, 54).migrate();
+        migrateTo(url, "54");
 
         try (Connection connection = DriverManager.getConnection(url, "sa", "");
              Statement statement = connection.createStatement()) {
@@ -51,7 +38,7 @@ class AiIntegrationParallelWorkerLimitMigrationTest {
                     + "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
         }
 
-        flyway(url, 55).migrate();
+        migrateTo(url, "55");
 
         try (Connection connection = DriverManager.getConnection(url, "sa", "");
              Statement statement = connection.createStatement();
@@ -65,7 +52,7 @@ class AiIntegrationParallelWorkerLimitMigrationTest {
     @Test
     void columnIsNotNullableAfterTheMigration() throws Exception {
         String url = "jdbc:h2:mem:ai-parallel-limit-schema;DB_CLOSE_DELAY=-1";
-        flyway(url, null).migrate();
+        migrateTo(url, null);
 
         try (Connection connection = DriverManager.getConnection(url, "sa", "");
              Statement statement = connection.createStatement();

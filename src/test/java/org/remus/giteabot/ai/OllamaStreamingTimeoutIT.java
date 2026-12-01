@@ -1,35 +1,23 @@
 package org.remus.giteabot.ai;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
-import org.apache.hc.client5.http.config.RequestConfig;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.remus.giteabot.ai.ollama.OllamaClient;
-import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestClient;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.InetSocketAddress;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.remus.giteabot.ai.StubHttpServer.drain;
 
 /**
  * Integration test for the streaming read-timeout behaviour of
  * {@link OllamaClient}. It drives the real client (not a mock) against a JDK
- * {@link HttpServer} stub with a real Apache-HttpComponents read timeout of 2s,
+ * HTTP server stub ({@link StubHttpServer}) with a real Apache-HttpComponents read timeout of 2s,
  * mirroring how {@code spring.http.clients.read-timeout} is applied to the
  * production client (Boot 4 {@code HttpClientSettings} → HC5 {@code setResponseTimeout}).
  *
@@ -50,44 +38,15 @@ class OllamaStreamingTimeoutIT {
 
     private static final long READ_TIMEOUT_MS = 2000;
 
-    private HttpServer server;
-
-    @BeforeEach
-    void setUp() throws IOException {
-        server = HttpServer.create(new InetSocketAddress(0), 0);
-        server.setExecutor(Executors.newCachedThreadPool());
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (server != null) {
-            server.stop(0);
-        }
-    }
+    @RegisterExtension
+    final StubHttpServer server = new StubHttpServer();
 
     // -----------------------------------------------------------------
     // helpers
     // -----------------------------------------------------------------
 
     private OllamaClient client() {
-        RequestConfig cfg = RequestConfig.custom()
-                .setConnectTimeout(2, TimeUnit.SECONDS)
-                .setConnectionRequestTimeout(2, TimeUnit.SECONDS)
-                .setResponseTimeout(READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                .build();
-        CloseableHttpClient hc = HttpClients.custom().setDefaultRequestConfig(cfg).build();
-        RestClient restClient = RestClient.builder()
-                .baseUrl("http://localhost:" + server.getAddress().getPort())
-                .requestFactory(new HttpComponentsClientHttpRequestFactory(hc))
-                .defaultHeader("Content-Type", "application/json")
-                .build();
-        return new OllamaClient(restClient, "test-model", 128, true);
-    }
-
-    private static void drain(HttpExchange exchange) throws IOException {
-        try (InputStream in = exchange.getRequestBody()) {
-            in.readAllBytes();
-        }
+        return new OllamaClient(server.restClient(READ_TIMEOUT_MS), "test-model", 128, true);
     }
 
     // -----------------------------------------------------------------

@@ -2,6 +2,7 @@ package org.remus.giteabot.gitea;
 
 import org.remus.giteabot.repository.model.RepositoryUser;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -19,14 +20,18 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
@@ -36,17 +41,23 @@ class GiteaApiClientTest {
 
     private static final String BASE_URL = "https://gitea.example.com";
 
+    private MockRestServiceServer server;
+    private GiteaApiClient client;
+
+    @BeforeEach
+    void setUp() {
+        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
+        server = MockRestServiceServer.bindTo(builder).build();
+        client = new GiteaApiClient(builder.build());
+    }
+
     @Test
     void implementsRepositoryApiClient() {
-        GiteaApiClient client = new GiteaApiClient(null);
-        assertInstanceOf(RepositoryApiClient.class, client);
+        assertInstanceOf(RepositoryApiClient.class, new GiteaApiClient(null));
     }
 
     @Test
     void managedSsh_detectsEndpointAndRegistersWritableUserKey() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
         server.expect(requestTo(BASE_URL + "/api/v1/repos/search?limit=1&private=true"))
                 .andRespond(withSuccess("{\"data\":[{\"ssh_url\":\"ssh://git@gitea.example.com:2222/owner/repo.git\"}]}",
                         MediaType.APPLICATION_JSON));
@@ -71,9 +82,6 @@ class GiteaApiClientTest {
     @ValueSource(strings = {"{}", "{\"data\":[]}", "{\"data\":[{\"ssh_url\":\"git@-evil:repo.git\"}]}",
             "{\"data\":[{\"ssh_url\":\"https://host/repo.git\"}]}"})
     void managedSsh_rejectsMissingOrUnsafeEndpoint(String response) {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
         server.expect(requestTo(BASE_URL + "/api/v1/repos/search?limit=1&private=true"))
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
         assertThrows(IllegalStateException.class, client::getAnySshCloneUrl);
@@ -83,9 +91,6 @@ class GiteaApiClientTest {
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"id\":0}", "{\"id\":-1}", "{\"id\":\"42\"}"})
     void managedSsh_rejectsMissingOrInvalidRegistrationId(String response) {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
         server.expect(requestTo(BASE_URL + "/api/v1/user/keys"))
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
         assertThrows(IllegalStateException.class, () -> client.createSshKey("title", "public"));
@@ -94,9 +99,6 @@ class GiteaApiClientTest {
 
     @Test
     void managedSsh_titleRecoveryReadsAllPagesEvenWhenServerLimitsPageSize() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
         server.expect(requestTo(BASE_URL + "/api/v1/user/keys?page=1&limit=50"))
                 .andRespond(withSuccess("[{\"id\":1,\"title\":\"unrelated\"}]", MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE_URL + "/api/v1/user/keys?page=2&limit=50"))
@@ -110,9 +112,6 @@ class GiteaApiClientTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "null", "[{\"title\":\"key\"}]", "[{\"id\":42}]"})
     void managedSsh_ambiguousKeyListIsNotTreatedAsAbsent(String response) {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
         server.expect(requestTo(BASE_URL + "/api/v1/user/keys?page=1&limit=50"))
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
         assertThrows(IllegalStateException.class, client::getSshKeyIds);
@@ -121,10 +120,6 @@ class GiteaApiClientTest {
 
     @Test
     void getPullRequestHead_resolvesForkRepositoryAndBranch() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/base/project/pulls/7"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -144,10 +139,6 @@ class GiteaApiClientTest {
 
     @Test
     void getPullRequestHead_rejectsBranchMismatch() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/base/project/pulls/7"))
                 .andRespond(withSuccess("""
                         {"head":{"ref":"feature/source","sha":"abc123","repo":{
@@ -163,10 +154,6 @@ class GiteaApiClientTest {
 
     @Test
     void getPullRequestHead_rejectsMissingSourceRepository() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/base/project/pulls/7"))
                 .andRespond(withSuccess("{" + "\"head\":{\"ref\":\"main\",\"sha\":\"abc123\"}}",
                         MediaType.APPLICATION_JSON));
@@ -178,10 +165,6 @@ class GiteaApiClientTest {
 
     @Test
     void getRepositoryTree_mapsBlobAndTreeEntries() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/base/project/git/trees/main?recursive=true"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -200,10 +183,6 @@ class GiteaApiClientTest {
 
     @Test
     void getPullRequestCommits_mapsShaAndNestedMessage() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/base/project/pulls/7/commits"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -221,10 +200,6 @@ class GiteaApiClientTest {
     void getReviewComments_readsNumericIdIntoCommentId() {
         // The id arrives as a bare number; NumericCommentId must be built from it directly
         // rather than expecting a nested {"id": ...} object.
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/base/project/pulls/7/reviews/3/comments"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -243,10 +218,6 @@ class GiteaApiClientTest {
 
     @Test
     void getPullRequestDetails_mapsTitleBodyAndHead() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/base/project/pulls/7"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -265,10 +236,6 @@ class GiteaApiClientTest {
 
     @Test
     void getSshRepositoryRemote_usesRepositorySshUrl() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"ssh_url\":\"git@gitea.example.com:owner/repo.git\"}",
@@ -281,10 +248,6 @@ class GiteaApiClientTest {
 
     @Test
     void getSshRepositoryRemote_acceptsMatchingSshUrlWithCustomPort() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo"))
                 .andRespond(withSuccess(
                         "{\"ssh_url\":\"ssh://git@gitea.example.com:2222/owner/repo.git\"}",
@@ -306,10 +269,6 @@ class GiteaApiClientTest {
             "git@[host]suffix:owner/repo.git"
     })
     void getSshRepositoryRemote_rejectsNonSshApiValues(String sshUrl) {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo"))
                 .andRespond(withSuccess("{\"ssh_url\":\"" + sshUrl + "\"}", MediaType.APPLICATION_JSON));
 
@@ -324,10 +283,6 @@ class GiteaApiClientTest {
             "ssh://git@gitea.example.com:2222/owner/repo.git"
     })
     void getSshRepositoryRemote_rejectsCanonicalKnownHostsEndpointMismatch(String sshUrl) {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo"))
                 .andRespond(withSuccess("{\"ssh_url\":\"" + sshUrl + "\"}", MediaType.APPLICATION_JSON));
 
@@ -342,10 +297,6 @@ class GiteaApiClientTest {
             "*.example.com ssh-ed25519 host-key"
     })
     void getSshRepositoryRemote_preservesManualKnownHostsCompatibility(String knownHosts) {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo"))
                 .andRespond(withSuccess(
                         "{\"ssh_url\":\"git@other.example.com:owner/repo.git\"}",
@@ -358,10 +309,6 @@ class GiteaApiClientTest {
 
     @Test
     void getIssueComments_fetchesIssueCommentsWithLimit() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo(
                         "https://gitea.example.com/api/v1/repos/owner/repo/issues/42/comments?limit=50"))
                 .andExpect(method(HttpMethod.GET))
@@ -377,10 +324,6 @@ class GiteaApiClientTest {
 
     @Test
     void postReview_approve_submitsSingleReviewWithBodyAndEvent() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/pulls/7/reviews"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -395,10 +338,6 @@ class GiteaApiClientTest {
 
     @Test
     void postReview_none_submitsSingleCommentReview() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/pulls/7/reviews"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.body").value("Just a comment"))
@@ -412,10 +351,6 @@ class GiteaApiClientTest {
 
     @Test
     void assignIssue_patchesAssigneesAndVerifiesAssignment() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/42"))
                 .andExpect(method(HttpMethod.PATCH))
                 .andExpect(jsonPath("$.assignees[0]").value("alice"))
@@ -432,10 +367,6 @@ class GiteaApiClientTest {
 
     @Test
     void assignIssue_throwsWhenGiteaSilentlyDropsAssignee() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/42"))
                 .andExpect(method(HttpMethod.PATCH))
                 .andRespond(withSuccess());
@@ -451,10 +382,6 @@ class GiteaApiClientTest {
 
     @Test
     void addPullRequestReaction_postsEyesReactionToThePullRequest() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/42/reactions"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.content").value("eyes"))
@@ -467,10 +394,6 @@ class GiteaApiClientTest {
 
     @Test
     void addIssueReaction_postsEyesReactionToTheIssue() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GiteaApiClient client = new GiteaApiClient(builder.build());
-
         server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/12/reactions"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.content").value("eyes"))
@@ -483,16 +406,74 @@ class GiteaApiClientTest {
 
     @Test
     void getAuthenticatedUser_readsLoginFullNameAndEmail() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(BASE_URL + "/api/v1/user"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"id\":17,\"login\":\"ai_bot\",\"full_name\":\"AI Bot\","
                         + "\"email\":\"bot@example.com\"}", MediaType.APPLICATION_JSON));
 
-        RepositoryUser user = new GiteaApiClient(builder.build()).getAuthenticatedUser("owner");
+        RepositoryUser user = client.getAuthenticatedUser("owner");
 
         assertEquals(new RepositoryUser("17", "ai_bot", "AI Bot", "bot@example.com"), user);
+        server.verify();
+    }
+
+    // ---- attachPullRequestArtifact: native upload as an issue asset ----
+
+    @Test
+    void attachPullRequestArtifact_inlineableText_doesNotCallAssetsEndpoint() {
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/5/comments"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.body").value(allOf(
+                        containsString("**out.log**"),
+                        containsString("ok"),
+                        containsString("```"))))
+                .andRespond(withSuccess());
+
+        client.attachPullRequestArtifact("owner", "repo", 5L,
+                "out.log", "text/plain",
+                "ok\n".getBytes(StandardCharsets.UTF_8));
+
+        server.verify();
+    }
+
+    @Test
+    void attachPullRequestArtifact_largeBinary_uploadsAndLinks() {
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/5/assets"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andRespond(withSuccess(
+                        "{\"id\":1,\"name\":\"trace.zip\",\"size\":65536,"
+                                + "\"uuid\":\"abc-123\","
+                                + "\"browser_download_url\":\"https://gitea.example.com/attachments/abc-123\"}",
+                        MediaType.APPLICATION_JSON));
+
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/5/comments"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.body").value(allOf(
+                        containsString("**trace.zip**"),
+                        containsString("https://gitea.example.com/attachments/abc-123"))))
+                .andRespond(withSuccess());
+
+        byte[] payload = new byte[64 * 1024];
+        client.attachPullRequestArtifact("owner", "repo", 5L, "trace.zip", "application/zip", payload);
+
+        server.verify();
+    }
+
+    @Test
+    void attachPullRequestArtifact_uploadFailure_fallsBackToSummaryComment() {
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/5/assets"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withServerError());
+
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/5/comments"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.body").value(containsString("SHA-256:")))
+                .andRespond(withSuccess());
+
+        client.attachPullRequestArtifact("owner", "repo", 5L,
+                "trace.zip", "application/zip", new byte[64 * 1024]);
+
         server.verify();
     }
 }

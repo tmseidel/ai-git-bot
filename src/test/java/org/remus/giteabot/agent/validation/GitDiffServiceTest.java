@@ -3,13 +3,11 @@ package org.remus.giteabot.agent.validation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.remus.giteabot.repository.model.RepositoryUser;
-import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.model.HttpCredentials;
+import org.remus.giteabot.repository.model.RepositoryUser;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
@@ -154,16 +152,7 @@ class GitDiffServiceTest {
         return git("rev-parse", "HEAD").trim();
     }
 
-    private String git(String... args) throws Exception {
-        String[] command = new String[args.length + 1];
-        command[0] = "git";
-        System.arraycopy(args, 0, command, 1, args.length);
-        Process process = new ProcessBuilder(command)
-                .directory(origin.toFile())
-                .redirectErrorStream(true)
-                .start();
-        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        assertThat(process.waitFor()).as(output).isZero();
-        return output;
+    private String git(String... args) throws IOException {
+        return TestGit.run(origin, args);
     }
 }

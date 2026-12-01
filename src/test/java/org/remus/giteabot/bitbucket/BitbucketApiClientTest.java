@@ -1,33 +1,39 @@
 package org.remus.giteabot.bitbucket;
 
-import org.remus.giteabot.repository.model.RepositoryUser;
-import org.springframework.http.HttpStatus;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
-
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.WorkflowDispatchRequest;
+import org.remus.giteabot.repository.WorkflowRunStatus;
 import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
 import org.remus.giteabot.repository.model.PullRequestState;
-import org.remus.giteabot.repository.WorkflowDispatchRequest;
-import org.remus.giteabot.repository.WorkflowRunStatus;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
+import org.remus.giteabot.repository.model.RepositoryUser;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
@@ -38,25 +44,29 @@ class BitbucketApiClientTest {
 
     private static final String CLONE_URL = "https://bitbucket.org";
 
+    private MockRestServiceServer server;
+    private BitbucketApiClient client;
+
+    @BeforeEach
+    void setUp() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
+        server = MockRestServiceServer.bindTo(builder).build();
+        client = new BitbucketApiClient(builder.build(), CLONE_URL);
+    }
+
     @Test
     void implementsRepositoryApiClient() {
-        BitbucketApiClient client = new BitbucketApiClient(null, CLONE_URL);
-        assertInstanceOf(RepositoryApiClient.class, client);
+        assertInstanceOf(RepositoryApiClient.class, new BitbucketApiClient(null, CLONE_URL));
     }
 
     @Test
     void addReaction_noOp() {
         // Bitbucket doesn't support reactions; verify no exception is thrown
-        BitbucketApiClient client = new BitbucketApiClient(null, CLONE_URL);
         assertDoesNotThrow(() -> client.addReaction("workspace", "repo", CommentId.NumericCommentId.of(1L), "+1"));
     }
 
     @Test
     void getRepositoryTree_mapsCommitFileAndDirectoryEntries() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        BitbucketApiClient client = new BitbucketApiClient(builder.build(), CLONE_URL);
-
         server.expect(requestTo(
                         "https://api.bitbucket.org/2.0/repositories/workspace/repo/src/main/?max_depth=100&pagelen=100"))
                 .andExpect(method(HttpMethod.GET))
@@ -76,10 +86,6 @@ class BitbucketApiClientTest {
 
     @Test
     void getPullRequestCommits_mapsHashAndMessage() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        BitbucketApiClient client = new BitbucketApiClient(builder.build(), CLONE_URL);
-
         server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/workspace/repo/pullrequests/7/commits"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -95,9 +101,6 @@ class BitbucketApiClientTest {
 
     @Test
     void getPullRequestDetails_expandsEachCommitInItsOwnRepository() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        BitbucketApiClient client = new BitbucketApiClient(builder.build(), CLONE_URL);
         String headSha = "abc123456789" + "a".repeat(28);
         String baseSha = "def123456789" + "b".repeat(28);
 
@@ -124,9 +127,6 @@ class BitbucketApiClientTest {
             "contributor/fork, abc123456789, 12"})
     void resolveCommitSha_rejectsResponsesThatDoNotConfirmTheRequestedCommit(
             String repository, String prefix, int length) {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        BitbucketApiClient client = new BitbucketApiClient(builder.build(), CLONE_URL);
         expectCommitLookup(server, "contributor/fork", "abc123456789",
                 prefix + "a".repeat(length - prefix.length()), repository);
 
@@ -137,9 +137,6 @@ class BitbucketApiClientTest {
     @ParameterizedTest
     @ValueSource(ints = {302, 400, 403, 404, 429})
     void resolveCommitSha_doesNotUseFailedLookups(int status) {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        BitbucketApiClient client = new BitbucketApiClient(builder.build(), CLONE_URL);
         server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/contributor/fork/commit/abc123456789"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withStatus(HttpStatus.valueOf(status)));
@@ -150,7 +147,6 @@ class BitbucketApiClientTest {
 
     @Test
     void resolveCommitSha_doesNotGuessTheRepositoryOrRequestANonCommitRef() {
-        BitbucketApiClient client = new BitbucketApiClient(null, CLONE_URL);
         assertNull(client.resolveCommitSha(null, "abc123456789"));
         assertNull(client.resolveCommitSha("workspace/..", "abc123456789"));
         assertNull(client.resolveCommitSha("workspace/repo", "main"));
@@ -168,10 +164,6 @@ class BitbucketApiClientTest {
 
     @Test
     void getAuthenticatedUser_rejectsBlankIds() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        BitbucketApiClient client = new BitbucketApiClient(builder.build(), CLONE_URL);
-
         server.expect(requestTo("https://api.bitbucket.org/2.0/user"))
                 .andRespond(withSuccess("""
                         {"uuid":" ","account_id":"","display_name":"AI Bot"}
@@ -183,10 +175,6 @@ class BitbucketApiClientTest {
 
     @Test
     void dispatchWorkflow_postsToPipelinesBelowApiBaseUrl() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        BitbucketApiClient client = new BitbucketApiClient(builder.build(), CLONE_URL);
-
         server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/workspace/repo/pipelines/"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.target.ref_name").value("feature"))
@@ -202,10 +190,6 @@ class BitbucketApiClientTest {
 
     @Test
     void getWorkflowRun_readsPipelineBelowApiBaseUrl() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        BitbucketApiClient client = new BitbucketApiClient(builder.build(), CLONE_URL);
-
         server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/workspace/repo/pipelines/%7Brun-1%7D"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
@@ -220,10 +204,6 @@ class BitbucketApiClientTest {
 
     @Test
     void getIssueComments_fetchesIssueCommentsWithPageLength() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        BitbucketApiClient client = new BitbucketApiClient(builder.build(), CLONE_URL);
-
         server.expect(requestTo(
                         "https://api.bitbucket.org/2.0/repositories/workspace/repo/issues/42/comments?pagelen=50"))
                 .andExpect(method(HttpMethod.GET))
@@ -240,8 +220,6 @@ class BitbucketApiClientTest {
 
     @Test
     void getAuthenticatedUser_usesThePrimaryEmailAsUsername() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo("https://api.bitbucket.org/2.0/user"))
                 .andRespond(withSuccess("{\"account_id\":\"557058:abc\",\"nickname\":\"ai-bot\","
                         + "\"display_name\":\"AI Bot\"}", MediaType.APPLICATION_JSON));
@@ -249,42 +227,98 @@ class BitbucketApiClientTest {
                 .andRespond(withSuccess("{\"values\":[{\"email\":\"old@example.com\",\"is_primary\":false},"
                         + "{\"email\":\"bot@example.com\",\"is_primary\":true}]}", MediaType.APPLICATION_JSON));
 
-        RepositoryUser user = new BitbucketApiClient(builder.build(), CLONE_URL).getAuthenticatedUser("owner");
+        RepositoryUser user = client.getAuthenticatedUser("owner");
 
         assertEquals(new RepositoryUser("557058:abc", "bot@example.com", "AI Bot", "bot@example.com"), user);
         server.verify();
     }
 
-    @Test
-    void getAuthenticatedUser_fallsBackWhenTheTokenMayNotReadTheEmail() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    @ParameterizedTest
+    @EnumSource(value = HttpStatus.class, names = {"FORBIDDEN", "SERVICE_UNAVAILABLE"})
+    void getAuthenticatedUser_fallsBackWhenTheEmailCannotBeRead(HttpStatus emailsStatus) {
+        // FORBIDDEN: the token may not read the email; SERVICE_UNAVAILABLE: reading it failed.
         server.expect(requestTo("https://api.bitbucket.org/2.0/user"))
                 .andRespond(withSuccess("{\"account_id\":\"557058:abc\",\"display_name\":\"AI Bot\"}",
                         MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://api.bitbucket.org/2.0/user/emails"))
-                .andRespond(withStatus(HttpStatus.FORBIDDEN));
+                .andRespond(withStatus(emailsStatus));
 
-        RepositoryUser user = new BitbucketApiClient(builder.build(), CLONE_URL).getAuthenticatedUser("owner");
+        RepositoryUser user = client.getAuthenticatedUser("owner");
 
         assertEquals("557058:abc", user.username());
         assertEquals(RepositoryUser.FALLBACK_EMAIL, user.email());
         server.verify();
     }
 
+    // ---- attachPullRequestArtifact: native upload to the repository downloads ----
+
     @Test
-    void getAuthenticatedUser_fallsBackWhenTheEmailCannotBeRead() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.bitbucket.org/2.0");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo("https://api.bitbucket.org/2.0/user"))
-                .andRespond(withSuccess("{\"account_id\":\"557058:abc\",\"display_name\":\"AI Bot\"}",
-                        MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://api.bitbucket.org/2.0/user/emails"))
-                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+    void attachPullRequestArtifact_inlineableText_doesNotCallDownloadsEndpoint() {
+        server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/ws/repo/pullrequests/3/comments"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.content.raw").value(allOf(
+                        containsString("**out.log**"),
+                        containsString("ok"))))
+                .andRespond(withSuccess());
 
-        RepositoryUser user = new BitbucketApiClient(builder.build(), CLONE_URL).getAuthenticatedUser("owner");
+        client.attachPullRequestArtifact("ws", "repo", 3L,
+                "out.log", "text/plain",
+                "ok\n".getBytes(StandardCharsets.UTF_8));
 
-        assertEquals(RepositoryUser.FALLBACK_EMAIL, user.email());
+        server.verify();
+    }
+
+    @Test
+    void attachPullRequestArtifact_largeBinary_uploadsAndLinks() {
+        server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/ws/repo/downloads"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andRespond(withStatus(HttpStatus.CREATED));
+
+        server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/ws/repo/pullrequests/3/comments"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.content.raw").value(allOf(
+                        containsString("**trace.zip**"),
+                        containsString("https://bitbucket.org/ws/repo/downloads/trace.zip"))))
+                .andRespond(withSuccess());
+
+        client.attachPullRequestArtifact("ws", "repo", 3L,
+                "trace.zip", "application/zip", new byte[64 * 1024]);
+
+        server.verify();
+    }
+
+    @Test
+    void attachPullRequestArtifact_uploadFailure_fallsBackToSummaryComment() {
+        server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/ws/repo/downloads"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withServerError());
+
+        server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/ws/repo/pullrequests/3/comments"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.content.raw").value(containsString("SHA-256:")))
+                .andRespond(withSuccess());
+
+        client.attachPullRequestArtifact("ws", "repo", 3L,
+                "trace.zip", "application/zip", new byte[64 * 1024]);
+
+        server.verify();
+    }
+
+    @Test
+    void attachPullRequestArtifact_downloadUrlEncodesSpacesAndSpecialChars() {
+        server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/ws/repo/downloads"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.CREATED));
+        server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/ws/repo/pullrequests/4/comments"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.content.raw").value(
+                        containsString("https://bitbucket.org/ws/repo/downloads/trace%20log.zip")))
+                .andRespond(withSuccess());
+
+        client.attachPullRequestArtifact("ws", "repo", 4L,
+                "trace log.zip", "application/zip", new byte[64 * 1024]);
+
         server.verify();
     }
 }

@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,13 +23,13 @@ public class SecretTemplateParser {
         }
 
         if (value.isBlank()) {
-            return new SecretTemplate(secretSourceRegistry, Collections.singletonList(new Segment.Literal(value)));
+            return new SecretTemplate(secretSourceRegistry, List.of(new Segment.Literal(value)));
         }
 
         Matcher matcher = SECRET_REFERENCE_PATTERN.matcher(value);
 
         if (!matcher.find()) {
-            return new SecretTemplate(secretSourceRegistry, Collections.singletonList(new Segment.Literal(value)));
+            return new SecretTemplate(secretSourceRegistry, List.of(new Segment.Literal(value)));
         }
 
         List<Segment> segments = new ArrayList<>();

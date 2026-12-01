@@ -1,23 +1,23 @@
 package org.remus.giteabot.ai.llamacpp;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.ai.AiMessage;
 import org.remus.giteabot.ai.ChatTurn;
 import org.remus.giteabot.ai.StopReason;
 import org.remus.giteabot.ai.ToolDescriptor;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.remus.giteabot.ai.AiClientFixtures.badRequest;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -29,102 +29,23 @@ class LlamaCppClientTest {
         return new LlamaCppClient(restClient, "qwen2.5-coder-7b-instruct", 4096);
     }
 
-    @Test
-    void isPromptTooLongError_detectsContextLengthError() {
-        LlamaCppClient client = createClient();
-
-        HttpClientErrorException ex = HttpClientErrorException.BadRequest.create(
-                HttpStatusCode.valueOf(400),
-                "Bad Request",
-                HttpHeaders.EMPTY,
-                "{\"error\":\"context length exceeded\"}".getBytes(StandardCharsets.UTF_8),
-                StandardCharsets.UTF_8);
-
-        assertTrue(client.isPromptTooLongError(ex));
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"error\":\"context length exceeded\"}",
+            "{\"error\":\"input is too long\"}",
+            "{\"error\":\"maximum context size reached\"}",
+            "{\"error\":\"token limit exceeded\"}",
+            "{\"error\":\"prompt exceeds model capacity\"}"
+    })
+    void isPromptTooLongError_detectsContextOverflowErrors(String body) {
+        assertTrue(createClient().isPromptTooLongError(badRequest(body)));
     }
 
-    @Test
-    void isPromptTooLongError_detectsTooLongError() {
-        LlamaCppClient client = createClient();
-
-        HttpClientErrorException ex = HttpClientErrorException.BadRequest.create(
-                HttpStatusCode.valueOf(400),
-                "Bad Request",
-                HttpHeaders.EMPTY,
-                "{\"error\":\"input is too long\"}".getBytes(StandardCharsets.UTF_8),
-                StandardCharsets.UTF_8);
-
-        assertTrue(client.isPromptTooLongError(ex));
-    }
-
-    @Test
-    void isPromptTooLongError_detectsMaximumContextError() {
-        LlamaCppClient client = createClient();
-
-        HttpClientErrorException ex = HttpClientErrorException.BadRequest.create(
-                HttpStatusCode.valueOf(400),
-                "Bad Request",
-                HttpHeaders.EMPTY,
-                "{\"error\":\"maximum context size reached\"}".getBytes(StandardCharsets.UTF_8),
-                StandardCharsets.UTF_8);
-
-        assertTrue(client.isPromptTooLongError(ex));
-    }
-
-    @Test
-    void isPromptTooLongError_detectsTokenLimitError() {
-        LlamaCppClient client = createClient();
-
-        HttpClientErrorException ex = HttpClientErrorException.BadRequest.create(
-                HttpStatusCode.valueOf(400),
-                "Bad Request",
-                HttpHeaders.EMPTY,
-                "{\"error\":\"token limit exceeded\"}".getBytes(StandardCharsets.UTF_8),
-                StandardCharsets.UTF_8);
-
-        assertTrue(client.isPromptTooLongError(ex));
-    }
-
-    @Test
-    void isPromptTooLongError_detectsExceedsError() {
-        LlamaCppClient client = createClient();
-
-        HttpClientErrorException ex = HttpClientErrorException.BadRequest.create(
-                HttpStatusCode.valueOf(400),
-                "Bad Request",
-                HttpHeaders.EMPTY,
-                "{\"error\":\"prompt exceeds model capacity\"}".getBytes(StandardCharsets.UTF_8),
-                StandardCharsets.UTF_8);
-
-        assertTrue(client.isPromptTooLongError(ex));
-    }
-
-    @Test
-    void isPromptTooLongError_ignoresUnrelatedErrors() {
-        LlamaCppClient client = createClient();
-
-        HttpClientErrorException ex = HttpClientErrorException.BadRequest.create(
-                HttpStatusCode.valueOf(400),
-                "Bad Request",
-                HttpHeaders.EMPTY,
-                "{\"error\":\"model not found\"}".getBytes(StandardCharsets.UTF_8),
-                StandardCharsets.UTF_8);
-
-        assertFalse(client.isPromptTooLongError(ex));
-    }
-
-    @Test
-    void isPromptTooLongError_handlesNullBody() {
-        LlamaCppClient client = createClient();
-
-        HttpClientErrorException ex = HttpClientErrorException.BadRequest.create(
-                HttpStatusCode.valueOf(400),
-                "Bad Request",
-                HttpHeaders.EMPTY,
-                null,
-                StandardCharsets.UTF_8);
-
-        assertFalse(client.isPromptTooLongError(ex));
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "{\"error\":\"model not found\"}")
+    void isPromptTooLongError_ignoresUnrelatedErrorsAndMissingBody(String body) {
+        assertFalse(createClient().isPromptTooLongError(badRequest(body)));
     }
 
     @Test

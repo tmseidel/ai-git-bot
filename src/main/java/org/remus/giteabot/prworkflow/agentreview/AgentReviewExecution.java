@@ -528,10 +528,10 @@ public class AgentReviewExecution {
     /** A run whose guidance was revoked in flight is cancelled; nothing it produced is published. */
     private static void cancelIfRevoked(LearnedGuidance guidance, String what, Long prNumber) {
         Optional<String> revoked = guidance == null ? Optional.empty() : guidance.revokedReason();
-        if (revoked.isPresent()) {
+        revoked.ifPresent(reason -> {
             throw new GuidanceRevokedException(what + " of PR #" + prNumber
-                    + " cancelled before publication: " + revoked.get(), revoked.get());
-        }
+                    + " cancelled before publication: " + reason, reason);
+        });
     }
 
     /** The learned guidance block goes last, as reference data after the task itself. */

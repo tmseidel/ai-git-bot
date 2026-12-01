@@ -1,12 +1,15 @@
 package org.remus.giteabot.admin;
 
 import org.remus.giteabot.ai.AiProviderType;
-import jakarta.annotation.Nonnull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderRegistry;
 import org.remus.giteabot.ai.ProviderRetryNotifier;
@@ -25,11 +28,10 @@ import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.AnthropicExtendedThinkingProperties;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.client.RestClient;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -49,11 +51,11 @@ class AiClientFactoryTest {
     void setUp() {
         // Create real provider registry with all providers
         AiProviderRegistry providerRegistry = new AiProviderRegistry(List.of(
-                new AnthropicProviderMetadata(builderProvider(), new AnthropicExtendedThinkingProperties()),
-                new OpenAiProviderMetadata(builderProvider(), new org.remus.giteabot.config.OpenAiProperties()),
-                new GoogleAiProviderMetadata(builderProvider()),
-                new OllamaProviderMetadata(builderProvider()),
-                new LlamaCppProviderMetadata(builderProvider())
+                new AnthropicProviderMetadata(TestRestClientBuilders.fresh(), new AnthropicExtendedThinkingProperties()),
+                new OpenAiProviderMetadata(TestRestClientBuilders.fresh(), new org.remus.giteabot.config.OpenAiProperties()),
+                new GoogleAiProviderMetadata(TestRestClientBuilders.fresh()),
+                new OllamaProviderMetadata(TestRestClientBuilders.fresh()),
+                new LlamaCppProviderMetadata(TestRestClientBuilders.fresh())
         ));
         aiClientFactory = new AiClientFactory(aiIntegrationService, providerRegistry, aiUsageService,
                 new AiUsageProperties(), new AiRetryProperties(), noRetryNotifier());
@@ -71,61 +73,40 @@ class AiClientFactoryTest {
         };
     }
 
-    private static ObjectProvider<RestClient.Builder> builderProvider() {
-        return new ObjectProvider<>() {
-            @Override
-            @Nonnull
-            public RestClient.Builder getObject() {
-                return RestClient.builder();
-            }
-        };
-    }
-
-    @Test
-    void getClient_anthropic_createsAnthropicClient() {
-        AiIntegration integration = createIntegration(AiProviderType.ANTHROPIC, "sk-test");
-        when(aiIntegrationService.decryptApiKey(integration)).thenReturn("sk-test");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("providersWithApiKey")
+    void getClient_createsProviderClientWithDecryptedApiKey(AiProviderType providerType, String apiKey,
+                                                             Class<? extends AiClient> expectedClient) {
+        AiIntegration integration = createIntegration(providerType, apiKey);
+        when(aiIntegrationService.decryptApiKey(integration)).thenReturn(apiKey);
 
         AiClient client = aiClientFactory.getClient(integration);
-        assertInstanceOf(AnthropicAiClient.class, unwrap(client));
+        assertInstanceOf(expectedClient, unwrap(client));
     }
 
-    @Test
-    void getClient_openai_createsOpenAiClient() {
-        AiIntegration integration = createIntegration(AiProviderType.OPENAI, "sk-test");
-        when(aiIntegrationService.decryptApiKey(integration)).thenReturn("sk-test");
-
-        AiClient client = aiClientFactory.getClient(integration);
-        assertInstanceOf(OpenAiClient.class, unwrap(client));
+    static Stream<Arguments> providersWithApiKey() {
+        return Stream.of(
+                Arguments.of(AiProviderType.ANTHROPIC, "sk-test", AnthropicAiClient.class),
+                Arguments.of(AiProviderType.OPENAI, "sk-test", OpenAiClient.class),
+                Arguments.of(AiProviderType.GOOGLE, "google-key", GoogleAiClient.class));
     }
 
-    @Test
-    void getClient_google_createsGoogleAiClient() {
-        AiIntegration integration = createIntegration(AiProviderType.GOOGLE, "google-key");
-        when(aiIntegrationService.decryptApiKey(integration)).thenReturn("google-key");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("localProviders")
+    void getClient_localProvider_createsClientWithoutDecryptingApiKey(AiProviderType providerType,
+                                                                       Class<? extends AiClient> expectedClient) {
+        AiIntegration integration = createIntegration(providerType, null);
+        // Local providers don't require an API key, so decryptApiKey should not be called
 
         AiClient client = aiClientFactory.getClient(integration);
-        assertInstanceOf(GoogleAiClient.class, unwrap(client));
-    }
-
-    @Test
-    void getClient_ollama_createsOllamaClient() {
-        AiIntegration integration = createIntegration(AiProviderType.OLLAMA, null);
-        // Ollama doesn't require API key, so decryptApiKey should not be called
-
-        AiClient client = aiClientFactory.getClient(integration);
-        assertInstanceOf(OllamaClient.class, unwrap(client));
+        assertInstanceOf(expectedClient, unwrap(client));
         verify(aiIntegrationService, never()).decryptApiKey(any());
     }
 
-    @Test
-    void getClient_llamacpp_createsLlamaCppClient() {
-        AiIntegration integration = createIntegration(AiProviderType.LLAMACPP, null);
-        // llamacpp doesn't require API key, so decryptApiKey should not be called
-
-        AiClient client = aiClientFactory.getClient(integration);
-        assertInstanceOf(LlamaCppClient.class, unwrap(client));
-        verify(aiIntegrationService, never()).decryptApiKey(any());
+    static Stream<Arguments> localProviders() {
+        return Stream.of(
+                Arguments.of(AiProviderType.OLLAMA, OllamaClient.class),
+                Arguments.of(AiProviderType.LLAMACPP, LlamaCppClient.class));
     }
 
     private static AiClient unwrap(AiClient client) {

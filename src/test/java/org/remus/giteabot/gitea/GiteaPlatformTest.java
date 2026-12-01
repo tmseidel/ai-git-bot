@@ -1,6 +1,8 @@
 package org.remus.giteabot.gitea;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.SshCredentials;
@@ -21,28 +23,17 @@ class GiteaPlatformTest {
                 new HttpCredentials(null, "gitea-token"), null, new GiteaApiClient(null), null, TestPlatforms.USER_TTL);
     }
 
-    @Test
-    void getRepositoryRemote_buildsCompleteHttpUrl() {
+    @ParameterizedTest
+    @ValueSource(strings = {"https://gitea.example.com", "HTTPS://gitea.example.com"})
+    void getRepositoryRemote_buildsCompleteHttpUrlForACaseInsensitiveHttpScheme(String cloneUrl) {
         assertEquals("https://gitea.example.com/owner/repo.git",
-                httpPlatform("https://gitea.example.com").getRepositoryRemote("owner", "repo"));
+                httpPlatform(cloneUrl).getRepositoryRemote("owner", "repo"));
     }
 
-    @Test
-    void getRepositoryRemote_rejectsCredentialBearingHttpBase() {
-        GiteaPlatform platform = httpPlatform("https://user:secret@gitea.example.com");
-
-        assertThrows(IllegalStateException.class, () -> platform.getRepositoryRemote("owner", "repo"));
-    }
-
-    @Test
-    void getRepositoryRemote_acceptsCaseInsensitiveHttpScheme() {
-        assertEquals("https://gitea.example.com/owner/repo.git",
-                httpPlatform("HTTPS://gitea.example.com").getRepositoryRemote("owner", "repo"));
-    }
-
-    @Test
-    void getRepositoryRemote_rejectsUnsupportedScheme() {
-        GiteaPlatform platform = httpPlatform("ftp://gitea.example.com");
+    @ParameterizedTest
+    @ValueSource(strings = {"https://user:secret@gitea.example.com", "ftp://gitea.example.com"})
+    void getRepositoryRemote_rejectsCredentialBearingOrNonHttpBase(String cloneUrl) {
+        GiteaPlatform platform = httpPlatform(cloneUrl);
 
         assertThrows(IllegalStateException.class, () -> platform.getRepositoryRemote("owner", "repo"));
     }

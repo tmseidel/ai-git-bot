@@ -93,11 +93,22 @@ public interface RepositoryApiClient {
 
     /** Returns the positive integral ID from a comment response, or {@code null} if unavailable. */
     static CommentId.NumericCommentId commentId(Map<?, ?> response) {
-        Object id = response == null ? null : response.get("id");
-        if ((id instanceof Integer || id instanceof Long) && ((Number) id).longValue() > 0) {
-            return CommentId.NumericCommentId.of(((Number) id).longValue());
-        }
-        return null;
+        Long id = positiveIntegral(response == null ? null : response.get("id"));
+        return id == null ? null : CommentId.NumericCommentId.of(id);
+    }
+
+    /**
+     * Returns {@code value} as a positive number when a JSON response decoded it as an
+     * {@link Integer} or {@link Long}; {@code null} for anything else (absent, fractional,
+     * textual, zero or negative).
+     */
+    static Long positiveIntegral(Object value) {
+        long number = switch (value) {
+            case Integer i -> i;
+            case Long l -> l;
+            case null, default -> 0L;
+        };
+        return number > 0 ? number : null;
     }
 
     /**

@@ -34,7 +34,6 @@ import org.springframework.web.util.UriUtils;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -745,10 +744,7 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
             T result = request.get();
             return result != null ? result : fallback;
         } catch (Exception e) {
-            Object[] logArgs = Arrays.copyOf(args, args.length + 2);
-            logArgs[args.length] = e.getMessage();
-            logArgs[args.length + 1] = e;
-            log.error("Failed to " + action + ": {}", logArgs);
+            log.error("Failed to {}: {}", action, e.getMessage(), e);
             return fallback;
         }
     }

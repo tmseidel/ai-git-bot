@@ -1,12 +1,12 @@
 package org.remus.giteabot.github;
 
-import lombok.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.repository.RepositoryType;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,16 +16,7 @@ class GitHubProviderMetadataTest {
 
     @BeforeEach
     void setUp() {
-        metadata = new GitHubProviderMetadata(builderProvider());
-    }
-
-    private static ObjectProvider<RestClient.Builder> builderProvider() {
-        return new ObjectProvider<>() {
-            @Override
-            public @NonNull RestClient.Builder getObject() {
-                return RestClient.builder();
-            }
-        };
+        metadata = new GitHubProviderMetadata(TestRestClientBuilders.fresh());
     }
 
     @Test
@@ -33,70 +24,24 @@ class GitHubProviderMetadataTest {
         assertThat(metadata.getProviderType()).isEqualTo(RepositoryType.GITHUB);
     }
 
-    @Test
-    void resolveApiUrl_publicGitHub_convertsToApi() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://github.com");
-        integration.setProviderType(RepositoryType.GITHUB);
-
-        String apiUrl = metadata.resolveApiUrl(integration);
-
-        assertThat(apiUrl).isEqualTo("https://api.github.com");
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "public GitHub converts to API,  https://github.com,         https://api.github.com",
+            "API URL unchanged,              https://api.github.com,     https://api.github.com",
+            "GitHub Enterprise adds /api/v3, https://github.example.com, https://github.example.com/api/v3"
+    })
+    void resolveApiUrl(String scenario, String url, String expected) {
+        assertThat(metadata.resolveApiUrl(integration(url))).isEqualTo(expected);
     }
 
-    @Test
-    void resolveApiUrl_alreadyApiUrl_unchanged() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://api.github.com");
-        integration.setProviderType(RepositoryType.GITHUB);
-
-        String apiUrl = metadata.resolveApiUrl(integration);
-
-        assertThat(apiUrl).isEqualTo("https://api.github.com");
-    }
-
-    @Test
-    void resolveApiUrl_githubEnterprise_addsApiV3() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://github.example.com");
-        integration.setProviderType(RepositoryType.GITHUB);
-
-        String apiUrl = metadata.resolveApiUrl(integration);
-
-        assertThat(apiUrl).isEqualTo("https://github.example.com/api/v3");
-    }
-
-    @Test
-    void resolveCloneUrl_publicGitHubApi_convertsToWeb() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://api.github.com");
-        integration.setProviderType(RepositoryType.GITHUB);
-
-        String cloneUrl = metadata.resolveCloneUrl(integration);
-
-        assertThat(cloneUrl).isEqualTo("https://github.com");
-    }
-
-    @Test
-    void resolveCloneUrl_githubEnterpriseApi_removesApiV3() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://github.example.com/api/v3");
-        integration.setProviderType(RepositoryType.GITHUB);
-
-        String cloneUrl = metadata.resolveCloneUrl(integration);
-
-        assertThat(cloneUrl).isEqualTo("https://github.example.com");
-    }
-
-    @Test
-    void resolveCloneUrl_regularUrl_unchanged() {
-        GitIntegration integration = new GitIntegration();
-        integration.setUrl("https://github.com");
-        integration.setProviderType(RepositoryType.GITHUB);
-
-        String cloneUrl = metadata.resolveCloneUrl(integration);
-
-        assertThat(cloneUrl).isEqualTo("https://github.com");
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "public GitHub API converts to web,     https://api.github.com,            https://github.com",
+            "GitHub Enterprise API removes /api/v3, https://github.example.com/api/v3, https://github.example.com",
+            "regular URL unchanged,                 https://github.com,                https://github.com"
+    })
+    void resolveCloneUrl(String scenario, String url, String expected) {
+        assertThat(metadata.resolveCloneUrl(integration(url))).isEqualTo(expected);
     }
 
     @Test
@@ -105,5 +50,11 @@ class GitHubProviderMetadataTest {
 
         assertThat(header).isEqualTo("Bearer ghp_token123");
     }
-}
 
+    private static GitIntegration integration(String url) {
+        GitIntegration integration = new GitIntegration();
+        integration.setUrl(url);
+        integration.setProviderType(RepositoryType.GITHUB);
+        return integration;
+    }
+}

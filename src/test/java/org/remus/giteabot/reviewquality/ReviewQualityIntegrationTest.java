@@ -1,8 +1,6 @@
 package org.remus.giteabot.reviewquality;
 
 import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.admin.Bot;
@@ -11,6 +9,7 @@ import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.ai.TokenPrices;
 import org.remus.giteabot.aiusage.AiInteraction;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
+import org.remus.giteabot.database.PreparedStatementCounter;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.learning.feedback.FeedbackScope;
 import org.remus.giteabot.learning.feedback.FeedbackService;
@@ -55,6 +54,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.event.WebhookPayloads.pullRequestPayload;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -98,9 +98,11 @@ class ReviewQualityIntegrationTest {
 
     private Bot bot;
     private String repo;
+    private PreparedStatementCounter statements;
 
     @BeforeEach
     void setUp() {
+        statements = new PreparedStatementCounter(entityManagerFactory);
         GitIntegration integration = new GitIntegration();
         integration.setId(INTEGRATION);
         bot = new Bot();
@@ -259,16 +261,16 @@ class ReviewQualityIntegrationTest {
     void eachTabTakesAFixedNumberOfQueriesWhateverTheNumberOfReviews() {
         review(20, "alex", finding("a", ReviewSeverity.BLOCKER, "security", "Missing check", "src/A.java", 1));
         ReviewQualityFilterForm filter = filter();
-        long overview = statements(() -> qualityService.overview(filter, Locale.ENGLISH));
-        long prs = statements(() -> qualityService.prs(filter, Locale.ENGLISH));
-        long cost = statements(() -> qualityService.cost(filter, Locale.ENGLISH));
+        long overview = statements.count(() -> qualityService.overview(filter, Locale.ENGLISH));
+        long prs = statements.count(() -> qualityService.prs(filter, Locale.ENGLISH));
+        long cost = statements.count(() -> qualityService.cost(filter, Locale.ENGLISH));
         for (long pr = 21; pr < 26; pr++) {
             review(pr, "kim", finding("a", ReviewSeverity.MEDIUM, "testing", "No test", "src/T.java", 1));
             review(pr, "kim", finding("b", ReviewSeverity.LOW, "style", "Naming", "src/T.java", 9));
         }
-        assertThat(statements(() -> qualityService.overview(filter, Locale.ENGLISH))).isEqualTo(overview);
-        assertThat(statements(() -> qualityService.prs(filter, Locale.ENGLISH))).isEqualTo(prs);
-        assertThat(statements(() -> qualityService.cost(filter, Locale.ENGLISH))).isEqualTo(cost);
+        assertThat(statements.count(() -> qualityService.overview(filter, Locale.ENGLISH))).isEqualTo(overview);
+        assertThat(statements.count(() -> qualityService.prs(filter, Locale.ENGLISH))).isEqualTo(prs);
+        assertThat(statements.count(() -> qualityService.cost(filter, Locale.ENGLISH))).isEqualTo(cost);
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -342,35 +344,14 @@ class ReviewQualityIntegrationTest {
     }
 
     private WebhookPayload payload(long pr, boolean merged) {
-        WebhookPayload payload = new WebhookPayload();
-        WebhookPayload.Repository repository = new WebhookPayload.Repository();
-        repository.setName(repo);
-        WebhookPayload.Owner owner = new WebhookPayload.Owner();
-        owner.setLogin(OWNER);
-        repository.setOwner(owner);
-        payload.setRepository(repository);
-        WebhookPayload.PullRequest pullRequest = new WebhookPayload.PullRequest();
-        pullRequest.setNumber(pr);
-        pullRequest.setMerged(merged);
-        payload.setPullRequest(pullRequest);
+        WebhookPayload payload = pullRequestPayload(OWNER, repo, pr);
+        payload.getPullRequest().setMerged(merged);
         return payload;
     }
 
     private FeedbackSource comment(long pr) {
         return new FeedbackSource(INTEGRATION, BOT, OWNER, repo, "repo-1", FeedbackSource.SubjectKind.PR, pr,
                 "PR_COMMENT", "c" + COMMENTS.getAndIncrement());
-    }
-
-    private long statements(Runnable read) {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        statistics.clear();
-        try {
-            read.run();
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(false);
-        }
     }
 
     private static ReviewQualityViews.Kpi kpi(List<ReviewQualityViews.Kpi> kpis, String label) {

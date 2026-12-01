@@ -32,15 +32,15 @@ public class SessionService {
 
     @Transactional
     public ReviewSession getOrCreateSession(String owner, String repo, Long prNumber, String promptName) {
-        Optional<ReviewSession> existing = repository.findByRepoOwnerAndRepoNameAndPrNumber(owner, repo, prNumber);
-        if (existing.isPresent()) {
-            log.info("Reusing existing session for PR #{} in {}/{}", prNumber, owner, repo);
-            return existing.get();
-        }
-
-        log.info("Creating new session for PR #{} in {}/{}", prNumber, owner, repo);
-        ReviewSession session = new ReviewSession(owner, repo, prNumber, promptName);
-        return repository.save(session);
+        return repository.findByRepoOwnerAndRepoNameAndPrNumber(owner, repo, prNumber)
+                .map(existing -> {
+                    log.info("Reusing existing session for PR #{} in {}/{}", prNumber, owner, repo);
+                    return existing;
+                })
+                .orElseGet(() -> {
+                    log.info("Creating new session for PR #{} in {}/{}", prNumber, owner, repo);
+                    return repository.save(new ReviewSession(owner, repo, prNumber, promptName));
+                });
     }
 
     @Transactional(readOnly = true)

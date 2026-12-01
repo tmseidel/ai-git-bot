@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -107,21 +108,14 @@ class BitbucketWebhookTranslatorTest {
 
     // ---- Pull request lifecycle ----
 
-    @Test
-    void pullRequestCreatedWithBotReviewer_isPrOpenedWithTheBotAsReviewer() {
-        WebhookEvent event = translate("pullrequest:created", pullRequestPayload(List.of(user("ai_bot")), null));
+    @ParameterizedTest
+    @CsvSource({"ai_bot, true", "human, false"})
+    void pullRequestCreated_isPrOpenedWithTheBotAsReviewerOnlyWhenRequested(String reviewer, boolean botIsReviewer) {
+        WebhookEvent event = translate("pullrequest:created", pullRequestPayload(List.of(user(reviewer)), null));
 
         assertEquals(WebhookEventKind.PR_OPENED, event.kind());
-        assertTrue(event.botIsReviewer());
+        assertEquals(botIsReviewer, event.botIsReviewer());
         assertFalse(event.fromBot());
-    }
-
-    @Test
-    void pullRequestCreatedWithoutBotReviewer_isPrOpenedWithoutTheBotAsReviewer() {
-        WebhookEvent event = translate("pullrequest:created", pullRequestPayload(List.of(user("human")), null));
-
-        assertEquals(WebhookEventKind.PR_OPENED, event.kind());
-        assertFalse(event.botIsReviewer());
     }
 
     @ParameterizedTest

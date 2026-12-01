@@ -7,12 +7,11 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.remus.giteabot.agent.tools.builtin.ToolCommandRunner;
 import org.remus.giteabot.agent.validation.PathRejectedException;
+import org.remus.giteabot.agent.validation.TestGit;
 import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.config.AgentConfigProperties;
 
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -167,21 +166,7 @@ class ValidationScriptToolTest {
     }
 
     private void git(String... arguments) throws IOException {
-        List<String> command = new ArrayList<>();
-        command.add("git");
-        command.addAll(List.of(arguments));
-        ProcessBuilder pb = new ProcessBuilder(command).directory(workspace.toFile());
-        pb.redirectErrorStream(true);
-        try {
-            Process process = pb.start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            assertThat(process.waitFor())
-                    .as("git %s failed: %s", String.join(" ", arguments), output)
-                    .isZero();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException(e);
-        }
+        TestGit.run(workspace, arguments);
     }
 
     /** Writes a script and commits it, so it is the version the repository validates with. */

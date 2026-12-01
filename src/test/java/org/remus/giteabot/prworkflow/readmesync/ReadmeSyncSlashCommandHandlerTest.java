@@ -22,6 +22,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.event.WebhookPayloads.commentPayload;
 
 class ReadmeSyncSlashCommandHandlerTest {
 
@@ -55,7 +56,7 @@ class ReadmeSyncSlashCommandHandlerTest {
 
     @Test
     void dispatchesAndForwardsGuidanceText() {
-        WebhookPayload payload = payloadWithComment(
+        WebhookPayload payload = commentPayload(
                 "@ai-bot regenerate-readme Please add an example code how to run the docker container");
 
         boolean handled = handler.tryHandle(bot, payload);
@@ -71,7 +72,7 @@ class ReadmeSyncSlashCommandHandlerTest {
 
     @Test
     void dispatchesEmptyHintsWhenNoTrailingText() {
-        WebhookPayload payload = payloadWithComment("@ai-bot regenerate-readme");
+        WebhookPayload payload = commentPayload("@ai-bot regenerate-readme");
 
         boolean handled = handler.tryHandle(bot, payload);
 
@@ -84,7 +85,7 @@ class ReadmeSyncSlashCommandHandlerTest {
 
     @Test
     void ignoresUnrelatedComment() {
-        WebhookPayload payload = payloadWithComment("@ai-bot please review this");
+        WebhookPayload payload = commentPayload("@ai-bot please review this");
 
         boolean handled = handler.tryHandle(bot, payload);
 
@@ -95,19 +96,11 @@ class ReadmeSyncSlashCommandHandlerTest {
     @Test
     void ignoresWhenWorkflowNotEnabled() {
         when(selectionService.enabledWorkflowKeys(7L)).thenReturn(List.of("review"));
-        WebhookPayload payload = payloadWithComment("@ai-bot regenerate-readme add docs");
+        WebhookPayload payload = commentPayload("@ai-bot regenerate-readme add docs");
 
         boolean handled = handler.tryHandle(bot, payload);
 
         assertThat(handled).isFalse();
         verify(orchestrator, never()).run(any(), any(), any(), any());
-    }
-
-    private WebhookPayload payloadWithComment(String body) {
-        WebhookPayload payload = new WebhookPayload();
-        WebhookPayload.Comment comment = new WebhookPayload.Comment();
-        comment.setBody(body);
-        payload.setComment(comment);
-        return payload;
     }
 }

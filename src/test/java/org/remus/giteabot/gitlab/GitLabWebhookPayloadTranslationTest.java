@@ -90,34 +90,14 @@ class GitLabWebhookPayloadTranslationTest {
         assertEquals("testuser", result.getSender().getLogin());
     }
 
-    @Test
-    void translateMergeRequestPayload_closedState_mappedCorrectly() {
+    @ParameterizedTest
+    @ValueSource(strings = {"closed", "merged"})
+    void translateMergeRequestPayload_closedOrMergedState_isMappedToClosed(String state) {
         Map<String, Object> attrs = new HashMap<>();
         attrs.put("id", 100);
         attrs.put("iid", 1);
-        attrs.put("title", "Closed MR");
-        attrs.put("state", "closed");
-        attrs.put("source_branch", "feature");
-        attrs.put("target_branch", "main");
-
-        Map<String, Object> gitlabPayload = new HashMap<>();
-        gitlabPayload.put("object_attributes", attrs);
-        gitlabPayload.put("project", Map.of("id", 1, "name", "repo",
-                "path_with_namespace", "owner/repo",
-                "namespace", Map.of("path", "owner")));
-
-        WebhookPayload result = handler.translateMergeRequestPayload(gitlabPayload, attrs);
-
-        assertEquals("closed", result.getPullRequest().getState());
-    }
-
-    @Test
-    void translateMergeRequestPayload_mergedState_mappedToClosed() {
-        Map<String, Object> attrs = new HashMap<>();
-        attrs.put("id", 100);
-        attrs.put("iid", 1);
-        attrs.put("title", "Merged MR");
-        attrs.put("state", "merged");
+        attrs.put("title", "Finished MR");
+        attrs.put("state", state);
         attrs.put("source_branch", "feature");
         attrs.put("target_branch", "main");
 

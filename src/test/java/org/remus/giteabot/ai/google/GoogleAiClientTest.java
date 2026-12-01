@@ -2,17 +2,12 @@ package org.remus.giteabot.ai.google;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.ai.AiMessage;
-import org.remus.giteabot.ai.ToolCall;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
-import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
@@ -20,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.remus.giteabot.ai.AiClientFixtures.badRequest;
+import static org.remus.giteabot.ai.AiClientFixtures.toolOnlyHistory;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -93,15 +90,10 @@ class GoogleAiClientTest {
 
     @Test
     void isPromptTooLongError_detectsGeminiTokenLimitError() {
-        GoogleAiClient client = createClient();
-        HttpClientErrorException ex = HttpClientErrorException.BadRequest.create(
-                HttpStatusCode.valueOf(400),
-                "Bad Request",
-                HttpHeaders.EMPTY,
-                "{\"error\":{\"message\":\"Input token count exceeds the maximum number of tokens\"}}".getBytes(StandardCharsets.UTF_8),
-                StandardCharsets.UTF_8);
+        HttpClientErrorException ex = badRequest(
+                "{\"error\":{\"message\":\"Input token count exceeds the maximum number of tokens\"}}");
 
-        assertTrue(client.isPromptTooLongError(ex));
+        assertTrue(createClient().isPromptTooLongError(ex));
     }
 
     @Test
@@ -149,22 +141,6 @@ class GoogleAiClientTest {
     private GoogleAiClient createClient() {
         return new GoogleAiClient(RestClient.builder().build(), "gemini-2.5-flash", 1024, true);
     }
-
-    /** A replayed native round: an assistant turn whose only content is the tool call. */
-    private static List<AiMessage> toolOnlyHistory() {
-        return List.of(
-                AiMessage.builder()
-                        .role("assistant")
-                        .toolCalls(List.of(new ToolCall("call-1", "cat",
-                                new ObjectMapper().createObjectNode())))
-                        .build(),
-                AiMessage.builder()
-                        .role("tool")
-                        .toolCallId("call-1")
-                        .toolResult("result 1")
-                        .build());
-    }
-
 
     @Test
     void supportsNativeTools_defaultsToTrue() {

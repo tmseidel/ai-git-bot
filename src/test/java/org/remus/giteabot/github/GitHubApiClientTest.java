@@ -2,7 +2,12 @@ package org.remus.giteabot.github;
 
 import org.remus.giteabot.repository.model.RepositoryUser;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.repository.PostReviewAction;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.PullRequestCommit;
@@ -35,18 +40,24 @@ class GitHubApiClientTest {
 
     private static final String BASE_URL = "https://api.github.com";
 
+    private RestClient.Builder builder;
+    private MockRestServiceServer server;
+    private GitHubApiClient client;
+
+    @BeforeEach
+    void setUp() {
+        builder = RestClient.builder().baseUrl(BASE_URL);
+        server = MockRestServiceServer.bindTo(builder).build();
+        client = new GitHubApiClient(builder.build());
+    }
+
     @Test
     void implementsRepositoryApiClient() {
-        GitHubApiClient client = new GitHubApiClient(null);
-        assertInstanceOf(RepositoryApiClient.class, client);
+        assertInstanceOf(RepositoryApiClient.class, new GitHubApiClient(null));
     }
 
     @Test
     void getIssueComments_fetchesIssueCommentsWithPageLimit() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/owner/repo/issues/42/comments?per_page=50"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("[{\"id\":101,\"body\":\"First comment\"}]", MediaType.APPLICATION_JSON));
@@ -61,10 +72,6 @@ class GitHubApiClientTest {
 
     @Test
     void addPullRequestReaction_postsEyesToIssueReactionEndpoint() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/owner/repo/issues/42/reactions"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.content").value("eyes"))
@@ -77,10 +84,6 @@ class GitHubApiClientTest {
 
     @Test
     void getRepositoryTree_mapsBlobTreeAndSubmoduleEntries() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/owner/repo/git/trees/main?recursive=1"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -101,10 +104,6 @@ class GitHubApiClientTest {
 
     @Test
     void getPullRequestCommits_mapsShaAndNestedMessage() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/owner/repo/pulls/42/commits"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -120,10 +119,6 @@ class GitHubApiClientTest {
 
     @Test
     void getPullRequestDetails_mapsTitleBodyAndHead() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/owner/repo/pulls/42"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -142,10 +137,6 @@ class GitHubApiClientTest {
 
     @Test
     void addIssueReaction_postsEyesToIssueReactionEndpoint() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/owner/repo/issues/12/reactions"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.content").value("eyes"))
@@ -158,10 +149,6 @@ class GitHubApiClientTest {
 
     @Test
     void postReview_requestChanges_submitsSingleReviewWithBodyAndEvent() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/owner/repo/pulls/7/reviews"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.body").value("The findings"))
@@ -175,10 +162,6 @@ class GitHubApiClientTest {
 
     @Test
     void postReview_none_submitsSingleCommentReview() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/owner/repo/pulls/7/reviews"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.body").value("Just a comment"))
@@ -192,10 +175,6 @@ class GitHubApiClientTest {
 
     @Test
     void assignIssue_postsAssignees() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/owner/repo/issues/42/assignees"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -214,10 +193,6 @@ class GitHubApiClientTest {
 
     @Test
     void getPullRequestHead_resolvesForkRepositoryAndBranch() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/base/project/pulls/7"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
@@ -238,10 +213,6 @@ class GitHubApiClientTest {
 
     @Test
     void getPullRequestHead_fillsCoordinatesFromFullNameOnly() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/base/project/pulls/7"))
                 .andRespond(withSuccess("""
                         {"head":{"ref":"main","sha":"abc123","repo":{"full_name":"contributor/project"}}}
@@ -256,10 +227,6 @@ class GitHubApiClientTest {
 
     @Test
     void getPullRequestHead_rejectsBranchMismatch() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/base/project/pulls/7"))
                 .andRespond(withSuccess("""
                         {"head":{"ref":"feature/source","sha":"abc123","repo":{
@@ -275,10 +242,6 @@ class GitHubApiClientTest {
 
     @Test
     void getPullRequestHead_rejectsMissingHeadRepository() {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.github.com");
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         server.expect(requestTo("https://api.github.com/repos/base/project/pulls/7"))
                 .andRespond(withSuccess("{\"head\":{\"ref\":\"main\",\"sha\":\"abc123\"}}",
                         MediaType.APPLICATION_JSON));
@@ -290,14 +253,12 @@ class GitHubApiClientTest {
 
     @Test
     void getAuthenticatedUser_usesThePublicEmail() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(BASE_URL + "/user"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"id\":42,\"login\":\"ai-bot\",\"name\":\"AI Bot\",\"email\":\"public@example.com\"}",
                         MediaType.APPLICATION_JSON));
 
-        RepositoryUser user = new GitHubApiClient(builder.build()).getAuthenticatedUser("owner");
+        RepositoryUser user = client.getAuthenticatedUser("owner");
 
         assertEquals(new RepositoryUser("42", "ai-bot", "AI Bot", "public@example.com"), user);
         server.verify();
@@ -308,8 +269,6 @@ class GitHubApiClientTest {
 
     @Test
     void getAuthenticatedUser_prefersTheNoreplyAddressListedByTheServer() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(BASE_URL + "/user"))
                 .andRespond(withSuccess(PRIVATE_USER, MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE_URL + "/user/emails?per_page=100"))
@@ -318,7 +277,7 @@ class GitHubApiClientTest {
                          {"email":"ai-bot@users.noreply.github.com","primary":false,"verified":true,"visibility":null}]""",
                         MediaType.APPLICATION_JSON));
 
-        RepositoryUser user = new GitHubApiClient(builder.build()).getAuthenticatedUser("owner");
+        RepositoryUser user = client.getAuthenticatedUser("owner");
 
         // The legacy username-only form the server lists wins over the derived ID-based form,
         // and the private primary address is never used.
@@ -328,8 +287,6 @@ class GitHubApiClientTest {
 
     @Test
     void getAuthenticatedUser_usesTheEnterpriseNoreplyAddressListedByTheServer() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(BASE_URL + "/user"))
                 .andRespond(withSuccess(PRIVATE_USER, MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE_URL + "/user/emails?per_page=100"))
@@ -344,15 +301,13 @@ class GitHubApiClientTest {
 
     @Test
     void getAuthenticatedUser_derivesTheGitHubComNoreplyAddressWhenTheServerListsNone() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(BASE_URL + "/user"))
                 .andRespond(withSuccess(PRIVATE_USER, MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE_URL + "/user/emails?per_page=100"))
                 .andRespond(withSuccess("[{\"email\":\"private@example.com\",\"primary\":true}]",
                         MediaType.APPLICATION_JSON));
 
-        RepositoryUser user = new GitHubApiClient(builder.build()).getAuthenticatedUser("owner");
+        RepositoryUser user = client.getAuthenticatedUser("owner");
 
         assertEquals(new RepositoryUser("42", "ai-bot", "AI Bot", "42+ai-bot@users.noreply.github.com"), user);
         server.verify();
@@ -360,14 +315,12 @@ class GitHubApiClientTest {
 
     @Test
     void getAuthenticatedUser_derivesTheGitHubComNoreplyAddressWhenTheTokenMayNotReadEmails() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(BASE_URL + "/user"))
                 .andRespond(withSuccess(PRIVATE_USER, MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE_URL + "/user/emails?per_page=100"))
                 .andRespond(withStatus(HttpStatus.FORBIDDEN));
 
-        RepositoryUser user = new GitHubApiClient(builder.build()).getAuthenticatedUser("owner");
+        RepositoryUser user = client.getAuthenticatedUser("owner");
 
         assertEquals("42+ai-bot@users.noreply.github.com", user.email());
         server.verify();
@@ -375,8 +328,6 @@ class GitHubApiClientTest {
 
     @Test
     void getAuthenticatedUser_fallsBackOnEnterpriseWhenTheServerListsNoNoreplyAddress() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(BASE_URL + "/user"))
                 .andRespond(withSuccess(PRIVATE_USER, MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE_URL + "/user/emails?per_page=100"))
@@ -391,14 +342,41 @@ class GitHubApiClientTest {
 
     @Test
     void getAuthenticatedUser_failsClearlyWithoutAnId() {
-        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
-        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         server.expect(requestTo(BASE_URL + "/user"))
                 .andRespond(withSuccess("{\"login\":\"ai-bot\",\"email\":\"public@example.com\"}",
                         MediaType.APPLICATION_JSON));
 
-        GitHubApiClient client = new GitHubApiClient(builder.build());
-
         assertThrows(IllegalArgumentException.class, () -> client.getAuthenticatedUser("owner"));
+    }
+
+    // ---- dispatchWorkflow run correlation (also used by GiteaApiClient) ----
+    // POST .../dispatches returns no run id, so the bot snapshots the existing
+    // workflow_dispatch run ids, optionally filtered by branch, and polls until a new
+    // matching id appears. Only the branch filter makes that race-safe; refs that name no
+    // single branch fall back to "oldest new id" with a WARN log.
+
+    @ParameterizedTest
+    @CsvSource({
+            "refs/heads/main, main",
+            "refs/heads/feature/x-y, feature/x-y",
+            "develop, develop",
+            "feature/X, feature/X"
+    })
+    void deriveBranchFilter_extractsTheBranchFromAHeadsRefOrABareName(String ref, String branch) {
+        assertEquals(branch, GitHubApiClient.deriveBranchFilter(ref));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {
+            "   ",
+            // pull request refs cannot be reduced to a single branch on the runs listing endpoint
+            "refs/pull/123/head", "refs/pull/123/merge",
+            "refs/tags/v1.2.3",
+            // raw SHAs, full and short
+            "deadbeefcafe1234567890abcdef0123456789ab", "deadbee"
+    })
+    void deriveBranchFilter_returnsNullForRefsNamingNoSingleBranch(String ref) {
+        assertNull(GitHubApiClient.deriveBranchFilter(ref));
     }
 }

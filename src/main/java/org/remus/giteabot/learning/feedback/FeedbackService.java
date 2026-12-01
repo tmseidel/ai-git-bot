@@ -133,9 +133,9 @@ public class FeedbackService {
             throw new FeedbackRejectedException("unknown-actor",
                     "This command could not be attributed to a commenter, so it was not recorded.");
         }
-        Optional<WorkflowFeedback> replay = feedbackRepository.findBySourceKey(source.sourceKey());
-        if (replay.isPresent()) {
-            return replayed(replay.get(), FeedbackEventType.SUBMITTED);
+        WorkflowFeedback replay = feedbackRepository.findBySourceKey(source.sourceKey()).orElse(null);
+        if (replay != null) {
+            return replayed(replay, FeedbackEventType.SUBMITTED);
         }
 
         Resolved resolved = resolve(scope, target);

@@ -132,12 +132,13 @@ public class AgentReviewService {
                 case FINALIZED -> publish(owner, repo, prNumber, result,
                         enableFormalDecision, severityThresholds, learningSettings);
             };
-            if (result.guidance() != null && result.guidance().revokedReason().isPresent()) {
+            if (result.guidance() != null) {
                 // Suppressed right before publication: the run ends cancelled, like one revoked
                 // between rounds. The finalized review stays stored.
-                throw new GuidanceRevokedException("Agentic review " + result.reference()
-                        + " was not published: " + result.guidance().revokedReason().get(),
-                        result.guidance().revokedReason().get());
+                result.guidance().revokedReason().ifPresent(reason -> {
+                    throw new GuidanceRevokedException("Agentic review " + result.reference()
+                            + " was not published: " + reason, reason);
+                });
             }
             return reviewResult;
         } catch (WorkflowCancelledException e) {

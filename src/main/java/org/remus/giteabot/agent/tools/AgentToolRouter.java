@@ -13,6 +13,7 @@ import org.remus.giteabot.ai.ToolCallAudit;
 import org.remus.giteabot.ai.ToolDescriptor;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
+import org.remus.giteabot.mcp.McpToolDefinition;
 import org.remus.giteabot.prworkflow.agentreview.DiffSummary;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.systemsettings.McpConfiguration;
@@ -119,17 +120,15 @@ public class AgentToolRouter {
 
     /** Where the audit log says {@code tool} comes from: its MCP server, or built-in. */
     private String toolSource(String tool) {
-        var mcpTool = mcpToolCatalog.find(tool);
-        if (mcpTool.isPresent()) {
-            return mcpTool.get().serverName();
-        }
-        // A prefix check only: asking the MCP service would touch it for calls that are refused.
-        return McpTools.looksLikeMcpTool(tool) ? "mcp" : ToolCallAudit.BUILT_IN;
+        return mcpToolCatalog.find(tool)
+                .map(McpToolDefinition::serverName)
+                // A prefix check only: asking the MCP service would touch it for calls that are refused.
+                .orElseGet(() -> McpTools.looksLikeMcpTool(tool) ? "mcp" : ToolCallAudit.BUILT_IN);
     }
 
     /** The tool's own name; for an MCP tool without the server qualifier. */
     private String auditedToolName(String tool) {
-        return mcpToolCatalog.find(tool).map(definition -> definition.name()).orElse(tool);
+        return mcpToolCatalog.find(tool).map(McpToolDefinition::name).orElse(tool);
     }
 
     private static String argumentsJson(ToolCallContext context) {

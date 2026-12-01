@@ -80,9 +80,9 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
         McpConfiguration configuration = mcpConfig.get();
 
         Set<String> allowed = mcpToolSelectionService.selectedQualifiedToolNameSet(configuration.getId());
-        Optional<String> notWhitelisted = whitelistRejection(allowed, config);
-        if (notWhitelisted.isPresent()) {
-            return DeploymentResult.rejected(notWhitelisted.get());
+        String notWhitelisted = whitelistRejection(allowed, config).orElse(null);
+        if (notWhitelisted != null) {
+            return DeploymentResult.rejected(notWhitelisted);
         }
 
         Map<String, Object> arguments = renderArguments(config, request);
@@ -292,17 +292,14 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
             return Optional.of("MCP tool '" + config.deployTool()
                     + "' is not whitelisted on the configured MCP server");
         }
-        if (config.optionalStatusTool().isPresent()
-                && !allowed.contains(config.statusTool())) {
-            return Optional.of("MCP tool '" + config.statusTool()
-                    + "' (statusTool) is not whitelisted on the configured MCP server");
-        }
-        if (config.optionalTeardownTool().isPresent()
-                && !allowed.contains(config.teardownTool())) {
-            return Optional.of("MCP tool '" + config.teardownTool()
-                    + "' (teardownTool) is not whitelisted on the configured MCP server");
-        }
-        return Optional.empty();
+        return config.optionalStatusTool()
+                .filter(tool -> !allowed.contains(tool))
+                .map(tool -> "MCP tool '" + tool
+                        + "' (statusTool) is not whitelisted on the configured MCP server")
+                .or(() -> config.optionalTeardownTool()
+                        .filter(tool -> !allowed.contains(tool))
+                        .map(tool -> "MCP tool '" + tool
+                                + "' (teardownTool) is not whitelisted on the configured MCP server"));
     }
 
     private static String describeError(ToolResult result) {

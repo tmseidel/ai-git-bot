@@ -131,9 +131,9 @@ public class IssueImplementationService {
         log.info("Starting implementation for issue #{} '{}' in {}", issueNumber, issueTitle, repoFullName);
 
         // Check if there's already a session for this issue
-        Optional<AgentSession> existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber);
-        if (existingSession.isPresent()) {
-            if (existingSession.get().getSessionType() != AgentSession.AgentSessionType.CODING) {
+        AgentSession existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber).orElse(null);
+        if (existingSession != null) {
+            if (existingSession.getSessionType() != AgentSession.AgentSessionType.CODING) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
                         "🤖 **AI Agent**: A technical-writer session already exists for this issue. "
                                 + "Please clone the issue if you want the coding agent to implement it separately.");

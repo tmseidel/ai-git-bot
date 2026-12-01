@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -41,19 +42,21 @@ import org.remus.giteabot.systemsettings.McpConfiguration;
 import org.remus.giteabot.systemsettings.McpToolSelectionService;
 import org.remus.giteabot.systemsettings.SystemPrompt;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.scheduling.annotation.Async;
 
+import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,7 +66,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -205,6 +207,45 @@ class BotWebhookServiceTest {
         // The test bots are Gitea bots: issues and pull requests share one number sequence.
         lenient().doReturn(true).when(repositoryPlatform).sharesIssueAndPullRequestNumbers();
         lenient().when(repositoryPlatformFactory.getPlatform(any())).thenReturn(repositoryPlatform);
+    }
+
+    /**
+     * Pins which {@link BotWebhookService} methods run off the webhook thread.
+     * <p>
+     * The webhook dispatcher and the internal dispatchers call these methods on the injected Spring proxy,
+     * so the annotation position is behaviour, not decoration: an entry point without {@code @Async} blocks
+     * the provider's HTTP response, which then times out and is redelivered. The dispatcher tests mock this
+     * service, so they cannot see that mistake; this assertion reads the class itself.
+     * <p>
+     * The opposite drift — {@code @Async} landing on a method whose result the caller needs, such as
+     * {@code tryHandleLearningCommand} — is caught for every class by
+     * {@code ArchitectureTest#async_methods_return_void_or_a_future}.
+     */
+    @Test
+    void theWebhookEntryPointsAreAllAsync() {
+        List<Method> entryPoints = List.of(
+                declaredMethod("reviewPullRequest", Bot.class, WebhookPayload.class, WebhookEventKind.class),
+                declaredMethod("handlePrComment", Bot.class, WebhookPayload.class),
+                declaredMethod("handleInlineComment", Bot.class, WebhookPayload.class),
+                declaredMethod("handleReviewSubmitted", Bot.class, WebhookPayload.class),
+                declaredMethod("handleIssueAssigned", Bot.class, WebhookPayload.class),
+                declaredMethod("handleIssueCreated", Bot.class, WebhookPayload.class),
+                declaredMethod("handleIssueComment", Bot.class, WebhookPayload.class));
+
+        assertThat(entryPoints.stream()
+                .filter(candidate -> !candidate.isAnnotationPresent(Async.class))
+                .map(Method::getName)
+                .toList())
+                .as("entry points that would block the webhook request thread")
+                .isEmpty();
+    }
+
+    private static Method declaredMethod(String name, Class<?>... parameters) {
+        return Arrays.stream(BotWebhookService.class.getDeclaredMethods())
+                .filter(candidate -> candidate.getName().equals(name))
+                .filter(candidate -> Arrays.equals(candidate.getParameterTypes(), parameters))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("BotWebhookService." + name + " not found"));
     }
 
     @Test
@@ -502,43 +543,17 @@ class BotWebhookServiceTest {
             return payload;
         }
 
-        @Test
-        void emptyFilter_proceeds() {
+        @ParameterizedTest(name = "filter \"{0}\", target {1}")
+        @CsvSource(nullValues = "NULL", value = {
+                "'', develop",
+                "NULL, develop",
+                "*, releases/1.2",
+                "releases/*, releases/1.2",
+                "refs/heads/develop, develop"})
+        void filterAdmittingTheTargetBranch_proceeds(String branchFilter, String targetBranch) {
             Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter("");
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("develop"), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
-        }
-
-        @Test
-        void nullFilter_proceeds() {
-            Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter(null);
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("develop"), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
-        }
-
-        @Test
-        void wildcardFilter_proceeds() {
-            Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter("*");
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("releases/1.2"), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
-        }
-
-        @Test
-        void matchingTargetBranch_proceeds() {
-            Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter("releases/*");
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("releases/1.2"), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
-        }
-
-        @Test
-        void fullRefFilter_matchesShortTargetBranch_proceeds() {
-            Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter("refs/heads/develop");
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("develop"), WebhookEventKind.PR_SYNCHRONIZED);
+            bot.setBranchFilter(branchFilter);
+            botWebhookService.reviewPullRequest(bot, prPayloadWithBase(targetBranch), WebhookEventKind.PR_SYNCHRONIZED);
             verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
         }
 

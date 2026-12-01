@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.config;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.config.TestMessageSources;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -26,15 +27,18 @@ class WorkflowConfigurationControllerTest {
     private static WorkflowConfigurationController newController(
             WorkflowConfigurationService configurationService,
             WorkflowSelectionService selectionService) {
-        return new WorkflowConfigurationController(configurationService, selectionService, messageSource());
+        return new WorkflowConfigurationController(configurationService, selectionService,
+                TestMessageSources.messages());
     }
 
-    private static org.springframework.context.MessageSource messageSource() {
-        org.springframework.context.support.ResourceBundleMessageSource ms =
-                new org.springframework.context.support.ResourceBundleMessageSource();
-        ms.setBasename("messages");
-        ms.setDefaultEncoding("UTF-8");
-        return ms;
+    /** A configuration service that finds the configuration {@code id} of {@code kind}. */
+    private static WorkflowConfigurationService serviceFinding(long id, WorkflowConfigurationKind kind) {
+        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
+        WorkflowConfiguration configuration = new WorkflowConfiguration();
+        configuration.setId(id);
+        configuration.setKind(kind);
+        when(configurationService.findById(id)).thenReturn(Optional.of(configuration));
+        return configurationService;
     }
 
     @Test
@@ -68,11 +72,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void delete_existingConfiguration_redirectsToSystemSettings() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(1L);
-        configuration.setKind(WorkflowConfigurationKind.PR);
-        when(configurationService.findById(1L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(1L, WorkflowConfigurationKind.PR);
         WorkflowConfigurationController controller = newController(
                 configurationService, mock(WorkflowSelectionService.class));
 
@@ -84,11 +84,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void delete_wrongKind_redirectsWithoutDeleting() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(1L);
-        configuration.setKind(WorkflowConfigurationKind.ISSUE);
-        when(configurationService.findById(1L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(1L, WorkflowConfigurationKind.ISSUE);
         WorkflowConfigurationController controller = newController(
                 configurationService, mock(WorkflowSelectionService.class));
 
@@ -100,11 +96,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void saveWorkflowSelection_passesParamsThrough_andRedirects() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(3L);
-        configuration.setKind(WorkflowConfigurationKind.PR);
-        when(configurationService.findById(3L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(3L, WorkflowConfigurationKind.PR);
         WorkflowSelectionService selectionService = mock(WorkflowSelectionService.class);
         WorkflowConfigurationController controller = newController(
                 configurationService, selectionService);
@@ -122,11 +114,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void saveWorkflowSelection_wrongKind_redirectsWithoutSaving() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(3L);
-        configuration.setKind(WorkflowConfigurationKind.ISSUE);
-        when(configurationService.findById(3L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(3L, WorkflowConfigurationKind.ISSUE);
         WorkflowSelectionService selectionService = mock(WorkflowSelectionService.class);
         WorkflowConfigurationController controller = newController(
                 configurationService, selectionService);
@@ -142,11 +130,7 @@ class WorkflowConfigurationControllerTest {
     void saveWorkflowSelection_delegatesParamExtractionToService() {
         // The "true-wins" / "last-value" extraction semantics live in
         // WorkflowSelectionService.extractWorkflowParams and are tested there.
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(7L);
-        configuration.setKind(WorkflowConfigurationKind.PR);
-        when(configurationService.findById(7L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(7L, WorkflowConfigurationKind.PR);
         WorkflowSelectionService selectionService = mock(WorkflowSelectionService.class);
         Map<String, Map<String, String>> extracted =
                 Map.of("agentic-review", Map.of("enableFormalReviewDecision", "true"));
@@ -167,11 +151,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void saveWorkflowSelection_validationError_redirectsBackToSelection() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(4L);
-        configuration.setKind(WorkflowConfigurationKind.PR);
-        when(configurationService.findById(4L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(4L, WorkflowConfigurationKind.PR);
         WorkflowSelectionService selectionService = mock(WorkflowSelectionService.class);
         doThrow(new IllegalArgumentException("Workflow 'tests': Parameter 'Command' is required"))
                 .when(selectionService).saveSelection(anyLong(), anyList(), any());
@@ -186,11 +166,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void editForm_wrongKind_redirectsToSystemSettings() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(2L);
-        configuration.setKind(WorkflowConfigurationKind.ISSUE);
-        when(configurationService.findById(2L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(2L, WorkflowConfigurationKind.ISSUE);
         WorkflowConfigurationController controller = newController(
                 configurationService, mock(WorkflowSelectionService.class));
 
@@ -201,11 +177,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void cloneForm_wrongKind_redirectsWithoutCloning() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(2L);
-        configuration.setKind(WorkflowConfigurationKind.ISSUE);
-        when(configurationService.findById(2L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(2L, WorkflowConfigurationKind.ISSUE);
         WorkflowConfigurationController controller = newController(
                 configurationService, mock(WorkflowSelectionService.class));
 
@@ -217,11 +189,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void save_existingConfiguration_wrongKind_redirectsWithoutSaving() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(5L);
-        configuration.setKind(WorkflowConfigurationKind.ISSUE);
-        when(configurationService.findById(5L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(5L, WorkflowConfigurationKind.ISSUE);
         WorkflowConfigurationController controller = newController(
                 configurationService, mock(WorkflowSelectionService.class));
         WorkflowConfiguration update = new WorkflowConfiguration();
@@ -236,11 +204,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void workflowSelection_wrongKind_redirectsToSystemSettings() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(6L);
-        configuration.setKind(WorkflowConfigurationKind.ISSUE);
-        when(configurationService.findById(6L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(6L, WorkflowConfigurationKind.ISSUE);
         WorkflowConfigurationController controller = newController(
                 configurationService, mock(WorkflowSelectionService.class));
 
@@ -251,11 +215,7 @@ class WorkflowConfigurationControllerTest {
 
     @Test
     void selectedWorkflows_wrongKind_returnsNotFound() {
-        WorkflowConfigurationService configurationService = mock(WorkflowConfigurationService.class);
-        WorkflowConfiguration configuration = new WorkflowConfiguration();
-        configuration.setId(8L);
-        configuration.setKind(WorkflowConfigurationKind.ISSUE);
-        when(configurationService.findById(8L)).thenReturn(Optional.of(configuration));
+        WorkflowConfigurationService configurationService = serviceFinding(8L, WorkflowConfigurationKind.ISSUE);
         WorkflowConfigurationController controller = newController(
                 configurationService, mock(WorkflowSelectionService.class));
 

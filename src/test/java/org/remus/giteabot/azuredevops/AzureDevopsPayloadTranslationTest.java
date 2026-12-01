@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.remus.giteabot.azuredevops.AzureDevopsServiceHookPayloads.RESOURCE_CONTAINERS;
+import static org.remus.giteabot.azuredevops.AzureDevopsServiceHookPayloads.withResource;
 
 /**
  * Unit tests for the Azure DevOps Service Hook → {@link WebhookPayload} translation.
@@ -205,25 +207,6 @@ class AzureDevopsPayloadTranslationTest {
         assertEquals(organization, addr.organization());
         assertEquals(project, addr.project());
         assertEquals(name, addr.name());
-    }
-
-    /**
-     * The Service Hook envelope's {@code resourceContainers}. The organization is resolved
-     * from {@code collection.baseUrl}, which ends at the collection by definition.
-     */
-    private static final Map<String, Object> RESOURCE_CONTAINERS = Map.of(
-            "collection", Map.of("id", "c12d0eb8-e382-443b-9f9c-c52cba5014c2",
-                    "baseUrl", "https://dev.azure.com/contoso/"),
-            "project", Map.of("id", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-                    "baseUrl", "https://dev.azure.com/contoso/"));
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> withResource(Map<String, Object> raw, String key, Object value) {
-        Map<String, Object> copy = new java.util.HashMap<>(raw);
-        Map<String, Object> resource = new java.util.HashMap<>((Map<String, Object>) raw.get("resource"));
-        resource.put(key, value);
-        copy.put("resource", resource);
-        return copy;
     }
 
     private static Map<String, Object> pullRequestPayload() {
