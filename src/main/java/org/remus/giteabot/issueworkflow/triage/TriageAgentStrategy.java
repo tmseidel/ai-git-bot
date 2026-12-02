@@ -12,8 +12,9 @@ import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.shared.ToolFailures;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolArguments;
-import org.remus.giteabot.agent.tools.ToolCallContext;
+import org.remus.giteabot.agent.tools.model.ToolCallContext;
 import org.remus.giteabot.agent.tools.ToolCatalog;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolCall;
@@ -33,7 +34,7 @@ import java.util.UUID;
 /**
  * {@link AgentStrategy} for the issue-triage agent: the model may gather
  * repository and issue context with the read-only tool surface
- * ({@link ToolCatalog.Role#WRITER} descriptors executed through
+ * ({@link ToolRole#WRITER} descriptors executed through
  * {@link AgentToolRouter.Mode#WRITER}, which never reaches a file-mutation,
  * validation/build or git-write tool) and finishes by emitting exactly one
  * routing decision.
@@ -121,7 +122,7 @@ public final class TriageAgentStrategy implements AgentStrategy {
     @Override
     public List<ToolDescriptor> toolDescriptors() {
         List<ToolDescriptor> descriptors = new ArrayList<>(
-                catalog.nativeDescriptors(ToolCatalog.Role.WRITER, mcpToolCatalog, allowedBuiltinTools));
+                catalog.nativeDescriptors(ToolRole.WRITER, mcpToolCatalog, allowedBuiltinTools));
         descriptors.add(assignIssueDescriptor());
         return List.copyOf(descriptors);
     }

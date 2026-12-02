@@ -2,6 +2,7 @@ package org.remus.giteabot.prworkflow;
 
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 
@@ -40,7 +41,7 @@ public record WorkflowAgentSetup(List<ToolDescriptor> descriptors, String system
                                         SystemPromptAssembler.PromptKind promptKind) {
         List<ToolDescriptor> descriptors = surface != null
                 ? surface.advertised()
-                : toolCatalog.nativeDescriptors(ToolCatalog.Role.PR_WORKFLOW, null, workflowTools);
+                : toolCatalog.nativeDescriptors(ToolRole.PR_WORKFLOW, null, workflowTools);
         Set<String> callable = surface != null ? surface.callable() : workflowTools;
         String systemPrompt = PROMPT_ASSEMBLER.assemble(rolePrompt, toolCatalog, callable,
                 surface == null ? null : surface.mcpCatalog(),

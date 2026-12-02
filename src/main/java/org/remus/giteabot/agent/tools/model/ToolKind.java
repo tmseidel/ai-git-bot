@@ -1,8 +1,8 @@
-package org.remus.giteabot.agent.tools;
+package org.remus.giteabot.agent.tools.model;
 
 /**
  * Classification of a tool the AI agent can invoke. The canonical lookup is
- * {@link ToolCatalog#kindOf(String)} — code should not duplicate this taxonomy
+ * {@link org.remus.giteabot.agent.tools.ToolCatalog#kindOf(String)} — code should not duplicate this taxonomy
  * by maintaining its own constant lists or {@code is*Tool} checks.
  */
 public enum ToolKind {

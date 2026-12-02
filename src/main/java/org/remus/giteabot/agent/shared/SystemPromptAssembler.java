@@ -3,6 +3,7 @@ package org.remus.giteabot.agent.shared;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.loop.ToolingMode;
 import org.remus.giteabot.agent.tools.ToolCatalog;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolPromptRenderer;
 
@@ -53,28 +54,28 @@ public class SystemPromptAssembler {
     /**
      * Identifies which agent stage the system prompt is assembled for. Each constant names its own
      * native-protocol resource ({@code /prompts/native/{fileBase}-tool-protocol.md}) and the
-     * {@link ToolCatalog.Role} whose tools that stage's agent may call, so the tool-selection
+     * {@link ToolRole} whose tools that stage's agent may call, so the tool-selection
      * strategy is rendered from exactly the tools the stage can reach — and a stage whose agent has
      * none of them simply gets no strategy section.
      */
     public enum PromptKind {
-        ISSUE_AGENT("issue-agent", ToolCatalog.Role.CODING),
-        WRITER_AGENT("writer-agent", ToolCatalog.Role.WRITER),
-        TRIAGE_AGENT("triage-agent", ToolCatalog.Role.WRITER),
-        E2E_TEST_AUTHOR("e2e-test-author", ToolCatalog.Role.PR_WORKFLOW),
-        E2E_TEST_RUNNER("e2e-test-runner", ToolCatalog.Role.PR_WORKFLOW),
-        README_SYNC_AGENT("readme-sync", ToolCatalog.Role.PR_WORKFLOW),
-        I18N_COVERAGE_AGENT("i18n-coverage", ToolCatalog.Role.PR_WORKFLOW),
-        UNIT_TEST_AUTHOR_AGENT("unit-test-author", ToolCatalog.Role.PR_WORKFLOW),
+        ISSUE_AGENT("issue-agent", ToolRole.CODING),
+        WRITER_AGENT("writer-agent", ToolRole.WRITER),
+        TRIAGE_AGENT("triage-agent", ToolRole.WRITER),
+        E2E_TEST_AUTHOR("e2e-test-author", ToolRole.PR_WORKFLOW),
+        E2E_TEST_RUNNER("e2e-test-runner", ToolRole.PR_WORKFLOW),
+        README_SYNC_AGENT("readme-sync", ToolRole.PR_WORKFLOW),
+        I18N_COVERAGE_AGENT("i18n-coverage", ToolRole.PR_WORKFLOW),
+        UNIT_TEST_AUTHOR_AGENT("unit-test-author", ToolRole.PR_WORKFLOW),
         /** Structured agentic review: findings/assessment are recorded through the review tools. */
-        AGENT_REVIEW_AGENT("agentic-review", ToolCatalog.Role.WRITER),
+        AGENT_REVIEW_AGENT("agentic-review", ToolRole.WRITER),
         /** Clarification/Q&A about a reviewed pull request: a plain answer, no review tools. */
-        AGENT_REVIEW_QA("agentic-review-qa", ToolCatalog.Role.WRITER);
+        AGENT_REVIEW_QA("agentic-review-qa", ToolRole.WRITER);
 
         private final String fileBase;
-        private final ToolCatalog.Role role;
+        private final ToolRole role;
 
-        PromptKind(String fileBase, ToolCatalog.Role role) {
+        PromptKind(String fileBase, ToolRole role) {
             this.fileBase = fileBase;
             this.role = role;
         }
@@ -82,7 +83,7 @@ public class SystemPromptAssembler {
         public String fileBase() { return fileBase; }
 
         /** The catalogue role whose tools this stage's agent may call. */
-        public ToolCatalog.Role role() { return role; }
+        public ToolRole role() { return role; }
     }
 
     /** Pattern matching a legacy block, including markers and surrounding whitespace. */
@@ -187,7 +188,7 @@ public class SystemPromptAssembler {
             toolCatalog.usageHint(name)
                     .ifPresent(hint -> out.append("- ").append(hint).append('\n'));
         }
-        if (kind.role() == ToolCatalog.Role.CODING) {
+        if (kind.role() == ToolRole.CODING) {
             List<String> validators = toolCatalog.validationToolNames(allowedBuiltinTools);
             if (!validators.isEmpty()) {
                 out.append("- **After a change, validation is mandatory**: run one of ")

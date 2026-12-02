@@ -19,6 +19,7 @@ import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.agent.validation.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
@@ -51,7 +52,7 @@ import java.util.Set;
  * decision, so the loop runs on a transient {@link AgentSession} (never
  * persisted) and the workspace is cleaned up afterwards. Context gathering is
  * read-only — the {@link TriageAgentStrategy} advertises the
- * {@link ToolCatalog.Role#WRITER} tool surface through
+ * {@link ToolRole#WRITER} tool surface through
  * {@link AgentToolRouter.Mode#WRITER}, which never reaches a file-mutation,
  * build/validation or git-write tool. The only writes are the issue comment
  * and the final assignment.</p>

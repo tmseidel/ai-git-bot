@@ -2,7 +2,7 @@ package org.remus.giteabot.systemsettings;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.tools.ToolKind;
+import org.remus.giteabot.agent.tools.model.ToolKind;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.springframework.context.support.StaticMessageSource;
 
