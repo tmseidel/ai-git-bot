@@ -1,4 +1,4 @@
-package org.remus.giteabot.agent.tools;
+package org.remus.giteabot.agent.tools.model;
 
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.prworkflow.agentreview.DiffSummary;
@@ -7,7 +7,7 @@ import org.remus.giteabot.agent.validation.Workspace;
 import java.util.List;
 
 /**
- * Carries everything an {@link AgentToolRouter} needs to
+ * Carries everything an {@link org.remus.giteabot.agent.tools.AgentToolRouter} needs to
  * execute a single AI tool request. Replaces the long parameter lists that used
  * to be passed around in the agent services.
  *

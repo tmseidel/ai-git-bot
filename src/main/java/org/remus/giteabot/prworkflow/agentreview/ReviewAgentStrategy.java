@@ -12,9 +12,10 @@ import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.shared.ToolFailures;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolArguments;
-import org.remus.giteabot.agent.tools.ToolCallContext;
+import org.remus.giteabot.agent.tools.model.ToolCallContext;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.tools.ToolKind;
+import org.remus.giteabot.agent.tools.model.ToolKind;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
@@ -245,7 +246,7 @@ public final class ReviewAgentStrategy implements AgentStrategy {
     @Override
     public List<ToolDescriptor> toolDescriptors() {
         List<ToolDescriptor> exploration =
-                catalog.nativeDescriptors(ToolCatalog.Role.REVIEW, mcpToolCatalog, allowedBuiltinTools);
+                catalog.nativeDescriptors(ToolRole.REVIEW, mcpToolCatalog, allowedBuiltinTools);
         List<ToolDescriptor> combined = new ArrayList<>(exploration);
         if (lookup != null) {
             combined.addAll(catalog.reviewContextDescriptors());

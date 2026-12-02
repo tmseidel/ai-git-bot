@@ -7,6 +7,9 @@ import org.remus.giteabot.agent.codeexecution.PythonExecutionService;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.agent.shared.McpTools;
+import org.remus.giteabot.agent.tools.model.ToolCallContext;
+import org.remus.giteabot.agent.tools.model.ToolKind;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.agent.validation.ToolExecutionService;
 import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.ai.ToolCallAudit;
@@ -304,11 +307,11 @@ public class AgentToolRouter {
      * read-only surface ({@link ToolCatalog#reviewToolNames}), so advertising it the mutating coding
      * surface it would refuse only makes the model ask for what it cannot have.
      */
-    private static ToolCatalog.Role role(Mode mode) {
+    private static ToolRole role(Mode mode) {
         return switch (mode) {
-            case CODING -> ToolCatalog.Role.CODING;
-            case WRITER -> ToolCatalog.Role.WRITER;
-            case REVIEW -> ToolCatalog.Role.REVIEW;
+            case CODING -> ToolRole.CODING;
+            case WRITER -> ToolRole.WRITER;
+            case REVIEW -> ToolRole.REVIEW;
         };
     }
 

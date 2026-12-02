@@ -3,6 +3,7 @@ package org.remus.giteabot.agent.issueimpl;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.tools.ToolCatalog;
+import org.remus.giteabot.agent.tools.model.ToolDisplayBucket;
 import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
@@ -146,18 +147,18 @@ public class IssueNotificationService {
             // isFile/isSilent/looksLikeMcp boolean checks. MCP and read-only tools
             // belong in "Context lookups", file tools in "File changes", everything
             // else (validation tools + unknown names) in "Will run".
-            Map<ToolCatalog.DisplayBucket, List<ImplementationPlan.ToolRequest>> bucketed =
-                    new EnumMap<>(ToolCatalog.DisplayBucket.class);
-            for (ToolCatalog.DisplayBucket bucket : ToolCatalog.DisplayBucket.values()) {
+            Map<ToolDisplayBucket, List<ImplementationPlan.ToolRequest>> bucketed =
+                    new EnumMap<>(ToolDisplayBucket.class);
+            for (ToolDisplayBucket bucket : ToolDisplayBucket.values()) {
                 bucketed.put(bucket, new java.util.ArrayList<>());
             }
             for (ImplementationPlan.ToolRequest req : requests) {
                 bucketed.get(catalog.bucketOf(req.getTool())).add(req);
             }
 
-            appendBucket(comment, "🔎 **Context lookups**", bucketed.get(ToolCatalog.DisplayBucket.CONTEXT));
-            appendBucket(comment, "✏️ **File changes**", bucketed.get(ToolCatalog.DisplayBucket.MUTATION));
-            appendBucket(comment, "🔧 **Will run**", bucketed.get(ToolCatalog.DisplayBucket.VALIDATION));
+            appendBucket(comment, "🔎 **Context lookups**", bucketed.get(ToolDisplayBucket.CONTEXT));
+            appendBucket(comment, "✏️ **File changes**", bucketed.get(ToolDisplayBucket.MUTATION));
+            appendBucket(comment, "🔧 **Will run**", bucketed.get(ToolDisplayBucket.VALIDATION));
         }
 
         try {

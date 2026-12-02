@@ -13,8 +13,9 @@ import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolArguments;
-import org.remus.giteabot.agent.tools.ToolCallContext;
+import org.remus.giteabot.agent.tools.model.ToolCallContext;
 import org.remus.giteabot.agent.tools.ToolCatalog;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolCall;
@@ -94,7 +95,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
 
     @Override
     public List<ToolDescriptor> toolDescriptors() {
-        return catalog.nativeDescriptors(ToolCatalog.Role.WRITER, mcpToolCatalog, allowedBuiltinTools);
+        return catalog.nativeDescriptors(ToolRole.WRITER, mcpToolCatalog, allowedBuiltinTools);
     }
 
     /**

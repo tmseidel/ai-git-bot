@@ -11,6 +11,8 @@ import org.remus.giteabot.agent.codeexecution.PythonExecutionOutcome;
 import org.remus.giteabot.agent.codeexecution.PythonExecutionService;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.shared.AgentJackson;
+import org.remus.giteabot.agent.tools.model.ToolCallContext;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.agent.validation.ToolExecutionService;
 import org.remus.giteabot.agent.validation.ToolExecutionServices;
 import org.remus.giteabot.agent.validation.Workspace;
@@ -69,9 +71,9 @@ class AgentToolRouterTest {
                 assertThat(router.execute(AgentToolRouter.Mode.REVIEW, ctx(tool, List.of())).success()).isFalse();
             }
             verifyNoInteractions(executor, mcp);
-            assertThat(catalog.nativeDescriptors(ToolCatalog.Role.REVIEW, McpToolCatalog.empty(),
+            assertThat(catalog.nativeDescriptors(ToolRole.REVIEW, McpToolCatalog.empty(),
                     Set.of("cat", "branch-switcher", "write-file"))).extracting(ToolDescriptor::name).containsExactly("cat");
-            assertThat(catalog.nativeDescriptors(ToolCatalog.Role.REVIEW, McpToolCatalog.empty(), null)).isEmpty();
+            assertThat(catalog.nativeDescriptors(ToolRole.REVIEW, McpToolCatalog.empty(), null)).isEmpty();
         }
 
         @Test
