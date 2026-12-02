@@ -46,7 +46,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -147,7 +146,7 @@ class IssueTriageServiceTest {
     @Test
     void nativeMode_validToolCall_postsReasonThenAssignsCanonicalName() {
         when(aiClient.supportsNativeTools()).thenReturn(true);
-        when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                 .thenReturn(toolTurn("assign_issue", "{\"name\":\"alice\",\"reason\":\"Frontend styling fix\"}"));
 
         service.triage(bot, payload, PARAMS);
@@ -161,15 +160,14 @@ class IssueTriageServiceTest {
     @Test
     void nativeMode_advertisesReadOnlyToolsPlusAssignIssue() {
         when(aiClient.supportsNativeTools()).thenReturn(true);
-        when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                 .thenReturn(toolTurn("assign_issue", "{\"name\":\"none\",\"reason\":\"Unclear\"}"));
 
         service.triage(bot, payload, PARAMS);
 
         ArgumentCaptor<List<ToolDescriptor>> tools = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(aiClient).chatWithTools(anyList(), anyString(), tools.capture(), prompt.capture(),
-                isNull(), anyInt());
+        verify(aiClient).chat(anyList(), anyString(), tools.capture(), prompt.capture(), anyInt());
         List<String> names = tools.getValue().stream().map(ToolDescriptor::name).toList();
         assertTrue(names.contains("assign_issue"));
         assertTrue(names.contains("cat"));
@@ -186,7 +184,7 @@ class IssueTriageServiceTest {
     @Test
     void nativeMode_gathersContextBeforeDeciding() {
         when(aiClient.supportsNativeTools()).thenReturn(true);
-        when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                 .thenReturn(toolTurn("rg", "{\"args\":[\"submit button\"]}"))
                 .thenReturn(toolTurn("assign_issue", "{\"name\":\"Alice\",\"reason\":\"Frontend fix\"}"));
         when(toolExecutionService.executeContextTool(any(), eq("rg"), anyList()))
@@ -196,8 +194,8 @@ class IssueTriageServiceTest {
 
         verify(toolExecutionService).executeContextTool(any(), eq("rg"), anyList());
         ArgumentCaptor<List<AiMessage>> history = ArgumentCaptor.forClass(List.class);
-        verify(aiClient, times(2)).chatWithTools(history.capture(), anyString(), anyList(),
-                anyString(), isNull(), anyInt());
+        verify(aiClient, times(2)).chat(history.capture(), anyString(), anyList(),
+                anyString(), anyInt());
         List<AiMessage> secondRoundHistory = history.getAllValues().get(1);
         assertTrue(secondRoundHistory.stream().anyMatch(m -> "tool".equals(m.getRole())
                 && m.getToolResult() != null && m.getToolResult().contains("SubmitButton")));
@@ -207,21 +205,20 @@ class IssueTriageServiceTest {
     @Test
     void nativeMode_invalidDecisionIsCorrectedWithinTheLoop() {
         when(aiClient.supportsNativeTools()).thenReturn(true);
-        when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                 .thenReturn(toolTurn("assign_issue", "{\"name\":\"Mallory\",\"reason\":\"Taking over\"}"))
                 .thenReturn(toolTurn("assign_issue", "{\"name\":\"Bob\",\"reason\":\"Backend work\"}"));
 
         service.triage(bot, payload, PARAMS);
 
-        verify(aiClient, times(2)).chatWithTools(anyList(), anyString(), anyList(), anyString(),
-                isNull(), anyInt());
+        verify(aiClient, times(2)).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
         verify(repoClient).assignIssue("owner", "repo", 42L, "Bob");
     }
 
     @Test
     void nativeMode_repeatedlyInvalidDecision_failsWithErrorComment() {
         when(aiClient.supportsNativeTools()).thenReturn(true);
-        when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                 .thenReturn(toolTurn("assign_issue", "{\"name\":\"Mallory\",\"reason\":\"Taking over\"}"));
 
         assertThrows(TriageRoutingException.class, () -> service.triage(bot, payload, PARAMS));
@@ -235,7 +232,7 @@ class IssueTriageServiceTest {
     void nativeMode_budgetExhausted_failsWithErrorComment() {
         when(aiClient.supportsNativeTools()).thenReturn(true);
         // The model keeps gathering context and never commits to a decision.
-        when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                 .thenReturn(toolTurn("rg", "{\"args\":[\"button\"]}"));
         when(toolExecutionService.executeContextTool(any(), eq("rg"), anyList()))
                 .thenReturn(new ToolResult(true, 0, "hit", ""));
@@ -252,7 +249,7 @@ class IssueTriageServiceTest {
     @Test
     void jsonMode_contextRoundThenTerminalJson_assigns() {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("{\"requestTools\":[{\"id\":\"1\",\"tool\":\"rg\",\"args\":[\"submit\"]}]}"))
                 .thenReturn(ChatTurn.text("{\"assignment\":\"Bob\",\"reason\":\"Backend API change\"}"));
         when(toolExecutionService.executeContextTool(any(), eq("rg"), anyList()))
@@ -260,7 +257,7 @@ class IssueTriageServiceTest {
 
         service.triage(bot, payload, PARAMS);
 
-        verify(aiClient, times(2)).chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt());
+        verify(aiClient, times(2)).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
         verify(toolExecutionService).executeContextTool(any(), eq("rg"), anyList());
         verify(repoClient).assignIssue("owner", "repo", 42L, "Bob");
     }
@@ -268,7 +265,7 @@ class IssueTriageServiceTest {
     @Test
     void jsonMode_none_postsReasonWithoutAssigning() {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("{\"assignment\":\"none\",\"reason\":\"Cannot determine the domain\"}"));
 
         service.triage(bot, payload, PARAMS);
@@ -281,7 +278,7 @@ class IssueTriageServiceTest {
     @Test
     void jsonMode_unparseableResponse_isRejectedWithErrorComment() {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("I have no idea what to do here."));
 
         assertThrows(TriageRoutingException.class, () -> service.triage(bot, payload, PARAMS));
@@ -296,7 +293,7 @@ class IssueTriageServiceTest {
     @Test
     void selfAssignment_isRejectedToPreventLoops() {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("{\"assignment\":\"triage-bot\",\"reason\":\"I should do it myself\"}"));
         Map<String, Object> params = Map.of(
                 "systemPrompt", "ROUTING PROMPT", "assignees", "Alice,triage-bot");
@@ -308,7 +305,7 @@ class IssueTriageServiceTest {
     @Test
     void multiLineReason_isRejected() {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("{\"assignment\":\"Alice\",\"reason\":\"line one\\nline two\"}"));
 
         assertThrows(TriageRoutingException.class, () -> service.triage(bot, payload, PARAMS));
@@ -320,7 +317,7 @@ class IssueTriageServiceTest {
     @Test
     void nonAssignableAccount_postsErrorCommentAndFails() {
         when(aiClient.supportsNativeTools()).thenReturn(true);
-        when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                 .thenReturn(toolTurn("assign_issue", "{\"name\":\"Alice\",\"reason\":\"Frontend work\"}"));
         doThrow(new IllegalArgumentException("User 'Alice' is not assignable on owner/repo"))
                 .when(repoClient).assignIssue("owner", "repo", 42L, "Alice");

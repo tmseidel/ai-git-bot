@@ -11,8 +11,10 @@ import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.ai.ToolCallAudit;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.AuditTrigger;
+import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.TokenPrices;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.aiusage.entity.AiInteraction;
 import org.remus.giteabot.aiusage.entity.AiToolCall;
@@ -245,8 +247,8 @@ class AiUsagePersistenceTest {
         AiClient client = clientFactory.decorate(provider, "claude");
         Long runId;
         try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
-            assertThat(client.submitReviewPrompt("sys", null, "diff")).isEqualTo("LGTM");
-            assertThatThrownBy(() -> client.chat(List.of(), "hi", "sys", null))
+            assertThat(client.chat(List.of(), "diff", List.of(), "sys", null).assistantText()).isEqualTo("LGTM");
+            assertThatThrownBy(() -> client.chat(List.of(), "hi", List.of(), "sys", null))
                     .isInstanceOf(HttpClientErrorException.class);
             runId = run.getRunId();
         }
@@ -259,6 +261,7 @@ class AiUsagePersistenceTest {
         assertThat(interactions).extracting(AiInteraction::getAiIntegrationName).containsOnly("claude");
         assertThat(interactions).extracting(AiInteraction::getCost).as("no prices: tokens only").containsOnlyNulls();
         assertThat(interactions.get(1).getInputTokens()).isEqualTo(10);
+        assertThat(interactions).extracting(AiInteraction::getStopReason).containsExactly(null, "MAX_TOKENS", null);
         assertThat(interactions.get(2).getErrorMessage()).contains("401");
 
         assertThat(runRepository.findById(runId)).isPresent();
@@ -273,8 +276,8 @@ class AiUsagePersistenceTest {
                 new TokenPrices(new BigDecimal("6"), new BigDecimal("30"), null, null));
         Long runId;
         try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
-            before.submitReviewPrompt("sys", null, "diff");
-            after.submitReviewPrompt("sys", null, "diff");
+            before.chat(List.of(), "diff", List.of(), "sys", null);
+            after.chat(List.of(), "diff", List.of(), "sys", null);
             runId = run.getRunId();
         }
 
@@ -285,7 +288,7 @@ class AiUsagePersistenceTest {
                         new BigDecimal("0.00021"));
     }
 
-    /** Fails the first review request with an outage, then answers; every chat is rejected. */
+    /** Fails the first review request with an outage, then answers; every "hi" chat is rejected. */
     private static final class FakeProvider extends AbstractAiClient {
         private int reviewRequests;
 
@@ -294,21 +297,19 @@ class AiUsagePersistenceTest {
         }
 
         @Override
-        protected String sendReviewRequest(String systemPrompt, String effectiveModel, int maxTokens,
-                                           String userMessage) {
+        public ChatTurn chat(List<AiMessage> history, String message, List<ToolDescriptor> tools,
+                             String systemPrompt, Integer maxTokensOverride) {
+            if ("hi".equals(message)) {
+                throw HttpClientErrorException.create(HttpStatus.UNAUTHORIZED, "401 Unauthorized",
+                        HttpHeaders.EMPTY, new byte[0], null);
+            }
             if (++reviewRequests == 1) {
                 throw HttpServerErrorException.create(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable",
                         HttpHeaders.EMPTY, new byte[0], null);
             }
             reportUsage(10, 5, 0, 0, null, null);
-            return "LGTM";
-        }
-
-        @Override
-        protected String sendChatRequest(String systemPrompt, String effectiveModel, int maxTokens,
-                                         List<AiMessage> messages) {
-            throw HttpClientErrorException.create(HttpStatus.UNAUTHORIZED, "401 Unauthorized",
-                    HttpHeaders.EMPTY, new byte[0], null);
+            // A review cut off by the token budget: the stop reason of a text-only call is stored (#649).
+            return new ChatTurn("LGTM", List.of(), StopReason.MAX_TOKENS, 0L, 0L);
         }
     }
 

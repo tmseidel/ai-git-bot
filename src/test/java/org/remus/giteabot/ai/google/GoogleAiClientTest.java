@@ -29,7 +29,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class GoogleAiClientTest {
 
     @Test
-    void submitReviewPrompt_sendsGeminiRequestAndExtractsText() {
+    void textOnlyTurn_sendsGeminiRequestAndExtractsText() {
         RestClient.Builder builder = RestClient.builder()
                 .baseUrl("https://generativelanguage.googleapis.com")
                 .defaultHeader("x-goog-api-key", "secret-key")
@@ -52,7 +52,7 @@ class GoogleAiClientTest {
                         }
                         """, MediaType.APPLICATION_JSON));
 
-        String result = client.submitReviewPrompt("System prompt", null, "Please review this diff");
+        String result = client.chat(List.of(), "Please review this diff", List.of(), "System prompt", null).assistantText();
 
         assertEquals("Looks good.", result);
         server.verify();
@@ -80,9 +80,8 @@ class GoogleAiClientTest {
                         AiMessage.builder().role("user").content("Hi").build(),
                         AiMessage.builder().role("assistant").content("Hello").build()
                 ),
-                "Question",
-                "System",
-                null);
+                "Question", List.of(),
+                "System", null).assistantText();
 
         assertEquals("Answer", result);
         server.verify();
@@ -108,7 +107,7 @@ class GoogleAiClientTest {
                         """).contentType(MediaType.APPLICATION_JSON));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> client.chat(List.of(), "Question", "System", null));
+                () -> client.chat(List.of(), "Question", List.of(), "System", null));
 
         assertTrue(ex.getMessage().contains("Google AI request failed"));
         assertTrue(ex.getMessage().contains("API key not valid"));
@@ -133,7 +132,7 @@ class GoogleAiClientTest {
                         {"candidates": [{"content": {"parts": [{"text": "Answer"}]}}]}
                         """, MediaType.APPLICATION_JSON));
 
-        client.chat(toolOnlyHistory(), "Answer now.", "System", null);
+        client.chat(toolOnlyHistory(), "Answer now.", List.of(), "System", null);
 
         server.verify();
     }

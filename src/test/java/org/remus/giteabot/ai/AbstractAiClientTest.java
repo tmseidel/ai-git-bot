@@ -2,6 +2,8 @@ package org.remus.giteabot.ai;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.springframework.web.client.HttpClientErrorException;
 
@@ -12,51 +14,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class AbstractAiClientTest {
 
     @Test
-    void submitReviewPrompt_delegatesToSendReviewRequest() {
-        TestAiClient client = new TestAiClient("test-model", 1024) {
-            @Override
-            protected String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                               int maxTokens, String userMessage) {
-                assertEquals("Custom prompt", systemPrompt);
-                assertEquals("custom-model", effectiveModel);
-                assertEquals("Hello, review this", userMessage);
-                return "Review response";
-            }
-        };
+    void resolvePrompt_appliesTheDefaultOnlyWhenNoneIsGiven() {
+        TestAiClient client = new TestAiClient("test-model", 1024);
 
-        String result = client.submitReviewPrompt("Custom prompt", "custom-model", "Hello, review this");
-        assertEquals("Review response", result);
+        assertEquals("Custom prompt", client.resolvePrompt("Custom prompt"));
+        assertEquals(AbstractAiClient.DEFAULT_SYSTEM_PROMPT, client.resolvePrompt(null));
+        assertEquals(AbstractAiClient.DEFAULT_SYSTEM_PROMPT, client.resolvePrompt(" "));
     }
 
     @Test
-    void submitReviewPrompt_withNullSystemPrompt_usesDefault() {
-        TestAiClient client = new TestAiClient("test-model", 1024) {
-            @Override
-            protected String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                               int maxTokens, String userMessage) {
-                assertEquals(AbstractAiClient.DEFAULT_SYSTEM_PROMPT, systemPrompt);
-                assertEquals("test-model", effectiveModel);
-                return "Review with default prompt";
-            }
-        };
+    void resolveMaxTokens_usesTheCallersBudgetOrTheIntegrations() {
+        TestAiClient client = new TestAiClient("test-model", 1024);
 
-        String result = client.submitReviewPrompt(null, null, "some message");
-        assertEquals("Review with default prompt", result);
-    }
-
-    @Test
-    void submitReviewPrompt_withNullModelOverride_usesConfiguredModel() {
-        TestAiClient client = new TestAiClient("test-model", 1024) {
-            @Override
-            protected String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                               int maxTokens, String userMessage) {
-                assertEquals("test-model", effectiveModel);
-                return "Review";
-            }
-        };
-
-        String result = client.submitReviewPrompt("System", null, "msg");
-        assertEquals("Review", result);
+        assertEquals(64, client.resolveMaxTokens(64));
+        assertEquals(1024, client.resolveMaxTokens(null));
+        assertEquals(1024, client.resolveMaxTokens(0));
     }
 
     @Test
@@ -105,15 +77,9 @@ class AbstractAiClientTest {
         }
 
         @Override
-        protected String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                           int maxTokens, String userMessage) {
-            return "mock review response";
-        }
-
-        @Override
-        protected String sendChatRequest(String systemPrompt, String effectiveModel,
-                                         int maxTokens, List<AiMessage> messages) {
-            return "mock chat response";
+        public ChatTurn chat(List<AiMessage> conversationHistory, String newUserMessage,
+                             List<ToolDescriptor> tools, String systemPrompt, Integer maxTokensOverride) {
+            return ChatTurn.text("mock chat response");
         }
 
         @Override

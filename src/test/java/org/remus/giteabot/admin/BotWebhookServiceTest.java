@@ -21,6 +21,7 @@ import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.PromptService;
@@ -118,9 +119,6 @@ class BotWebhookServiceTest {
 
     @BeforeEach
     void setUp() {
-        // This legacy-only fixture keeps its String scripts through the default typed fallback.
-        lenient().when(aiClient.chatWithTools(any(), any(), eq(java.util.List.of()), any(), any(), any()))
-                .thenCallRealMethod();
         // Real catalog – classification taxonomy is no longer mocked through TES.
         org.remus.giteabot.agent.tools.ToolCatalog toolCatalog =
                 new org.remus.giteabot.agent.tools.ToolCatalog(new AgentConfigProperties());
@@ -659,9 +657,9 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096))).thenReturn("""
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096))).thenReturn(ChatTurn.text("""
                 {"qualityAssessment":"Missing acceptance criteria","revisedIssueDraft":"## Goal\\nDo something testable","assumptions":[],"openQuestions":[],"readyToCreate":true}
-                """);
+                """));
         when(repositoryApiClient.createIssue(eq("Test"), eq("my-repo"), eq("AI Created Issue: Vague issue"), any()))
                 .thenReturn(99L);
 
@@ -719,11 +717,11 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096))).thenReturn("""
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096))).thenReturn(ChatTurn.text("""
                 Now I have enough context. Let me look at the exact filtering logic in the webhook handlers.
 
                 {"qualityAssessment":"Missing acceptance criteria","revisedIssueDraft":"## Goal\\nDo something testable","assumptions":[],"openQuestions":[],"readyToCreate":true}
-                """);
+                """));
         when(repositoryApiClient.createIssue(eq("Test"), eq("my-repo"), eq("AI Created Issue: Vague issue"), any()))
                 .thenReturn(99L);
 
@@ -828,13 +826,13 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(workspace));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096)))
-                .thenReturn("""
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096)))
+                .thenReturn(ChatTurn.text("""
                         {"qualityAssessment":"Needs repo context","requestTools":[{"id":"1","tool":"branch-switcher","args":["develop"]},{"id":"2","tool":"cat","args":["README.md"]}],"readyToCreate":false}
-                        """)
-                .thenReturn("""
+                        """))
+                .thenReturn(ChatTurn.text("""
                         {"qualityAssessment":"Ready","revisedIssueDraft":"## Goal\\nDo something testable","assumptions":[],"openQuestions":[],"readyToCreate":true}
-                        """);
+                        """));
         when(toolExecutionService.executeContextTool(workspace, "branch-switcher", java.util.List.of("develop")))
                 .thenReturn(new ToolResult(true, 0, "Switched workspace branch to: develop", ""));
         when(toolExecutionService.executeContextTool(workspace, "cat", java.util.List.of("README.md")))
@@ -890,9 +888,9 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096))).thenReturn("""
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096))).thenReturn(ChatTurn.text("""
                 {"qualityAssessment":"Missing acceptance criteria","revisedIssueDraft":"## Goal\\nDo something testable","assumptions":[],"openQuestions":[],"readyToCreate":true}
-                """);
+                """));
         when(repositoryApiClient.createIssue(eq("Test"), eq("my-repo"), eq("AI Created Issue: Vague issue"), any()))
                 .thenReturn(null);
 
@@ -924,7 +922,7 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096)))
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096)))
                 .thenThrow(new RuntimeException("simulated loop failure"));
 
         botWebhookService.handleIssueAssigned(bot, payload);
@@ -954,9 +952,9 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096))).thenReturn("""
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096))).thenReturn(ChatTurn.text("""
                 {"qualityAssessment":"Missing target behavior","clarifyingQuestions":["What should happen?"],"readyToCreate":false}
-                """);
+                """));
 
         botWebhookService.handleIssueAssigned(bot, payload);
 
@@ -990,9 +988,9 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(workspace));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096)))
-                .thenReturn(contextRequest, contextRequest, contextRequest,
-                        contextRequest, contextRequest, contextRequest);
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096)))
+                .thenReturn(ChatTurn.text(contextRequest), ChatTurn.text(contextRequest), ChatTurn.text(contextRequest),
+                        ChatTurn.text(contextRequest), ChatTurn.text(contextRequest), ChatTurn.text(contextRequest));
         when(toolExecutionService.executeContextTool(workspace, "cat", java.util.List.of("README.md")))
                 .thenReturn(new ToolResult(true, 0, "README contents", ""));
 
@@ -1031,8 +1029,8 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(workspace));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096)))
-                .thenReturn(contextRequest, contextRequest, contextRequest, contextRequest, finalResponse);
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096)))
+                .thenReturn(ChatTurn.text(contextRequest), ChatTurn.text(contextRequest), ChatTurn.text(contextRequest), ChatTurn.text(contextRequest), ChatTurn.text(finalResponse));
         when(toolExecutionService.executeContextTool(workspace, "cat", java.util.List.of("README.md")))
                 .thenReturn(new ToolResult(true, 0, "README contents", ""));
         when(repositoryApiClient.createIssue(eq("Test"), eq("my-repo"), eq("AI Created Issue: Vague issue"), any()))
@@ -1070,7 +1068,7 @@ class BotWebhookServiceTest {
                 eq(repositoryPlatform), eq("Test"), eq("my-repo"), eq("main"), any()))
                 .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096)))
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096)))
                 .thenThrow(new RuntimeException("follow-up failure"));
 
         botWebhookService.handleIssueComment(bot, payload);
@@ -1686,9 +1684,9 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096))).thenReturn("""
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096))).thenReturn(ChatTurn.text("""
                 {"qualityAssessment":"ok","revisedIssueDraft":"## Goal\\nDo something testable","assumptions":[],"openQuestions":[],"readyToCreate":true}
-                """);
+                """));
         when(repositoryApiClient.createIssue(eq("Test"), eq("my-repo"), eq("AI Created Issue: Vague issue"), any()))
                 .thenReturn(99L);
 
@@ -1766,9 +1764,9 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096))).thenReturn("""
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096))).thenReturn(ChatTurn.text("""
                 {"qualityAssessment":"ok","revisedIssueDraft":"## Goal\\nDo something testable","assumptions":[],"openQuestions":[],"readyToCreate":true}
-                """);
+                """));
         when(repositoryApiClient.createIssue(eq("Test"), eq("my-repo"), eq("AI Created Issue: Vague issue"), any()))
                 .thenReturn(99L);
 
@@ -1828,9 +1826,9 @@ class BotWebhookServiceTest {
                 .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
         when(repositoryApiClient.getRepositoryTree("Test", "my-repo", "main")).thenReturn(java.util.List.of());
         when(agentSessionService.toAiMessages(session)).thenReturn(java.util.List.of());
-        when(aiClient.chat(any(), any(), startsWith("Writer prompt"), any(), eq(4096))).thenReturn("""
+        when(aiClient.chat(any(), any(), eq(List.of()), startsWith("Writer prompt"), eq(4096))).thenReturn(ChatTurn.text("""
                 {"qualityAssessment":"ok","revisedIssueDraft":"## Goal\\nDo something testable","assumptions":[],"openQuestions":[],"readyToCreate":true}
-                """);
+                """));
         when(repositoryApiClient.createIssue(eq("Test"), eq("my-repo"), eq("AI Created Issue: Vague issue"), any()))
                 .thenReturn(99L);
 

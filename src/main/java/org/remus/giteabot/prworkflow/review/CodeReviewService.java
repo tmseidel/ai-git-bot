@@ -4,6 +4,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.config.ReviewConfigProperties;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -32,6 +34,11 @@ import java.util.function.Function;
  */
 @Slf4j
 public class CodeReviewService {
+
+    static final String EMPTY_REVIEW = "⚠️ *The review feedback was empty or could not be generated.*";
+    static final String EMPTY_RESPONSE = "⚠️ *The response was empty or could not be generated.*";
+    static final String TOKEN_BUDGET_HINT = "_The model used its entire token budget without producing visible "
+            + "output (typical for reasoning models). Increase the max tokens setting of this AI integration._";
 
     static final int MAX_DIFF_CHARS_FOR_CONTEXT = 60000;
 
@@ -126,7 +133,7 @@ public class CodeReviewService {
                         review.substring(0, Math.min(review.length(), 500)));
 
                 if (review == null || review.isBlank()) {
-                    review = "⚠️ *The review feedback was empty or could not be generated.*";
+                    review = EMPTY_REVIEW;
                 }
 
                 // Store a summary user message and the review in the session
@@ -145,14 +152,9 @@ public class CodeReviewService {
                 log.debug("LLM request [chat/update] for PR #{}: history size={}, modelInput length={}, systemPrompt length={}",
                         prNumber, history.size(), modelInput.length(),
                         systemPrompt != null ? systemPrompt.length() : 0);
-                review = aiClient.chat(history, modelInput, systemPrompt, null);
+                review = ask(history, modelInput, systemPrompt, EMPTY_REVIEW);
                 log.debug("LLM response [chat/update] for PR #{}: length={}, preview='{}'",
-                        prNumber, review != null ? review.length() : 0,
-                        review != null ? review.substring(0, Math.min(review.length(), 500)) : "null");
-
-                if (review == null || review.isBlank()) {
-                    review = "⚠️ *The review feedback was empty or could not be generated.*";
-                }
+                        prNumber, review.length(), review.substring(0, Math.min(review.length(), 500)));
 
                 sessionService.addMessage(session, "user", updateMessage);
                 sessionService.addMessage(session, "assistant", review);
@@ -215,14 +217,9 @@ public class CodeReviewService {
                     systemPrompt != null ? systemPrompt.length() : 0);
             log.debug("LLM request [chat/botCommand] user message: '{}'",
                     commentBody.substring(0, Math.min(commentBody.length(), 500)));
-            String response = aiClient.chat(history, messageForAi, systemPrompt, null);
+            String response = ask(history, messageForAi, systemPrompt, EMPTY_RESPONSE);
             log.debug("LLM response [chat/botCommand] for PR #{}: length={}, preview='{}'",
-                    prNumber, response != null ? response.length() : 0,
-                    response != null ? response.substring(0, Math.min(response.length(), 500)) : "null");
-
-            if (response == null || response.isBlank()) {
-                response = "⚠️ *The response was empty or could not be generated.*";
-            }
+                    prNumber, response.length(), response.substring(0, Math.min(response.length(), 500)));
 
             // Store messages in session
             sessionService.addMessage(session, "user", commentBody);
@@ -334,7 +331,7 @@ public class CodeReviewService {
                         "I've reviewed the pull request context. How can I help you?");
             }
 
-            var formattedResponse = buildInlineCommentAndSend(filePath, diffHunk, commentBody, session, systemPrompt, null);
+            var formattedResponse = buildInlineCommentAndSend(filePath, diffHunk, commentBody, session, systemPrompt);
             if (line != null && line > 0) {
                 try {
                     repositoryClient.postInlineReviewComment(owner, repo, prNumber,
@@ -359,7 +356,7 @@ public class CodeReviewService {
         }
     }
 
-    private String buildInlineCommentAndSend(String filePath, String diffHunk, String commentBody, ReviewSession session, String systemPrompt, String modelOverride) {
+    private String buildInlineCommentAndSend(String filePath, String diffHunk, String commentBody, ReviewSession session, String systemPrompt) {
         // Build context message with file/code context
         String contextMessage = buildInlineCommentContext(filePath, diffHunk, commentBody);
 
@@ -370,14 +367,9 @@ public class CodeReviewService {
                 systemPrompt != null ? systemPrompt.length() : 0);
         log.debug("LLM request [chat/inline] user message: '{}'",
                 contextMessage.substring(0, Math.min(contextMessage.length(), 500)));
-        String response = aiClient.chat(history, contextMessage, systemPrompt, modelOverride);
+        String response = ask(history, contextMessage, systemPrompt, EMPTY_RESPONSE);
         log.debug("LLM response [chat/inline] for file '{}': length={}, preview='{}'",
-                filePath, response != null ? response.length() : 0,
-                response != null ? response.substring(0, Math.min(response.length(), 500)) : "null");
-
-        if (response == null || response.isBlank()) {
-            response = "⚠️ *The response was empty or could not be generated.*";
-        }
+                filePath, response.length(), response.substring(0, Math.min(response.length(), 500)));
 
         // Store in session
         sessionService.addMessage(session, "user", contextMessage);
@@ -446,7 +438,7 @@ public class CodeReviewService {
             for (ReviewComment reviewComment : botMentionComments) {
                 try {
                     processReviewComment(owner, repo, prNumber, reviewComment,
-                            session, systemPrompt, null);
+                            session, systemPrompt);
                 } catch (RuntimeException e) {
                     log.error("Failed to process review comment #{} on PR #{} in {}/{}: {}",
                             reviewComment.getId(), prNumber, owner, repo, e.getMessage(), e);
@@ -522,7 +514,7 @@ public class CodeReviewService {
 
     private void processReviewComment(String owner, String repo, Long prNumber,
                                       ReviewComment reviewComment, ReviewSession session,
-                                      String systemPrompt, String modelOverride) {
+                                      String systemPrompt) {
         CommentId commentId = reviewComment.getId();
         String filePath = reviewComment.getPath();
         String diffHunk = reviewComment.getDiffHunk();
@@ -534,7 +526,7 @@ public class CodeReviewService {
         CommentAcknowledgement.acknowledge(repositoryClient, owner, repo, commentId);
 
         // Build context message
-        var formattedResponse = buildInlineCommentAndSend(filePath, diffHunk, commentBody, session, systemPrompt, modelOverride);
+        var formattedResponse = buildInlineCommentAndSend(filePath, diffHunk, commentBody, session, systemPrompt);
         if (line != null && line > 0) {
             try {
                 repositoryClient.postInlineReviewComment(owner, repo, prNumber,
@@ -649,7 +641,7 @@ public class CodeReviewService {
      */
     private String reviewDiffWithChunking(String prTitle, String prBody, String diff,
                                           String systemPrompt, String additionalContext) {
-        log.info("Requesting code review from AI provider model={} (via chunking)", aiClient.getModel());
+        log.info("Requesting code review from AI provider (via chunking)");
         ChunkingResult chunkingResult = splitDiffIntoChunks(diff);
         List<String> reviews = new ArrayList<>();
         int failedChunks = 0;
@@ -721,7 +713,19 @@ public class CodeReviewService {
                                              String systemPrompt, String additionalContext) {
         String userMessage = buildUserMessage(prTitle, prBody, diffChunk, chunkNumber, totalChunks,
                 isRetry, additionalContext);
-        return aiClient.submitReviewPrompt(systemPrompt, null, userMessage);
+        return ask(List.of(), userMessage, systemPrompt, EMPTY_REVIEW);
+    }
+
+    /**
+     * Asks the model for a text answer: one turn without tools. An empty answer becomes
+     * {@code emptyAnswer}, with a hint when the model used up its whole token budget.
+     */
+    private String ask(List<AiMessage> history, String message, String systemPrompt, String emptyAnswer) {
+        ChatTurn answer = aiClient.chat(history, message, List.of(), systemPrompt, null);
+        if (!answer.assistantText().isBlank()) {
+            return answer.assistantText();
+        }
+        return answer.stopReason() == StopReason.MAX_TOKENS ? emptyAnswer + "\n\n" + TOKEN_BUDGET_HINT : emptyAnswer;
     }
 
     ChunkingResult splitDiffIntoChunks(String diff) {

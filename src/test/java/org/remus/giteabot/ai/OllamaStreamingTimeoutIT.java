@@ -8,6 +8,7 @@ import org.springframework.web.client.ResourceAccessException;
 import java.io.OutputStream;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -90,7 +91,7 @@ class OllamaStreamingTimeoutIT {
         server.start();
 
         long t0 = System.nanoTime();
-        String review = client().submitReviewPrompt("You are a code reviewer.", null, "review");
+        String review = client().chat(List.of(), "review", List.of(), "You are a code reviewer.", null).assistantText();
         long elapsed = (System.nanoTime() - t0) / 1_000_000;
 
         assertEquals("wwwwww", review, "merged content from all 6 chunks");
@@ -131,7 +132,7 @@ class OllamaStreamingTimeoutIT {
 
         long t0 = System.nanoTime();
         ResourceAccessException ex = assertThrows(ResourceAccessException.class,
-                () -> client().submitReviewPrompt("You are a code reviewer.", null, "review"));
+                () -> client().chat(List.of(), "review", List.of(), "You are a code reviewer.", null));
         long elapsed = (System.nanoTime() - t0) / 1_000_000;
 
         assertTrue(elapsed < 9_000, "should fail near the 2s read timeout, took " + elapsed + "ms");
@@ -163,7 +164,7 @@ class OllamaStreamingTimeoutIT {
 
         long t0 = System.nanoTime();
         ResourceAccessException ex = assertThrows(ResourceAccessException.class,
-                () -> client().submitReviewPrompt("You are a code reviewer.", null, "review"));
+                () -> client().chat(List.of(), "review", List.of(), "You are a code reviewer.", null));
         long elapsed = (System.nanoTime() - t0) / 1_000_000;
 
         assertTrue(elapsed < 9_000, "should fail near the 2s read timeout, took " + elapsed + "ms");
