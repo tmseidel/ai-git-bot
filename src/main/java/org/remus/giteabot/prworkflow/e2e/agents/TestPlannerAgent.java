@@ -3,9 +3,9 @@ package org.remus.giteabot.prworkflow.e2e.agents;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 

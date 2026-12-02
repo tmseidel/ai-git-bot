@@ -1,6 +1,14 @@
 package org.remus.giteabot.review.structured;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.review.structured.entity.ReviewToolOperation;
+import org.remus.giteabot.review.structured.model.DraftSnapshot;
+import org.remus.giteabot.review.structured.model.FindingDraft;
+import org.remus.giteabot.review.structured.model.FindingHandle;
+import org.remus.giteabot.review.structured.model.LocationDraft;
+import org.remus.giteabot.review.structured.model.ReviewDraftRequest;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewSide;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;

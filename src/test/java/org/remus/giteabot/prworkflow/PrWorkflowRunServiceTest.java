@@ -6,6 +6,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowStep;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 
 import java.util.ArrayList;
 import java.util.List;

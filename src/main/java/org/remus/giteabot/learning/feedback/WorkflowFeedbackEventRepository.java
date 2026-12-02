@@ -1,5 +1,8 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedbackEvent;
+import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
+import org.remus.giteabot.learning.feedback.model.FeedbackEventType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

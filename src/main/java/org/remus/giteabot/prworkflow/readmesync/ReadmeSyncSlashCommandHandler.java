@@ -2,10 +2,10 @@ package org.remus.giteabot.prworkflow.readmesync;
 
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.notification.CommentAcknowledgement;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
 import org.remus.giteabot.prworkflow.PrWorkflowSlashCommandHandler;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;

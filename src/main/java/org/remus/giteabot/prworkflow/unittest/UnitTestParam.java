@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.unittest;
 
 import org.remus.giteabot.prworkflow.WorkflowParamName;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 
 /**
  * Compile-time-safe identifiers for the {@link UnitTestWorkflow} parameter

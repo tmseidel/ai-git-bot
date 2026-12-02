@@ -6,9 +6,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.EncryptionService;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 
 import java.util.List;
 import java.util.Optional;

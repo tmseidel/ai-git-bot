@@ -1,12 +1,13 @@
 package org.remus.giteabot.prworkflow.e2e;
 
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.notification.CommentAcknowledgement;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
 import org.remus.giteabot.prworkflow.PrWorkflowSlashCommandHandler;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;

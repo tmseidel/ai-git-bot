@@ -12,9 +12,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.ai.AiAuditRecorder;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.springframework.web.client.RestClient;
 

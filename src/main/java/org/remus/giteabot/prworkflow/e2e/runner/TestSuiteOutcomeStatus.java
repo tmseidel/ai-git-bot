@@ -2,7 +2,7 @@ package org.remus.giteabot.prworkflow.e2e.runner;
 
 /**
  * Overall status of one {@link TestSuiteRunner} execution. Mapped onto
- * {@link org.remus.giteabot.prworkflow.WorkflowResult} by {@code E2ETestWorkflow}.
+ * {@link org.remus.giteabot.prworkflow.model.WorkflowResult} by {@code E2ETestWorkflow}.
  */
 public enum TestSuiteOutcomeStatus {
     /** Every case passed (FLAKY allowed unless the operator opts into stricter mode). */

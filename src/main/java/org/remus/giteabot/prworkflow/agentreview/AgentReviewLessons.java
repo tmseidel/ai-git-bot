@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import org.remus.giteabot.learning.context.LearningContextProvider;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 
 import java.util.function.Supplier;
 

@@ -1,17 +1,18 @@
 package org.remus.giteabot.reviewquality;
 
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.OutcomeFact;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.PrKey;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.ReviewFact;
 import org.remus.giteabot.reviewquality.ReviewQualityFigures.Inputs;
 import org.remus.giteabot.reviewquality.ReviewQualityFigures.PrStats;
 import org.remus.giteabot.reviewquality.ReviewQualityFigures.Texts;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Counts;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Kpi;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.PrRow;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.PrsView;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Rate;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Since;
+import org.remus.giteabot.reviewquality.entity.PrOutcome;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.OutcomeFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.PrKey;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.ReviewFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Counts;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Kpi;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.PrRow;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.PrsView;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Rate;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Since;
 import org.remus.giteabot.reviewui.ReviewUiViews.PageOf;
 
 import java.time.Duration;

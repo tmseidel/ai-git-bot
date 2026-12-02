@@ -1,6 +1,8 @@
 package org.remus.giteabot.reviewquality;
 
 import lombok.RequiredArgsConstructor;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFilterForm;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.security.core.Authentication;

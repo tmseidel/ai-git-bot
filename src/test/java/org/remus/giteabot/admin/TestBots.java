@@ -1,5 +1,9 @@
 package org.remus.giteabot.admin;
 
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
+
 /** Bot fixtures for tests that build {@link Bot}s without the database. */
 public final class TestBots {
 

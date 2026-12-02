@@ -5,21 +5,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.loop.AgentRunContext;
 import org.remus.giteabot.agent.loop.LoopOutcome;
 import org.remus.giteabot.agent.loop.StepDecision;
 import org.remus.giteabot.agent.loop.ToolingMode;
-import org.remus.giteabot.agent.session.AgentSession;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCallContext;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.ToolResult;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolCall;
+import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
@@ -256,9 +256,9 @@ class CodingAgentStrategyTest {
         // must finish successfully — not be fed to the JSON parser and hard-fail.
         when(workspace.hasUncommittedChanges()).thenReturn(true);
         ctx.setToolingMode(org.remus.giteabot.agent.loop.ToolingMode.NATIVE);
-        org.remus.giteabot.ai.ChatTurn textOnly = new org.remus.giteabot.ai.ChatTurn(
+        org.remus.giteabot.ai.model.ChatTurn textOnly = new org.remus.giteabot.ai.model.ChatTurn(
                 "I've implemented the feature and the build passes.",
-                List.of(), org.remus.giteabot.ai.StopReason.END_TURN, 0L, 0L);
+                List.of(), org.remus.giteabot.ai.model.StopReason.END_TURN, 0L, 0L);
 
         StepDecision d = newStrategy().step(ctx, textOnly, 1);
 

@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.learning.knowledge.entity.LessonUsage;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

@@ -1,5 +1,7 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

@@ -1,6 +1,9 @@
 package org.remus.giteabot.prworkflow.deployment;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentRequest;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
 import org.remus.giteabot.util.JsonNodes;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;

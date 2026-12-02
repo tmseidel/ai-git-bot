@@ -3,6 +3,8 @@ package org.remus.giteabot.prworkflow.config;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.config.TestMessageSources;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;

@@ -1,10 +1,11 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.learning.knowledge.entity.LearningEvent;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.remus.giteabot.learning.feedback.FeedbackAcknowledgement;
+import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
 
 import java.time.Instant;
 import java.util.List;

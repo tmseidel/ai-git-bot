@@ -3,6 +3,8 @@ package org.remus.giteabot.systemsettings;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.config.TestMessageSources;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.springframework.ui.ConcurrentModel;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 

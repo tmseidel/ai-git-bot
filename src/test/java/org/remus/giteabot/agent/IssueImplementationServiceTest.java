@@ -6,17 +6,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.session.AgentSession;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.ToolResult;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
+import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.ai.AiMessage;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -1213,7 +1213,7 @@ class IssueImplementationServiceTest {
     private static ChatTurn catTurn(String path) {
         var args = tools.jackson.databind.node.JsonNodeFactory.instance.objectNode();
         args.put("path", path);
-        return new ChatTurn("", List.of(new org.remus.giteabot.ai.ToolCall("call-cat", "cat", args)),
+        return new ChatTurn("", List.of(new org.remus.giteabot.ai.model.ToolCall("call-cat", "cat", args)),
                 StopReason.TOOL_USE, 100L, 10L);
     }
 

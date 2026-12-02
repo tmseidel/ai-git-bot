@@ -1,8 +1,9 @@
 package org.remus.giteabot.repository;
 
 import org.jspecify.annotations.Nullable;
-import org.remus.giteabot.admin.GitIntegration;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.repository.model.HttpCredentials;
+import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.repository.model.SshCredentials;
 
 import java.time.Duration;

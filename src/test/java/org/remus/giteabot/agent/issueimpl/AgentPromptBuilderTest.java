@@ -3,7 +3,7 @@ package org.remus.giteabot.agent.issueimpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.agent.model.ImplementationPlan;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 

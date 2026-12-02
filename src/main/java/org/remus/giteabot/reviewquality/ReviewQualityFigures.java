@@ -1,18 +1,20 @@
 package org.remus.giteabot.reviewquality;
 
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
-import org.remus.giteabot.review.structured.ReviewSeverity;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.Dataset;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.FeedbackFact;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.FindingFact;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.OutcomeFact;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.PrKey;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.ReviewFact;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.RunUsage;
-import org.remus.giteabot.reviewquality.ReviewQualityFilterForm.Window;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Counts;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Kpi;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Rate;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.reviewquality.entity.PrOutcome;
+import org.remus.giteabot.reviewquality.entity.ReviewQualitySettings;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.Dataset;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.FeedbackFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.FindingFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.OutcomeFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.PrKey;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.ReviewFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.RunUsage;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFilterForm.Window;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Counts;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Kpi;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Rate;
 
 import java.time.DayOfWeek;
 import java.time.Instant;

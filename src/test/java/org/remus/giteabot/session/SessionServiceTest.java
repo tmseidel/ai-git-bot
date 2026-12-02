@@ -5,7 +5,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.ai.AiMessage;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.session.entity.ConversationMessage;
+import org.remus.giteabot.session.entity.ReviewSession;
 
 import java.util.List;
 import java.util.Optional;

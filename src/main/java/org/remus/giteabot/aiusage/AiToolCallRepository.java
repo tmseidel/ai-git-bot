@@ -1,6 +1,8 @@
 package org.remus.giteabot.aiusage;
 
-import org.remus.giteabot.workflowrun.RunStatus;
+import org.remus.giteabot.aiusage.entity.AiToolCall;
+import org.remus.giteabot.aiusage.model.ToolTotals;
+import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -21,7 +23,7 @@ public interface AiToolCallRepository extends JpaRepository<AiToolCall, Long> {
     List<AiToolCall> findByRunIds(@Param("runIds") Collection<Long> runIds);
 
     /** Tool call totals per interaction of the given runs; interactions without tool calls are missing. */
-    @Query("select new org.remus.giteabot.aiusage.ToolTotals(t.interaction.id, count(t), "
+    @Query("select new org.remus.giteabot.aiusage.model.ToolTotals(t.interaction.id, count(t), "
             + "sum(case when t.success = false then 1L else 0L end), coalesce(sum(t.durationMs), 0L)) "
             + "from AiToolCall t where t.interaction.workflowRun.id in :runIds group by t.interaction.id")
     List<ToolTotals> totalsByInteraction(@Param("runIds") Collection<Long> runIds);

@@ -1,7 +1,7 @@
 package org.remus.giteabot.reviewui;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.learning.feedback.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
 import org.remus.giteabot.learning.knowledge.LessonRejectedException;
 import org.remus.giteabot.reviewui.ReviewUiViews.PageOf;
 

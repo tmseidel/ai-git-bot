@@ -1,7 +1,9 @@
 package org.remus.giteabot.event;
 
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.repository.RepositoryType;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.event.model.WebhookEvent;
+import org.remus.giteabot.event.model.WebhookEventKind;
+import org.remus.giteabot.repository.model.RepositoryType;
 
 import java.util.Map;
 

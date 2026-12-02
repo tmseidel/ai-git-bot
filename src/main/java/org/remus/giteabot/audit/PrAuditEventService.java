@@ -2,6 +2,9 @@ package org.remus.giteabot.audit;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.audit.entity.PrAuditEvent;
+import org.remus.giteabot.audit.model.ActorType;
+import org.remus.giteabot.audit.model.AuditEventType;
 import org.remus.giteabot.util.Digests;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

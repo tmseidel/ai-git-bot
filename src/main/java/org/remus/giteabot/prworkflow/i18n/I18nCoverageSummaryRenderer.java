@@ -1,6 +1,6 @@
 package org.remus.giteabot.prworkflow.i18n;
 
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.util.TextSupport;
 
 import java.util.Collection;

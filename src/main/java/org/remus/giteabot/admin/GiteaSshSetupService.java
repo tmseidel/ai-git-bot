@@ -2,10 +2,11 @@ package org.remus.giteabot.admin;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.gitea.GiteaApiClient;
-import org.remus.giteabot.repository.GitTransport;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.repository.RepositoryType;
+import org.remus.giteabot.repository.gitea.GiteaApiClient;
+import org.remus.giteabot.repository.model.GitTransport;
+import org.remus.giteabot.repository.model.RepositoryType;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;

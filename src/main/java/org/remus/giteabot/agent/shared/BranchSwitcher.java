@@ -3,7 +3,7 @@ package org.remus.giteabot.agent.shared;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 
 import org.remus.giteabot.agent.validation.Workspace;
 import java.util.ArrayList;

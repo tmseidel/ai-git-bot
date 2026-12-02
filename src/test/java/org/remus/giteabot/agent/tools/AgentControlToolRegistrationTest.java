@@ -1,7 +1,7 @@
 package org.remus.giteabot.agent.tools;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.TestMessageSources;
 import org.remus.giteabot.systemsettings.BuiltinToolRegistry;

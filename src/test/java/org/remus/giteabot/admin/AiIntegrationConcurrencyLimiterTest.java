@@ -2,6 +2,7 @@ package org.remus.giteabot.admin;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 

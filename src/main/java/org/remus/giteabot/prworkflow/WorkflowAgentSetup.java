@@ -3,7 +3,7 @@ package org.remus.giteabot.prworkflow;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 
 import java.util.List;
 import java.util.Set;

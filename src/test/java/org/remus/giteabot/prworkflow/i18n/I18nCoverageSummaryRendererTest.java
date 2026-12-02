@@ -3,7 +3,7 @@ package org.remus.giteabot.prworkflow.i18n;
 import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 
 import java.nio.file.Path;
 import java.util.List;

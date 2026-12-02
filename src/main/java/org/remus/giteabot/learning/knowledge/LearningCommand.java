@@ -1,5 +1,7 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.learning.knowledge.model.LessonState;
+
 import java.util.List;
 
 /**

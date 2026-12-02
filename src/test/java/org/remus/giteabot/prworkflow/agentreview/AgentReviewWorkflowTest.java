@@ -7,16 +7,17 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.admin.GitIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowResult;
-import org.remus.giteabot.prworkflow.WorkflowResultStatus;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.repository.RepositoryType;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
+import org.remus.giteabot.repository.model.RepositoryType;
 
 import java.util.Map;
 
@@ -110,7 +111,7 @@ class AgentReviewWorkflowTest {
     @Test
     void aSuppressedPublicationIsASkippedRunNotAFailure() {
         Bot bot = new Bot();
-        var cfg = new org.remus.giteabot.prworkflow.config.WorkflowConfiguration();
+        var cfg = new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
         GitIntegration git = new GitIntegration();
@@ -132,7 +133,7 @@ class AgentReviewWorkflowTest {
     @EnumSource(RepositoryType.class)
     void progressIsEnabledForEveryProviderWhenSelected(RepositoryType provider) {
         Bot bot = new Bot();
-        var cfg = new org.remus.giteabot.prworkflow.config.WorkflowConfiguration();
+        var cfg = new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
         GitIntegration git = new GitIntegration();
@@ -178,8 +179,8 @@ class AgentReviewWorkflowTest {
     @Test
     void run_honoursConfiguredParams_andSkipWhenNoReview() {
         Bot bot = new Bot();
-        org.remus.giteabot.prworkflow.config.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.WorkflowConfiguration();
+        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
+                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
 
@@ -227,8 +228,8 @@ class AgentReviewWorkflowTest {
     @Test
     void run_enablesFormalDecision_whenParamsSet() {
         Bot bot = new Bot();
-        org.remus.giteabot.prworkflow.config.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.WorkflowConfiguration();
+        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
+                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
 
@@ -257,8 +258,8 @@ class AgentReviewWorkflowTest {
         when(selectionService.resolveParams(7L, "agentic-review")).thenReturn(Map.of());
 
         Bot bot = new Bot();
-        org.remus.giteabot.prworkflow.config.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.WorkflowConfiguration();
+        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
+                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
 
@@ -277,8 +278,8 @@ class AgentReviewWorkflowTest {
     @Test
     void feedbackCollection_comesFromThisRunsParams() {
         Bot bot = new Bot();
-        org.remus.giteabot.prworkflow.config.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.WorkflowConfiguration();
+        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
+                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
         when(selectionService.resolveParams(7L, "agentic-review"))

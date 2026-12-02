@@ -3,6 +3,8 @@ package org.remus.giteabot.ai;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.ai.model.AuditTrigger;
+import org.remus.giteabot.ai.model.TokenPrices;
 
 import java.time.Instant;
 

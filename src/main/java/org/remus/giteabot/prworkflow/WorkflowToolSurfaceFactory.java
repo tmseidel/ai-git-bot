@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow;
 
 import lombok.RequiredArgsConstructor;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.codeexecution.PythonExecutionService;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
@@ -10,8 +10,8 @@ import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.systemsettings.BotToolSelectionService;
-import org.remus.giteabot.systemsettings.McpConfiguration;
 import org.remus.giteabot.systemsettings.McpToolSelectionService;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.springframework.stereotype.Component;
 
 import org.remus.giteabot.agent.validation.Workspace;

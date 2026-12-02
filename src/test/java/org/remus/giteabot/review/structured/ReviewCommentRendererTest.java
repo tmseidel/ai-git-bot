@@ -2,6 +2,10 @@ package org.remus.giteabot.review.structured;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.config.ReviewCommentProperties;
+import org.remus.giteabot.review.structured.model.FinalizedReview;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewSide;
 
 import java.util.List;
 

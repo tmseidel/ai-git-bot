@@ -1,7 +1,7 @@
 package org.remus.giteabot.review.structured;
 
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.repository.RepositoryType;
+import org.remus.giteabot.repository.model.RepositoryType;
 
 /**
  * Provider-specific source-link styles for a rendered review. Locations stay plain text when the

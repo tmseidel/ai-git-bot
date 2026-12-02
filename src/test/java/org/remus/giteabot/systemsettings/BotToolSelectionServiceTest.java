@@ -7,6 +7,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.agent.tools.ToolKind;
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
+import org.remus.giteabot.systemsettings.entity.BotToolSelection;
+import org.remus.giteabot.systemsettings.model.BotToolSelectionRow;
 
 import java.util.ArrayList;
 import java.util.List;

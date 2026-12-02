@@ -5,10 +5,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.remus.giteabot.agent.session.entity.AgentSession;
+import org.remus.giteabot.agent.session.model.PendingMessage;
 import org.remus.giteabot.agent.shared.AgentJackson;
-import org.remus.giteabot.ai.AiMessage;
-import org.remus.giteabot.ai.ToolCall;
-import org.remus.giteabot.session.ConversationMessage;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ToolCall;
+import org.remus.giteabot.session.entity.ConversationMessage;
 
 import java.time.Instant;
 import java.util.ArrayList;

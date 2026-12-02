@@ -1,5 +1,7 @@
 package org.remus.giteabot.audit;
 
+import org.remus.giteabot.audit.entity.PrAuditEvent;
+import org.remus.giteabot.audit.model.AuditEventType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

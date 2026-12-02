@@ -1,7 +1,9 @@
 package org.remus.giteabot.session;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.ai.AiMessage;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.session.entity.ConversationMessage;
+import org.remus.giteabot.session.entity.ReviewSession;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

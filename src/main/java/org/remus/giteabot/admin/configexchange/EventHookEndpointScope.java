@@ -1,8 +1,8 @@
 package org.remus.giteabot.admin.configexchange;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.eventhook.EventHookEndpoint;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 

@@ -1,7 +1,7 @@
 package org.remus.giteabot.learning;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.learning.feedback.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

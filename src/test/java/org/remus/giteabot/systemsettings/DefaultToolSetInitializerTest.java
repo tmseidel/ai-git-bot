@@ -2,6 +2,7 @@ package org.remus.giteabot.systemsettings;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.agent.tools.ToolKind;
+import org.remus.giteabot.systemsettings.entity.BotToolSelection;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;

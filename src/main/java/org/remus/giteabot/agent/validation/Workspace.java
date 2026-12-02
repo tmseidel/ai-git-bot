@@ -2,11 +2,12 @@ package org.remus.giteabot.agent.validation;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.filetransfer.BinaryFiles;
-import org.remus.giteabot.repository.SshEndpoint;
+import org.remus.giteabot.agent.validation.model.CommandResult;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.RepositoryCredentials;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.SshCredentials;
+import org.remus.giteabot.repository.model.SshEndpoint;
 import org.remus.giteabot.util.WorkspacePaths;
 
 import java.io.File;

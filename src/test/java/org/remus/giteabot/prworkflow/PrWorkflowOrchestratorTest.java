@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow;
 
-import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.ai.AiAuditContext;
+import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,17 +10,23 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.ArgumentCaptor;
-import org.remus.giteabot.admin.AiIntegration;
 import org.remus.giteabot.admin.AiIntegrationConcurrencyLimiter;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.audit.PrAuditEventService;
-import org.remus.giteabot.eventhook.EventHookEventType;
-import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.eventhook.EventHookPublisher;
+import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
 
 import java.util.List;
@@ -332,16 +338,16 @@ class PrWorkflowOrchestratorTest {
 
         orchestrator.run(bot, pullRequestPayload("o", "r", 8), "test-wf");
 
-        ArgumentCaptor<org.remus.giteabot.audit.PrAuditEvent> captor =
-                ArgumentCaptor.forClass(org.remus.giteabot.audit.PrAuditEvent.class);
+        ArgumentCaptor<org.remus.giteabot.audit.entity.PrAuditEvent> captor =
+                ArgumentCaptor.forClass(org.remus.giteabot.audit.entity.PrAuditEvent.class);
         verify(auditService, org.mockito.Mockito.atLeast(2)).record(captor.capture());
         var emitted = captor.getAllValues().stream()
-                .filter(e -> e.getEventType() == org.remus.giteabot.audit.AuditEventType.REVIEW_COMPLETED
-                        || e.getEventType() == org.remus.giteabot.audit.AuditEventType.FINDING_POSTED)
+                .filter(e -> e.getEventType() == org.remus.giteabot.audit.model.AuditEventType.REVIEW_COMPLETED
+                        || e.getEventType() == org.remus.giteabot.audit.model.AuditEventType.FINDING_POSTED)
                 .toList();
         assertEquals(2, emitted.size());
-        assertEquals(org.remus.giteabot.audit.AuditEventType.REVIEW_COMPLETED, emitted.get(0).getEventType());
-        assertEquals(org.remus.giteabot.audit.AuditEventType.FINDING_POSTED, emitted.get(1).getEventType());
+        assertEquals(org.remus.giteabot.audit.model.AuditEventType.REVIEW_COMPLETED, emitted.get(0).getEventType());
+        assertEquals(org.remus.giteabot.audit.model.AuditEventType.FINDING_POSTED, emitted.get(1).getEventType());
     }
 
     @Test

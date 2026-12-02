@@ -1,6 +1,8 @@
 package org.remus.giteabot.admin;
 
 import lombok.RequiredArgsConstructor;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.AgentCollaborators;
 import org.remus.giteabot.agent.IssueImplementationContext;
 import org.remus.giteabot.agent.IssueImplementationService;

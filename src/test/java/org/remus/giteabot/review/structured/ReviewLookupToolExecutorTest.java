@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.ai.RecordedToolCalls;
+import org.remus.giteabot.review.structured.model.ReviewLookupInvocation;
+import org.remus.giteabot.review.structured.model.ReviewToolCall;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;

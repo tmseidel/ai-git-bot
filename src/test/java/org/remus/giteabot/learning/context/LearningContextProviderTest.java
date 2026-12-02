@@ -7,13 +7,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.config.LearningProperties;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
-import org.remus.giteabot.learning.knowledge.LessonState;
-import org.remus.giteabot.learning.knowledge.LessonUsage;
 import org.remus.giteabot.learning.knowledge.LessonUsageRepository;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningMode;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettings;
-import org.remus.giteabot.review.structured.WorkflowOutput;
+import org.remus.giteabot.learning.knowledge.entity.LessonUsage;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
 
 import java.time.Instant;
 import java.util.ArrayList;

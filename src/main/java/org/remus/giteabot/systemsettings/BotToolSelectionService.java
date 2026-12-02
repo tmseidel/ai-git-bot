@@ -2,6 +2,9 @@ package org.remus.giteabot.systemsettings;
 
 import lombok.RequiredArgsConstructor;
 
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
+import org.remus.giteabot.systemsettings.entity.BotToolSelection;
+import org.remus.giteabot.systemsettings.model.BotToolSelectionRow;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

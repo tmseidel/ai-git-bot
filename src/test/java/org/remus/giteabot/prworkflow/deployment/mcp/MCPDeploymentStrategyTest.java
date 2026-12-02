@@ -2,18 +2,18 @@ package org.remus.giteabot.prworkflow.deployment.mcp;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
-import org.remus.giteabot.prworkflow.config.DeploymentTarget;
-import org.remus.giteabot.prworkflow.deployment.DeploymentRequest;
-import org.remus.giteabot.prworkflow.deployment.DeploymentResult;
-import org.remus.giteabot.prworkflow.deployment.DeploymentStatus;
-import org.remus.giteabot.prworkflow.deployment.DeploymentStrategyType;
-import org.remus.giteabot.systemsettings.McpConfiguration;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentRequest;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.systemsettings.McpConfigurationRepository;
 import org.remus.giteabot.systemsettings.McpToolSelectionService;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 
 import java.util.List;
 import java.util.Optional;

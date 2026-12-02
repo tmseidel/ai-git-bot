@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow;
 
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;

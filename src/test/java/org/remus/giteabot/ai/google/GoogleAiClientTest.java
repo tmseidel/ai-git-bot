@@ -1,7 +1,7 @@
 package org.remus.giteabot.ai.google;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.ai.AiMessage;
+import org.remus.giteabot.ai.model.AiMessage;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;

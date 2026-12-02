@@ -2,8 +2,12 @@ package org.remus.giteabot.workflowrun;
 
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import org.remus.giteabot.aiusage.AiUsageRawPayload;
 import org.remus.giteabot.aiusage.AiUsageService;
+import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
+import org.remus.giteabot.workflowrun.model.InteractionDetails;
+import org.remus.giteabot.workflowrun.model.RunStatus;
+import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
+import org.remus.giteabot.workflowrun.model.WorkflowRunFilterForm;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpHeaders;

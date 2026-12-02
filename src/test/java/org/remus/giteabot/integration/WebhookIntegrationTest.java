@@ -1,10 +1,13 @@
 package org.remus.giteabot.integration;
 
-import org.remus.giteabot.ai.AiProviderType;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.ai.model.AiProviderType;
 import org.junit.jupiter.api.*;
 import org.remus.giteabot.admin.*;
-import org.remus.giteabot.systemsettings.SystemPrompt;
 import org.remus.giteabot.systemsettings.SystemPromptService;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -174,7 +177,7 @@ class WebhookIntegrationTest {
 
         GitIntegration git = new GitIntegration();
         git.setName("Test Git Integration");
-        git.setProviderType(org.remus.giteabot.repository.RepositoryType.GITEA);
+        git.setProviderType(org.remus.giteabot.repository.model.RepositoryType.GITEA);
         git.setUrl("http://localhost:" + giteaPort);
         git.setToken("test-gitea-token");
         git = gitIntegrationService.save(git, false);
@@ -234,7 +237,7 @@ class WebhookIntegrationTest {
 
         GitIntegration git = new GitIntegration();
         git.setName("Git Close Test");
-        git.setProviderType(org.remus.giteabot.repository.RepositoryType.GITEA);
+        git.setProviderType(org.remus.giteabot.repository.model.RepositoryType.GITEA);
         git.setUrl("http://localhost:" + giteaPort);
         git.setToken("test-token");
         git = gitIntegrationService.save(git, false);

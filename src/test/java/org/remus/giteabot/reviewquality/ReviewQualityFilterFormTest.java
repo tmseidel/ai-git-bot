@@ -1,8 +1,9 @@
 package org.remus.giteabot.reviewquality;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.review.structured.ReviewSeverity;
-import org.remus.giteabot.reviewquality.ReviewQualityFilterForm.Window;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFilterForm;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFilterForm.Window;
 
 import java.time.Duration;
 import java.time.Instant;

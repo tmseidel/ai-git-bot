@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.remus.giteabot.eventhook.entity.EventHookDelivery;
 import org.springframework.data.domain.PageRequest;
 
 import java.util.List;

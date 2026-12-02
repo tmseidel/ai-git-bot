@@ -4,6 +4,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.remus.giteabot.metrics.MetricTags;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;

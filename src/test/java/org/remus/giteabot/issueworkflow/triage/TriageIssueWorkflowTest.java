@@ -1,11 +1,11 @@
 package org.remus.giteabot.issueworkflow.triage;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.issueworkflow.IssueWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
 
 import java.util.Map;
 

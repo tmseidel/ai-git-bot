@@ -1,6 +1,7 @@
 package org.remus.giteabot.reviewquality;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

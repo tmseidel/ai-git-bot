@@ -1,8 +1,8 @@
 package org.remus.giteabot.learning.feedback;
 
 import lombok.RequiredArgsConstructor;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotService;
+import org.remus.giteabot.admin.entity.Bot;
 import org.springframework.stereotype.Service;
 
 import java.util.Set;

@@ -1,10 +1,10 @@
 package org.remus.giteabot.ai.ollama;
 
 import lombok.RequiredArgsConstructor;
-import org.remus.giteabot.admin.AiIntegration;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderMetadata;
-import org.remus.giteabot.ai.AiProviderType;
+import org.remus.giteabot.ai.model.AiProviderType;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;

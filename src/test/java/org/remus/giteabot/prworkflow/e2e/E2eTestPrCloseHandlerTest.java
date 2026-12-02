@@ -2,15 +2,19 @@ package org.remus.giteabot.prworkflow.e2e;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
-import org.remus.giteabot.prworkflow.PrWorkflowRunStatus;
 import org.remus.giteabot.prworkflow.deployment.DeploymentStrategyRegistry;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.PrTestCaseStatus;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.prworkflow.e2e.promotion.SuitePromotionService;
 import org.remus.giteabot.prworkflow.e2e.workspace.PrTestWorkspaceManager;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -262,8 +266,8 @@ class E2eTestPrCloseHandlerTest {
         Bot bot = new Bot();
         bot.setId(botId);
         bot.setName("bot-" + botId);
-        org.remus.giteabot.prworkflow.config.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.WorkflowConfiguration();
+        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
+                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
         cfg.setId(configId);
         cfg.setName("cfg-" + configId);
         bot.setWorkflowConfiguration(cfg);

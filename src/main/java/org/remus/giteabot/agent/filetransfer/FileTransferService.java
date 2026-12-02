@@ -1,8 +1,8 @@
 package org.remus.giteabot.agent.filetransfer;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.AgentConfigProperties.FileTransferConfig;
 import org.remus.giteabot.util.GlobSet;

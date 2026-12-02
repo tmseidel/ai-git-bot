@@ -1,5 +1,8 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;

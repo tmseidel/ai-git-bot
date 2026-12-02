@@ -1,5 +1,7 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+
 /**
  * The feedback hint appended to a published review when the bot collects feedback.
  *

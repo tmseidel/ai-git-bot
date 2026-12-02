@@ -1,26 +1,29 @@
 package org.remus.giteabot.prworkflow.unittest;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.PullRequestWorkspaceMode;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.WorkflowToolSurfaceFactory;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.unittest.agents.UnitTestAuthorAgent;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestCase;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestSuite;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 import org.remus.giteabot.prworkflow.unittest.runner.UnitTestOutcome;
 import org.remus.giteabot.prworkflow.unittest.runner.UnitTestRunRequest;
 import org.remus.giteabot.prworkflow.unittest.runner.UnitTestRunner;
 import org.remus.giteabot.prworkflow.unittest.tools.UnitTestToolContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 
 import java.nio.file.Path;
 import java.time.Instant;

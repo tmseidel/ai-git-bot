@@ -2,6 +2,10 @@ package org.remus.giteabot.ai;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;

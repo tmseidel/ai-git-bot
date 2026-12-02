@@ -2,7 +2,7 @@ package org.remus.giteabot.prworkflow.e2e.workspace;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 
 import java.io.IOException;
 import java.nio.file.Files;

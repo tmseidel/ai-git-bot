@@ -1,6 +1,14 @@
 package org.remus.giteabot.learning.feedback;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
+import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
+import org.remus.giteabot.learning.feedback.model.FeedbackEventType;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -204,18 +212,18 @@ class WorkflowFeedbackContractTest {
 
     private long finalizedReview(String repo) {
         var handle = reviewService.createDraft(
-                new org.remus.giteabot.review.structured.ReviewDraftRequest(1L, 2L, "acme", repo, null,
+                new org.remus.giteabot.review.structured.model.ReviewDraftRequest(1L, 2L, "acme", repo, null,
                         1L, null, UUID.randomUUID().toString(), null, null));
         reviewService.upsertFinding(handle.reviewId(), null,
-                new org.remus.giteabot.review.structured.FindingDraft("auth", 
-                        org.remus.giteabot.review.structured.ReviewSeverity.MEDIUM, "authorization",
+                new org.remus.giteabot.review.structured.model.FindingDraft("auth", 
+                        org.remus.giteabot.review.structured.model.ReviewSeverity.MEDIUM, "authorization",
                         "Title", "Explanation.", "Impact.", "Recommendation.",
-                        List.of(new org.remus.giteabot.review.structured.LocationDraft(
-                                "src/Foo.java", org.remus.giteabot.review.structured.ReviewSide.HEAD,
+                        List.of(new org.remus.giteabot.review.structured.model.LocationDraft(
+                                "src/Foo.java", org.remus.giteabot.review.structured.model.ReviewSide.HEAD,
                                 1, 2, "Evidence."))));
         reviewService.setAssessment(handle.reviewId(), 1,
-                new org.remus.giteabot.review.structured.AssessmentDraft("Summary.",
-                        org.remus.giteabot.review.structured.ReviewConclusion.FINDINGS_PRESENT,
+                new org.remus.giteabot.review.structured.model.AssessmentDraft("Summary.",
+                        org.remus.giteabot.review.structured.model.ReviewConclusion.FINDINGS_PRESENT,
                         "Correctness.", null));
         reviewService.finalizeReview(handle.reviewId(), 2, 1);
         return handle.reviewId();

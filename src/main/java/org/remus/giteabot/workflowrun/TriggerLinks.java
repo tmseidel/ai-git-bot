@@ -2,11 +2,12 @@ package org.remus.giteabot.workflowrun;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
-import org.remus.giteabot.ai.TriggerKind;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.repository.RepositoryPlatform;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;

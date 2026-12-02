@@ -2,6 +2,10 @@ package org.remus.giteabot.ai;
 
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.util.NumberSupport;
 import org.springframework.http.HttpHeaders;

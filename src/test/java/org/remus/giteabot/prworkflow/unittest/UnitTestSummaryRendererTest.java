@@ -2,6 +2,10 @@ package org.remus.giteabot.prworkflow.unittest;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestCase;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestSuite;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestCaseStatus;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 import org.remus.giteabot.prworkflow.unittest.runner.UnitTestOutcome;
 
 import static org.assertj.core.api.Assertions.assertThat;

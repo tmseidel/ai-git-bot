@@ -2,9 +2,9 @@ package org.remus.giteabot.ai.openrouter;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import org.remus.giteabot.ai.AiMessage;
-import org.remus.giteabot.ai.ToolDescriptor;
 import org.remus.giteabot.ai.ToolNameSanitizer;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;

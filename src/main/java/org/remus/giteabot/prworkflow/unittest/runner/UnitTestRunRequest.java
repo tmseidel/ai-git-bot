@@ -1,8 +1,8 @@
 package org.remus.giteabot.prworkflow.unittest.runner;
 
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.prworkflow.unittest.UnitTestFramework;
-import org.remus.giteabot.prworkflow.unittest.UnitTestSuite;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestSuite;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 
 /**
  * Everything a {@link UnitTestRunner} needs to execute one generated unit-test

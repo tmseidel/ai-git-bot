@@ -3,8 +3,8 @@ package org.remus.giteabot.issueworkflow.triage;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.issueworkflow.IssueWorkflow;
 import org.remus.giteabot.issueworkflow.IssueWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
 import org.springframework.stereotype.Component;
 
 /**

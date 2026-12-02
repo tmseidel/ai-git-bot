@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow.unittest.agents;
 
-import org.remus.giteabot.prworkflow.unittest.UnitTestFramework;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 
 /**
  * Central location for the {@code UnitTestAuthorAgent} system prompt.

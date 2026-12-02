@@ -5,21 +5,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.PullRequestWorkspaceMode;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
-import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.WorkflowToolSurfaceFactory;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -63,7 +63,7 @@ class I18nCoverageServiceTest {
     }
 
     private I18nCoverageService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
         return new I18nCoverageService.Request(ctx, GlobSet.of(List.of("i18n/*.properties", "i18n/*.json")),
                 "en", 12, mode, null);
@@ -143,7 +143,7 @@ class I18nCoverageServiceTest {
 
     @Test
     void emptyIncludePatterns_skips() {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
                 payloadWithHead("feature/x"), 1L, (n, l) -> { }, () -> false);
         I18nCoverageService.Request req = new I18nCoverageService.Request(
                 ctx, GlobSet.of(List.of()), "en", 12, SuiteLifecycleMode.COMMIT_TO_PR, null);

@@ -2,6 +2,7 @@ package org.remus.giteabot.systemsettings;
 
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.ToolKind;
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Component;

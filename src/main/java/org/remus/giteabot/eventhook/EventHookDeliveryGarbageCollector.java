@@ -1,6 +1,8 @@
 package org.remus.giteabot.eventhook;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.eventhook.entity.EventHookDelivery;
+import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;

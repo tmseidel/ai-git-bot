@@ -1,7 +1,7 @@
 package org.remus.giteabot.event;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.springframework.stereotype.Component;
 

@@ -1,5 +1,6 @@
 package org.remus.giteabot.review.structured;
 
+import org.remus.giteabot.review.structured.entity.ReviewToolOperation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

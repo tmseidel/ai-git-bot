@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.deployment;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
 import org.springframework.stereotype.Service;
 
 import java.util.EnumMap;
@@ -51,7 +52,7 @@ public class DeploymentStrategyRegistry {
      * All registered strategies in undefined order. Used by lifecycle hooks
      * (e.g. {@code E2eTestPrCloseHandler}) that need to broadcast a teardown
      * without knowing which strategy created the deployment handle — every
-     * strategy's {@link DeploymentStrategy#teardown(org.remus.giteabot.prworkflow.PrWorkflowRun)}
+     * strategy's {@link DeploymentStrategy#teardown(org.remus.giteabot.prworkflow.entity.PrWorkflowRun)}
      * is a no-op by default, so broadcasting is cheap and safe.
      */
     public List<DeploymentStrategy> all() {

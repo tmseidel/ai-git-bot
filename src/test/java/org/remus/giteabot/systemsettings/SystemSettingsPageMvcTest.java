@@ -74,9 +74,9 @@ class SystemSettingsPageMvcTest {
         when(systemPromptService.findAll()).thenReturn(List.of());
         when(mcpConfigurationService.findAll()).thenReturn(List.of());
         when(botToolConfigurationService.findAll()).thenReturn(List.of());
-        when(workflowConfigurationService.findAll(org.remus.giteabot.prworkflow.config
+        when(workflowConfigurationService.findAll(org.remus.giteabot.prworkflow.config.model
                 .WorkflowConfigurationKind.PR)).thenReturn(List.of());
-        when(workflowConfigurationService.findAll(org.remus.giteabot.prworkflow.config
+        when(workflowConfigurationService.findAll(org.remus.giteabot.prworkflow.config.model
                 .WorkflowConfigurationKind.ISSUE)).thenReturn(List.of());
         when(deploymentTargetService.findAll()).thenReturn(List.of());
 

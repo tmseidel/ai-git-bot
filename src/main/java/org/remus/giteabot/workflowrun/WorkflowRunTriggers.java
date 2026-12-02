@@ -1,8 +1,8 @@
 package org.remus.giteabot.workflowrun;
 
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.ai.AuditTrigger;
-import org.remus.giteabot.ai.TriggerKind;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.ai.model.AuditTrigger;
+import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 

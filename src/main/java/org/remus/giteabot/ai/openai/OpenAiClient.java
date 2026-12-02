@@ -3,12 +3,12 @@ package org.remus.giteabot.ai.openai;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.ai.AbstractAiClient;
-import org.remus.giteabot.ai.AiMessage;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolCall;
-import org.remus.giteabot.ai.ToolDescriptor;
 import org.remus.giteabot.ai.ToolNameSanitizer;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolCall;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -25,7 +25,7 @@ import java.util.Map;
  *
  * <p>Step 6: implements native function calling via {@code tools[]} +
  * {@code tool_calls}. Activation is gated by the per-integration
- * {@code use_legacy_tool_calling} switch (see {@link org.remus.giteabot.admin.AiIntegration}).</p>
+ * {@code use_legacy_tool_calling} switch (see {@link org.remus.giteabot.admin.entity.AiIntegration}).</p>
  */
 @Slf4j
 public class OpenAiClient extends AbstractAiClient {

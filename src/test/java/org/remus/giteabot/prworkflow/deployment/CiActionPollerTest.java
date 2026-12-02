@@ -2,17 +2,19 @@ package org.remus.giteabot.prworkflow.deployment;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.admin.GitIntegrationService;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
-import org.remus.giteabot.prworkflow.PrWorkflowRunStatus;
-import org.remus.giteabot.prworkflow.config.DeploymentTarget;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.repository.RepositoryType;
-import org.remus.giteabot.repository.WorkflowRunStatus;
+import org.remus.giteabot.repository.model.RepositoryType;
+import org.remus.giteabot.repository.model.WorkflowRunStatus;
 
 import java.time.Instant;
 import java.util.List;

@@ -1,7 +1,8 @@
 package org.remus.giteabot.prworkflow.config;
 
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;

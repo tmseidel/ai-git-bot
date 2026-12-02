@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow.e2e.tools;
 
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
-import org.remus.giteabot.prworkflow.e2e.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
 import java.nio.file.Path;

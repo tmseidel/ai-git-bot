@@ -1,15 +1,15 @@
 package org.remus.giteabot.admin.configexchange;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.admin.AdminUser;
-import org.remus.giteabot.admin.AiIntegration;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.admin.GitIntegration;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
-import org.remus.giteabot.prworkflow.config.WorkflowConfigurationKind;
-import org.remus.giteabot.prworkflow.config.WorkflowSelection;
-import org.remus.giteabot.systemsettings.BotToolConfiguration;
-import org.remus.giteabot.systemsettings.BotToolSelection;
+import org.remus.giteabot.admin.entity.AdminUser;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
+import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
+import org.remus.giteabot.systemsettings.entity.BotToolSelection;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 

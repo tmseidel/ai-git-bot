@@ -1,6 +1,7 @@
 package org.remus.giteabot.learning.feedback;
 
 import org.remus.giteabot.learning.ListingCursor;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
 
 /**
  * Opaque continuation token for {@code feedback list}: a {@link ListingCursor} bound to the

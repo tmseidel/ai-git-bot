@@ -1,25 +1,26 @@
 package org.remus.giteabot.repository;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.azuredevops.AzureDevopsApiClient;
-import org.remus.giteabot.azuredevops.AzureDevopsPlatform;
-import org.remus.giteabot.bitbucket.BitbucketApiClient;
-import org.remus.giteabot.bitbucket.BitbucketPlatform;
-import org.remus.giteabot.gitea.GiteaApiClient;
-import org.remus.giteabot.gitea.GiteaPlatform;
-import org.remus.giteabot.github.GitHubApiClient;
-import org.remus.giteabot.github.GitHubPlatform;
-import org.remus.giteabot.gitlab.GitLabApiClient;
-import org.remus.giteabot.gitlab.GitLabPlatform;
+import org.remus.giteabot.repository.azuredevops.AzureDevopsApiClient;
+import org.remus.giteabot.repository.azuredevops.AzureDevopsPlatform;
+import org.remus.giteabot.repository.bitbucket.BitbucketApiClient;
+import org.remus.giteabot.repository.bitbucket.BitbucketPlatform;
+import org.remus.giteabot.repository.gitea.GiteaApiClient;
+import org.remus.giteabot.repository.gitea.GiteaPlatform;
+import org.remus.giteabot.repository.github.GitHubApiClient;
+import org.remus.giteabot.repository.github.GitHubPlatform;
+import org.remus.giteabot.repository.gitlab.GitLabApiClient;
+import org.remus.giteabot.repository.gitlab.GitLabPlatform;
 import org.remus.giteabot.repository.model.HttpCredentials;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
 
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.remus.giteabot.repository.PullRequestCommentKind.INLINE_COMMENT;
-import static org.remus.giteabot.repository.PullRequestCommentKind.PR_COMMENT;
-import static org.remus.giteabot.repository.PullRequestCommentKind.REVIEW;
+import static org.remus.giteabot.repository.model.PullRequestCommentKind.INLINE_COMMENT;
+import static org.remus.giteabot.repository.model.PullRequestCommentKind.PR_COMMENT;
+import static org.remus.giteabot.repository.model.PullRequestCommentKind.REVIEW;
 
 /** Browser links to pull requests and their comments, per provider. */
 class PullRequestWebUrlTest {

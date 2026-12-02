@@ -2,8 +2,8 @@ package org.remus.giteabot.agent.loop;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.agent.session.AgentSession;
+import org.remus.giteabot.agent.session.entity.AgentSession;
+import org.remus.giteabot.ai.model.ChatTurn;
 
 import static org.junit.jupiter.api.Assertions.*;
 

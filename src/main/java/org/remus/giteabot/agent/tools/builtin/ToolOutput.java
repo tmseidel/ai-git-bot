@@ -1,6 +1,6 @@
 package org.remus.giteabot.agent.tools.builtin;
 
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.util.TextSupport;
 
 /** The output cap every built-in tool applies before its result goes back to the model. */

@@ -6,10 +6,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.agent.shared.AgentJackson;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolDescriptor;
 import org.remus.giteabot.ai.UsageEvidenceFixture;
 import org.remus.giteabot.ai.UsageEvidenceFixture.RecordedUsage;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.web.client.RestClientException;
 
 import java.util.List;

@@ -1,7 +1,7 @@
 package org.remus.giteabot.agent.writerimpl;
 
 import org.remus.giteabot.agent.model.ImplementationPlan;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 
 import java.util.List;

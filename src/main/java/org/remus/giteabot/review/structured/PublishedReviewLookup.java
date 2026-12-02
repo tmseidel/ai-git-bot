@@ -1,6 +1,13 @@
 package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
+import org.remus.giteabot.review.structured.entity.ReviewAssessment;
+import org.remus.giteabot.review.structured.entity.ReviewFinding;
+import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
+import org.remus.giteabot.review.structured.entity.ReviewRecord;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewState;
 import org.remus.giteabot.util.TextSupport;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;

@@ -2,7 +2,7 @@ package org.remus.giteabot.prworkflow.unittest.coverage;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.remus.giteabot.prworkflow.unittest.UnitTestFramework;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -2,8 +2,11 @@ package org.remus.giteabot.prworkflow.config;
 
 import lombok.RequiredArgsConstructor;
 
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
+import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

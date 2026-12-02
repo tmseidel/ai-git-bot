@@ -1,8 +1,8 @@
 package org.remus.giteabot.agent.loop;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.session.AgentSession;
-import org.remus.giteabot.ai.ChatTurn;
+import org.remus.giteabot.agent.session.entity.AgentSession;
+import org.remus.giteabot.ai.model.ChatTurn;
 
 /**
  * Tracks token usage for a single agent session and triggers proactive

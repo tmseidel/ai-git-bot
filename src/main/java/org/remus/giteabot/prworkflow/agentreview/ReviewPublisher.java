@@ -2,20 +2,20 @@ package org.remus.giteabot.prworkflow.agentreview;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.eventhook.EventHookEventType;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.eventhook.EventHookPublisher;
+import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.repository.DeliveryFailures;
-import org.remus.giteabot.repository.PostReviewAction;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.review.structured.FinalizedReview;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.review.structured.ReviewCommentRenderer;
-import org.remus.giteabot.review.structured.ReviewConclusion;
 import org.remus.giteabot.review.structured.ReviewLinkStyle;
-import org.remus.giteabot.review.structured.ReviewPublication;
 import org.remus.giteabot.review.structured.ReviewPublicationService;
-import org.remus.giteabot.review.structured.ReviewPublicationState;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.review.structured.entity.ReviewPublication;
+import org.remus.giteabot.review.structured.model.FinalizedReview;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewPublicationState;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;

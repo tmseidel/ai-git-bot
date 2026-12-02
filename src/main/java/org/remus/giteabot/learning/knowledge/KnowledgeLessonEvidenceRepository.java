@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLessonEvidence;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;

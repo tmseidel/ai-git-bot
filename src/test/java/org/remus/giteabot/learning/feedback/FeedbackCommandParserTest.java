@@ -1,6 +1,8 @@
 package org.remus.giteabot.learning.feedback;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 
 import java.util.Optional;
 

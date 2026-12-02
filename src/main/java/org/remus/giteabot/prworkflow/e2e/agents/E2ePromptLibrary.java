@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow.e2e.agents;
 
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 
 /**
  * Central location for the three E2E agent system prompts.
