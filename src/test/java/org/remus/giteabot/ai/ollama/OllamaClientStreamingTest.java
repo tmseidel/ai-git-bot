@@ -128,7 +128,7 @@ class OllamaClientStreamingTest {
         OllamaClient client = client();
         attachRecorder(client, recorder);
 
-        String review = client.submitReviewPrompt("You are a code reviewer.", null, "review this PR");
+        String review = client.chat(List.of(), "review this PR", List.of(), "You are a code reviewer.", null).assistantText();
 
         assertEquals("Orange wavelengths dominate.", review);
         // Counters come from the single done:true chunk (not summed from others).
@@ -157,10 +157,10 @@ class OllamaClientStreamingTest {
         CapturingRecorder recorder = new CapturingRecorder();
         attachRecorder(client, recorder);
 
-        ChatTurn turn = client.chatWithTools(
+        ChatTurn turn = client.chat(
                 List.of(), "please search",
                 List.of(new ToolDescriptor("search", "search the code base", null)),
-                "You are an agent.", null, null);
+                "You are an agent.", null);
 
         assertTrue(turn.hasToolCalls(), "turn should carry the streamed tool call");
         assertEquals(1, turn.toolCalls().size());
@@ -184,8 +184,8 @@ class OllamaClientStreamingTest {
         OllamaClient client = client();
         CapturingRecorder recorder = new CapturingRecorder();
         attachRecorder(client, recorder);
-        ChatTurn turn = client.chatWithTools(List.of(), "Read Example.java",
-                List.of(new ToolDescriptor("cat", "Read a file", null)), "sys", null, null);
+        ChatTurn turn = client.chat(List.of(), "Read Example.java",
+                List.of(new ToolDescriptor("cat", "Read a file", null)), "sys", null);
         AgentToolRouter router = mock(AgentToolRouter.class);
         when(router.execute(eq(AgentToolRouter.Mode.REVIEW), any()))
                 .thenReturn(new ToolResult(true, 0, "class Example {}", ""));
@@ -220,8 +220,8 @@ class OllamaClientStreamingTest {
                 {"message":{"tool_calls":[{"function":{"name":"cat","arguments":{"path":"b.java"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":10,"eval_count":5}
                 """.strip());
 
-        ChatTurn turn = client().chatWithTools(List.of(), "Read the files",
-                List.of(new ToolDescriptor("cat", "Read a file", null)), "sys", null, null);
+        ChatTurn turn = client().chat(List.of(), "Read the files",
+                List.of(new ToolDescriptor("cat", "Read a file", null)), "sys", null);
 
         assertEquals(StopReason.TOOL_USE, turn.stopReason());
         assertEquals(List.of("cat:0", "cat:1", "cat:2"), turn.toolCalls().stream().map(ToolCall::id).toList());
@@ -240,8 +240,8 @@ class OllamaClientStreamingTest {
                 """.strip(),
                 "{\"done\":true,\"done_reason\":\"" + reason + "\",\"prompt_eval_count\":10,\"eval_count\":8}");
 
-        ChatTurn turn = client().chatWithTools(List.of(), "Read the file",
-                List.of(new ToolDescriptor("cat", "Read a file", null)), "sys", null, null);
+        ChatTurn turn = client().chat(List.of(), "Read the file",
+                List.of(new ToolDescriptor("cat", "Read a file", null)), "sys", null);
 
         assertEquals(expected, turn.stopReason());
         assertEquals(1, turn.toolCalls().size());
@@ -254,8 +254,8 @@ class OllamaClientStreamingTest {
                 {"message":{"content":"partial","tool_calls":[{"function":{"name":"search","arguments":{}}}]},"done":false,"done_reason":"stop"}
                 """.strip(), "{\"message\":{\"content\":\" tail\"},\"done\":false}");
 
-        ChatTurn turn = client().chatWithTools(List.of(), "please search",
-                List.of(new ToolDescriptor("search", "Search the code base", null)), "sys", null, null);
+        ChatTurn turn = client().chat(List.of(), "please search",
+                List.of(new ToolDescriptor("search", "Search the code base", null)), "sys", null);
 
         assertEquals(StopReason.OTHER, turn.stopReason());
         assertEquals("partial tail", turn.assistantText());
@@ -295,7 +295,7 @@ class OllamaClientStreamingTest {
         CapturingRecorder recorder = new CapturingRecorder();
         attachRecorder(client, recorder);
 
-        String out = client.submitReviewPrompt("review", null, "hi");
+        String out = client.chat(List.of(), "hi", List.of(), "review", null).assistantText();
 
         assertEquals("ab", out);
         assertEquals(16L, recorder.input, "input tokens = final chunk prompt_eval_count");
@@ -321,9 +321,9 @@ class OllamaClientStreamingTest {
         server.start();
 
         OllamaClient client = client();
-        String out = client.submitReviewPrompt("review", null, "hi");
-        assertTrue(out.startsWith("Unable to generate review - empty response"),
-                "expected the historical empty-response fallback, got: " + out);
+        // The caller decides what an empty answer means (CodeReviewService posts a notice).
+        String out = client.chat(List.of(), "hi", List.of(), "review", null).assistantText();
+        assertTrue(out.isEmpty(), "expected an empty answer, got: " + out);
     }
 
     // -----------------------------------------------------------------
@@ -353,7 +353,7 @@ class OllamaClientStreamingTest {
         CapturingRecorder recorder = new CapturingRecorder();
         attachRecorder(client, recorder);
 
-        String out = client.submitReviewPrompt("review", null, "hi");
+        String out = client.chat(List.of(), "hi", List.of(), "review", null).assistantText();
 
         assertEquals("partial text", out);
         // Counters from the last chunk (not summed, not dropped).

@@ -282,7 +282,7 @@ public class AgentConfigProperties {
         private int maxContextToolRequestsPerRound = 5;
 
         /**
-         * Token budget passed to {@code aiClient.chat / chatWithTools} for
+         * Token budget passed to {@code aiClient.chat} for
          * every AI call. Mirrors the legacy {@code agent.max-tokens} setting.
          */
         private int maxTokensPerCall = 16384;

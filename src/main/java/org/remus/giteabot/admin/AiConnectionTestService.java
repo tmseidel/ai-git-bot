@@ -171,8 +171,8 @@ public class AiConnectionTestService {
 
     private Step probeConnection(AiClient client) {
         try {
-            ChatTurn turn = client.chatWithTools(List.of(), CONNECTION_PROMPT, List.of(),
-                    SYSTEM_PROMPT, null, null);
+            ChatTurn turn = client.chat(List.of(), CONNECTION_PROMPT, List.of(),
+                    SYSTEM_PROMPT, null);
             String reply = clip(turn.assistantText(), MAX_REPLY_CHARS);
             if (reply.isBlank()) {
                 // The provider answered, so the connection works, but the model
@@ -196,8 +196,8 @@ public class AiConnectionTestService {
                     ? "aiTest.tools.disabled" : "aiTest.tools.unsupportedProvider");
         }
         try {
-            ChatTurn turn = client.chatWithTools(List.of(), TOOL_PROMPT, List.of(probeTool()),
-                    SYSTEM_PROMPT, null, null);
+            ChatTurn turn = client.chat(List.of(), TOOL_PROMPT, List.of(probeTool()),
+                    SYSTEM_PROMPT, null);
             boolean called = turn.toolCalls().stream()
                     .anyMatch(call -> PROBE_TOOL_NAME.equals(call.name()));
             if (called) {

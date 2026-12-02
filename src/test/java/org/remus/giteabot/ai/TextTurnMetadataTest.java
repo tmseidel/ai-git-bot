@@ -90,7 +90,7 @@ class TextTurnMetadataTest {
     void textOnlyRequestKeepsLegacyHistoryAndSettings(Provider provider, Mode mode) {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://provider.example");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        server.expect(requestTo("https://provider.example" + provider.path().replace("test-model", "override-model")))
+        server.expect(requestTo("https://provider.example" + provider.path()))
                 .andExpect(jsonPath("$.tools").doesNotExist())
                 .andExpect(content().json(provider.expectedRequest()))
                 .andRespond(withSuccess(provider.response(provider.completedReason()).replace("\n", "") + "\n",
@@ -101,7 +101,7 @@ class TextTurnMetadataTest {
                 AiMessage.builder().role("assistant").content("Checking")
                         .toolCalls(List.of(new ToolCall("lookup-1", "lookup", null))).build(),
                 AiMessage.builder().role("tool").toolCallId("lookup-1").toolResult("Read context").build());
-        client.chatWithTools(history, "Continue", tools(mode), "Output JSON", "override-model", 64);
+        client.chat(history, "Continue", tools(mode), "Output JSON", 64);
 
         server.verify();
     }
@@ -117,7 +117,7 @@ class TextTurnMetadataTest {
 
         AiClient client = provider.client().apply(builder.build(), mode != Mode.DISABLED_TOOLS);
         try {
-            return client.chatWithTools(List.of(), "Review this change", tools(mode), null, null, null);
+            return client.chat(List.of(), "Review this change", tools(mode), null, null);
         } finally {
             server.verify();
         }
@@ -144,7 +144,7 @@ class TextTurnMetadataTest {
                         {"choices":[{"finish_reason":"%s","message":{"content":"Review text"}}],
                          "usage":{"prompt_tokens":100,"completion_tokens":32,"total_tokens":132}}
                         """, """
-                        {"model":"override-model","max_completion_tokens":64,
+                        {"model":"test-model","max_completion_tokens":64,
                          "messages":[{"role":"system","content":"Output JSON"},
                           {"role":"assistant","content":"Checking","tool_calls":[{"id":"lookup-1",
                            "type":"function","function":{"name":"lookup","arguments":"{}"}}]},
@@ -157,7 +157,7 @@ class TextTurnMetadataTest {
                         {"choices":[{"finish_reason":"%s","message":{"content":"Review text"}}],
                          "usage":{"prompt_tokens":100,"completion_tokens":32,"total_tokens":132}}
                         """, """
-                        {"model":"override-model","max_tokens":64,
+                        {"model":"test-model","max_tokens":64,
                          "provider":{"require_parameters":true,"allow_fallbacks":false,"data_collection":"deny","zdr":false},
                          "messages":[{"role":"system","content":"Output JSON"},
                           {"role":"assistant","content":"Checking","tool_calls":[{"id":"lookup-1",
@@ -171,7 +171,7 @@ class TextTurnMetadataTest {
                         {"stop_reason":"%s","content":[{"type":"text","text":"Review text"}],
                          "usage":{"input_tokens":100,"output_tokens":32}}
                         """, """
-                        {"model":"override-model","max_tokens":64,
+                        {"model":"test-model","max_tokens":64,
                          "system":[{"type":"text","text":"Output JSON","cache_control":{"type":"ephemeral"}}],
                          "thinking":{"type":"adaptive"},"output_config":{"effort":"high"},
                          "messages":[{"role":"assistant","content":"Checking"},
@@ -195,7 +195,7 @@ class TextTurnMetadataTest {
                         {"done":true,"done_reason":"%s","message":{"content":"Review text"},
                          "prompt_eval_count":100,"eval_count":32}
                         """, """
-                        {"model":"override-model","stream":true,"format":"json","options":{"num_predict":64},
+                        {"model":"test-model","stream":true,"format":"json","options":{"num_predict":64},
                          "messages":[{"role":"system","content":"Output JSON"},
                           {"role":"assistant","content":"Checking","tool_calls":[
                            {"function":{"name":"lookup","arguments":{}}}]},
