@@ -1,6 +1,6 @@
 package org.remus.giteabot.learning;
 
-import org.remus.giteabot.learning.feedback.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
 import org.remus.giteabot.util.Digests;
 
 import java.nio.charset.StandardCharsets;

@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.deployment;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;

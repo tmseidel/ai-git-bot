@@ -2,14 +2,14 @@ package org.remus.giteabot.prworkflow.unittest.runner;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.prworkflow.unittest.UnitTestCase;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.prworkflow.unittest.UnitTestCaseRepository;
-import org.remus.giteabot.prworkflow.unittest.UnitTestFramework;
-import org.remus.giteabot.prworkflow.unittest.UnitTestSuite;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageParser;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestCase;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestSuite;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 
 import java.nio.file.Path;
 import java.util.List;

@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow.unittest.coverage;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.prworkflow.unittest.UnitTestFramework;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;

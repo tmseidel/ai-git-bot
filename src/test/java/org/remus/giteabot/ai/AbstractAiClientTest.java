@@ -1,6 +1,7 @@
 package org.remus.giteabot.ai;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.springframework.web.client.HttpClientErrorException;
 

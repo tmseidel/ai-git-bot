@@ -1,6 +1,9 @@
 package org.remus.giteabot.aiusage;
 
-import org.remus.giteabot.workflowrun.RunStatus;
+import org.remus.giteabot.aiusage.entity.AiInteraction;
+import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
+import org.remus.giteabot.aiusage.model.InteractionRow;
+import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -15,7 +18,7 @@ import java.util.Optional;
 
 public interface AiInteractionRepository extends JpaRepository<AiInteraction, Long> {
 
-    @Query("select new org.remus.giteabot.aiusage.AiUsageRawPayload(i.rawRequest, i.rawResponse) "
+    @Query("select new org.remus.giteabot.aiusage.model.AiUsageRawPayload(i.rawRequest, i.rawResponse) "
             + "from AiInteraction i where i.id = :id")
     Optional<AiUsageRawPayload> findRawPayloadById(@Param("id") Long id);
 
@@ -25,7 +28,7 @@ public interface AiInteractionRepository extends JpaRepository<AiInteraction, Lo
      * (a retry) replaced does not count.
      */
     @Query("select count(i) from AiInteraction i "
-            + "where i.status = org.remus.giteabot.workflowrun.RunStatus.ERROR and i.startedAt > :after "
+            + "where i.status = org.remus.giteabot.workflowrun.model.RunStatus.ERROR and i.startedAt > :after "
             + "and not exists (select 1 from AiInteraction later where later.workflowRun = i.workflowRun "
             + "and later.roundNumber = i.roundNumber and later.attempt > i.attempt)")
     long countFailedCallsStartedAfter(@Param("after") Instant after);
@@ -34,14 +37,14 @@ public interface AiInteractionRepository extends JpaRepository<AiInteraction, Lo
      * The interactions of the given runs without their raw payloads and stack traces, in run,
      * round and attempt order.
      */
-    @Query("select new org.remus.giteabot.aiusage.InteractionRow(i.id, i.workflowRun.id, i.roundNumber, i.attempt, "
+    @Query("select new org.remus.giteabot.aiusage.model.InteractionRow(i.id, i.workflowRun.id, i.roundNumber, i.attempt, "
             + "i.aiIntegrationName, i.status, i.startedAt, i.durationMs, i.stopReason, i.inputTokens, i.outputTokens, "
             + "i.cacheCreationInputTokens, i.cacheReadInputTokens, i.errorMessage) from AiInteraction i "
             + "where i.workflowRun.id in :runIds order by i.workflowRun.id, i.roundNumber, i.attempt")
     List<InteractionRow> findRowsByRunIds(@Param("runIds") Collection<Long> runIds);
 
     /** One interaction without its raw payloads, or empty. */
-    @Query("select new org.remus.giteabot.aiusage.InteractionRow(i.id, i.workflowRun.id, i.roundNumber, i.attempt, "
+    @Query("select new org.remus.giteabot.aiusage.model.InteractionRow(i.id, i.workflowRun.id, i.roundNumber, i.attempt, "
             + "i.aiIntegrationName, i.status, i.startedAt, i.durationMs, i.stopReason, i.inputTokens, i.outputTokens, "
             + "i.cacheCreationInputTokens, i.cacheReadInputTokens, i.errorMessage) from AiInteraction i "
             + "where i.id = :id")
@@ -88,9 +91,9 @@ public interface AiInteractionRepository extends JpaRepository<AiInteraction, Lo
     /** Marks every interaction that is still running as failed (startup recovery). */
     @Modifying
     @Transactional
-    @Query("update AiInteraction i set i.status = org.remus.giteabot.workflowrun.RunStatus.ERROR, "
+    @Query("update AiInteraction i set i.status = org.remus.giteabot.workflowrun.model.RunStatus.ERROR, "
             + "i.errorMessage = :message "
-            + "where i.status = org.remus.giteabot.workflowrun.RunStatus.RUNNING")
+            + "where i.status = org.remus.giteabot.workflowrun.model.RunStatus.RUNNING")
     int failAllRunning(@Param("message") String message);
 
     /** Deletes the interactions of every run in one of {@code states}. */

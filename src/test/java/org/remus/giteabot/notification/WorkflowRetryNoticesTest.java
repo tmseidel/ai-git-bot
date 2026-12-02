@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 

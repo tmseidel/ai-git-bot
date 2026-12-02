@@ -2,7 +2,7 @@ package org.remus.giteabot.agent.tools;
 
 import org.remus.giteabot.agent.issueimpl.IssueNotificationService;
 import org.remus.giteabot.agent.shared.McpTools;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolDefinition;

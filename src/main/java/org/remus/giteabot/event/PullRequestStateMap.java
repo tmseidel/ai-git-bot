@@ -1,6 +1,6 @@
 package org.remus.giteabot.event;
 
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
 
 import java.util.LinkedHashMap;

@@ -3,8 +3,8 @@ package org.remus.giteabot.agent.tools.builtin.validation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.tools.builtin.ToolCommandRunner;
-import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;

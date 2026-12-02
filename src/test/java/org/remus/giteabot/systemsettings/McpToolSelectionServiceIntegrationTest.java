@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolDefinition;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpSelectedTool;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;

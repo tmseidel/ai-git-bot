@@ -2,16 +2,18 @@ package org.remus.giteabot.prworkflow.deployment;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.admin.GitIntegrationService;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
-import org.remus.giteabot.prworkflow.PrWorkflowRunStatus;
-import org.remus.giteabot.prworkflow.config.DeploymentTarget;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.repository.WorkflowRunStatus;
+import org.remus.giteabot.repository.model.WorkflowRunStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -31,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * for the workflow-run status. When the run reaches a terminal state the
  * poller pushes a {@link DeploymentCallbackNotifier.CallbackResult} so the
  * orchestrator thread blocked on
- * {@link DeploymentOrchestrator#requestDeployment(org.remus.giteabot.prworkflow.PrWorkflowContext)}
+ * {@link DeploymentOrchestrator#requestDeployment(org.remus.giteabot.prworkflow.model.PrWorkflowContext)}
  * wakes up immediately — the workflow then continues exactly as if the CI
  * side had POSTed a callback itself.</p>
  *

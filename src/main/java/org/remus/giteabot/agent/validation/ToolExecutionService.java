@@ -5,6 +5,7 @@ import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.ToolKind;
 import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.tools.builtin.validation.PathBinaryTool;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;

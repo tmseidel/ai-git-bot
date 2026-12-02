@@ -1,5 +1,6 @@
 package org.remus.giteabot.review.structured;
 
+import org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.Instant;

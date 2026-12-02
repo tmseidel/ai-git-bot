@@ -1,6 +1,9 @@
 package org.remus.giteabot.prworkflow;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
 
 import java.util.List;
 

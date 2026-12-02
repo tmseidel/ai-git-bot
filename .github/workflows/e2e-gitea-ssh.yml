@@ -14,7 +14,7 @@ on:
       - systemtest/docker-compose-local-gitea.yml
       - pom.xml
       - src/main/java/org/remus/giteabot/admin/**
-      - src/main/java/org/remus/giteabot/gitea/**
+      - src/main/java/org/remus/giteabot/repository/gitea/**
       - src/main/java/org/remus/giteabot/agent/validation/**
       - src/main/java/org/remus/giteabot/repository/**
       - src/test/java/org/remus/giteabot/admin/GiteaSshEndToEndTest.java

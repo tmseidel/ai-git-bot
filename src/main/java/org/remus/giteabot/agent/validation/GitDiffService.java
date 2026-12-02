@@ -1,6 +1,7 @@
 package org.remus.giteabot.agent.validation;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.agent.validation.model.CommandResult;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.springframework.stereotype.Service;
 

@@ -6,7 +6,7 @@ import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
 import org.remus.giteabot.prworkflow.WorkflowAgentSetup;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.springframework.stereotype.Component;
 
 import java.util.Set;

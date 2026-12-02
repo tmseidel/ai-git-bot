@@ -2,14 +2,15 @@ package org.remus.giteabot.admin;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderMetadata;
 import org.remus.giteabot.ai.AiProviderRegistry;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.util.TextSupport;
 import org.remus.giteabot.util.Throwables;
-import org.remus.giteabot.ai.ToolDescriptor;
 import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientResponseException;

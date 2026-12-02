@@ -1,6 +1,10 @@
 package org.remus.giteabot.prworkflow.e2e;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.PrTestCaseStatus;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcome;
 
 import java.time.Instant;

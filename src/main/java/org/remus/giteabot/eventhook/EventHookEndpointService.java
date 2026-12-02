@@ -3,6 +3,7 @@ package org.remus.giteabot.eventhook;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.EncryptionService;
+import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

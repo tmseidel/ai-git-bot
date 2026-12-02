@@ -2,8 +2,10 @@ package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.ai.ToolCallAudit;
+import org.remus.giteabot.review.structured.model.ReviewLookupInvocation;
+import org.remus.giteabot.review.structured.model.ReviewToolCall;
 import org.remus.giteabot.util.JsonNodes;
 import org.remus.giteabot.util.UrlRedaction;
 import org.springframework.stereotype.Service;

@@ -1,12 +1,12 @@
 package org.remus.giteabot.review.structured;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.azuredevops.AzureDevopsApiClient;
-import org.remus.giteabot.azuredevops.AzureDevopsPlatform;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.TestPlatforms;
+import org.remus.giteabot.repository.azuredevops.AzureDevopsApiClient;
+import org.remus.giteabot.repository.azuredevops.AzureDevopsPlatform;
 import org.remus.giteabot.repository.model.HttpCredentials;
+import org.remus.giteabot.repository.model.RepositoryType;
 import org.springframework.web.client.RestClient;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

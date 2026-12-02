@@ -1,6 +1,8 @@
 package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
+import org.remus.giteabot.review.structured.entity.ReferenceSequence;
+import org.remus.giteabot.review.structured.model.ReferenceNamespace;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;

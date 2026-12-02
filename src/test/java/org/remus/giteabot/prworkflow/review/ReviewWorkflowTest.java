@@ -5,19 +5,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.config.ReviewChunkingProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
-import org.remus.giteabot.prworkflow.WorkflowResult;
-import org.remus.giteabot.prworkflow.WorkflowResultStatus;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.repository.PostReviewAction;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.review.CodeReviewService;
+import org.remus.giteabot.repository.model.PostReviewAction;
 
 import java.util.Map;
 
@@ -38,7 +37,7 @@ import static org.remus.giteabot.event.WebhookPayloads.pullRequestPayload;
  * Verifies that {@link ReviewWorkflow} preserves the legacy behaviour of
  * {@code BotWebhookService#reviewPullRequest(Bot, WebhookPayload)} byte-for-byte:
  * delegate to {@link CodeReviewService}, then forward the
- * {@link org.remus.giteabot.admin.GitIntegration#getPostReviewAction()} if and
+ * {@link org.remus.giteabot.admin.entity.GitIntegration#getPostReviewAction()} if and
  * only if a review was actually posted.
  */
 @ExtendWith(MockitoExtension.class)
@@ -158,7 +157,7 @@ class ReviewWorkflowTest {
         Bot bot = new Bot();
         bot.setId(1L);
         bot.setName("ai_bot");
-        org.remus.giteabot.admin.GitIntegration git = new org.remus.giteabot.admin.GitIntegration();
+        org.remus.giteabot.admin.entity.GitIntegration git = new org.remus.giteabot.admin.entity.GitIntegration();
         git.setPostReviewAction(action);
         bot.setGitIntegration(git);
         return bot;

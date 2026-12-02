@@ -1,6 +1,7 @@
 package org.remus.giteabot.admin;
 
-import org.remus.giteabot.ai.AiProviderType;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.ai.model.AiProviderType;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.ai.AiProviderMetadata;

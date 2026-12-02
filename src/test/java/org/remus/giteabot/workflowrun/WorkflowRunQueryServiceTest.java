@@ -2,11 +2,19 @@ package org.remus.giteabot.workflowrun;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.ai.TriggerKind;
-import org.remus.giteabot.aiusage.AiInteraction;
+import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
-import org.remus.giteabot.aiusage.AiToolCall;
 import org.remus.giteabot.aiusage.AiToolCallRepository;
+import org.remus.giteabot.aiusage.entity.AiInteraction;
+import org.remus.giteabot.aiusage.entity.AiToolCall;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.model.AttemptView;
+import org.remus.giteabot.workflowrun.model.BotOption;
+import org.remus.giteabot.workflowrun.model.FilterOptions;
+import org.remus.giteabot.workflowrun.model.InteractionDetails;
+import org.remus.giteabot.workflowrun.model.RunStatus;
+import org.remus.giteabot.workflowrun.model.RunView;
+import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
@@ -226,7 +234,7 @@ class WorkflowRunQueryServiceTest {
         assertThat(details.run().getId()).isEqualTo(review.getId());
         assertThat(details.toolTimeMs()).isEqualTo(400);
         assertThat(details.failedToolCalls()).isEqualTo(1);
-        assertThat(details.toolCalls()).extracting(org.remus.giteabot.aiusage.AiToolCall::getToolName)
+        assertThat(details.toolCalls()).extracting(org.remus.giteabot.aiusage.entity.AiToolCall::getToolName)
                 .containsExactly("tool-1", "tool-2");
 
         Long failedId = interactionRepository.findAll().stream()

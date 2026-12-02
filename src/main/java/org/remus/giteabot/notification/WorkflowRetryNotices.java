@@ -2,8 +2,8 @@ package org.remus.giteabot.notification;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.springframework.stereotype.Component;

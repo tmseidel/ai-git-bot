@@ -1,6 +1,7 @@
 package org.remus.giteabot.review.structured;
 
 import jakarta.persistence.LockModeType;
+import org.remus.giteabot.review.structured.entity.ReviewRecord;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -26,7 +27,7 @@ public interface ReviewRecordRepository extends JpaRepository<ReviewRecord, Long
     @Query("select r from ReviewRecord r join r.output o where o.gitIntegrationId = :integration "
             + "and o.botId = :bot and lower(o.repoOwner) = lower(:owner) and lower(o.repoName) = lower(:repo) "
             + "and o.prNumber = :pr and o.workflowKey = :key and o.id < :outputId "
-            + "and r.state = org.remus.giteabot.review.structured.ReviewState.FINALIZED "
+            + "and r.state = org.remus.giteabot.review.structured.model.ReviewState.FINALIZED "
             + "order by o.id desc")
     List<ReviewRecord> findEarlierFinalized(@Param("integration") Long integration, @Param("bot") Long bot,
                                             @Param("owner") String owner, @Param("repo") String repo,

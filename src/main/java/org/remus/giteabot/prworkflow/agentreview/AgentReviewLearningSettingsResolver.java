@@ -1,9 +1,11 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 

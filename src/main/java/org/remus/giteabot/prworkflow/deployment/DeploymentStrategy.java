@@ -1,5 +1,9 @@
 package org.remus.giteabot.prworkflow.deployment;
 
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentRequest;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
+
 /**
  * Service Provider Interface for one way of triggering and observing a
  * per-PR preview deployment. Implementations live alongside this interface
@@ -27,7 +31,7 @@ public interface DeploymentStrategy {
      * Triggers one deployment for the given PR/SHA. Implementations must NOT
      * block waiting on remote completion — return
      * {@link DeploymentResult#pending(String)} and rely on the inbound
-     * callback (or {@link #poll(org.remus.giteabot.prworkflow.PrWorkflowRun)})
+     * callback (or {@link #poll(org.remus.giteabot.prworkflow.entity.PrWorkflowRun)})
      * instead. The orchestrator's await/poll loop handles the timeout.
      */
     DeploymentResult trigger(DeploymentRequest request);
@@ -37,7 +41,7 @@ public interface DeploymentStrategy {
      * (i.e. trust the inbound callback). Strategies whose remote side does
      * not support callbacks should override this.
      */
-    default DeploymentResult poll(org.remus.giteabot.prworkflow.PrWorkflowRun run) {
+    default DeploymentResult poll(org.remus.giteabot.prworkflow.entity.PrWorkflowRun run) {
         if (run.getPreviewUrl() != null && !run.getPreviewUrl().isBlank()) {
             return DeploymentResult.ready(run.getPreviewUrl(), run.getDeploymentHandleJson());
         }
@@ -49,7 +53,7 @@ public interface DeploymentStrategy {
      * Default no-op so strategies whose remote side cleans up on its own
      * (Vercel/Netlify) don't have to override.
      */
-    default void teardown(org.remus.giteabot.prworkflow.PrWorkflowRun run) {
+    default void teardown(org.remus.giteabot.prworkflow.entity.PrWorkflowRun run) {
         // no-op default
     }
 

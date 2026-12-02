@@ -1,9 +1,9 @@
 package org.remus.giteabot.learning.feedback;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.github.GitHubApiClient;
-import org.remus.giteabot.github.GitHubPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
+import org.remus.giteabot.repository.github.GitHubApiClient;
+import org.remus.giteabot.repository.github.GitHubPlatform;
 import org.remus.giteabot.repository.model.HttpCredentials;
 
 import static org.assertj.core.api.Assertions.assertThat;

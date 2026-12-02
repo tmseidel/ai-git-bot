@@ -7,6 +7,8 @@ import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.ai.anthropic.AnthropicAiClient;
 import org.remus.giteabot.ai.google.GoogleAiClient;
 import org.remus.giteabot.ai.llamacpp.LlamaCppClient;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.ai.ollama.OllamaClient;
 import org.remus.giteabot.ai.openrouter.OpenRouterClient;
 import org.springframework.http.MediaType;

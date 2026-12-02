@@ -1,7 +1,7 @@
 package org.remus.giteabot.repository;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.GitIntegration;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.client.RestClient;

@@ -3,8 +3,8 @@ package org.remus.giteabot.agent.tools.builtin.file;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.remus.giteabot.agent.validation.PathRejectedException;
-import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 
 import java.io.IOException;
 import java.nio.file.Files;

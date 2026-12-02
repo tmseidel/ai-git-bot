@@ -5,22 +5,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.PullRequestWorkspaceMode;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
-import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.WorkflowToolSurfaceFactory;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.PullRequestDetails;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 
 import java.util.List;
 import java.util.Optional;
@@ -73,7 +73,7 @@ class ReadmeSyncServiceTest {
     }
 
     private ReadmeSyncService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
         return new ReadmeSyncService.Request(ctx, GlobSet.of(List.of("README.md")), 12, mode, null);
     }

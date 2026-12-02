@@ -1,6 +1,8 @@
 package org.remus.giteabot.learning.knowledge;
 
 import org.remus.giteabot.learning.feedback.FeedbackLinks;
+import org.remus.giteabot.learning.knowledge.model.LessonReference;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;

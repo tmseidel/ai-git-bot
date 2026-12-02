@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.config;
 
+import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

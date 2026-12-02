@@ -5,11 +5,11 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.session.AgentSession;
 import org.remus.giteabot.agent.session.AgentSessionRepository;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
-import org.remus.giteabot.audit.AuditEventType;
 import org.remus.giteabot.audit.PrAuditEventRepository;
+import org.remus.giteabot.audit.model.AuditEventType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 

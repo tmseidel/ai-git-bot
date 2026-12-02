@@ -6,8 +6,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.systemsettings.BotToolConfiguration;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 

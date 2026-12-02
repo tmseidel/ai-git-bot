@@ -1,5 +1,7 @@
 package org.remus.giteabot.ai;
 
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ToolCall;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.HttpClientErrorException;

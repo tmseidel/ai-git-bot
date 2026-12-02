@@ -1,13 +1,13 @@
 package org.remus.giteabot.webhook;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.azuredevops.AzureDevopsWebhookTranslator;
-import org.remus.giteabot.bitbucket.BitbucketWebhookTranslator;
 import org.remus.giteabot.event.WebhookSignatures;
 import org.remus.giteabot.event.WebhookTranslator;
-import org.remus.giteabot.gitea.GiteaWebhookTranslator;
-import org.remus.giteabot.github.GitHubWebhookTranslator;
-import org.remus.giteabot.gitlab.GitLabWebhookTranslator;
+import org.remus.giteabot.repository.azuredevops.AzureDevopsWebhookTranslator;
+import org.remus.giteabot.repository.bitbucket.BitbucketWebhookTranslator;
+import org.remus.giteabot.repository.gitea.GiteaWebhookTranslator;
+import org.remus.giteabot.repository.github.GitHubWebhookTranslator;
+import org.remus.giteabot.repository.gitlab.GitLabWebhookTranslator;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;

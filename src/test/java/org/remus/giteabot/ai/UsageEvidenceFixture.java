@@ -1,6 +1,7 @@
 package org.remus.giteabot.ai;
 
 import org.junit.jupiter.params.provider.Arguments;
+import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;

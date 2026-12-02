@@ -3,7 +3,7 @@ package org.remus.giteabot.prworkflow;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.agent.loop.ToolingMode;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 

@@ -1,9 +1,11 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 
 import java.util.Map;
 import java.util.Set;

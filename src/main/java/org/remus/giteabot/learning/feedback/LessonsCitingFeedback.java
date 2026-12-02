@@ -1,5 +1,7 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+
 import java.util.List;
 
 /**

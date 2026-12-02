@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
 import org.remus.giteabot.util.NumberSupport;
 
 import java.util.Map;

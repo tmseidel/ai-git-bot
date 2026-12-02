@@ -3,9 +3,10 @@ package org.remus.giteabot.event;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotService;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.springframework.stereotype.Component;
 

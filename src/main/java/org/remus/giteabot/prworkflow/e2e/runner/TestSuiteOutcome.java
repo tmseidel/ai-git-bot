@@ -2,9 +2,9 @@ package org.remus.giteabot.prworkflow.e2e.runner;
 
 /**
  * Aggregate outcome of one {@link TestSuiteRunner} invocation. The per-case
- * details live on the persisted {@link org.remus.giteabot.prworkflow.e2e.PrTestCase}
+ * details live on the persisted {@link org.remus.giteabot.prworkflow.e2e.entity.PrTestCase}
  * rows — this record is just the workflow-level rollup that the {@code
- * E2ETestWorkflow} maps onto {@link org.remus.giteabot.prworkflow.WorkflowResult}.
+ * E2ETestWorkflow} maps onto {@link org.remus.giteabot.prworkflow.model.WorkflowResult}.
  *
  * @param status     overall outcome
  * @param summary    one-line human-readable summary (≤ ~200 chars)

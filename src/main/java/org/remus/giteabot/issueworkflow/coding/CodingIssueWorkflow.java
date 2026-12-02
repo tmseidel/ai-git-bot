@@ -2,7 +2,7 @@ package org.remus.giteabot.issueworkflow.coding;
 
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.admin.AgentServiceFactory;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.issueworkflow.IssueWorkflow;
 import org.remus.giteabot.issueworkflow.IssueWorkflowContext;
 import org.springframework.stereotype.Component;

@@ -7,7 +7,7 @@ import org.remus.giteabot.secret.FakeSecretSource;
 import org.remus.giteabot.secret.KeyResolveException;
 import org.remus.giteabot.secret.SecretSourceRegistry;
 import org.remus.giteabot.secret.SecretTemplateParser;
-import org.remus.giteabot.systemsettings.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.info.BuildProperties;
 

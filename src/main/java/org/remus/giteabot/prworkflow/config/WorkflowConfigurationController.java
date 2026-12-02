@@ -2,6 +2,9 @@ package org.remus.giteabot.prworkflow.config;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
+import org.remus.giteabot.prworkflow.config.model.WorkflowSelectionRow;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;

@@ -1,14 +1,14 @@
 package org.remus.giteabot.prworkflow.unittest.tools;
 
-import org.remus.giteabot.prworkflow.unittest.UnitTestFramework;
-import org.remus.giteabot.prworkflow.unittest.UnitTestSuite;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestSuite;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 
 import java.nio.file.Path;
 
 /**
  * Per-invocation context the {@link UnitTestToolExecutor} needs to write one
  * generated test file into the repository checkout and persist its
- * {@link org.remus.giteabot.prworkflow.unittest.UnitTestCase} row.
+ * {@link org.remus.giteabot.prworkflow.unittest.entity.UnitTestCase} row.
  *
  * @param suite     the suite the author agent is populating
  * @param workspace the repository checkout (PR head branch) — writes are

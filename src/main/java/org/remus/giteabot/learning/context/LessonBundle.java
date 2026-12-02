@@ -1,6 +1,6 @@
 package org.remus.giteabot.learning.context;
 
-import org.remus.giteabot.learning.knowledge.LessonReference;
+import org.remus.giteabot.learning.knowledge.model.LessonReference;
 
 import java.util.List;
 import java.util.stream.Collectors;

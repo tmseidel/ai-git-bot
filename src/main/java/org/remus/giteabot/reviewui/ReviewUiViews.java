@@ -1,14 +1,14 @@
 package org.remus.giteabot.reviewui;
 
-import org.remus.giteabot.learning.feedback.FeedbackState;
-import org.remus.giteabot.learning.feedback.FeedbackTargetType;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
-import org.remus.giteabot.learning.knowledge.LessonState;
-import org.remus.giteabot.review.structured.FinalizedReview;
-import org.remus.giteabot.review.structured.ReviewConclusion;
-import org.remus.giteabot.review.structured.ReviewPublicationState;
-import org.remus.giteabot.review.structured.ReviewState;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
+import org.remus.giteabot.review.structured.model.FinalizedReview;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewPublicationState;
+import org.remus.giteabot.review.structured.model.ReviewState;
 
 import java.time.Instant;
 import java.util.List;

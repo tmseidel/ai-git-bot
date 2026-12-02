@@ -7,8 +7,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.remus.giteabot.agent.tools.builtin.ToolCommandRunner;
 import org.remus.giteabot.agent.validation.PathRejectedException;
-import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 
 import java.nio.file.Files;
@@ -34,7 +34,7 @@ class CtagsDepsToolTest {
         String ctagsJson = """
                 {"_type":"tag", "name":"org.remus.giteabot.admin", "path":"/tmp/BotService.java", "kind":"package", "line": 1}
                 {"_type":"tag", "name":"java.util.List", "path":"/tmp/BotService.java", "kind":"package", "extras":"reference", "line": 3}
-                {"_type":"tag", "name":"org.remus.giteabot.admin.Bot", "path":"/tmp/BotService.java", "kind":"package", "extras":"reference", "line": 4}
+                {"_type":"tag", "name":"org.remus.giteabot.admin.entity.Bot", "path":"/tmp/BotService.java", "kind":"package", "extras":"reference", "line": 4}
                 {"_type":"tag", "name":"lombok.RequiredArgsConstructor", "path":"/tmp/BotService.java", "kind":"package", "extras":"reference", "line": 5}
                 """;
 
@@ -42,7 +42,7 @@ class CtagsDepsToolTest {
 
         assertThat(result).isEqualTo("{\"file\":\"BotService.java\","
                 + "\"declared_namespace_or_package\":\"org.remus.giteabot.admin\","
-                + "\"dependencies\":[\"java.util.List\",\"org.remus.giteabot.admin.Bot\",\"lombok.RequiredArgsConstructor\"]}");
+                + "\"dependencies\":[\"java.util.List\",\"org.remus.giteabot.admin.entity.Bot\",\"lombok.RequiredArgsConstructor\"]}");
     }
 
     @Test

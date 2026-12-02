@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.remus.giteabot.agent.codeexecution.PythonExecutionOutcome;
+import org.remus.giteabot.agent.validation.model.CommandResult;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.util.ProcessSupport;
 
 import java.util.concurrent.TimeUnit;

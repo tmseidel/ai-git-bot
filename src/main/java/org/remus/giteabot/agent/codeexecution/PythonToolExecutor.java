@@ -1,6 +1,6 @@
 package org.remus.giteabot.agent.codeexecution;
 
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import tools.jackson.databind.JsonNode;
 
 /**

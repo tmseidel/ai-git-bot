@@ -1,7 +1,8 @@
 package org.remus.giteabot.prworkflow.config;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.prworkflow.deployment.DeploymentStrategyType;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;

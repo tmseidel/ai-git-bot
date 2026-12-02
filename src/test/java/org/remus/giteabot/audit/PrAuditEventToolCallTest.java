@@ -1,6 +1,9 @@
 package org.remus.giteabot.audit;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.audit.entity.PrAuditEvent;
+import org.remus.giteabot.audit.model.ActorType;
+import org.remus.giteabot.audit.model.AuditEventType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Sort;

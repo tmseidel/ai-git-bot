@@ -1,8 +1,8 @@
 package org.remus.giteabot.issueworkflow.triage;
 
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolCall;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolCall;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;

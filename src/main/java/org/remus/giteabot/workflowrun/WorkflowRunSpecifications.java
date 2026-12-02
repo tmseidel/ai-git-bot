@@ -3,8 +3,11 @@ package org.remus.giteabot.workflowrun;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.aiusage.AiInteraction;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.aiusage.entity.AiInteraction;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.model.RunStatus;
+import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.ArrayList;

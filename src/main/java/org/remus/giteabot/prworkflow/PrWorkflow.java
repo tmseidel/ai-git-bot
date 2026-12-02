@@ -1,5 +1,9 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+
 /**
  * Strategy contract for one pluggable follow-up workflow that runs on a pull
  * request after a webhook event.

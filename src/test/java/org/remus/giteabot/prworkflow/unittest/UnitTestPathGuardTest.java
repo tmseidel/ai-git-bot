@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.unittest;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

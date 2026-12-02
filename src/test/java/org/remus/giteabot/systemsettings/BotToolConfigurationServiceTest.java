@@ -8,6 +8,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.BotRepository;
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
+import org.remus.giteabot.systemsettings.entity.BotToolSelection;
 
 import java.util.List;
 import java.util.Optional;
@@ -192,7 +194,7 @@ class BotToolConfigurationServiceTest {
         persisted.setId(7L);
         persisted.setName("Java");
         persisted.setDefaultEntry(false);
-        org.remus.giteabot.admin.Bot bot = new org.remus.giteabot.admin.Bot();
+        org.remus.giteabot.admin.entity.Bot bot = new org.remus.giteabot.admin.entity.Bot();
         bot.setName("Maven Bot");
         when(configurationRepository.findById(7L)).thenReturn(Optional.of(persisted));
         when(botRepository.findByToolConfigurationId(7L)).thenReturn(List.of(bot));

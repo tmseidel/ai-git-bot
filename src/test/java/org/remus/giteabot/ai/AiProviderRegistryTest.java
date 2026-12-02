@@ -3,6 +3,8 @@ package org.remus.giteabot.ai;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.ai.google.GoogleAiProviderMetadata;
+import org.remus.giteabot.ai.model.AiProviderType;
+import org.remus.giteabot.ai.model.ModelFlavor;
 import org.remus.giteabot.ai.ollama.OllamaProviderMetadata;
 
 import java.util.List;

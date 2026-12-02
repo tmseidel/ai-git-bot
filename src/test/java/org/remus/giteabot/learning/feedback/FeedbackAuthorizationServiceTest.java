@@ -1,8 +1,8 @@
 package org.remus.giteabot.learning.feedback;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotService;
+import org.remus.giteabot.admin.entity.Bot;
 
 import java.util.Set;
 

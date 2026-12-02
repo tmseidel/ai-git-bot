@@ -1,5 +1,7 @@
 package org.remus.giteabot.repository.model;
 
+import org.remus.giteabot.repository.RepositoryPlatform;
+
 /**
  * The account a Git integration's token authenticates as, i.e. the bot's identity on the provider.
  * <p>

@@ -14,6 +14,7 @@ import org.springframework.scheduling.annotation.Async;
 
 import java.util.concurrent.Future;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
@@ -30,6 +31,9 @@ import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_
  *       top layer that no other code depends on.</li>
  *   <li>Shared low-level packages ({@code config}, {@code session}) must not
  *       reach up into feature packages, keeping package scopes intact.</li>
+ *   <li>JPA entities live in {@code entity} packages, which hold nothing else;
+ *       other data types (enums, DTOs, records) live in {@code model} packages.
+ *       Neither depends on the services and repositories one level above.</li>
  * </ul>
  */
 @AnalyzeClasses(packages = "org.remus.giteabot", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -112,20 +116,18 @@ class ArchitectureTest {
             noClasses().that().resideInAPackage(BASE + ".config..")
                     .should().dependOnClassesThat()
                     .resideInAnyPackage(BASE + ".admin..", BASE + ".agent..", BASE + ".ai..",
-                            BASE + ".gitea..", BASE + ".github..", BASE + ".gitlab..",
-                            BASE + ".bitbucket..", BASE + ".mcp..", BASE + ".prworkflow..",
-                            BASE + ".repository..", BASE + ".review..", BASE + ".session..",
-                            BASE + ".systemsettings..", BASE + ".webhook..");
+                            BASE + ".mcp..", BASE + ".prworkflow..", BASE + ".repository..",
+                            BASE + ".review..", BASE + ".session..", BASE + ".systemsettings..",
+                            BASE + ".webhook..");
 
     /** The {@code session} package may only use the {@code ai} package. */
     @ArchTest
     static final ArchRule session_package_only_uses_ai =
             noClasses().that().resideInAPackage(BASE + ".session..")
                     .should().dependOnClassesThat()
-                    .resideInAnyPackage(BASE + ".admin..", BASE + ".agent..", BASE + ".gitea..",
-                            BASE + ".github..", BASE + ".gitlab..", BASE + ".bitbucket..",
-                            BASE + ".mcp..", BASE + ".prworkflow..", BASE + ".repository..",
-                            BASE + ".review..", BASE + ".systemsettings..", BASE + ".webhook..");
+                    .resideInAnyPackage(BASE + ".admin..", BASE + ".agent..", BASE + ".mcp..",
+                            BASE + ".prworkflow..", BASE + ".repository..", BASE + ".review..",
+                            BASE + ".systemsettings..", BASE + ".webhook..");
 
     /** Orchestrators own the run's repository coordinates (owner/repo/number),
      * never the repository API surface — repository side effects belong to a
@@ -135,14 +137,57 @@ class ArchitectureTest {
             noClasses().that().haveSimpleNameEndingWith("Orchestrator")
                     .should().dependOnClassesThat().resideInAPackage(BASE + ".repository..");
 
+    /** {@code entity} packages hold the JPA entities, {@code model} packages the other data types
+     * (enums, records, DTOs); the services and Spring Data repositories working on them live in the
+     * parent package. Neither calls back into that layer. */
+    @ArchTest
+    static final ArchRule model_packages_do_not_use_services_or_daos =
+            noClasses().that().resideInAnyPackage(BASE + "..model..", BASE + "..entity..")
+                    .should().dependOnClassesThat(DescribedPredicate.describe(
+                            "are Spring beans or Spring Data repositories",
+                            ArchitectureTest::isBeanOrDao));
+
+    /** Every JPA entity sits in an {@code entity} package. */
+    @ArchTest
+    static final ArchRule jpa_entities_reside_in_entity_packages =
+            classes().that(DescribedPredicate.describe("are JPA entities", ArchitectureTest::isJpaType))
+                    .should().resideInAPackage(BASE + "..entity..");
+
+    /** An {@code entity} package holds JPA entities only (and the types nested in them). */
+    @ArchTest
+    static final ArchRule entity_packages_hold_only_jpa_entities =
+            classes().that().resideInAPackage(BASE + "..entity..").and().areTopLevelClasses()
+                    .should(new ArchCondition<JavaClass>("be JPA entities") {
+                        @Override
+                        public void check(JavaClass javaClass, ConditionEvents events) {
+                            if (!isJpaType(javaClass)) {
+                                events.add(SimpleConditionEvent.violated(javaClass, javaClass.getName()
+                                        + " is not a JPA entity — move it to the sibling model package"));
+                            }
+                        }
+                    });
+
+    private static boolean isJpaType(JavaClass javaClass) {
+        return javaClass.isAnnotatedWith(jakarta.persistence.Entity.class)
+                || javaClass.isAnnotatedWith(jakarta.persistence.Embeddable.class)
+                || javaClass.isAnnotatedWith(jakarta.persistence.MappedSuperclass.class);
+    }
+
+    private static boolean isBeanOrDao(JavaClass javaClass) {
+        return !javaClass.isAnnotation()
+                && (javaClass.isAnnotatedWith(org.springframework.stereotype.Component.class)
+                || javaClass.isMetaAnnotatedWith(org.springframework.stereotype.Component.class)
+                || javaClass.isAssignableTo(org.springframework.data.repository.Repository.class));
+    }
+
     /** The {@code ai} package (incl. its context thread-locals) stays
      * repository-agnostic: the AI layer learns about a pull request or issue
      * only through a sink handed down by the caller, so it never links a
-     * provider client or a repository provider package. */
+     * provider client or a repository provider package (all of them live
+     * below {@code repository}). */
     @ArchTest
     static final ArchRule ai_package_does_not_use_repository_clients =
             noClasses().that().resideInAPackage(BASE + ".ai..")
                     .should().dependOnClassesThat()
-                    .resideInAnyPackage(BASE + ".repository..", BASE + ".gitea..",
-                            BASE + ".github..", BASE + ".gitlab..", BASE + ".bitbucket..");
+                    .resideInAPackage(BASE + ".repository..");
 }

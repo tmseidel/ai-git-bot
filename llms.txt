@@ -84,7 +84,7 @@ ai code review, code review bot, pull request automation, AI unit tests, unit te
 - `src/main/java/org/remus/giteabot/agent/`: agent tools, tool catalog, prompt building, and execution.
 - `src/main/java/org/remus/giteabot/issueworkflow/`: issue-assigned workflow orchestration and coding/writer implementations.
 - `src/main/java/org/remus/giteabot/prworkflow/`: PR workflow orchestration, registry, runs, and shared configuration.
-- `src/main/java/org/remus/giteabot/prworkflow/review/`: default PR review workflow.
+- `src/main/java/org/remus/giteabot/prworkflow/review/`: default PR review workflow, incl. `CodeReviewService` and PR context enrichment.
 - `src/main/java/org/remus/giteabot/prworkflow/agentreview/`: agentic PR review workflow.
 - `src/main/java/org/remus/giteabot/prworkflow/unittest/`: unit-test-author workflow.
 - `src/main/java/org/remus/giteabot/prworkflow/e2e/`: full-stack QA / E2E workflow.
@@ -93,7 +93,7 @@ ai code review, code review bot, pull request automation, AI unit tests, unit te
 - `src/main/java/org/remus/giteabot/prworkflow/deployment/`: deployment strategies (STATIC, WEBHOOK, MCP, CI_ACTION) and callbacks.
 - `src/main/java/org/remus/giteabot/notification/`: repository-side notifications for workflow runs (provider-overload retry notices, comment acknowledgement).
 - `src/main/java/org/remus/giteabot/repository/`: Git provider abstractions and API clients.
-- `src/main/java/org/remus/giteabot/review/`: legacy pull-request review orchestration (migrating into prworkflow).
+- `src/main/java/org/remus/giteabot/review/structured/`: structured review results (records, findings, publications) shared by the agentic review, learning and review-quality features.
 - `src/main/java/org/remus/giteabot/session/`: conversation/session persistence.
 - `src/main/java/org/remus/giteabot/mcp/`: MCP server discovery, tool catalog, and integration.
 - `src/main/java/org/remus/giteabot/eventhook/`: outgoing webhook endpoints, delivery, and retry machinery.

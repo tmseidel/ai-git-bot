@@ -2,7 +2,12 @@ package org.remus.giteabot.eventhook;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.eventhook.entity.EventHookDelivery;
+import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
+import org.remus.giteabot.eventhook.model.DeliveryStatus;
+import org.remus.giteabot.eventhook.model.EventHookEventType;
+import org.remus.giteabot.eventhook.model.EventHookPayload;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 

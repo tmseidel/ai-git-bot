@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.tools.builtin.validation.PathBinaryTool;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 
 import java.io.IOException;

@@ -89,7 +89,7 @@
                            th:attr="aria-current=${selected == s} ? 'true' : null">
                             <span th:text="${#messages.msg('workflowRuns.state.' + s)}">State</span>
                             <span class="badge text-bg-secondary ms-1"
-                                  th:text="${stateCounts.get(T(org.remus.giteabot.workflowrun.RunStatus).valueOf(s))}">0</span>
+                                  th:text="${stateCounts.get(T(org.remus.giteabot.workflowrun.model.RunStatus).valueOf(s))}">0</span>
                         </a>
                     </div>
                 </div>

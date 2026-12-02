@@ -1,14 +1,15 @@
 package org.remus.giteabot.admin;
 
-import org.remus.giteabot.ai.AiProviderType;
-import org.remus.giteabot.ai.ModelFlavor;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.ai.model.AiProviderType;
+import org.remus.giteabot.ai.model.ModelFlavor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.remus.giteabot.ai.AiProviderRegistry;
-import org.remus.giteabot.ai.openrouter.OpenRouterRegion;
 import org.remus.giteabot.ai.openrouter.OpenRouterDataCollection;
 import org.remus.giteabot.ai.openrouter.OpenRouterProviderMetadata;
+import org.remus.giteabot.ai.openrouter.OpenRouterRegion;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;

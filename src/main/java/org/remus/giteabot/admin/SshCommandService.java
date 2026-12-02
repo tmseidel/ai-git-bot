@@ -1,7 +1,7 @@
 package org.remus.giteabot.admin;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.repository.SshEndpoint;
+import org.remus.giteabot.repository.model.SshEndpoint;
 import org.remus.giteabot.util.Digests;
 import org.remus.giteabot.util.ProcessSupport;
 import org.springframework.stereotype.Service;

@@ -1,6 +1,7 @@
 package org.remus.giteabot.admin;
 
-import org.remus.giteabot.ai.AiProviderType;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.ai.model.AiProviderType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

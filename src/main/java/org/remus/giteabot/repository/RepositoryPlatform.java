@@ -2,7 +2,9 @@ package org.remus.giteabot.repository;
 
 import lombok.Getter;
 import org.jspecify.annotations.Nullable;
+import org.remus.giteabot.repository.model.GitTransport;
 import org.remus.giteabot.repository.model.HttpCredentials;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.remus.giteabot.repository.model.RepositoryCredentials;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.SshCredentials;

@@ -2,7 +2,7 @@ package org.remus.giteabot.prworkflow.readmesync;
 
 import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 
 import java.nio.file.Path;
 import java.util.List;

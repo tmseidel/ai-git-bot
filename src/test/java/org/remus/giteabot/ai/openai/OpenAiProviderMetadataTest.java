@@ -2,7 +2,7 @@ package org.remus.giteabot.ai.openai;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.TestRestClientBuilders;
-import org.remus.giteabot.admin.AiIntegration;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.OpenAiProperties;
 import org.springframework.http.MediaType;
@@ -92,7 +92,7 @@ class OpenAiProviderMetadataTest {
         OpenAiProviderMetadata provider = new OpenAiProviderMetadata(TestRestClientBuilders.fresh(), properties);
 
         assertEquals(List.of("standard", "no_reasoning"),
-                provider.getFlavors().stream().map(org.remus.giteabot.ai.ModelFlavor::id).toList());
+                provider.getFlavors().stream().map(org.remus.giteabot.ai.model.ModelFlavor::id).toList());
         assertInstanceOf(OpenAiClient.class,
                 provider.createClient(RestClient.builder().build(), integration()));
     }

@@ -1,19 +1,19 @@
 package org.remus.giteabot.reviewquality;
 
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.learning.knowledge.LessonPathScope;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.FeedbackFact;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.FindingFact;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.ReviewFact;
 import org.remus.giteabot.reviewquality.ReviewQualityFigures.Inputs;
 import org.remus.giteabot.reviewquality.ReviewQualityFigures.Texts;
-import org.remus.giteabot.reviewquality.ReviewQualityFilterForm.Window;
 import org.remus.giteabot.reviewquality.ReviewQualityLoader.ActiveLesson;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.AccuracyView;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Kpi;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.LessonRow;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Rate;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.WrongRow;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.FeedbackFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.FindingFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.ReviewFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFilterForm.Window;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.AccuracyView;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Kpi;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.LessonRow;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Rate;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.WrongRow;
 import org.remus.giteabot.reviewui.ReviewUiViews.PageOf;
 
 import java.time.Instant;

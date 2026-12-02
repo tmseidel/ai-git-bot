@@ -8,24 +8,27 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowResult;
-import org.remus.giteabot.prworkflow.WorkflowResultStatus;
-import org.remus.giteabot.prworkflow.config.DeploymentTarget;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.deployment.DeploymentOrchestrator;
-import org.remus.giteabot.prworkflow.deployment.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.prworkflow.e2e.runner.NoopTestSuiteRunner;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcome;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRequest;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRunner;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRunnerRegistry;
 import org.remus.giteabot.prworkflow.e2e.workspace.PrTestWorkspaceManager;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
 import java.nio.file.Path;
@@ -256,8 +259,8 @@ class E2ETestWorkflowTest {
                 .thenReturn(DeploymentResult.ready("https://x", "{}"));
         when(selectionService.resolveParams(anyLong(), eq(E2ETestWorkflow.KEY)))
                 .thenReturn(Map.of("suiteLifecycle", "offer-as-pr"));
-        org.remus.giteabot.prworkflow.PrWorkflowRun runEntity =
-                new org.remus.giteabot.prworkflow.PrWorkflowRun();
+        org.remus.giteabot.prworkflow.entity.PrWorkflowRun runEntity =
+                new org.remus.giteabot.prworkflow.entity.PrWorkflowRun();
         runEntity.setId(42L);
         when(runRepository.findById(42L)).thenReturn(java.util.Optional.of(runEntity));
         when(suitePromotionService.promote(any(), any(), any(), eq("acme"), eq("web"), eq("feature/x")))
@@ -294,8 +297,8 @@ class E2ETestWorkflowTest {
                 .thenReturn(DeploymentResult.ready("https://x", "{}"));
         when(selectionService.resolveParams(anyLong(), eq(E2ETestWorkflow.KEY)))
                 .thenReturn(Map.of("suiteLifecycle", "offer-as-pr"));
-        org.remus.giteabot.prworkflow.PrWorkflowRun runEntity =
-                new org.remus.giteabot.prworkflow.PrWorkflowRun();
+        org.remus.giteabot.prworkflow.entity.PrWorkflowRun runEntity =
+                new org.remus.giteabot.prworkflow.entity.PrWorkflowRun();
         runEntity.setId(42L);
         when(runRepository.findById(42L)).thenReturn(java.util.Optional.of(runEntity));
         when(suitePromotionService.promote(any(), any(), any(), eq("acme"), eq("web"), eq("feature/x")))
@@ -404,7 +407,7 @@ class E2ETestWorkflowTest {
         config.setId(100L);
         bot.setWorkflowConfiguration(config);
         bot.setDeploymentTarget(target);
-        bot.setGitIntegration(new org.remus.giteabot.admin.GitIntegration());
+        bot.setGitIntegration(new org.remus.giteabot.admin.entity.GitIntegration());
         return bot;
     }
 

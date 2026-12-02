@@ -1,6 +1,7 @@
 package org.remus.giteabot.learning.knowledge;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 
 import java.util.List;
 

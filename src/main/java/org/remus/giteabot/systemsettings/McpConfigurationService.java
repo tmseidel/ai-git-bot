@@ -1,9 +1,10 @@
 package org.remus.giteabot.systemsettings;
 
 import lombok.RequiredArgsConstructor;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.EncryptionService;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.remus.giteabot.util.JsonMappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

@@ -1,0 +1,23 @@
+package org.remus.giteabot.prworkflow.agentreview.model;
+
+import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.mcp.McpToolCatalog;
+import org.remus.giteabot.repository.RepositoryPlatform;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+
+import java.util.Set;
+
+public record AgentReviewContext(
+        RepositoryPlatform repositoryPlatform,
+        AiClient aiClient,
+        String reviewAgentSystemPrompt,
+        McpConfiguration mcpConfiguration,
+        McpToolCatalog mcpToolCatalog,
+        Set<String> allowedBuiltinTools,
+        int contextWindowTokens
+) {
+
+    public AgentReviewContext {
+        mcpToolCatalog = mcpToolCatalog != null ? mcpToolCatalog : McpToolCatalog.empty();
+    }
+}

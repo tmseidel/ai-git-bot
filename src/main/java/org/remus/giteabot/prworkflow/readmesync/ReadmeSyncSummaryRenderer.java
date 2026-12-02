@@ -1,6 +1,6 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.repository.ArtifactCommentRenderer;
 import org.remus.giteabot.util.TextSupport;
 

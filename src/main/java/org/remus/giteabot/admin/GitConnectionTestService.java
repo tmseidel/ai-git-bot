@@ -2,6 +2,8 @@ package org.remus.giteabot.admin;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.admin.model.GitConnectionTestResult;
 import org.remus.giteabot.repository.OwnerRequiredException;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.RepositoryUser;

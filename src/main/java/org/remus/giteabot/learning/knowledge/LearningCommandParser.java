@@ -2,6 +2,8 @@ package org.remus.giteabot.learning.knowledge;
 
 import org.remus.giteabot.learning.feedback.FeedbackCommandParser;
 import org.remus.giteabot.learning.feedback.FeedbackReferences;
+import org.remus.giteabot.learning.knowledge.model.LessonReference;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 
 import java.util.ArrayList;
 import java.util.List;

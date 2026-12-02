@@ -1,5 +1,7 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
+import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -21,7 +23,7 @@ public interface WorkflowFeedbackRepository extends JpaRepository<WorkflowFeedba
               AND f.targetType = :targetType
               AND ((:findingId IS NULL AND f.findingId IS NULL) OR f.findingId = :findingId)
               AND f.actor = :actor
-              AND f.state = org.remus.giteabot.learning.feedback.FeedbackState.EFFECTIVE
+              AND f.state = org.remus.giteabot.learning.feedback.model.FeedbackState.EFFECTIVE
             """)
     List<WorkflowFeedback> findEffective(@Param("outputId") Long outputId,
                                          @Param("targetType") FeedbackTargetType targetType,

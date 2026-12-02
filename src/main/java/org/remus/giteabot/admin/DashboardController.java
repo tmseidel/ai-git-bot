@@ -1,6 +1,7 @@
 package org.remus.giteabot.admin;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.workflowrun.WorkflowRunQueryService;
 import org.springframework.stereotype.Controller;

@@ -3,13 +3,13 @@ package org.remus.giteabot.prworkflow.unittest.runner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.ToolResult;
-import org.remus.giteabot.prworkflow.unittest.UnitTestCase;
+import org.remus.giteabot.agent.validation.model.ToolResult;
 import org.remus.giteabot.prworkflow.unittest.UnitTestCaseRepository;
-import org.remus.giteabot.prworkflow.unittest.UnitTestCaseStatus;
-import org.remus.giteabot.prworkflow.unittest.UnitTestFramework;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageParser;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestCase;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestCaseStatus;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 

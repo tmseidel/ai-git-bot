@@ -1,6 +1,6 @@
 package org.remus.giteabot.reviewquality;
 
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Sparkline;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Sparkline;
 
 import java.util.LinkedHashMap;
 import java.util.List;

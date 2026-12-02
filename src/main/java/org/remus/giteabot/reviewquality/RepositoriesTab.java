@@ -1,14 +1,14 @@
 package org.remus.giteabot.reviewquality;
 
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.ReviewFact;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.RunUsage;
 import org.remus.giteabot.reviewquality.ReviewQualityFigures.Cost;
 import org.remus.giteabot.reviewquality.ReviewQualityFigures.Inputs;
 import org.remus.giteabot.reviewquality.ReviewQualityFigures.PrStats;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.RepositoriesView;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.RepositoryRow;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.SeverityMix;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.Since;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.ReviewFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.RunUsage;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.RepositoriesView;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.RepositoryRow;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.SeverityMix;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.Since;
 import org.remus.giteabot.reviewui.ReviewUiViews.PageOf;
 
 import java.time.Instant;

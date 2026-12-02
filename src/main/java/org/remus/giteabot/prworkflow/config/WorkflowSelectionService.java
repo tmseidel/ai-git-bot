@@ -6,8 +6,12 @@ import org.remus.giteabot.issueworkflow.IssueWorkflowRegistry;
 import org.remus.giteabot.prworkflow.PrWorkflow;
 import org.remus.giteabot.prworkflow.PrWorkflowRegistry;
 import org.remus.giteabot.prworkflow.WorkflowDescriptor;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
+import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
+import org.remus.giteabot.prworkflow.config.model.WorkflowSelectionRow;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,7 +82,7 @@ public class WorkflowSelectionService {
                         null,
                         "UNKNOWN",
                         null,
-                        org.remus.giteabot.prworkflow.WorkflowParamsSchema.empty(),
+                        org.remus.giteabot.prworkflow.model.WorkflowParamsSchema.empty(),
                         true,
                         persisted.getParamsMap()));
             }
@@ -317,7 +321,7 @@ public class WorkflowSelectionService {
      * parameters submitted by the workflow-selection form into a
      * {@code workflowKey -> {fieldName -> value}} map — validated by
      * {@link #saveSelection} against each workflow's
-     * {@link org.remus.giteabot.prworkflow.WorkflowParamsSchema}. Shared by
+     * {@link org.remus.giteabot.prworkflow.model.WorkflowParamsSchema}. Shared by
      * the PR and issue-assigned configuration controllers.
      *
      * <p>The dot separator is used (rather than the historic

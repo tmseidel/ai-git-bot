@@ -1,5 +1,7 @@
 package org.remus.giteabot.review.structured;
 
+import org.remus.giteabot.review.structured.model.ReviewSide;
+
 import java.util.function.Function;
 
 /**

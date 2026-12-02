@@ -1,5 +1,8 @@
 package org.remus.giteabot.workflowrun;
 
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.model.BotOption;
+import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -27,7 +30,7 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
     List<String> findWorkflowTypes();
 
     /** The bots that have runs (filter options). */
-    @Query("select distinct new org.remus.giteabot.workflowrun.BotOption(r.botId, r.botName) from WorkflowRun r "
+    @Query("select distinct new org.remus.giteabot.workflowrun.model.BotOption(r.botId, r.botName) from WorkflowRun r "
             + "where r.botId is not null order by r.botName")
     List<BotOption> findBots();
 
@@ -43,15 +46,15 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
     /** A queued run got its AI integration's slot: it is running from {@code startedAt} on. */
     @Modifying
     @Transactional
-    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.RunStatus.RUNNING, "
+    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.model.RunStatus.RUNNING, "
             + "r.startedAt = :startedAt "
-            + "where r.id = :id and r.state = org.remus.giteabot.workflowrun.RunStatus.QUEUED")
+            + "where r.id = :id and r.state = org.remus.giteabot.workflowrun.model.RunStatus.QUEUED")
     void admit(@Param("id") Long id, @Param("startedAt") Instant startedAt);
 
     /** Marks every run in one of {@code states} as failed (startup recovery: {@link RunStatus#ACTIVE}). */
     @Modifying
     @Transactional
-    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.RunStatus.ERROR, "
+    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.model.RunStatus.ERROR, "
             + "r.endedAt = :endedAt, r.errorMessage = :message where r.state in :states")
     int failAllIn(@Param("states") Collection<RunStatus> states, @Param("endedAt") Instant endedAt,
                   @Param("message") String message);

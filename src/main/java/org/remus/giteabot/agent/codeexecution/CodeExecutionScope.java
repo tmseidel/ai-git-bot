@@ -1,6 +1,6 @@
 package org.remus.giteabot.agent.codeexecution;
 
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 
 import java.util.List;
 

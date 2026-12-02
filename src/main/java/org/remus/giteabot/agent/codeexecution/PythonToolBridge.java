@@ -1,9 +1,9 @@
 package org.remus.giteabot.agent.codeexecution;
 
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.util.JsonNodes;
 import org.remus.giteabot.util.TextSupport;
-import org.remus.giteabot.ai.ToolDescriptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;

@@ -1,7 +1,8 @@
 package org.remus.giteabot.learning.knowledge;
 
 import org.remus.giteabot.learning.ListingCursor;
-import org.remus.giteabot.learning.feedback.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 
 /**
  * Opaque continuation token for {@code learning list}: a {@link ListingCursor} bound to the state

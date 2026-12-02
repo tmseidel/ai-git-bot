@@ -1,11 +1,12 @@
 package org.remus.giteabot.reviewquality;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
-import org.remus.giteabot.review.structured.ReviewSeverity;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.FindingFact;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.ReviewFact;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
 import org.remus.giteabot.reviewquality.ReviewQualityLoader.ActiveLesson;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.FindingFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.ReviewFact;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews;
 
 import java.time.Instant;
 import java.util.List;

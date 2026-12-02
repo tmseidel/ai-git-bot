@@ -1,7 +1,7 @@
 package org.remus.giteabot.agent.loop;
 
 import lombok.Setter;
-import org.remus.giteabot.agent.session.AgentSession;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.prworkflow.agentreview.DiffSummary;
 
 import org.remus.giteabot.agent.validation.Workspace;

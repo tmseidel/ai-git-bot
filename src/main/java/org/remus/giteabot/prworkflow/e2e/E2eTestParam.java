@@ -1,6 +1,8 @@
 package org.remus.giteabot.prworkflow.e2e;
 
 import org.remus.giteabot.prworkflow.WorkflowParamName;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 
 /**
  * Compile-time-safe identifiers for the {@link E2ETestWorkflow}

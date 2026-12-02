@@ -1,6 +1,9 @@
 package org.remus.giteabot.prworkflow.deployment;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentRequest;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
 import org.remus.giteabot.util.JsonNodes;
 import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
@@ -25,7 +28,7 @@ import java.util.HexFormat;
  * {@code POST /api/workflow-callback/{runId}/{secret}}.
  *
  * <p>Strategy configuration JSON (the cleartext value of
- * {@link org.remus.giteabot.prworkflow.config.DeploymentTarget#getConfigJson()}):</p>
+ * {@link org.remus.giteabot.prworkflow.config.entity.DeploymentTarget#getConfigJson()}):</p>
  * <pre>
  * {
  *   "webhookUrl": "https://ci.acme.io/jobs/preview/build",

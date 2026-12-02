@@ -1,6 +1,7 @@
 package org.remus.giteabot.audit;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.audit.entity.PrAuditEvent;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;

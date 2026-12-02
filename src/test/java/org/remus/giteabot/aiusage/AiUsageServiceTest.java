@@ -11,13 +11,15 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AuditRun;
-import org.remus.giteabot.ai.AuditTrigger;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.TriggerKind;
+import org.remus.giteabot.ai.model.AuditTrigger;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.TriggerKind;
+import org.remus.giteabot.aiusage.entity.AiInteraction;
+import org.remus.giteabot.aiusage.entity.AiToolCall;
 import org.remus.giteabot.config.AiUsageProperties;
-import org.remus.giteabot.workflowrun.RunStatus;
-import org.remus.giteabot.workflowrun.WorkflowRun;
 import org.remus.giteabot.workflowrun.WorkflowRunRepository;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.model.RunStatus;
 
 import java.util.concurrent.atomic.AtomicLong;
 

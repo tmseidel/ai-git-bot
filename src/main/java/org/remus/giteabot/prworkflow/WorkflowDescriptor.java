@@ -1,5 +1,7 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
+
 import java.util.List;
 import java.util.Map;
 

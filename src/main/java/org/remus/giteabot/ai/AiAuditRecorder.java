@@ -1,5 +1,8 @@
 package org.remus.giteabot.ai;
 
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+
 /**
  * Callback used by AI clients to report each request to the provider (an attempt): its start,
  * its token usage and its outcome. Implementations persist the data so it can be shown

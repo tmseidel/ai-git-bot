@@ -1,36 +1,39 @@
 package org.remus.giteabot.admin;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.session.AgentSession;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.event.BotIdentity;
-import org.remus.giteabot.event.WebhookEventKind;
+import org.remus.giteabot.event.model.BotIdentity;
+import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.issueworkflow.IssueWorkflowOrchestrator;
 import org.remus.giteabot.learning.feedback.FeedbackCommandHandler;
 import org.remus.giteabot.learning.knowledge.LearningCommandHandler;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
-import org.remus.giteabot.prworkflow.PrWorkflowRunStatus;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewSlashCommandHandler;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewWorkflow;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.e2e.E2ETestWorkflow;
 import org.remus.giteabot.prworkflow.e2e.E2eTestPrCloseHandler;
 import org.remus.giteabot.prworkflow.e2e.E2eTestSlashCommandHandler;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.i18n.I18nCoverageSlashCommandHandler;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.remus.giteabot.prworkflow.readmesync.ReadmeSyncSlashCommandHandler;
+import org.remus.giteabot.prworkflow.review.CodeReviewService;
 import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
 import org.remus.giteabot.prworkflow.unittest.UnitTestSlashCommandHandler;
 import org.remus.giteabot.prworkflow.unittest.UnitTestWorkflow;
-import org.remus.giteabot.repository.PullRequestCommentKind;
 import org.remus.giteabot.repository.Reactions;
 import org.remus.giteabot.repository.RepositoryPlatform;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.remus.giteabot.repository.model.RepositoryUser;
-import org.remus.giteabot.review.CodeReviewService;
 import org.remus.giteabot.reviewquality.PrOutcomeService;
 import org.remus.giteabot.util.BotMention;
 import org.remus.giteabot.util.BranchFilter;
@@ -644,7 +647,7 @@ public class BotWebhookService {
 
     /**
      * Returns {@code true} when the bot has an explicit PR
-     * {@link org.remus.giteabot.prworkflow.config.WorkflowConfiguration}
+     * {@link org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration}
      * that enables <em>no</em> workflows at all. Such bots ignore PR comment
      * / command events silently — this preserves the historic "writer bot
      * never reacts on PRs" behavior in configuration terms (migrated writer
