@@ -102,6 +102,7 @@ class BotWebhookServiceTest {
     @Mock private org.remus.giteabot.prworkflow.agentreview.AgentReviewSlashCommandHandler agentReviewSlashCommandHandler;
     @Mock private org.remus.giteabot.prworkflow.readmesync.ReadmeSyncSlashCommandHandler readmeSyncSlashCommandHandler;
     @Mock private org.remus.giteabot.prworkflow.i18n.I18nCoverageSlashCommandHandler i18nCoverageSlashCommandHandler;
+    @Mock private org.remus.giteabot.prworkflow.cveimpact.CveImpactSlashCommandHandler cveImpactSlashCommandHandler;
     @Mock private org.remus.giteabot.prworkflow.config.WorkflowSelectionService workflowSelectionService;
     @Mock private org.remus.giteabot.learning.feedback.FeedbackCommandHandler feedbackCommandHandler;
     @Mock private org.remus.giteabot.learning.knowledge.LearningCommandHandler learningCommandHandler;
@@ -145,7 +146,7 @@ class BotWebhookServiceTest {
                 prWorkflowOrchestrator, e2eTestPrCloseHandler,
                 e2eTestSlashCommandHandler, unitTestSlashCommandHandler,
                 agentReviewSlashCommandHandler, readmeSyncSlashCommandHandler,
-                i18nCoverageSlashCommandHandler,
+                i18nCoverageSlashCommandHandler, cveImpactSlashCommandHandler,
                 feedbackCommandHandler, learningCommandHandler, workflowSelectionService,
                 issueWorkflowOrchestrator, prOutcomeService);
         codingIssueConfiguration = namedConfiguration(101L, "coding-issue-cfg");

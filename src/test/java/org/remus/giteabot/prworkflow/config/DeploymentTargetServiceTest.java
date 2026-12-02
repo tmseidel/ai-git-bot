@@ -199,7 +199,8 @@ class DeploymentTargetServiceTest {
                         DeploymentStrategyType.WEBHOOK,
                         DeploymentStrategyType.STATIC,
                         DeploymentStrategyType.MCP,
-                        DeploymentStrategyType.CI_ACTION);
+                        DeploymentStrategyType.CI_ACTION,
+                        DeploymentStrategyType.CI_ACTION_CVE_REPORT);
     }
 
     @Test

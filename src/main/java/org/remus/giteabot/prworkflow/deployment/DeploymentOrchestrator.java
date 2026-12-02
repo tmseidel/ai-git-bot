@@ -8,6 +8,7 @@ import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentRequest;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentRevisions;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
@@ -65,15 +66,39 @@ public class DeploymentOrchestrator {
             return DeploymentResult.rejected(
                     "Bot '" + bot.getName() + "' has no deployment target configured");
         }
+        return requestDeployment(context, assigned, revisionsFromPayload(context.payload()));
+    }
+
+    /**
+     * Requests a deployment on an explicitly chosen target instead of the bot's own one — a
+     * workflow that configures its target in its parameters (e.g. {@code cve-impact}) runs next to
+     * workflows using the bot's target. Head and base come from the webhook payload.
+     */
+    public DeploymentResult requestDeployment(PrWorkflowContext context, DeploymentTarget target) {
+        return requestDeployment(context, target, revisionsFromPayload(context.payload()));
+    }
+
+    /**
+     * Requests a deployment on {@code target}, pinned to the given commits.
+     *
+     * @param target    the target to dispatch to; re-read by id so its config is decrypted
+     * @param revisions head/base commits and branches; {@code null} values fall back to the payload
+     */
+    public DeploymentResult requestDeployment(PrWorkflowContext context, DeploymentTarget target,
+                                              DeploymentRevisions revisions) {
+        if (target == null || target.getId() == null) {
+            return DeploymentResult.rejected("No deployment target given");
+        }
         // Re-fetch through the service so configJson is decrypted AND the
         // returned entity is detached from the persistence context — the
         // strategy must operate on plaintext, and we must never let a stray
         // flush write the cleartext back to the database.
-        DeploymentTarget target = deploymentTargetService.findById(assigned.getId()).orElse(null);
-        if (target == null) {
+        DeploymentTarget resolved = deploymentTargetService.findById(target.getId()).orElse(null);
+        if (resolved == null) {
             return DeploymentResult.rejected(
-                    "Deployment target id=" + assigned.getId() + " no longer exists");
+                    "Deployment target id=" + target.getId() + " no longer exists");
         }
+        target = resolved;
         DeploymentStrategy strategy = strategyRegistry.find(target.getStrategyType()).orElse(null);
         if (strategy == null) {
             return DeploymentResult.rejected("No deployment strategy registered for type "
@@ -83,16 +108,20 @@ public class DeploymentOrchestrator {
         WebhookPayload payload = context.payload();
         long prNumber = payload.getPullRequest() == null ? run.getPrNumber()
                 : payload.getPullRequest().getNumber();
-        String sha = payload.getPullRequest() == null || payload.getPullRequest().getHead() == null
-                ? null : payload.getPullRequest().getHead().getSha();
-        String branch = payload.getPullRequest() == null || payload.getPullRequest().getHead() == null
-                ? null : payload.getPullRequest().getHead().getRef();
+        DeploymentRevisions fromPayload = revisionsFromPayload(payload);
+        DeploymentRevisions pinned = revisions == null ? fromPayload : revisions;
 
         DeploymentRequest request = new DeploymentRequest(
                 run, target,
                 run.getRepoOwner(), run.getRepoName(),
-                prNumber, sha, branch,
-                buildCallbackUrl(run));
+                prNumber,
+                firstNonNull(pinned.headSha(), fromPayload.headSha()),
+                firstNonNull(pinned.headRef(), fromPayload.headRef()),
+                buildCallbackUrl(run),
+                firstNonNull(pinned.baseSha(), fromPayload.baseSha()),
+                firstNonNull(pinned.baseRef(), fromPayload.baseRef()),
+                pinned.defaultBranch(),
+                buildReportUploadUrl(run));
 
         DeploymentResult triggered = strategy.trigger(request);
 
@@ -141,5 +170,25 @@ public class DeploymentOrchestrator {
 
     private String buildCallbackUrl(PrWorkflowRun run) {
         return callbackBaseUrl + "/api/workflow-callback/" + run.getId() + "/" + run.getCallbackSecret();
+    }
+
+    private String buildReportUploadUrl(PrWorkflowRun run) {
+        return callbackBaseUrl + "/api/workflow-report/" + run.getId() + "/" + run.getCallbackSecret();
+    }
+
+    private static DeploymentRevisions revisionsFromPayload(WebhookPayload payload) {
+        WebhookPayload.PullRequest pr = payload == null ? null : payload.getPullRequest();
+        WebhookPayload.Head head = pr == null ? null : pr.getHead();
+        WebhookPayload.Head base = pr == null ? null : pr.getBase();
+        return new DeploymentRevisions(
+                head == null ? null : head.getRef(),
+                head == null ? null : head.getSha(),
+                base == null ? null : base.getRef(),
+                base == null ? null : base.getSha(),
+                null);
+    }
+
+    private static String firstNonNull(String preferred, String fallback) {
+        return preferred != null ? preferred : fallback;
     }
 }

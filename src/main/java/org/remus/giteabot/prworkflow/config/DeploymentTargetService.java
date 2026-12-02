@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.EncryptionService;
 import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.deployment.CiActionCveReportStrategy;
 import org.remus.giteabot.prworkflow.deployment.mcp.McpDeploymentConfig;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
 import org.remus.giteabot.systemsettings.McpConfigurationRepository;
@@ -16,7 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -87,7 +91,8 @@ public class DeploymentTargetService {
             target.setConfigJson("{}");
         }
         if (target.getTimeoutSeconds() <= 0) {
-            target.setTimeoutSeconds(600);
+            target.setTimeoutSeconds(target.getStrategyType() == DeploymentStrategyType.CI_ACTION_CVE_REPORT
+                    ? CiActionCveReportStrategy.DEFAULT_TIMEOUT_SECONDS : 600);
         }
         boolean nameTaken = target.getId() == null
                 ? repository.existsByName(target.getName())
@@ -98,6 +103,13 @@ public class DeploymentTargetService {
         }
         if (target.getStrategyType() == DeploymentStrategyType.MCP) {
             validateMcpConfig(target.getConfigJson());
+        }
+        if (target.getStrategyType() == DeploymentStrategyType.CI_ACTION_CVE_REPORT) {
+            List<String> errors = CiActionCveReportStrategy.configErrors(target.getConfigJson());
+            if (!errors.isEmpty()) {
+                throw new IllegalArgumentException("Invalid CI_ACTION_CVE_REPORT deployment target config: "
+                        + String.join("; ", errors));
+            }
         }
         String plaintext = target.getConfigJson();
         target.setConfigJson(encryptionService.encrypt(plaintext));
@@ -123,6 +135,46 @@ public class DeploymentTargetService {
         return saved;
     }
 
+    /** The target named {@code name}, with its config decrypted and detached like {@link #findById}. */
+    @Transactional(readOnly = true)
+    public Optional<DeploymentTarget> findByName(String name) {
+        if (name == null || name.isBlank()) {
+            return Optional.empty();
+        }
+        return repository.findByName(name.strip()).map(target -> {
+            detachAndDecrypt(target);
+            return target;
+        });
+    }
+
+    /**
+     * Target names per strategy type, each list sorted case-insensitively; read without
+     * decrypting any config. Feeds the deployment-target dropdowns of workflow parameters.
+     */
+    @Transactional(readOnly = true)
+    public Map<DeploymentStrategyType, List<String>> namesByStrategyType() {
+        Map<DeploymentStrategyType, List<String>> byType = new EnumMap<>(DeploymentStrategyType.class);
+        for (DeploymentStrategyType type : DeploymentStrategyType.values()) {
+            byType.put(type, new ArrayList<>());
+        }
+        for (DeploymentTarget target : repository.findAll()) {
+            byType.get(target.getStrategyType()).add(target.getName());
+        }
+        byType.values().forEach(names -> names.sort(String.CASE_INSENSITIVE_ORDER));
+        return byType;
+    }
+
+    /**
+     * Non-blocking remarks on a target's configuration, shown after a successful save (e.g. a
+     * {@code CI_ACTION_CVE_REPORT} target that runs its scan job from the pull request's branch).
+     */
+    public List<String> configWarnings(DeploymentTarget target) {
+        if (target == null || target.getStrategyType() != DeploymentStrategyType.CI_ACTION_CVE_REPORT) {
+            return List.of();
+        }
+        return CiActionCveReportStrategy.configWarnings(target.getConfigJson());
+    }
+
     public void deleteById(Long id) {
         DeploymentTarget target = repository.findById(id).orElseThrow(
                 () -> new IllegalArgumentException("Unknown deployment target id=" + id));
@@ -141,7 +193,7 @@ public class DeploymentTargetService {
     /**
      * Returns the set of strategy types the operator can pick from in the
      * admin UI. M3 shipped {@code WEBHOOK} and {@code STATIC}; M5 added
-     * {@code MCP}; M6 adds {@code CI_ACTION}.
+     * {@code MCP}; M6 adds {@code CI_ACTION}; #619 adds {@code CI_ACTION_CVE_REPORT}.
      */
     @Transactional(readOnly = true)
     public List<DeploymentStrategyType> availableStrategyTypes() {
@@ -149,7 +201,8 @@ public class DeploymentTargetService {
                 DeploymentStrategyType.WEBHOOK,
                 DeploymentStrategyType.STATIC,
                 DeploymentStrategyType.MCP,
-                DeploymentStrategyType.CI_ACTION);
+                DeploymentStrategyType.CI_ACTION,
+                DeploymentStrategyType.CI_ACTION_CVE_REPORT);
     }
 
     /**

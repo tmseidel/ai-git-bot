@@ -22,6 +22,7 @@ import org.remus.giteabot.prworkflow.e2e.E2ETestWorkflow;
 import org.remus.giteabot.prworkflow.e2e.E2eTestPrCloseHandler;
 import org.remus.giteabot.prworkflow.e2e.E2eTestSlashCommandHandler;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.cveimpact.CveImpactSlashCommandHandler;
 import org.remus.giteabot.prworkflow.i18n.I18nCoverageSlashCommandHandler;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
@@ -97,6 +98,7 @@ public class BotWebhookService {
     private final AgentReviewSlashCommandHandler agentReviewSlashCommandHandler;
     private final ReadmeSyncSlashCommandHandler readmeSyncSlashCommandHandler;
     private final I18nCoverageSlashCommandHandler i18nCoverageSlashCommandHandler;
+    private final CveImpactSlashCommandHandler cveImpactSlashCommandHandler;
     private final FeedbackCommandHandler feedbackCommandHandler;
     private final LearningCommandHandler learningCommandHandler;
     private final WorkflowSelectionService workflowSelectionService;
@@ -113,6 +115,7 @@ public class BotWebhookService {
                              AgentReviewSlashCommandHandler agentReviewSlashCommandHandler,
                              ReadmeSyncSlashCommandHandler readmeSyncSlashCommandHandler,
                              I18nCoverageSlashCommandHandler i18nCoverageSlashCommandHandler,
+                             CveImpactSlashCommandHandler cveImpactSlashCommandHandler,
                              FeedbackCommandHandler feedbackCommandHandler,
                              LearningCommandHandler learningCommandHandler,
                              WorkflowSelectionService workflowSelectionService,
@@ -128,6 +131,7 @@ public class BotWebhookService {
         this.agentReviewSlashCommandHandler = agentReviewSlashCommandHandler;
         this.readmeSyncSlashCommandHandler = readmeSyncSlashCommandHandler;
         this.i18nCoverageSlashCommandHandler = i18nCoverageSlashCommandHandler;
+        this.cveImpactSlashCommandHandler = cveImpactSlashCommandHandler;
         this.feedbackCommandHandler = feedbackCommandHandler;
         this.learningCommandHandler = learningCommandHandler;
         this.workflowSelectionService = workflowSelectionService;
@@ -367,6 +371,9 @@ public class BotWebhookService {
                 return;
             }
             if (i18nCoverageSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
+            }
+            if (cveImpactSlashCommandHandler.tryHandle(bot, payload)) {
                 return;
             }
             if (agentReviewSlashCommandHandler.tryHandle(bot, payload)) {

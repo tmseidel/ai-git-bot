@@ -35,6 +35,10 @@ import org.remus.giteabot.review.structured.entity.WorkflowOutput;
 import org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot;
 import org.remus.giteabot.reviewquality.entity.PrOutcome;
 import org.remus.giteabot.reviewquality.entity.ReviewQualitySettings;
+import org.remus.giteabot.security.entity.CveImpactEntry;
+import org.remus.giteabot.security.entity.SecurityScan;
+import org.remus.giteabot.security.entity.Vulnerability;
+import org.remus.giteabot.security.entity.VulnerabilityOccurrence;
 import org.remus.giteabot.session.entity.ConversationMessage;
 import org.remus.giteabot.session.entity.ReviewSession;
 import org.remus.giteabot.systemsettings.entity.BotToolSelection;
@@ -110,6 +114,10 @@ class ConfigCoverageTest {
         NOT_A_TABLE.put(LessonUsage.class, "runtime lesson usage records");
         NOT_A_TABLE.put(ReferenceSequence.class, "runtime reference counters");
         NOT_A_TABLE.put(PrOutcome.class, "runtime pull-request outcomes");
+        NOT_A_TABLE.put(SecurityScan.class, "uploaded CI vulnerability scans");
+        NOT_A_TABLE.put(Vulnerability.class, "vulnerability catalogue built from scans");
+        NOT_A_TABLE.put(VulnerabilityOccurrence.class, "findings of uploaded scans");
+        NOT_A_TABLE.put(CveImpactEntry.class, "cve-impact comparison results");
         NOT_A_TABLE.put(ReviewQualitySettings.class,
                 "estimate assumptions of the Review quality page, edited there");
     }

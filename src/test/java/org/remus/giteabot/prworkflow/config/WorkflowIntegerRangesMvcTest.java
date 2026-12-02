@@ -68,6 +68,8 @@ class WorkflowIntegerRangesMvcTest {
     @MockitoBean private WorkflowConfigurationRepository configurationRepository;
     @MockitoBean private WorkflowSelectionRepository selectionRepository;
     @MockitoBean private AdminUserRepository adminUserRepository;
+    @MockitoBean private DeploymentTargetService deploymentTargetService;
+    @MockitoBean private DeploymentTargetRepository deploymentTargetRepository;
 
     private WorkflowSelection existing;
 

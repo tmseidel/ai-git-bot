@@ -147,6 +147,10 @@
             <i class="bi bi-exclamation-triangle"></i> <span th:text="${error}"></span>
             <button type="button" class="btn-close" data-bs-dismiss="alert" th:aria-label="#{button.close}"></button>
         </div>
+        <div th:if="${warning}" class="alert alert-warning alert-dismissible fade show" role="alert">
+            <i class="bi bi-exclamation-triangle"></i> <span th:text="${warning}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" th:aria-label="#{button.close}"></button>
+        </div>
 
         <div th:replace="${content}">
         </div>

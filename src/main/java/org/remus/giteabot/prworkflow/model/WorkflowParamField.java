@@ -2,6 +2,7 @@ package org.remus.giteabot.prworkflow.model;
 
 import org.remus.giteabot.prworkflow.PrWorkflow;
 import org.remus.giteabot.prworkflow.WorkflowParamName;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
 
 import java.util.List;
 import java.util.Objects;
@@ -35,6 +36,8 @@ import java.util.Objects;
  *                      {@code null} means no lower bound
  * @param maximum       inclusive upper bound for {@link ParamType#INTEGER};
  *                      {@code null} means no upper bound
+ * @param targetStrategyType for {@link ParamType#DEPLOYMENT_TARGET}: the strategy type a selected
+ *                      target must have; {@code null} accepts targets of any type
  */
 public record WorkflowParamField(
         String name,
@@ -45,7 +48,8 @@ public record WorkflowParamField(
         String description,
         List<EnumOption> allowedValues,
         Long minimum,
-        Long maximum) {
+        Long maximum,
+        DeploymentStrategyType targetStrategyType) {
 
     public WorkflowParamField {
         Objects.requireNonNull(name, "name");
@@ -69,6 +73,11 @@ public record WorkflowParamField(
                     "minimum/maximum is only supported for INTEGER fields, but field '" + name
                             + "' has type " + type);
         }
+        if (type != ParamType.DEPLOYMENT_TARGET && targetStrategyType != null) {
+            throw new IllegalArgumentException(
+                    "targetStrategyType is only supported for DEPLOYMENT_TARGET fields, but field '" + name
+                            + "' has type " + type);
+        }
         if (minimum != null && maximum != null && minimum > maximum) {
             throw new IllegalArgumentException("minimum must not exceed maximum (field '" + name + "')");
         }
@@ -84,6 +93,36 @@ public record WorkflowParamField(
                                 + "', key '" + opt.key() + "')");
             }
         }
+    }
+
+    /**
+     * Constructor for fields that are not {@link ParamType#DEPLOYMENT_TARGET deployment targets}.
+     */
+    public WorkflowParamField(String name,
+                              String label,
+                              ParamType type,
+                              boolean required,
+                              String defaultValue,
+                              String description,
+                              List<EnumOption> allowedValues,
+                              Long minimum,
+                              Long maximum) {
+        this(name, label, type, required, defaultValue, description, allowedValues, minimum, maximum, null);
+    }
+
+    /**
+     * A {@link ParamType#DEPLOYMENT_TARGET} field: the value is the name of a deployment target,
+     * rendered as a dropdown of the targets of {@code strategyType}.
+     *
+     * @param strategyType the strategy type a selected target must have; {@code null} for any
+     */
+    public static WorkflowParamField deploymentTarget(WorkflowParamName name,
+                                                      String label,
+                                                      boolean required,
+                                                      String description,
+                                                      DeploymentStrategyType strategyType) {
+        return new WorkflowParamField(Objects.requireNonNull(name, "name").key(), label,
+                ParamType.DEPLOYMENT_TARGET, required, null, description, List.of(), null, null, strategyType);
     }
 
     /**
@@ -166,7 +205,12 @@ public record WorkflowParamField(
         /** Like {@link #STRING} but masked in the Bot Details modal. */
         SECRET,
         /** Enumerated choice rendered as a radio-button group in the UI. */
-        ENUM
+        ENUM,
+        /**
+         * Name of a deployment target, rendered as a dropdown of the targets of the field's
+         * {@link WorkflowParamField#targetStrategyType() strategy type}.
+         */
+        DEPLOYMENT_TARGET
     }
 }
 
