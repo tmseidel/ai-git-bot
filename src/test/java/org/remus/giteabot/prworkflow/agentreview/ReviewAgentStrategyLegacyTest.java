@@ -48,7 +48,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -137,7 +136,7 @@ class ReviewAgentStrategyLegacyTest {
     @Test
     void legacyLoopFetchesRequestedFilesBeforeAcceptingTheFinalReview() {
         AiClient client = mock(AiClient.class);
-        when(client.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(client.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(new ChatTurn("{\"summary\":\"Let me inspect the file\",\"requestFiles\":[\"Example.java\"]}",
                                 List.of(), StopReason.END_TURN, 100, 12),
                         new ChatTurn("The change correctly handles missing values.", List.of(), StopReason.END_TURN, 120, 20));
@@ -153,8 +152,8 @@ class ReviewAgentStrategyLegacyTest {
         assertEquals("The change correctly handles missing values.", outcome.payload());
         assertEquals(220L, session.getTotalInputTokens());
         assertEquals(32L, session.getTotalOutputTokens());
-        verify(client).chatWithTools(anyList(), contains("FILE-CONTENT"), eq(List.of()), anyString(), isNull(), anyInt());
-        verify(client, times(2)).chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt());
+        verify(client).chat(anyList(), contains("FILE-CONTENT"), eq(List.of()), anyString(), anyInt());
+        verify(client, times(2)).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
     }
 
     @Test

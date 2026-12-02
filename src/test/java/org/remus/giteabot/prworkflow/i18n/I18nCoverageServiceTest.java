@@ -252,7 +252,7 @@ class I18nCoverageServiceTest {
                 .thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(ws);
         AiClient failingAi = mock(AiClient.class);
-        when(failingAi.chat(anyList(), anyString(), anyString(), any(), ArgumentMatchers.anyInt()))
+        when(failingAi.chat(anyList(), anyString(), eq(List.of()), anyString(), ArgumentMatchers.anyInt()))
                 .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
         I18nCoverageService realAgentService = new I18nCoverageService(platform, failingAi, new SystemPrompt(),
                 workspaceService, new I18nCoverageAgent(new ToolCatalog(new AgentConfigProperties()),

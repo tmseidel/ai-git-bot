@@ -113,9 +113,9 @@ class NativeStopReasonTest {
                         MediaType.APPLICATION_JSON));
 
         try {
-            return provider.client().apply(builder.build()).chatWithTools(
+            return provider.client().apply(builder.build()).chat(
                     List.of(), "Review this change", List.of(new ToolDescriptor("lookup", "Read context", null)),
-                    "You are a reviewer.", null, null);
+                    "You are a reviewer.", null);
         } finally {
             server.verify();
         }

@@ -17,6 +17,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -39,38 +41,15 @@ class OpenAiClientTest {
 
     @ParameterizedTest
     @MethodSource("cacheUsageCases")
-    void extractText_recordsProviderCacheUsage(String details, long cacheWrite, long cacheRead) {
-        OpenAiClient client = createClient();
-        AiAuditRecorder recorder = mock(AiAuditRecorder.class);
-        client.setAuditRecorder(recorder);
-        OpenAiResponse response = cacheUsageResponse(details);
-
-        assertEquals("ok", client.extractText(reviewRequest(), response, "review"));
-
-        verify(recorder).recordUsage(140699L, 314L, cacheWrite, cacheRead, null, null);
-    }
-
-    @ParameterizedTest
-    @MethodSource("cacheUsageCases")
-    void chatWithTools_recordsProviderCacheUsage(String details, long cacheWrite, long cacheRead) {
-        OpenAiResponse response = cacheUsageResponse(details);
-        RestClient restClient = mock(RestClient.class);
-        RestClient.RequestBodyUriSpec uriSpec = mock(RestClient.RequestBodyUriSpec.class);
-        RestClient.RequestBodySpec bodySpec = mock(RestClient.RequestBodySpec.class);
-        RestClient.ResponseSpec responseSpec = mock(RestClient.ResponseSpec.class);
-        when(restClient.post()).thenReturn(uriSpec);
-        when(uriSpec.uri("/v1/chat/completions")).thenReturn(bodySpec);
-        when(bodySpec.body(any(Object.class))).thenReturn(bodySpec);
-        when(bodySpec.retrieve()).thenReturn(responseSpec);
-        when(responseSpec.body(OpenAiResponse.class)).thenReturn(response);
-        OpenAiClient client = new OpenAiClient(restClient, "gpt-6.1-sol", 1024, true, OpenAiFlavor.STANDARD, null);
+    void chat_recordsProviderCacheUsage(String details, long cacheWrite, long cacheRead) {
+        OpenAiClient client = answering(cacheUsageResponse(details));
         AiAuditRecorder recorder = mock(AiAuditRecorder.class);
         client.setAuditRecorder(recorder);
         ToolDescriptor tool = new ToolDescriptor(
                 "search", "Search the codebase.", AgentJackson.mapper().createObjectNode());
 
-        ChatTurn turn = client.chatWithTools(List.of(), "review this PR", List.of(tool),
-                "You are a reviewer.", null, null);
+        ChatTurn turn = client.chat(List.of(), "review this PR", List.of(tool),
+                "You are a reviewer.", null);
 
         assertEquals("ok", turn.assistantText());
         assertEquals(140699L, turn.inputTokens());
@@ -157,85 +136,35 @@ class OpenAiClientTest {
     }
 
     @Test
-    void extractText_explainsTokenBudget_whenFinishReasonIsLength() {
-        OpenAiClient client = createClient();
-        OpenAiResponse response = responseWith(choice(null, "length"));
-
-        String result = client.extractText(reviewRequest(), response, "review");
-
-        assertTrue(result.contains("finish_reason=length"));
-        assertTrue(result.contains("max tokens"));
-        assertFalse(result.contains("empty response from AI"));
-    }
-
-    @Test
-    void extractText_explainsTokenBudget_whenContentIsBlankAndFinishReasonIsLength() {
-        OpenAiClient client = createClient();
-        OpenAiResponse response = responseWith(choice("", "length"));
-
-        String result = client.extractText(reviewRequest(), response, "review");
-
-        assertTrue(result.contains("finish_reason=length"));
-    }
-
-    @Test
-    void extractText_keepsGenericMessage_whenNoLengthFinishReason() {
-        OpenAiClient client = createClient();
-        OpenAiResponse response = responseWith(choice(null, "stop"));
-
-        String result = client.extractText(reviewRequest(), response, "review");
-
-        assertTrue(result.contains("empty response from AI"));
-        assertFalse(result.contains("finish_reason=length"));
-    }
-
-    @Test
-    void extractText_returnsContent_whenPresent() {
-        OpenAiClient client = createClient();
-        OpenAiResponse response = responseWith(choice("The review looks good.", "stop"));
-
-        String result = client.extractText(reviewRequest(), response, "review");
-
-        assertTrue(result.contains("The review looks good."));
-    }
-
-    @Test
-    void extractText_reportsProviderError_whenFinishReasonIsError() {
-        OpenAiClient client = createClient();
+    void chat_failsWithTheProviderError_whenFinishReasonIsError() {
         OpenAiResponse response = responseWith(choice(null, "error"));
         OpenAiResponse.Error error = new OpenAiResponse.Error();
         error.setCode(502);
         error.setMessage("Provider disconnected mid-stream");
         response.getChoices().getFirst().setError(error);
 
-        String result = client.extractText(reviewRequest(), response, "review");
-
-        assertTrue(result.contains("provider returned an error"));
-        assertTrue(result.contains("Provider disconnected mid-stream"));
-        assertFalse(result.contains("empty response from AI"));
+        assertThatThrownBy(() -> answering(response).chat(List.of(), "review", List.of(), "sys", null))
+                .isInstanceOf(RestClientException.class)
+                .hasMessage("OpenAI-compatible provider returned an error: Provider disconnected mid-stream");
     }
 
     @Test
-    void extractText_fallsBackToResponseError_whenChoiceErrorMissing() {
-        OpenAiClient client = createClient();
+    void chat_fallsBackToResponseError_whenChoiceErrorMissing() {
         OpenAiResponse response = responseWith(choice(null, "error"));
         OpenAiResponse.Error error = new OpenAiResponse.Error();
         error.setMessage("Rate limit exceeded");
         response.setError(error);
 
-        String result = client.extractText(reviewRequest(), response, "review");
-
-        assertTrue(result.contains("Rate limit exceeded"));
+        assertThatThrownBy(() -> answering(response).chat(List.of(), "review", List.of(), "sys", null))
+                .hasMessageContaining("Rate limit exceeded");
     }
 
     @Test
-    void extractText_usesUnknownProviderError_whenErrorDetailsMissing() {
-        OpenAiClient client = createClient();
+    void chat_usesUnknownProviderError_whenErrorDetailsMissing() {
         OpenAiResponse response = responseWith(choice(null, "error"));
 
-        String result = client.extractText(reviewRequest(), response, "review");
-
-        assertTrue(result.contains("unknown provider error"));
+        assertThatThrownBy(() -> answering(response).chat(List.of(), "review", List.of(), "sys", null))
+                .hasMessageContaining("unknown provider error");
     }
 
     @Test
@@ -254,7 +183,7 @@ class OpenAiClientTest {
     }
 
     @Test
-    void chatWithTools_sendsReasoningEffortNone_whenNoReasoningFlavorSelected() {
+    void chat_sendsReasoningEffortNone_whenNoReasoningFlavorSelected() {
         RestClient restClient = mock(RestClient.class);
         RestClient.RequestBodyUriSpec requestBodyUriSpec = mock(RestClient.RequestBodyUriSpec.class);
         RestClient.RequestBodySpec requestBodySpec = mock(RestClient.RequestBodySpec.class);
@@ -278,8 +207,8 @@ class OpenAiClientTest {
                 new ToolDescriptor("search", "Search the codebase.",
                         new ObjectMapper().createObjectNode());
 
-        ChatTurn turn = client.chatWithTools(List.of(), "review this PR",
-                List.of(tool), "You are a reviewer.", null, null);
+        ChatTurn turn = client.chat(List.of(), "review this PR",
+                List.of(tool), "You are a reviewer.", null);
 
         ArgumentCaptor<OpenAiRequest> captor =
                 ArgumentCaptor.forClass(OpenAiRequest.class);
@@ -289,13 +218,13 @@ class OpenAiClientTest {
     }
 
     @Test
-    void chatWithTools_omitsReasoningEffort_whenStandardFlavorSelected() {
+    void chat_omitsReasoningEffort_whenStandardFlavorSelected() {
         // Standard behavior keeps the payload untouched (fields omitted from JSON).
         assertNull(chatTurnRequest(OpenAiFlavor.STANDARD, null).getReasoningEffort());
     }
 
     @Test
-    void chatWithTools_sendsChatTemplateKwargs_whenIntegrationProvidesThem() {
+    void chat_sendsChatTemplateKwargs_whenIntegrationProvidesThem() {
         // The switches are the integration's JSON, so keys and value types are
         // whatever the served model's template expects - here a Qwen-style string.
         OpenAiRequest request = chatTurnRequest(OpenAiFlavor.STANDARD,
@@ -310,7 +239,7 @@ class OpenAiClientTest {
     }
 
     @Test
-    void chatWithTools_keepsNumericAndNestedChatTemplateKwargsVerbatim() {
+    void chat_keepsNumericAndNestedChatTemplateKwargsVerbatim() {
         // A template that expects a number must get 2, not "2".
         Map<String, Object> kwargs = Map.of(
                 "reasoning_effort", 2,
@@ -324,7 +253,7 @@ class OpenAiClientTest {
     }
 
     @Test
-    void chatWithTools_omitsChatTemplateKwargs_whenIntegrationSetsNone() {
+    void chat_omitsChatTemplateKwargs_whenIntegrationSetsNone() {
         // A null map must not serialise as an empty object: the provider default
         // (the vLLM server's --default-chat-template-kwargs) applies instead.
         String json = AgentJackson.mapper().writeValueAsString(
@@ -334,27 +263,16 @@ class OpenAiClientTest {
 
     /** Runs one tool-enabled chat turn and returns the request body the client built. */
     private OpenAiRequest chatTurnRequest(OpenAiFlavor flavor, Map<String, Object> chatTemplateKwargs) {
-        RestClient restClient = mock(RestClient.class);
-        RestClient.RequestBodyUriSpec requestBodyUriSpec = mock(RestClient.RequestBodyUriSpec.class);
-        RestClient.RequestBodySpec requestBodySpec = mock(RestClient.RequestBodySpec.class);
-        RestClient.ResponseSpec responseSpec = mock(RestClient.ResponseSpec.class);
-
-        when(restClient.post()).thenReturn(requestBodyUriSpec);
-        when(requestBodyUriSpec.uri("/v1/chat/completions")).thenReturn(requestBodySpec);
-        when(requestBodySpec.retrieve()).thenReturn(responseSpec);
-        when(requestBodySpec.body(any(Object.class))).thenReturn(requestBodySpec);
-        when(responseSpec.body(OpenAiResponse.class)).thenReturn(responseWith(choice("ok", "stop")));
-
-        OpenAiClient client = new OpenAiClient(restClient, "gpt-6-luna", 1024, true,
-                flavor, chatTemplateKwargs);
+        FakeProvider provider = fakeProvider(responseWith(choice("ok", "stop")), flavor, chatTemplateKwargs);
+        OpenAiClient client = provider.client();
         ToolDescriptor tool = new ToolDescriptor("search", "Search the codebase.",
                 new ObjectMapper().createObjectNode());
-        ChatTurn turn = client.chatWithTools(List.of(), "review this PR",
-                List.of(tool), "You are a reviewer.", null, null);
+        ChatTurn turn = client.chat(List.of(), "review this PR",
+                List.of(tool), "You are a reviewer.", null);
         assertEquals(StopReason.END_TURN, turn.stopReason());
 
         ArgumentCaptor<OpenAiRequest> captor = ArgumentCaptor.forClass(OpenAiRequest.class);
-        verify(requestBodySpec).body(captor.capture());
+        verify(provider.body()).body(captor.capture());
         return captor.getValue();
     }
 
@@ -380,12 +298,28 @@ class OpenAiClientTest {
         assertNull(OpenAiFlavor.STANDARD.reasoningEffort());
     }
 
-    private OpenAiRequest reviewRequest() {
-        // Only forwarded to usage reporting; extractText never reads it.
-        return OpenAiRequest.builder()
-                .model("test-model")
-                .maxTokens(1024)
-                .build();
+    /** A client whose provider answers every request with {@code response}. */
+    private static OpenAiClient answering(OpenAiResponse response) {
+        return fakeProvider(response, OpenAiFlavor.STANDARD, null).client();
+    }
+
+    /** A client over a mocked provider, and the request-body step to capture what it sent. */
+    private record FakeProvider(OpenAiClient client, RestClient.RequestBodySpec body) {
+    }
+
+    private static FakeProvider fakeProvider(OpenAiResponse response, OpenAiFlavor flavor,
+                                             Map<String, Object> chatTemplateKwargs) {
+        RestClient restClient = mock(RestClient.class);
+        RestClient.RequestBodyUriSpec uriSpec = mock(RestClient.RequestBodyUriSpec.class);
+        RestClient.RequestBodySpec bodySpec = mock(RestClient.RequestBodySpec.class);
+        RestClient.ResponseSpec responseSpec = mock(RestClient.ResponseSpec.class);
+        when(restClient.post()).thenReturn(uriSpec);
+        when(uriSpec.uri("/v1/chat/completions")).thenReturn(bodySpec);
+        when(bodySpec.body(any(Object.class))).thenReturn(bodySpec);
+        when(bodySpec.retrieve()).thenReturn(responseSpec);
+        when(responseSpec.body(OpenAiResponse.class)).thenReturn(response);
+        return new FakeProvider(new OpenAiClient(restClient, "gpt-6-luna", 1024, true, flavor, chatTemplateKwargs),
+                bodySpec);
     }
 
     private OpenAiResponse responseWith(OpenAiResponse.Choice... choices) {

@@ -220,7 +220,7 @@ class ReadmeSyncServiceTest {
                 PullRequestWorkspaceMode.PUSH_BACK)).thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(workspace);
         AiClient failingAi = mock(AiClient.class);
-        when(failingAi.chat(anyList(), anyString(), anyString(), any(), anyInt()))
+        when(failingAi.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
         ReadmeSyncService realAgentService = new ReadmeSyncService(platform, failingAi, new SystemPrompt(),
                 workspaceService, new ReadmeSyncAgent(new ToolCatalog(new AgentConfigProperties()),

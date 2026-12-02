@@ -31,9 +31,8 @@ import java.util.Set;
  * content blocks. Activation is gated by the per-integration
  * {@code use_legacy_tool_calling} switch (see
  * {@link org.remus.giteabot.admin.entity.AiIntegration}). When native tools are
- * disabled, the client behaves exactly like the pre-Step-6 implementation:
- * plain text turns and JSON-in-prompt tool requests handled by the agent
- * parsers.</p>
+ * disabled (or the call passes no tools), it sends a text-only turn; agents then
+ * describe their tools in the prompt and parse JSON-in-prompt tool requests.</p>
  */
 @Slf4j
 public class AnthropicAiClient extends AbstractAiClient {
@@ -105,51 +104,6 @@ public class AnthropicAiClient extends AbstractAiClient {
                 .build();
     }
 
-    // ---------------------------------------------------------------------
-    // Legacy text-only paths (unchanged behaviour from pre-Step-6).
-    // ---------------------------------------------------------------------
-
-    @Override
-    protected String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                       int maxTokens, String userMessage) {
-        AnthropicRequest request = AnthropicRequest.builder()
-                .model(effectiveModel)
-                .maxTokens(maxTokens)
-                .system(toSystemBlocks(systemPrompt))
-                .thinking(thinking())
-                .outputConfig(outputConfig())
-                .messages(List.of(
-                        AnthropicRequest.Message.builder()
-                                .role("user")
-                                .content(userMessage)
-                                .build()
-                ))
-                .build();
-
-        AnthropicResponse response = executeRequest(request);
-        return extractText(request, response, "review");
-    }
-
-    @Override
-    protected String sendChatRequest(String systemPrompt, String effectiveModel,
-                                     int maxTokens, List<AiMessage> messages) {
-        List<AnthropicRequest.Message> anthropicMessages = messages.stream()
-                .map(this::toLegacyMessage)
-                .toList();
-
-        AnthropicRequest request = AnthropicRequest.builder()
-                .model(effectiveModel)
-                .maxTokens(maxTokens)
-                .system(toSystemBlocks(systemPrompt))
-                .thinking(thinking())
-                .outputConfig(outputConfig())
-                .messages(anthropicMessages)
-                .build();
-
-        AnthropicResponse response = executeRequest(request);
-        return extractText(request, response, "chat");
-    }
-
     private AnthropicRequest.Message toLegacyMessage(AiMessage m) {
         // Tool/assistant turns with tool_calls cannot survive in plain-text
         // mode, so we drop the tool envelope and just keep visible content.
@@ -167,24 +121,17 @@ public class AnthropicAiClient extends AbstractAiClient {
                 .build();
     }
 
-    // ---------------------------------------------------------------------
-    // Native function calling (Step 6).
-    // ---------------------------------------------------------------------
-
     @Override
-    public ChatTurn chatWithTools(List<AiMessage> conversationHistory,
-                                  String newUserMessage,
-                                  List<ToolDescriptor> tools,
-                                  String systemPrompt,
-                                  String modelOverride,
-                                  Integer maxTokensOverride) {
+    public ChatTurn chat(List<AiMessage> conversationHistory,
+                         String newUserMessage,
+                         List<ToolDescriptor> tools,
+                         String systemPrompt,
+                         Integer maxTokensOverride) {
         boolean useNativeTools = supportsNativeTools() && tools != null && !tools.isEmpty();
         String effectivePrompt = useNativeTools ? systemPrompt : resolvePrompt(systemPrompt);
 
-        String effectiveModel = (modelOverride != null && !modelOverride.isBlank())
-                ? modelOverride : getModel();
-        int effectiveMaxTokens = (maxTokensOverride != null && maxTokensOverride > 0)
-                ? maxTokensOverride : getMaxTokens();
+        String effectiveModel = getModel();
+        int effectiveMaxTokens = resolveMaxTokens(maxTokensOverride);
 
         List<AiMessage> fullHistory = new ArrayList<>(conversationHistory);
         if (!useNativeTools || (newUserMessage != null && !newUserMessage.isBlank())) {
@@ -538,35 +485,6 @@ public class AnthropicAiClient extends AbstractAiClient {
         }
         String normalized = body.toLowerCase(Locale.ROOT);
         return normalized.contains("prompt is too long") || normalized.contains("maximum");
-    }
-
-    private String extractText(AnthropicRequest request, AnthropicResponse response, String context) {
-        if (response == null || response.getContent() == null || response.getContent().isEmpty()) {
-            log.warn("Empty response from Anthropic API");
-            return "Unable to generate " + context + " - empty response from AI.";
-        }
-
-        String result = response.getContent().stream()
-                .filter(block -> "text".equals(block.getType()))
-                .map(AnthropicResponse.ContentBlock::getText)
-                .reduce("", (a, b) -> a + b);
-
-        if (response.getUsage() != null) {
-            AnthropicResponse.Usage usage = response.getUsage();
-            Long totalInput = usage.totalInputTokens();
-            log.info("Anthropic {} response: {} input tokens ({} uncached, {} cache write, "
-                            + "{} cache read), {} output tokens",
-                    context,
-                    totalInput,
-                    usage.getInputTokens(),
-                    usage.getCacheCreationInputTokens(),
-                    usage.getCacheReadInputTokens(),
-                    usage.getOutputTokens());
-            reportUsage(totalInput, usage.getOutputTokens(),
-                    usage.getCacheCreationInputTokens(), usage.getCacheReadInputTokens(),
-                    request, response);
-        }
-        return result;
     }
 
     private AnthropicResponse executeRequest(AnthropicRequest request) {

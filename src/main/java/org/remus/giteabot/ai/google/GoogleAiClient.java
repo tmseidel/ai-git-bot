@@ -67,46 +67,15 @@ public class GoogleAiClient extends AbstractAiClient {
     }
 
     @Override
-    protected String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                       int maxTokens, String userMessage) {
-        GoogleAiRequest request = GoogleAiRequest.builder()
-                .systemInstruction(textContent(null, systemPrompt))
-                .contents(List.of(textContent("user", userMessage)))
-                .generationConfig(GoogleAiRequest.GenerationConfig.builder()
-                        .maxOutputTokens(maxTokens)
-                        .build())
-                .build();
-
-        return doRequest(effectiveModel, request, "review");
-    }
-
-    @Override
-    protected String sendChatRequest(String systemPrompt, String effectiveModel,
-                                     int maxTokens, List<AiMessage> messages) {
-        GoogleAiRequest request = GoogleAiRequest.builder()
-                .systemInstruction(textContent(null, systemPrompt))
-                .contents(buildLegacyContents(messages))
-                .generationConfig(GoogleAiRequest.GenerationConfig.builder()
-                        .maxOutputTokens(maxTokens)
-                        .build())
-                .build();
-
-        return doRequest(effectiveModel, request, "chat");
-    }
-
-    @Override
-    public ChatTurn chatWithTools(List<AiMessage> conversationHistory,
-                                  String newUserMessage,
-                                  List<ToolDescriptor> tools,
-                                  String systemPrompt,
-                                  String modelOverride,
-                                  Integer maxTokensOverride) {
+    public ChatTurn chat(List<AiMessage> conversationHistory,
+                         String newUserMessage,
+                         List<ToolDescriptor> tools,
+                         String systemPrompt,
+                         Integer maxTokensOverride) {
         boolean useNativeTools = supportsNativeTools() && tools != null && !tools.isEmpty();
         String effectivePrompt = useNativeTools ? systemPrompt : resolvePrompt(systemPrompt);
-        String effectiveModel = (modelOverride != null && !modelOverride.isBlank())
-                ? modelOverride : getModel();
-        int effectiveMaxTokens = (maxTokensOverride != null && maxTokensOverride > 0)
-                ? maxTokensOverride : getMaxTokens();
+        String effectiveModel = getModel();
+        int effectiveMaxTokens = resolveMaxTokens(maxTokensOverride);
 
         List<AiMessage> fullHistory = new ArrayList<>(conversationHistory);
         if (!useNativeTools || (newUserMessage != null && !newUserMessage.isBlank())) {
@@ -324,61 +293,6 @@ public class GoogleAiClient extends AbstractAiClient {
                 || normalized.contains("maximum number of tokens")
                 || normalized.contains("exceeds the maximum")
                 || normalized.contains("token limit");
-    }
-
-    private String doRequest(String model, GoogleAiRequest request, String context) {
-        try {
-            GoogleAiResponse response = restClient.post()
-                    .uri("/v1beta/" + toModelPath(model) + ":generateContent")
-                    .body(request)
-                    .retrieve()
-                    .body(GoogleAiResponse.class);
-
-            return extractText(request, response, context);
-        } catch (HttpClientErrorException e) {
-            if (isPromptTooLongError(e)) {
-                throw e;
-            }
-            throw new IllegalStateException("Google AI request failed: " + safeErrorMessage(e), e);
-        }
-    }
-
-    private String extractText(GoogleAiRequest request, GoogleAiResponse response, String context) {
-        if (response == null || response.getCandidates() == null || response.getCandidates().isEmpty()) {
-            log.warn("Empty response from Google AI API");
-            return "Unable to generate " + context + " - empty response from AI.";
-        }
-
-        GoogleAiResponse.Candidate firstCandidate = response.getCandidates().getFirst();
-        if (firstCandidate == null
-                || firstCandidate.getContent() == null
-                || firstCandidate.getContent().getParts() == null
-                || firstCandidate.getContent().getParts().isEmpty()) {
-            log.warn("Empty response from Google AI API");
-            return "Unable to generate " + context + " - empty response from AI.";
-        }
-
-        String result = firstCandidate.getContent().getParts().stream()
-                .map(GoogleAiResponse.Part::getText)
-                .filter(t -> t != null && !t.isBlank())
-                .reduce("", (a, b) -> a + b);
-
-        if (result.isBlank()) {
-            log.warn("Empty text response from Google AI API");
-            return "Unable to generate " + context + " - empty response from AI.";
-        }
-
-        if (response.getUsageMetadata() != null) {
-            log.info("Google AI {} response: {} prompt tokens, {} candidate tokens",
-                    context,
-                    response.getUsageMetadata().getPromptTokenCount(),
-                    response.getUsageMetadata().getCandidatesTokenCount());
-            reportUsage(response.getUsageMetadata().getPromptTokenCount(),
-                    response.getUsageMetadata().outputTokens(), 0L,
-                    response.getUsageMetadata().getCachedContentTokenCount(), request, response);
-        }
-
-        return result;
     }
 
     private GoogleAiRequest.Content textContent(String role, String text) {

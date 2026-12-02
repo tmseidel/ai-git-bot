@@ -100,7 +100,7 @@ class WriterAgentServiceTest {
             when(repositoryClient.getDefaultBranch(OWNER, REPO)).thenReturn("main");
             when(workspaceService.prepareWorkspace(any(), eq(OWNER), eq(REPO), eq("main"), any()))
                     .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
-            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
                     .thenReturn(new ChatTurn(READY_ANSWER, List.of(), StopReason.OTHER, 0L, 0L));
             lenient().when(repositoryClient.createIssue(eq(OWNER), eq(REPO), anyString(), anyString())).thenReturn(99L);
         }
@@ -186,7 +186,7 @@ class WriterAgentServiceTest {
         @Test
         void anAiFailureIsReportedOnTheIssueAndFailsTheRun() {
             when(repositoryClient.getIssueComments(OWNER, REPO, ISSUE)).thenReturn(List.of());
-            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
@@ -212,7 +212,7 @@ class WriterAgentServiceTest {
             service.handleIssueAssigned(assignmentPayload());
 
             ArgumentCaptor<String> userMessage = ArgumentCaptor.forClass(String.class);
-            verify(aiClient).chatWithTools(any(), userMessage.capture(), any(), any(), any(), any());
+            verify(aiClient).chat(any(), userMessage.capture(), any(), any(), any());
             return userMessage.getValue();
         }
 
@@ -339,7 +339,7 @@ class WriterAgentServiceTest {
         void anAiFailureIsReportedOnTheIssueAndFailsTheRun() {
             when(repositoryClient.getAuthenticatedUser(any())).thenReturn(BOT);
             stubFollowUpRun();
-            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
 
             assertThatThrownBy(() -> runFollowUp(whitelist(""), 1, "alice", "We use Maven."))
@@ -356,7 +356,7 @@ class WriterAgentServiceTest {
             when(sessionService.compactContextWindow(any())).thenReturn(session);
             when(workspaceService.prepareWorkspace(any(), eq(OWNER), eq(REPO), eq("main"), any()))
                     .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
-            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
                     .thenReturn(new ChatTurn(READY_ANSWER, List.of(), StopReason.OTHER, 0L, 0L));
             lenient().when(repositoryClient.createIssue(eq(OWNER), eq(REPO), anyString(), anyString())).thenReturn(100L);
         }
@@ -374,7 +374,7 @@ class WriterAgentServiceTest {
                 return null;
             }
             ArgumentCaptor<String> userMessage = ArgumentCaptor.forClass(String.class);
-            verify(aiClient).chatWithTools(any(), userMessage.capture(), any(), any(), any(), any());
+            verify(aiClient).chat(any(), userMessage.capture(), any(), any(), any());
             return userMessage.getValue();
         }
 

@@ -3,7 +3,6 @@ package org.remus.giteabot.ai.openrouter;
 import org.remus.giteabot.ai.AbstractAiClient;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
-import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpHeaders;
@@ -52,31 +51,15 @@ public final class OpenRouterClient extends AbstractAiClient {
     @Override public boolean supportsNativeTools() { return nativeToolsEnabled; }
 
     @Override
-    protected String sendReviewRequest(String systemPrompt, String model, int maxTokens, String userMessage) {
-        return sendChatRequest(systemPrompt, model, maxTokens,
-                List.of(AiMessage.builder().role("user").content(userMessage).build()));
-    }
-
-    @Override
-    protected String sendChatRequest(String systemPrompt, String model, int maxTokens, List<AiMessage> messages) {
-        ChatTurn turn = execute(OpenRouterRequest.create(model, maxTokens, systemPrompt, messages, List.of(), providerPreferences));
-        if (turn.stopReason() != StopReason.END_TURN || turn.hasToolCalls() || turn.assistantText().isBlank()) {
-            throw new RestClientException("OpenRouter returned incomplete text (" + turn.stopReason() + ")");
-        }
-        return turn.assistantText();
-    }
-
-    @Override
-    public ChatTurn chatWithTools(List<AiMessage> history, String userMessage, List<ToolDescriptor> tools,
-                                  String systemPrompt, String modelOverride, Integer maxTokensOverride) {
+    public ChatTurn chat(List<AiMessage> history, String userMessage, List<ToolDescriptor> tools,
+                         String systemPrompt, Integer maxTokensOverride) {
         boolean nativeTools = nativeToolsEnabled && tools != null && !tools.isEmpty();
         List<AiMessage> messages = new ArrayList<>(history);
         if (!nativeTools || userMessage != null && !userMessage.isBlank()) {
             messages.add(AiMessage.builder().role("user").content(userMessage == null ? "" : userMessage).build());
         }
         return execute(OpenRouterRequest.create(
-                modelOverride == null || modelOverride.isBlank() ? getModel() : modelOverride,
-                maxTokensOverride == null || maxTokensOverride <= 0 ? getMaxTokens() : maxTokensOverride,
+                getModel(), resolveMaxTokens(maxTokensOverride),
                 resolvePrompt(systemPrompt), messages, nativeTools ? tools : List.of(), providerPreferences));
     }
 

@@ -3,6 +3,8 @@ package org.remus.giteabot.ai;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -23,26 +25,11 @@ class AiProviderUnavailableClassifierTest {
     private final AiClient client = new RetryAiClient(new NoopAiClient(),
             new AiRetryProperties(), new NoopNotifier(), (in, out, cacheWrite, cacheRead, request, response) -> { });
 
-    /** Leans on the interface default, exactly like the concrete provider clients do. */
+    /** Leans on the interface defaults for the error classification, like the provider clients do. */
     private static class NoopAiClient implements AiClient {
         @Override
-        public String submitReviewPrompt(String s, String m, String u) {
-            return "";
-        }
-
-        @Override
-        public String chat(List<AiMessage> h, String u, String s, String m) {
-            return "";
-        }
-
-        @Override
-        public String chat(List<AiMessage> h, String u, String s, String m, Integer t) {
-            return "";
-        }
-
-        @Override
-        public String getModel() {
-            return "";
+        public ChatTurn chat(List<AiMessage> h, String u, List<ToolDescriptor> t, String s, Integer max) {
+            return ChatTurn.text("");
         }
     }
 

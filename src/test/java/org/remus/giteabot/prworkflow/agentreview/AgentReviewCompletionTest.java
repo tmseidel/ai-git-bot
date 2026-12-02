@@ -307,7 +307,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void publishesTheReviewTheModelRecordedAndIgnoresItsText() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -333,7 +333,7 @@ class AgentReviewCompletionTest {
         WebhookPayload.Owner author = new WebhookPayload.Owner();
         author.setLogin("alex");
         payload.getPullRequest().setUser(author);
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -348,7 +348,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void aTextOnlyReplyIsNeverPublishedAndGivesUpAfterBoundedReminders() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("Looks good to me."),
                         ChatTurn.text("Still looks good."),
                         ChatTurn.text("Final answer: approve."));
@@ -362,7 +362,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void aCompletionThatSharesItsBatchIsRefusedAndNothingIsFinalized() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(mixedCompletionTurn(), ChatTurn.text("I am done."),
                         ChatTurn.text("I am still done."), ChatTurn.text("Done."));
 
@@ -375,7 +375,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void theFormalDecisionIsComputedFromPersistedFindingsAndThresholds() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth", "BLOCKER"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(service.reviewPullRequest(payload, 12, true,
@@ -388,7 +388,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void aFailedFormalSubmissionFallsBackToAPlainCommentOfTheSameReview() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
         doThrow(new IllegalStateException("review API rejected the submission"))
                 .when(repositoryClient).postReview(anyString(), anyString(), anyLong(), anyString(), any());
@@ -406,7 +406,7 @@ class AgentReviewCompletionTest {
     void updatesOneProgressCommentAndPublishesTheReviewSeparately() {
         when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
                 contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(service.reviewPullRequest(payload, 12, false,
@@ -472,7 +472,7 @@ class AgentReviewCompletionTest {
         }
         when(workspaceService.preparePullRequestWorkspace(bitbucketPlatform, "owner", "repo",
                 "feature", 1L, PullRequestWorkspaceMode.READ_ONLY)).thenReturn(WorkspaceResult.success(workspace));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(bitbucket.reviewPullRequest(payload, 12, false, null, 1L, null, false,
@@ -496,7 +496,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void aFailedGenerationClosesItsDraftAndPublishesNothing() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenThrow(new IllegalStateException("Model request failed"));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.FAILED);
@@ -507,7 +507,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void feedbackCollectionCapturesTheEvidenceTheReviewUsed() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(service.reviewPullRequest(payload, 12, false,
@@ -526,7 +526,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void theReviewIsUnaffectedWhenFeedbackCollectionIsOff() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -540,7 +540,7 @@ class AgentReviewCompletionTest {
     @ParameterizedTest
     @EnumSource(StopReason.class)
     void emptyTurnDoesNotPublishAnEarlierExplorationMessage(StopReason reason) {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(exploration(1), new ChatTurn("", List.of(), reason, 78_886, 16_384));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.FAILED);
@@ -549,7 +549,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void clarificationStillAnswersWithPlainText() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("It changes the greeting."));
 
         assertThat(service.answerClarification(payload, "Why was this changed?", 5, false))
@@ -566,7 +566,7 @@ class AgentReviewCompletionTest {
     @Test
     void aFollowUpWithoutAConfiguredFooterEndsWithTheAnswer() {
         commentProperties.setClarificationFooter("   ");
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("It changes the greeting."));
 
         assertThat(service.answerClarification(payload, "Why?", 5, false))
@@ -578,7 +578,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void aFollowUpPointsAtTheReviewLookupTool() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1),
                         ChatTurn.text("O1234-F1 flags a permissions gap."));
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -591,8 +591,8 @@ class AgentReviewCompletionTest {
         // The follow-up starts empty and is told how to read what was published, instead of being
         // handed a digest that costs tokens on every run and still misses older reviews.
         // Signature: (history, userMessage, tools, systemPrompt, jsonSchema, maxTokens).
-        verify(aiClient, atLeastOnce()).chatWithTools(anyList(), prompts.capture(), anyList(),
-                anyString(), isNull(), anyInt());
+        verify(aiClient, atLeastOnce()).chat(anyList(), prompts.capture(), anyList(),
+                anyString(), anyInt());
         assertThat(prompts.getAllValues()).anySatisfy(prompt -> assertThat(prompt)
                 .contains("review-lookup")
                 .contains("Resolve any reference the user cites")
@@ -603,7 +603,7 @@ class AgentReviewCompletionTest {
     void theProgressCommentReportsWhatEachRoundActuallyDid() {
         when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
                 contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(service.reviewPullRequest(payload, 12, false,
@@ -645,10 +645,10 @@ class AgentReviewCompletionTest {
                     eq(CommentId.NumericCommentId.of(42L)), anyString());
         }
         if (clarification) {
-            when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                     .thenReturn(ChatTurn.text("Clarification answer."));
         } else {
-            when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                     .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
         }
 
@@ -673,7 +673,7 @@ class AgentReviewCompletionTest {
     void finalProgressFailureDoesNotHideTheOriginalFailure(boolean clarification) {
         when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
                 contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenThrow(new IllegalStateException("Model request failed"));
         doThrow(new IllegalStateException("Comment update denied")).when(repositoryClient)
                 .updatePullRequestComment(eq("owner"), eq("repo"), eq(1L),
@@ -711,7 +711,7 @@ class AgentReviewCompletionTest {
             when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
                     contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
         }
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(exploration(1), ChatTurn.text("Clarification answer."));
         PrWorkflowContext context = new PrWorkflowContext(bot, payload, 1L,
                 (name, log) -> { }, () -> false,
@@ -737,7 +737,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void exhaustedExplorationBudgetNeverPublishesExplorationText() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(exploration(1), exploration(2), exploration(3));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.FAILED);
@@ -748,9 +748,7 @@ class AgentReviewCompletionTest {
     @ValueSource(booleans = {false, true})
     void legacyIncompleteTurnCannotPublishReviewOrClarification(boolean clarification) {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        lenient().when(aiClient.chat(anyList(), any(), anyString(), isNull(), anyInt()))
-                .thenReturn("A partial review");
-        when(aiClient.chatWithTools(anyList(), any(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(new ChatTurn("A partial review", List.of(), StopReason.MAX_TOKENS, 100, 32));
 
         AgentReviewService.ReviewResult result = clarification
@@ -760,13 +758,12 @@ class AgentReviewCompletionTest {
 
         assertThat(result).isEqualTo(AgentReviewService.ReviewResult.FAILED);
         assertNothingPublished();
-        verify(aiClient, never()).chat(anyList(), any(), anyString(), isNull(), anyInt());
     }
 
     @ParameterizedTest
     @EnumSource(value = StopReason.class, names = {"MAX_TOKENS", "OTHER"})
     void failedTurnCannotExecuteToolsOrPublishPartialText(StopReason reason) {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(new ChatTurn("A partial finding", exploration(1).toolCalls(), reason, 100, 32));
         List<AgentRunContext.ToolCallRecord> toolCalls = new ArrayList<>();
 
@@ -781,7 +778,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void failedClarificationDoesNotPublishItsDiagnosticPayload() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(exploration(1), new ChatTurn("", List.of(), StopReason.MAX_TOKENS, 100, 32));
 
         assertThat(service.answerClarification(payload, "Why was this changed?", 1, false))
@@ -794,7 +791,7 @@ class AgentReviewCompletionTest {
     void theClosingReminderAsksForSubmissionNotSilence() {
         config.getBudget().setMaxRounds(40);
         List<String> histories = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     List<AiMessage> history = invocation.getArgument(0);
                     histories.add(history.stream()
@@ -833,7 +830,7 @@ class AgentReviewCompletionTest {
     @Test
     void theLegacyTransportRecordsTheReviewFromTypedToolArguments() {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        when(aiClient.chatWithTools(anyList(), any(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text(legacyRunTools("r1",
                                 ReviewSubmissionToolExecutor.UPSERT_FINDING,
                                 findingArguments("auth", "MEDIUM"))),
@@ -854,7 +851,7 @@ class AgentReviewCompletionTest {
     @Test
     void aLegacyTextOnlyReplyIsNeverPublished() {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        when(aiClient.chatWithTools(anyList(), any(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("The change looks fine to me."),
                         ChatTurn.text("Still fine."),
                         ChatTurn.text("Fine."));
@@ -871,7 +868,7 @@ class AgentReviewCompletionTest {
                 + "{\"id\":\"a\",\"tool\":\"pr-diff\",\"args\":[\"Example.java\"]},"
                 + "{\"id\":\"b\",\"tool\":\"review-upsert-finding\",\"arguments\":"
                 + findingArguments("auth", "MEDIUM") + "}]}";
-        when(aiClient.chatWithTools(anyList(), any(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text(mixed),
                         ChatTurn.text(legacyRunTools("r1", ReviewSubmissionToolExecutor.UPSERT_FINDING,
                                 findingArguments("auth", "MEDIUM"))),
@@ -951,7 +948,7 @@ class AgentReviewCompletionTest {
         List<String> requests = new ArrayList<>();
         List<String> systemPrompts = new ArrayList<>();
         List<String> kickoff = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     if (requests.isEmpty()) {
                         // Only the kickoff carries it, not a separate history message.
@@ -989,7 +986,7 @@ class AgentReviewCompletionTest {
     void withLearningOffNoLessonIsReadOrAddedAndNoExtraModelCallHappens() {
         enableLessons();
         List<String> requests = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     requests.add(requestText(invocation.getArgument(0), invocation.getArgument(1)));
                     return List.of(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1))
@@ -1017,7 +1014,7 @@ class AgentReviewCompletionTest {
                 revoked.get() && revocation.equals("lesson-disabled") ? List.of() : List.of(LESSON));
         List<ChatTurn> turns = List.of(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
         AtomicBoolean secondCall = new AtomicBoolean();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     if (secondCall.getAndSet(true)) {
                         // A maintainer acts while the model is thinking about round 2.
@@ -1037,7 +1034,7 @@ class AgentReviewCompletionTest {
         // Round 2's calls never ran: the draft keeps round 1's finding and is closed as cancelled.
         assertThat(draft().state()).isEqualTo(ReviewState.CANCELLED);
         assertThat(draft().assessmentCurrent()).isFalse();
-        verify(aiClient, times(2)).chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt());
+        verify(aiClient, times(2)).chat(anyList(), any(), anyList(), anyString(), anyInt());
         assertNothingPublished();
     }
 
@@ -1047,7 +1044,7 @@ class AgentReviewCompletionTest {
         // Selection and the three round boundaries see the lesson; the pre-publication check does not.
         when(lessonService.activeLessons(any(), anyInt()))
                 .thenReturn(List.of(LESSON), List.of(LESSON), List.of(LESSON), List.of(LESSON), List.of());
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThatThrownBy(() -> review(CURATED))
@@ -1067,7 +1064,7 @@ class AgentReviewCompletionTest {
         when(lessonService.activeLessons(any(), anyInt()))
                 .thenThrow(new IllegalStateException("database unavailable"));
         List<String> requests = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     requests.add(requestText(invocation.getArgument(0), invocation.getArgument(1)));
                     return List.of(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1))
@@ -1090,7 +1087,7 @@ class AgentReviewCompletionTest {
     void theSnapshotNamesTheExactRevisionsAndBlockSupplied() {
         enableLessons();
         when(lessonService.activeLessons(any(), anyInt())).thenReturn(List.of(LESSON));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(review(new AgentReviewLearningSettings(true, AgentReviewLearningMode.CURATED,
@@ -1109,7 +1106,7 @@ class AgentReviewCompletionTest {
         enableLessons();
         when(lessonService.activeLessons(any(), anyInt())).thenReturn(List.of(LESSON));
         ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
-        when(aiClient.chatWithTools(anyList(), prompts.capture(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), prompts.capture(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("The filter covers it."));
 
         assertThat(service.answerClarification(payload, "Is this endpoint protected?", 5, false, CURATED))
@@ -1126,7 +1123,7 @@ class AgentReviewCompletionTest {
         enableLessons();
         // Selection sees the lesson; by the first round boundary a maintainer has disabled it.
         when(lessonService.activeLessons(any(), anyInt())).thenReturn(List.of(LESSON), List.of());
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("The filter covers it."));
 
         assertThatThrownBy(() -> service.answerClarification(payload, "Is this endpoint protected?", 5,
@@ -1150,7 +1147,7 @@ class AgentReviewCompletionTest {
     void aFollowUpWithLearningOffGetsNoGuidance() {
         enableLessons();
         ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
-        when(aiClient.chatWithTools(anyList(), prompts.capture(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), prompts.capture(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("The filter covers it."));
 
         assertThat(service.answerClarification(payload, "Why?", 5, false,

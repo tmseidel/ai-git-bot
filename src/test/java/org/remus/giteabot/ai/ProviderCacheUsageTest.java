@@ -62,13 +62,13 @@ class ProviderCacheUsageTest {
         client.setAuditRecorder(recorder);
 
         switch (path) {
-            case "review" -> assertEquals("OK", client.submitReviewPrompt("System", null, "Question"));
-            case "chat" -> assertEquals("OK", client.chat(List.of(), "Question", "System", null));
+            case "review" -> assertEquals("OK", client.chat(List.of(), "Question", List.of(), "System", null).assistantText());
+            case "chat" -> assertEquals("OK", client.chat(List.of(), "Question", List.of(), "System", null).assistantText());
             default -> {
                 List<ToolDescriptor> tools = "text-turn".equals(path) ? List.of()
                         : List.of(new ToolDescriptor("lookup", "Read context",
                         AgentJackson.mapper().createObjectNode()));
-                ChatTurn turn = client.chatWithTools(List.of(), "Question", tools, "System", null, null);
+                ChatTurn turn = client.chat(List.of(), "Question", tools, "System", null);
                 assertEquals("OK", turn.assistantText());
                 assertEquals(100L, turn.inputTokens());
                 assertEquals(10L, turn.outputTokens());

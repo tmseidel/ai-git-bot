@@ -24,7 +24,7 @@ import java.util.List;
  * returning {@link ToolingMode#NATIVE} from {@link #preferredToolMode()} and
  * non-empty {@link #toolDescriptors()}. When the resolved
  * {@link org.remus.giteabot.ai.AiClient AiClient} also supports native tools
- * the loop calls {@code chatWithTools(...)} and forwards the structured
+ * the loop calls {@code chat(...)} and forwards the structured
  * {@link ChatTurn} via {@link #step(AgentRunContext, ChatTurn, int)}. Legacy
  * turns retain their completion metadata through {@link #stepLegacy}, whose
  * default implementation delegates to the text-based {@code step(...)} path.</p>
