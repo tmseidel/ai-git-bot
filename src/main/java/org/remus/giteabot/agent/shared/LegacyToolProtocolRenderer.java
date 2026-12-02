@@ -288,9 +288,12 @@ public final class LegacyToolProtocolRenderer {
         sb.append("- Text replies are not published. The application renders the review comment "
                 + "from the recorded findings and assessment.\n");
         sb.append("- Never fabricate tool results in your text — wait for the bot's actual response.\n");
-        sb.append("- The fields accept Markdown. Make the assessment `summary` a real judgement of the "
-                + "change (what it does, how sound it is, its main risks), and show a code fix as a "
-                + "short fenced block with a language tag in `recommendation`.\n");
+        sb.append("- The fields accept Markdown. Length, depth, tone and which problems are worth "
+                + "reporting follow the review instructions at the top of this prompt; where they say "
+                + "nothing, keep the review concise. A code fix in `recommendation` goes in a fenced "
+                + "block with a language tag.\n");
+        sb.append("- `reviewedAreas` and `limitations` are optional, except that an `INCONCLUSIVE` "
+                + "assessment requires `limitations`.\n");
         return sb.toString();
     }
 

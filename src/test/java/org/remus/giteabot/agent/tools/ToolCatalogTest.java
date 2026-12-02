@@ -326,6 +326,27 @@ class ToolCatalogTest {
                 .contains("BASE", "HEAD");
     }
 
+    /**
+     * The review tools describe what a field is for; how long it is and which problems are worth
+     * reporting is the operator's role description's call, so no description prescribes either.
+     */
+    @Test
+    void reviewOutputDescriptionsLeaveLengthAndScopeToTheOperatorPrompt() {
+        List<ToolDescriptor> descriptors = catalog.reviewOutputDescriptors();
+        String everything = descriptors.stream()
+                .map(descriptor -> descriptor.description() + descriptor.jsonSchema().toString())
+                .collect(Collectors.joining("\n"));
+        assertThat(everything).doesNotContain("Several paragraphs", "what is done well",
+                "unclear naming", "missing edge-case tests", "stylistic", "show it");
+
+        JsonNode assessment = descriptors.stream()
+                .filter(descriptor -> descriptor.name().equals("review-set-assessment"))
+                .findFirst().orElseThrow().jsonSchema();
+        assertThat(assessment.get("required").toString())
+                .contains("summary", "conclusion")
+                .doesNotContain("reviewedAreas", "limitations");
+    }
+
     @Test
     void builtinToolNamesGroupsTheCatalogByRole() {
         assertThat(catalog.builtinToolNames(ToolCatalog.Role.CODING))

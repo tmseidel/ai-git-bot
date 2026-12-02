@@ -2,6 +2,7 @@ package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.config.ReviewCommentProperties;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
@@ -129,16 +130,30 @@ public class ReviewCommentRenderer {
         out.append("**").append(label).append("**\n\n").append(block(value)).append("\n\n");
     }
 
+    /**
+     * The coverage section, without the fields the model left empty: {@code reviewedAreas} and
+     * {@code limitations} are optional (only an inconclusive review must state its limitations), so
+     * an empty field is not rendered and the section is left out when nothing is left to show.
+     */
     private static void appendCoverage(StringBuilder out, FinalizedReview review) {
-        out.append("---\n\n## \uD83E\uDDED Coverage and limitations\n\n");
-        appendField(out, "Reviewed", review.reviewedAreas());
-        appendField(out, "Not verified", review.limitations());
-        if (review.coverageNote() != null && !review.coverageNote().isBlank()) {
-            appendField(out, "Coverage note", review.coverageNote());
+        boolean hasCoverage = !TextSupport.isBlank(review.reviewedAreas())
+                || !TextSupport.isBlank(review.limitations())
+                || !TextSupport.isBlank(review.coverageNote());
+        if (hasCoverage) {
+            out.append("---\n\n## \uD83E\uDDED Coverage and limitations\n\n");
+            appendOptionalField(out, "Reviewed", review.reviewedAreas());
+            appendOptionalField(out, "Not verified", review.limitations());
+            appendOptionalField(out, "Coverage note", review.coverageNote());
         }
         String rendered = out.toString().stripTrailing();
         out.setLength(0);
         out.append(rendered).append('\n');
+    }
+
+    private static void appendOptionalField(StringBuilder out, String label, String value) {
+        if (!TextSupport.isBlank(value)) {
+            appendField(out, label, value);
+        }
     }
 
     /**

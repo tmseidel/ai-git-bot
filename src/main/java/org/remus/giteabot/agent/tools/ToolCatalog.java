@@ -417,14 +417,12 @@ public class ToolCatalog {
                     objectSchema(
                             prop("operationId", "string", "Unique ID for this call; reuse it only when retrying the identical call."),
                             prop("expectedDraftRevision", "integer", "The draftRevision this assessment is based on."),
-                            prop("summary", "string", "The overall assessment of the change, in Markdown: "
-                                    + "what it does, how sound the approach and implementation are, the main "
-                                    + "risks, and what is done well. Several paragraphs or a short list where "
-                                    + "the change warrants it; a trivial change can be judged briefly."),
+                            prop("summary", "string", "The overall assessment of the change, in Markdown. "
+                                    + "Length and depth follow the review instructions."),
                             prop("conclusion", "string", "FINDINGS_PRESENT, NO_FINDINGS or INCONCLUSIVE."),
-                            prop("reviewedAreas", "string", "What you actually inspected: files, callers, tests. Markdown allowed."),
-                            prop("limitations", "string", "What you did not or could not verify. Required for INCONCLUSIVE."),
-                            required("operationId", "expectedDraftRevision", "summary", "conclusion", "reviewedAreas", "limitations"))),
+                            prop("reviewedAreas", "string", "Optional: what you actually inspected (files, callers, tests). Markdown allowed."),
+                            prop("limitations", "string", "What you did not or could not verify. Required for INCONCLUSIVE, optional otherwise."),
+                            required("operationId", "expectedDraftRevision", "summary", "conclusion"))),
             entry("review-complete", ToolKind.REVIEW_OUTPUT, EnumSet.of(Role.REVIEW_OUTPUT),
                     "Finish the review: validates the draft and freezes it as the published review. "
                             + "Call it alone, never in the same batch as another tool, after all findings "
@@ -830,21 +828,18 @@ public class ToolCatalog {
         ObjectNode severity = props.putObject("severity");
         severity.put("type", "string");
         severity.put("description", "How serious the problem is. BLOCKER — must be fixed before "
-                + "merging (bug, security hole, broken test, missing error handling, anything that "
-                + "could cause a production defect). MEDIUM — should be addressed, but need not block "
-                + "on its own (code quality, unclear naming, missing edge-case tests, maintainability "
-                + "risk). LOW — minor, stylistic or optional. The review decision is computed from "
-                + "these severities, so classify honestly and do not inflate them.");
+                + "merging. MEDIUM — should be addressed, but need not block on its own. LOW — "
+                + "optional. Which problems are worth reporting follows the review instructions. The "
+                + "review decision is computed from these severities, so classify honestly and do not "
+                + "inflate them.");
         severity.putArray("enum").add("BLOCKER").add("MEDIUM").add("LOW");
         putString(props, "category", "Short classification, e.g. \"authorization\", \"correctness\", \"performance\".");
         putString(props, "title", "One-line summary of the problem.");
-        putString(props, "explanation", "What is wrong and why, with the reasoning that led you there. "
-                + "Markdown is allowed; quote the relevant code in a fenced block when it makes the "
-                + "problem clearer.");
+        putString(props, "explanation", "What is wrong and why. Markdown is allowed; length and "
+                + "detail follow the review instructions.");
         putString(props, "impact", "What can go wrong because of it.");
-        putString(props, "recommendation", "The concrete change you recommend. When the fix is code, "
-                + "show it: a short fenced code block with a language tag (e.g. ```java) containing the "
-                + "suggested code, not the whole file.");
+        putString(props, "recommendation", "The concrete change you recommend. Code goes in a fenced "
+                + "block with a language tag (e.g. ```java) holding the changed lines, not the whole file.");
         ObjectNode evidence = props.putObject("evidence");
         evidence.put("type", "array");
         evidence.put("description",
