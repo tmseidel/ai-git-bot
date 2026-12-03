@@ -4,7 +4,7 @@ import org.remus.giteabot.agent.tools.builtin.ToolOutput;
 import org.remus.giteabot.agent.tools.builtin.WorkspaceFiles;
 import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.util.GlobSet;
 import org.springframework.stereotype.Component;
 

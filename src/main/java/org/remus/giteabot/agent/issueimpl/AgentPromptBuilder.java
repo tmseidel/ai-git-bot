@@ -1,7 +1,7 @@
 package org.remus.giteabot.agent.issueimpl;
 
 import org.remus.giteabot.agent.model.ImplementationPlan;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.util.TextSupport;

@@ -20,9 +20,9 @@ import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
@@ -88,7 +88,7 @@ class ReviewAgentStrategyLegacyTest {
     @Test
     void legacyBranchRequestGoesThroughReviewRouterWithoutSwitchingRevision() {
         when(toolRouter.execute(eq(AgentToolRouter.Mode.REVIEW), any()))
-                .thenReturn(new org.remus.giteabot.agent.validation.model.ToolResult(false, -1, "", "Denied"));
+                .thenReturn(new org.remus.giteabot.agent.tools.model.ToolResult(false, -1, "", "Denied"));
         var context = ctx();
         var decision = strategy().step(context,
                 "{\"runTools\":[{\"tool\":\"branch-switcher\",\"args\":[\"other\"]}]}", 1);

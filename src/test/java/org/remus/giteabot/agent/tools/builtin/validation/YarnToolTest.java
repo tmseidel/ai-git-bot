@@ -6,7 +6,7 @@ import org.remus.giteabot.agent.packagemanager.PackageManagerDetector;
 import org.remus.giteabot.agent.packagemanager.YarnCommandBuilder;
 import org.remus.giteabot.agent.tools.builtin.ToolCommandRunner;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 
 import java.io.IOException;

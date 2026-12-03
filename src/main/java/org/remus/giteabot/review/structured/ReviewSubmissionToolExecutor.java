@@ -2,7 +2,7 @@ package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.ToolCallAudit;
 import org.remus.giteabot.review.structured.model.AssessmentDraft;
 import org.remus.giteabot.review.structured.model.DraftSnapshot;

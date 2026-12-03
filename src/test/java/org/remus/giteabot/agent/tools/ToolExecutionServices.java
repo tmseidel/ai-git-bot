@@ -1,9 +1,8 @@
-package org.remus.giteabot.agent.validation;
+package org.remus.giteabot.agent.tools;
 
 import org.remus.giteabot.agent.filetransfer.FileTransferService;
 import org.remus.giteabot.agent.packagemanager.PackageManagerDetector;
 import org.remus.giteabot.agent.packagemanager.YarnCommandBuilder;
-import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 

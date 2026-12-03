@@ -1,6 +1,8 @@
 package org.remus.giteabot.util;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,6 +95,25 @@ class ProcessSupportTest {
 
         assertThat(result.output()).isEqualTo("€€€");
         assertThat(result.output().getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(10);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4, abcd, abcd, false", "4, abcde, abcd, true", "0, abcd, '', true",
+            "0, '', '', false", "5, a一b, a一b, false", "5, a一bc, a一b, true", "2, a一, a, true"})
+    void waitFor_marksOnlyDiscardedBytesAsTruncatedAndKeepsValidUtf8(int limit, String text, String retained,
+                                                                     boolean truncated) throws Exception {
+        ProcessSupport.CommandResult result = ProcessSupport.waitFor(new ProcessBuilder("sh", "-c",
+                "printf '%s' \"$1\"", "capture", text).start(), 5, TimeUnit.SECONDS, limit);
+
+        assertThat(result.finished()).isTrue();
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.output()).isEqualTo(retained);
+        assertThat(result.outputTruncated()).isEqualTo(truncated);
+    }
+
+    @Test
+    void commandResult_compatibilityConstructorDoesNotClaimTruncation() {
+        assertThat(new ProcessSupport.CommandResult(true, 0, "complete output").outputTruncated()).isFalse();
     }
 
     public static final class SlowOutputProcess {

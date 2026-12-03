@@ -1,6 +1,6 @@
 package org.remus.giteabot.agent.shared;
 
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 
 /**
  * Branch reference utilities shared by all agent implementations.

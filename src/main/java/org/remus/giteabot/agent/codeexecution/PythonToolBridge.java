@@ -1,6 +1,6 @@
 package org.remus.giteabot.agent.codeexecution;
 
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.util.JsonNodes;
 import org.remus.giteabot.util.TextSupport;

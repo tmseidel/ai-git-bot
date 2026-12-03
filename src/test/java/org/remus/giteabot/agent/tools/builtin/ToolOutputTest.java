@@ -1,7 +1,7 @@
 package org.remus.giteabot.agent.tools.builtin;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
