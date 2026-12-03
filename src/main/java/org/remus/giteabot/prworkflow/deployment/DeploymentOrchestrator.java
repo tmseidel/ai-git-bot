@@ -72,7 +72,7 @@ public class DeploymentOrchestrator {
     /**
      * Requests a deployment on an explicitly chosen target instead of the bot's own one — a
      * workflow that configures its target in its parameters (e.g. {@code cve-impact}) runs next to
-     * workflows using the bot's target. Head and base come from the webhook payload.
+     * workflows using the bot's target. The head commit comes from the webhook payload.
      */
     public DeploymentResult requestDeployment(PrWorkflowContext context, DeploymentTarget target) {
         return requestDeployment(context, target, revisionsFromPayload(context.payload()));
@@ -82,7 +82,7 @@ public class DeploymentOrchestrator {
      * Requests a deployment on {@code target}, pinned to the given commits.
      *
      * @param target    the target to dispatch to; re-read by id so its config is decrypted
-     * @param revisions head/base commits and branches; {@code null} values fall back to the payload
+     * @param revisions head commit and branches; {@code null} values fall back to the payload
      */
     public DeploymentResult requestDeployment(PrWorkflowContext context, DeploymentTarget target,
                                               DeploymentRevisions revisions) {
@@ -118,8 +118,6 @@ public class DeploymentOrchestrator {
                 firstNonNull(pinned.headSha(), fromPayload.headSha()),
                 firstNonNull(pinned.headRef(), fromPayload.headRef()),
                 buildCallbackUrl(run),
-                firstNonNull(pinned.baseSha(), fromPayload.baseSha()),
-                firstNonNull(pinned.baseRef(), fromPayload.baseRef()),
                 pinned.defaultBranch(),
                 buildReportUploadUrl(run));
 
@@ -179,12 +177,9 @@ public class DeploymentOrchestrator {
     private static DeploymentRevisions revisionsFromPayload(WebhookPayload payload) {
         WebhookPayload.PullRequest pr = payload == null ? null : payload.getPullRequest();
         WebhookPayload.Head head = pr == null ? null : pr.getHead();
-        WebhookPayload.Head base = pr == null ? null : pr.getBase();
         return new DeploymentRevisions(
                 head == null ? null : head.getRef(),
                 head == null ? null : head.getSha(),
-                base == null ? null : base.getRef(),
-                base == null ? null : base.getSha(),
                 null);
     }
 

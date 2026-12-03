@@ -1,11 +1,13 @@
 package org.remus.giteabot.prworkflow.cveimpact;
 
 import lombok.RequiredArgsConstructor;
+import org.remus.giteabot.prworkflow.cveimpact.model.CandidateMatch;
+import org.remus.giteabot.prworkflow.cveimpact.model.CandidateSelection;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactReport;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactScanInfo;
-import org.remus.giteabot.prworkflow.cveimpact.model.ImpactDraft;
-import org.remus.giteabot.prworkflow.cveimpact.model.OccurrenceView;
+import org.remus.giteabot.prworkflow.cveimpact.model.ImpactCandidate;
+import org.remus.giteabot.prworkflow.cveimpact.model.ImpactVerdict;
 import org.remus.giteabot.review.structured.ReferenceAllocator;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
@@ -19,34 +21,44 @@ import org.remus.giteabot.security.entity.CveImpactEntry;
 import org.remus.giteabot.security.entity.SecurityScan;
 import org.remus.giteabot.security.entity.Vulnerability;
 import org.remus.giteabot.security.entity.VulnerabilityOccurrence;
-import org.remus.giteabot.security.model.ScanFinding;
-import org.remus.giteabot.security.model.ScanRole;
+import org.remus.giteabot.security.model.EvidenceLocation;
+import org.remus.giteabot.security.model.EvidenceSide;
+import org.remus.giteabot.security.model.ImpactDecider;
+import org.remus.giteabot.security.model.VulnerabilitySeverity;
 import org.remus.giteabot.util.TextSupport;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Persistence of the {@code cve-impact} workflow: reads the stored scans as {@link OccurrenceView}s
- * for the comparison, stores its result as a {@link WorkflowOutput} with one
- * {@link CveImpactEntry} per classified finding, and loads a stored output back as the
+ * Persistence of the {@code cve-impact} workflow: reads the head scan's findings as
+ * {@link ImpactCandidate}s, stores a run as a {@link WorkflowOutput} with one {@link CveImpactEntry}
+ * per candidate, applies the AI verdicts, and loads a stored output back as the
  * {@link CveImpactReport} the comment is rendered from.
  */
 @Service
 @RequiredArgsConstructor
 public class CveImpactRecorder {
 
-    static final String STAGE = "comparison";
+    static final String STAGE = "assessment";
+
+    /** Reasoning of a candidate before (or without) an AI verdict. */
+    static final String NOT_ASSESSED = "Not assessed by the AI.";
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ReferenceAllocator referenceAllocator;
     private final WorkflowOutputRepository outputRepository;
@@ -61,56 +73,50 @@ public class CveImpactRecorder {
                               String prAuthor, String prTitle) {
     }
 
-    /** A stored output. */
-    public record StoredOutput(Long id, String reference) {
+    /**
+     * A stored output.
+     *
+     * @param selection the candidates under their stored references
+     */
+    public record StoredOutput(Long id, String reference, CandidateSelection selection) {
     }
 
-    /** The scans received for a run, by role. */
+    /** The scan uploaded for a run; empty until the report arrived. */
     @Transactional(readOnly = true)
-    public List<SecurityScan> scansOfRun(Long runId) {
+    public Optional<SecurityScan> scanOfRun(Long runId) {
         return scanRepository.findByPrWorkflowRunId(runId);
     }
 
-    /** The newest scan of a commit in a role, received by any earlier run of this repository. */
+    /** Every finding of a scan with its catalogue data, in scan order (no references yet). */
     @Transactional(readOnly = true)
-    public Optional<SecurityScan> latestScanOf(Long gitIntegrationId, String owner, String repo,
-                                               ScanRole role, String commitSha) {
-        if (commitSha == null) {
-            return Optional.empty();
-        }
-        return scanRepository.findByCommit(gitIntegrationId, owner, repo, role, commitSha, PageRequest.of(0, 1))
-                .stream().findFirst();
-    }
-
-    /** The findings of a scan with their catalogue IDs. */
-    @Transactional(readOnly = true)
-    public List<OccurrenceView> occurrences(Long scanId) {
+    public List<ImpactCandidate> findings(Long scanId) {
         List<VulnerabilityOccurrence> rows = occurrenceRepository.findByScanIdOrderByIdAsc(scanId);
-        Map<Long, Vulnerability> catalogue = vulnerabilityRepository.findAllById(
-                        rows.stream().map(VulnerabilityOccurrence::getVulnerabilityId).collect(Collectors.toSet()))
-                .stream().collect(Collectors.toMap(Vulnerability::getId, Function.identity()));
-        List<OccurrenceView> views = new ArrayList<>(rows.size());
+        Map<Long, Vulnerability> catalogue = catalogue(rows.stream().map(VulnerabilityOccurrence::getVulnerabilityId)
+                .toList());
+        List<ImpactCandidate> findings = new ArrayList<>(rows.size());
+        int position = 0;
         for (VulnerabilityOccurrence row : rows) {
             Vulnerability vulnerability = catalogue.get(row.getVulnerabilityId());
-            Set<String> ids = new LinkedHashSet<>();
-            if (vulnerability != null) {
-                ids.add(vulnerability.getPrimaryId());
-                ids.addAll(SecurityScanImportService.aliases(vulnerability));
+            position++;
+            if (vulnerability == null) {
+                continue;
             }
-            views.add(new OccurrenceView(row.getId(), row.getVulnerabilityId(), ids,
-                    ScanFinding.packageKey(row.getEcosystem(), row.getPackageNamespace(), row.getPackageName()),
-                    row.getPackageName(), row.getManifestPath(), row.getInstalledVersion(),
-                    row.getSeverityReported()));
+            findings.add(new ImpactCandidate(row.getId(), vulnerability.getId(), null, position,
+                    vulnerability.getPrimaryId(), SecurityScanImportService.aliases(vulnerability),
+                    vulnerability.getTitle(), vulnerability.getSeverity(), row.getEcosystem(),
+                    row.getPackageNamespace(), row.getPackageName(), row.getInstalledVersion(),
+                    row.getManifestPath()));
         }
-        return views;
+        return findings;
     }
 
     /**
-     * Stores the comparison result: reserves the output reference, writes one entry per draft
-     * (ordinals from 1 in the drafts' order) and links both scans to the output.
+     * Stores a run: reserves the output reference, writes one entry per candidate — the selected ones
+     * first, as "not assessed" until a verdict replaces it, then those over the limit with
+     * {@code overLimitReason} — and links the scan to the output.
      */
     @Transactional
-    public StoredOutput record(OutputScope scope, List<ImpactDraft> drafts, List<Long> scanIds) {
+    public StoredOutput record(OutputScope scope, Long scanId, CandidateSelection selection, String overLimitReason) {
         WorkflowOutput output = new WorkflowOutput();
         output.setReference(referenceAllocator.next(ReferenceNamespace.OUTPUT));
         output.setGitIntegrationId(scope.gitIntegrationId());
@@ -128,57 +134,118 @@ public class CveImpactRecorder {
         output = outputRepository.save(output);
 
         int ordinal = 1;
-        List<CveImpactEntry> entries = new ArrayList<>(drafts.size());
-        for (ImpactDraft draft : drafts) {
-            CveImpactEntry entry = new CveImpactEntry();
-            entry.setWorkflowOutputId(output.getId());
-            entry.setOrdinal(ordinal++);
-            entry.setVulnerabilityId(draft.vulnerabilityId());
-            entry.setBaseOccurrenceId(draft.baseOccurrenceId());
-            entry.setHeadOccurrenceId(draft.headOccurrenceId());
-            entry.setClassification(draft.classification());
-            entry.setDecidedBy(draft.decidedBy());
-            entry.setReasoning(TextSupport.fitWithin(draft.reasoning(), CveImpactEntry.MAX_REASONING_CHARS, "…"));
-            entries.add(entry);
+        List<CveImpactEntry> entries = new ArrayList<>();
+        List<CandidateMatch> selected = new ArrayList<>();
+        for (CandidateMatch match : selection.selected()) {
+            ImpactCandidate stored = match.candidate().withReference(output.getReference() + "-V" + ordinal, ordinal);
+            entries.add(entry(output.getId(), ordinal++, stored, NOT_ASSESSED));
+            selected.add(new CandidateMatch(stored, match.referencingLines()));
+        }
+        List<ImpactCandidate> overLimit = new ArrayList<>();
+        for (ImpactCandidate candidate : selection.overLimit()) {
+            ImpactCandidate stored = candidate.withReference(output.getReference() + "-V" + ordinal, ordinal);
+            entries.add(entry(output.getId(), ordinal++, stored, overLimitReason));
+            overLimit.add(stored);
         }
         entryRepository.saveAll(entries);
-        if (!scanIds.isEmpty()) {
-            scanRepository.linkToOutput(scanIds, output.getId());
+        if (scanId != null) {
+            scanRepository.linkToOutput(scanId, output.getId());
         }
-        return new StoredOutput(output.getId(), output.getReference());
+        return new StoredOutput(output.getId(), output.getReference(), new CandidateSelection(selected, overLimit));
+    }
+
+    private static CveImpactEntry entry(Long outputId, int ordinal, ImpactCandidate candidate, String reasoning) {
+        ImpactVerdict pending = ImpactVerdict.notAssessed(reasoning);
+        CveImpactEntry entry = new CveImpactEntry();
+        entry.setWorkflowOutputId(outputId);
+        entry.setOrdinal(ordinal);
+        entry.setVulnerabilityId(candidate.catalogueId());
+        entry.setOccurrenceId(candidate.occurrenceId());
+        entry.setClassification(pending.classification());
+        entry.setDecidedBy(pending.decidedBy());
+        entry.setReasoning(TextSupport.fitWithin(reasoning, CveImpactEntry.MAX_REASONING_CHARS, "…"));
+        return entry;
+    }
+
+    /** The public references of all entries of an output. */
+    @Transactional(readOnly = true)
+    public List<String> entryReferences(Long outputId) {
+        WorkflowOutput output = output(outputId);
+        return entryRepository.findByWorkflowOutputIdOrderByOrdinalAsc(outputId).stream()
+                .map(e -> output.getReference() + "-V" + e.getOrdinal()).toList();
+    }
+
+    /**
+     * Replaces the pending state of candidates with their verdicts. Only entries no AI verdict was
+     * stored for yet are touched.
+     *
+     * @param verdicts verdict by entry reference ({@code O1234-V3})
+     */
+    @Transactional
+    public void applyVerdicts(Long outputId, Map<String, ImpactVerdict> verdicts) {
+        if (verdicts.isEmpty()) {
+            return;
+        }
+        WorkflowOutput output = output(outputId);
+        List<CveImpactEntry> changed = new ArrayList<>();
+        for (CveImpactEntry entry : entryRepository.findByWorkflowOutputIdOrderByOrdinalAsc(outputId)) {
+            ImpactVerdict verdict = verdicts.get(output.getReference() + "-V" + entry.getOrdinal());
+            if (verdict == null || entry.getDecidedBy() == ImpactDecider.AI) {
+                continue;
+            }
+            entry.setClassification(verdict.classification());
+            entry.setDecidedBy(verdict.decidedBy());
+            entry.setReasoning(TextSupport.fitWithin(verdict.reasoning(), CveImpactEntry.MAX_REASONING_CHARS, "…"));
+            entry.setEvidenceJson(evidenceToJson(verdict.evidence()));
+            changed.add(entry);
+        }
+        entryRepository.saveAll(changed);
+    }
+
+    static String evidenceToJson(List<EvidenceLocation> evidence) {
+        if (evidence == null || evidence.isEmpty()) {
+            return null;
+        }
+        ArrayNode array = JSON.createArrayNode();
+        for (EvidenceLocation location : evidence) {
+            array.addObject().put("path", location.path()).put("line", location.line())
+                    .put("side", location.side().name());
+        }
+        return JSON.writeValueAsString(array);
+    }
+
+    static List<EvidenceLocation> evidenceFromJson(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<EvidenceLocation> out = new ArrayList<>();
+            for (JsonNode node : JSON.readTree(json)) {
+                EvidenceSide side = EvidenceSide.parse(node.path("side").asString("HEAD")).orElse(EvidenceSide.HEAD);
+                out.add(new EvidenceLocation(node.path("path").asString(""), node.path("line").asInt(0), side));
+            }
+            return out;
+        } catch (RuntimeException e) {
+            return List.of();
+        }
     }
 
     /** Loads a stored output as the report the comment is rendered from. */
     @Transactional(readOnly = true)
-    public CveImpactReport load(Long outputId, Long baseScanId, Long headScanId) {
-        WorkflowOutput output = outputRepository.findById(outputId).orElseThrow(
-                () -> new IllegalArgumentException("Unknown workflow output id=" + outputId));
+    public CveImpactReport load(Long outputId, Long scanId) {
+        WorkflowOutput output = output(outputId);
         List<CveImpactEntry> entries = entryRepository.findByWorkflowOutputIdOrderByOrdinalAsc(outputId);
-        Map<Long, Vulnerability> catalogue = vulnerabilityRepository.findAllById(
-                        entries.stream().map(CveImpactEntry::getVulnerabilityId).collect(Collectors.toSet()))
-                .stream().collect(Collectors.toMap(Vulnerability::getId, Function.identity()));
-        Set<Long> occurrenceIds = new LinkedHashSet<>();
-        for (CveImpactEntry entry : entries) {
-            if (entry.getBaseOccurrenceId() != null) {
-                occurrenceIds.add(entry.getBaseOccurrenceId());
-            }
-            if (entry.getHeadOccurrenceId() != null) {
-                occurrenceIds.add(entry.getHeadOccurrenceId());
-            }
-        }
-        Map<Long, VulnerabilityOccurrence> occurrences = occurrenceRepository.findAllById(occurrenceIds).stream()
-                .collect(Collectors.toMap(VulnerabilityOccurrence::getId, Function.identity()));
+        Map<Long, Vulnerability> catalogue = catalogue(entries.stream().map(CveImpactEntry::getVulnerabilityId).toList());
+        Map<Long, VulnerabilityOccurrence> occurrences = occurrenceRepository.findAllById(entries.stream()
+                        .map(CveImpactEntry::getOccurrenceId).filter(Objects::nonNull).toList())
+                .stream().collect(Collectors.toMap(VulnerabilityOccurrence::getId, Function.identity()));
 
         List<CveImpactRow> rows = new ArrayList<>(entries.size());
         for (CveImpactEntry entry : entries) {
             Vulnerability vulnerability = catalogue.get(entry.getVulnerabilityId());
-            VulnerabilityOccurrence base = occurrences.get(entry.getBaseOccurrenceId());
-            VulnerabilityOccurrence head = occurrences.get(entry.getHeadOccurrenceId());
-            VulnerabilityOccurrence any = head != null ? head : base;
+            VulnerabilityOccurrence occurrence = occurrences.get(entry.getOccurrenceId());
             List<String> references = vulnerability == null ? List.of()
                     : SecurityScanImportService.fromJson(vulnerability.getReferencesJson());
-            List<String> fixed = any == null ? List.of()
-                    : SecurityScanImportService.fromJson((base != null ? base : head).getFixedVersionsJson());
             rows.add(new CveImpactRow(
                     output.getReference() + "-V" + entry.getOrdinal(),
                     entry.getClassification(),
@@ -188,12 +255,13 @@ public class CveImpactRecorder {
                     vulnerability == null ? null : vulnerability.getTitle(),
                     vulnerability == null ? null : vulnerability.getSeverity(),
                     references.isEmpty() ? null : references.getFirst(),
-                    any == null ? "(unknown)" : displayName(any),
-                    any == null ? "(unknown)" : any.getManifestPath(),
-                    base == null ? null : base.getInstalledVersion(),
-                    head == null ? null : head.getInstalledVersion(),
-                    fixed,
-                    entry.getReasoning()));
+                    occurrence == null ? "(unknown)" : displayName(occurrence),
+                    occurrence == null ? "(unknown)" : occurrence.getManifestPath(),
+                    occurrence == null ? null : occurrence.getInstalledVersion(),
+                    occurrence == null ? List.of()
+                            : SecurityScanImportService.fromJson(occurrence.getFixedVersionsJson()),
+                    entry.getReasoning(),
+                    evidenceFromJson(entry.getEvidenceJson())));
         }
         String previous = outputRepository.findByScope(output.getGitIntegrationId(), output.getBotId(),
                         output.getRepoOwner(), output.getRepoName(), output.getPrNumber(), CveImpactWorkflow.KEY,
@@ -201,8 +269,22 @@ public class CveImpactRecorder {
                 .filter(o -> !o.getId().equals(output.getId()) && o.getId() < output.getId())
                 .map(WorkflowOutput::getReference)
                 .findFirst().orElse(null);
-        return new CveImpactReport(output.getReference(), output.getPrNumber(),
-                scanInfo(baseScanId), scanInfo(headScanId), rows, previous);
+        return new CveImpactReport(output.getReference(), output.getPrNumber(), scanInfo(scanId), figures(scanId),
+                rows, previous);
+    }
+
+    /** Findings of a scan by reported severity. */
+    private Map<VulnerabilitySeverity, Integer> figures(Long scanId) {
+        Map<VulnerabilitySeverity, Integer> figures = new EnumMap<>(VulnerabilitySeverity.class);
+        if (scanId == null) {
+            return figures;
+        }
+        for (VulnerabilityOccurrence occurrence : occurrenceRepository.findByScanIdOrderByIdAsc(scanId)) {
+            VulnerabilitySeverity severity = occurrence.getSeverityReported() == null
+                    ? VulnerabilitySeverity.UNKNOWN : occurrence.getSeverityReported();
+            figures.merge(severity, 1, Integer::sum);
+        }
+        return figures;
     }
 
     private CveImpactScanInfo scanInfo(Long scanId) {
@@ -210,9 +292,19 @@ public class CveImpactRecorder {
         if (scan == null) {
             return null;
         }
-        return new CveImpactScanInfo(scan.getId(), scan.getExpectedCommitSha(), scan.getCommitMatches(),
+        return new CveImpactScanInfo(scan.getId(), scan.getBranch(), scan.getCommitSha(), scan.getCommitMatches(),
                 scan.getToolName(), scan.getToolVersion(), scan.getReportFormat(), scan.getStatus(),
                 scan.getFindingCount(), scan.getSkippedCount());
+    }
+
+    private WorkflowOutput output(Long outputId) {
+        return outputRepository.findById(outputId).orElseThrow(
+                () -> new IllegalArgumentException("Unknown workflow output id=" + outputId));
+    }
+
+    private Map<Long, Vulnerability> catalogue(List<Long> ids) {
+        return vulnerabilityRepository.findAllById(ids.stream().distinct().toList()).stream()
+                .collect(Collectors.toMap(Vulnerability::getId, Function.identity()));
     }
 
     private static String displayName(VulnerabilityOccurrence occurrence) {

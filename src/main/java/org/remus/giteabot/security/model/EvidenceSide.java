@@ -3,15 +3,15 @@ package org.remus.giteabot.security.model;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Which commit of a pull request a scan report covers. */
-public enum ScanRole {
-    /** The commit of the target branch the pull request is compared against. */
+/** The revision an {@link EvidenceLocation} refers to. */
+public enum EvidenceSide {
+    /** The pull request's target: a line the pull request removed. */
     BASE,
     /** The pull request's head commit. */
     HEAD;
 
-    /** The role named {@code value} ({@code base} / {@code head}, any case); empty otherwise. */
-    public static Optional<ScanRole> parse(String value) {
+    /** The side named {@code value} ({@code base} / {@code head}, any case); empty otherwise. */
+    public static Optional<EvidenceSide> parse(String value) {
         if (value == null) {
             return Optional.empty();
         }

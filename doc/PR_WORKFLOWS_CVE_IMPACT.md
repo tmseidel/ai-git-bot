@@ -4,53 +4,109 @@
 
 ## The problem it solves
 
-For every pull request, the workflow answers two questions:
+For every pull request, the workflow answers one question: **does this
+change make the software affected by a currently known vulnerability, or
+mitigate one?**
 
-1. **Does this PR fix a known vulnerability?**
-2. **Does this PR make the software affected by a vulnerability?** It may add a
-   vulnerable dependency or change a version into an affected range.
+The vulnerability list changes every day, and a code change can make a
+vulnerability relevant that was already there: new code can start calling the
+vulnerable part of a dependency without touching the dependency itself. So
+what counts is the changed code in relation to the **current** vulnerability
+list of the PR's head commit — not a comparison of two lists.
 
-The bot does **not** scan. Your repository's own CI scans the PR's base and
-head commits with the scanner you already use (Trivy, Grype, osv-scanner,
-Snyk, …) and uploads both reports to the bot. Versions, vulnerability IDs and
-severities always come from the scanner; the bot only compares the two scans,
-stores the result as structured data and posts one comment.
+The bot does **not** scan. Your repository's own CI scans the PR's head
+commit with the scanner you already use (Trivy, Grype, osv-scanner, Snyk, …)
+and uploads the report to the bot. Versions, vulnerability IDs and severities
+always come from the scanner; the bot stores every scan as structured data,
+per commit and branch, and an AI step judges from the code whether the change
+affects or mitigates the findings that are related to it.
 
 ## How it works
 
 ```text
-PR opened / updated
+PR opened / updated (every code change)
    │
    ▼
 cve-impact ──(1) dispatch──▶ CI job (cve-scan.yml, from the default branch)
-   │ run = WAITING_DEPLOY      checks out base_sha and head_sha, scans both
-   │◀──(2) POST report role=base ──┤
-   │◀──(2) POST report role=head ──┘
+   │ run = WAITING_DEPLOY      checks out head_sha, scans it once
+   │◀──(2) POST report ────────┘
    ▼
 (3) import → security_scans / vulnerabilities / vulnerability_occurrences
-(4) compare base ↔ head → cve_impact_entries → PR comment
+(4) candidates: findings whose ecosystem's source or manifest files the PR changes
+(5) AI: candidates vs. the PR's changes → verdicts in cve_impact_entries
+(6) PR comment: the head commit's absolute figures and the verdicts
 ```
 
+Every run — each PR update and each `@bot cve-impact` — dispatches the CI job
+and scans anew, also when the commit was scanned before: the scanner's
+vulnerability database changes daily.
+
 While it waits for CI, the run does **not** hold the bot's AI concurrency
-slot, so the bot's other workflows keep running. The comparison makes no AI
-request.
+slot, so the bot's other workflows keep running; step 5 takes the slot only
+for its agent call.
 
-### Outcome classes
+### Verdicts
 
-| Class | Rule |
+| Verdict | Meaning |
 |---|---|
-| `INTRODUCED_BY_DEPENDENCY` | Finding in head only (new package, or a version change into an affected range) |
-| `STILL_AFFECTED` | Finding in both; the PR changed the version, but the new one is still vulnerable |
-| `FIXED_BY_UPGRADE` | Finding in base only; the package is still at that location in head |
-| `FIXED_BY_REMOVAL` | Finding in base only; the package is gone from that location in head |
-| `UNCHANGED` | Finding in both with the same version (counted only) |
+| `AFFECTED_BY_CHANGE` | The change adds a call path into the vulnerable component, enables the affected feature, removes a mitigation, or adds the dependency / moves it into a vulnerable version |
+| `MITIGATED_BY_CHANGE` | The change removes the call path or adds an effective mitigation |
+| `NOT_AFFECTED` | The change does not alter the exposure (counted only) |
+| `NEEDS_HUMAN` | AI verdict without valid evidence, or a candidate that was not assessed |
 
-Findings are matched by `(vulnerability, package without version, manifest
-path)`. A vulnerability matches across its aliases: the same finding reported
-as `CVE-2021-23337` in base and as `GHSA-35jh-r3h4-6jhm` in head is
-`UNCHANGED`. Scanners only list vulnerable packages, so for a finding that
-disappeared the bot reads the manifest file at the head commit to tell an
-upgrade from a removal.
+Findings that are not candidates get no verdict; they appear only in the
+absolute figures of the comment.
+
+### The AI step
+
+It runs on every PR and cannot be switched off: there is no change for which
+the relation of the changed code to the current vulnerability list does not
+need checking.
+
+1. **Candidates.** A finding of the head scan is a candidate when the PR
+   changes a source file of the package's ecosystem (`.java`/`.kt` for Maven,
+   `.js`/`.ts` for npm, `.py`, `.go`, `.rs`, …) or a manifest of that
+   ecosystem (`pom.xml`, `package.json`, lock files, …). A code change does
+   not have to touch the package's imports: new code can reach the vulnerable
+   component through code that already uses it. Changed import lines and
+   manifest lines that name the package are passed to the agent as hints.
+   Candidates are ordered by severity, those with hints first; at most
+   `maxAiFindings` are assessed, the rest are listed under **Needs review** as
+   "Not analysed (limit)". Findings of ecosystems the PR does not touch (e.g.
+   npm findings in a Java-only PR) are not candidates.
+2. **Agent.** The agent works on a read-only checkout of the PR head with the
+   bot's read-only tools plus three of its own: `cve-impact-candidates`,
+   `cve-impact-verdict` and `cve-impact-complete`. It can only judge the
+   candidates it was given, with one of the four verdicts.
+3. **Evidence.** `AFFECTED_BY_CHANGE` and `MITIGATED_BY_CHANGE` need at least
+   one location `{path, line, side}` that exists: a line of the head checkout
+   (`HEAD`), or a line of the file at the PR's base commit (`BASE`, for
+   removed code). Without one the verdict is stored as `NEEDS_HUMAN`. The
+   comment shows the reasoning and the verified locations below the table.
+4. **Failures.** Candidates without a verdict — budget exhausted, AI request
+   failed, checkout failed — stay `NEEDS_HUMAN` with the reason. The run
+   itself does not fail because of this step.
+
+### Example comment
+
+```text
+🛡️ CVE impact
+PR #42 · trivy 0.77.0 · feature/import @ 9f1c2d0 ✓ · O1234
+Vulnerabilities in this commit: 67 findings (critical 2 · high 21 · medium 30 · low 14)
+
+Affected by this change (1)
+| O1234-V1 | CVE-2020-36518 | HIGH | com.fasterxml.jackson.core:jackson-databind | 2.12.5 | pom.xml |
+- O1234-V1 (AI): The new import endpoint parses untrusted, deeply nested JSON — ImportController.java:88
+
+Mitigated by this change (1)
+| O1234-V2 | CVE-2022-1471 | HIGH | org.yaml:snakeyaml | 1.33 | pom.xml |
+- O1234-V2 (AI): The only Yaml.load call was deleted — Config.java:12 (base)
+
+Not affected by this change: 21 assessed findings.
+```
+
+Without a verdict that needs attention the bot posts no comment, unless
+`commentWhenUnaffected` is on.
 
 ## Setup
 
@@ -64,7 +120,6 @@ upgrade from a removal.
   "workflowRef": "cve-scan.yml",
   "pollIntervalSeconds": 15,
   "inputs": {
-    "base_sha":   "{baseSha}",
     "head_sha":   "{headSha}",
     "head_ref":   "{headRef}",
     "pr_number":  "{prNumber}",
@@ -77,11 +132,11 @@ upgrade from a removal.
 - `refTemplate` defaults to `refs/heads/{defaultBranch}`: the job definition
   comes from trusted code, not from the PR. Pointing it at the PR branch
   (`{headRef}`, `{branch}`, `refs/pull/…`) is accepted but shows a warning.
-- Placeholders: `{baseSha}`, `{baseRef}`, `{headSha}`, `{headRef}`,
-  `{defaultBranch}`, `{reportUploadUrl}`, plus the `CI_ACTION` ones
-  (`{prNumber}`, `{sha}`, `{branch}`, `{repoOwner}`, `{repoName}`, `{runId}`,
-  `{callbackUrl}`, `{callbackSecret}`). Unknown placeholders and a config
-  that never passes `{reportUploadUrl}` are rejected on save.
+- Placeholders: `{headSha}`, `{headRef}`, `{defaultBranch}`,
+  `{reportUploadUrl}`, plus the `CI_ACTION` ones (`{prNumber}`, `{sha}`,
+  `{branch}`, `{repoOwner}`, `{repoName}`, `{runId}`, `{callbackUrl}`,
+  `{callbackSecret}`). Unknown placeholders and a config that never passes
+  `{reportUploadUrl}` are rejected on save.
 - Providers: GitHub Actions, Gitea Actions ≥ 1.21, GitLab CI and Bitbucket
   Pipelines, as for [`CI_ACTION`](PR_WORKFLOWS_CI_ACTIONS.md). Azure DevOps
   cannot dispatch; there the workflow skips with a comment.
@@ -89,9 +144,9 @@ upgrade from a removal.
 ### 2. Add the scan job to the default branch
 
 Example for GitHub / Gitea Actions with Trivy (`.github/workflows/cve-scan.yml`
-or `.gitea/workflows/cve-scan.yml`). The job scans both commits and **uploads
-each report back to the bot** at `report_url`, one `POST` per role. Without
-both uploads the run waits until the target's timeout.
+or `.gitea/workflows/cve-scan.yml`). The job scans the head commit and
+**uploads the report back to the bot** at `report_url`. Without the upload
+the run waits until the target's timeout.
 
 The job needs only `git`, `curl` and Trivy; neither the bot nor Trivy needs a
 JDK or a build tool. Projects with a `pom.xml` need one addition, see
@@ -102,7 +157,6 @@ name: cve-scan
 on:
   workflow_dispatch:
     inputs:
-      base_sha:   { required: true }
       head_sha:   { required: true }
       head_ref:   { required: false }
       pr_number:  { required: false }
@@ -119,43 +173,32 @@ jobs:
           echo "::add-mask::${{ inputs.report_url }}"
           echo "::add-mask::${{ inputs.status_url }}"
 
+      # The head commit of a fork PR is not on a branch of this repository: check it out by SHA.
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with:
+          ref: ${{ inputs.head_sha }}
+          path: head
 
       - name: Install Trivy
         run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
-
-      - name: Check out base and head
-        run: |
-          # The head commit of a fork PR is not on a branch of this repository: fetch it by SHA.
-          git fetch --no-tags origin "${{ inputs.head_sha }}" "${{ inputs.base_sha }}"
-          git worktree add /tmp/base "${{ inputs.base_sha }}"
-          git worktree add /tmp/head "${{ inputs.head_sha }}"
 
       # Trivy downloads its ~140 MB vulnerability DB on every fresh runner; keep it between runs.
       - uses: actions/cache@v4
         with:
           path: ~/.cache/trivy
-          key: cve-scan-trivy-${{ inputs.base_sha }}
+          key: cve-scan-trivy-${{ github.run_id }}
           restore-keys: cve-scan-trivy-
 
       # Filesystem mode only: the PR's build is never executed.
-      - name: Scan base
-        run: trivy fs --scanners vuln --format sarif --output /tmp/base.sarif /tmp/base
-      - name: Scan head
-        run: trivy fs --scanners vuln --format sarif --output /tmp/head.sarif /tmp/head
+      - name: Scan
+        run: trivy fs --scanners vuln --format sarif --output /tmp/scan.sarif "$PWD/head"
 
-      # Send both reports back to the bot. The run continues once both are stored.
-      - name: Upload base report to the bot
+      # Send the report back to the bot. The run continues once it is stored.
+      - name: Upload report to the bot
         run: |
-          curl -fsS -X POST "${{ inputs.report_url }}?role=base&basePath=/tmp/base" \
+          curl -fsS -X POST "${{ inputs.report_url }}?basePath=$PWD/head" \
                -H "Content-Type: application/sarif+json" \
-               --data-binary @/tmp/base.sarif
-      - name: Upload head report to the bot
-        run: |
-          curl -fsS -X POST "${{ inputs.report_url }}?role=head&basePath=/tmp/head" \
-               -H "Content-Type: application/sarif+json" \
-               --data-binary @/tmp/head.sarif
+               --data-binary @/tmp/scan.sarif
 
       # Any failed step ends the bot's run at once with this message instead of a timeout.
       - name: Report failure to the bot
@@ -166,7 +209,7 @@ jobs:
                -d '{"status":"FAILED","errorMessage":"cve-scan job failed"}'
 ```
 
-The bot answers each upload with:
+The bot answers the upload with:
 
 - `202` and `{"scanId": …, "findings": n}`: the report is stored.
 - `200`: the same report was already stored, for example by a retried step.
@@ -174,19 +217,24 @@ The bot answers each upload with:
 - `4xx`: the upload was rejected (see [Upload endpoint](#upload-endpoint)).
   `curl -f` then fails the step, and the failure step tells the bot.
 
-No success callback is needed: the second upload wakes the run.
+No success callback is needed: the upload wakes the run.
 
-To sign the uploads, pass the secret as an extra input
+To sign the upload, pass the secret as an extra input
 `"callback_secret": "{callbackSecret}"` (mask it like the URLs) and add the
 HMAC-SHA256 of the body as a header:
 
 ```bash
-sig=$(openssl dgst -sha256 -hmac "${{ inputs.callback_secret }}" -r /tmp/head.sarif | cut -d' ' -f1)
-curl -fsS -X POST "${{ inputs.report_url }}?role=head&basePath=/tmp/head" \
+sig=$(openssl dgst -sha256 -hmac "${{ inputs.callback_secret }}" -r /tmp/scan.sarif | cut -d' ' -f1)
+curl -fsS -X POST "${{ inputs.report_url }}?basePath=$PWD/head" \
      -H "Content-Type: application/sarif+json" \
      -H "X-AI-Bot-Signature: sha256=$sig" \
-     --data-binary @/tmp/head.sarif
+     --data-binary @/tmp/scan.sarif
 ```
+
+Pass `basePath` (the directory the scanner ran in) whenever the scanner writes
+absolute paths (osv-scanner, Grype CycloneDX): the bot strips it so the
+locations are repository-relative. Without it the bot strips the directory
+common to all paths of the report.
 
 ### Maven projects
 
@@ -201,15 +249,17 @@ FATAL  Error  remote Maven repositories returned 429 Too Many Requests for: …
 The repositories block all subsequent requests from this IP until the block clears.
 ```
 
-Projects without a `pom.xml` (npm, Go, Python, … lockfiles) are not affected.
-For Maven projects, pick one of these.
+Once blocked, Maven Central names the block's length in `Retry-After` (often
+1800 s), and every request from the runner fails until then, whatever you
+change. Projects without a `pom.xml` (npm, Go, Python, … lockfiles) are not
+affected. For Maven projects, pick one of these.
 
 #### Option 1: a Maven mirror (recommended)
 
 If you run a repository proxy (Nexus, Artifactory, Reposilite, …), let Trivy
 fetch the POMs from it instead of Maven Central. The job still needs nothing
 but Trivy (0.73 or newer). Store the proxy URL as the repository or
-organisation variable `MAVEN_MIRROR_URL` and replace the two scan steps:
+organisation variable `MAVEN_MIRROR_URL` and replace the scan step:
 
 ```yaml
       # Written by the job, not read from the repository: the PR cannot redirect it.
@@ -223,10 +273,8 @@ organisation variable `MAVEN_MIRROR_URL` and replace the two scan steps:
                   targets:
                     - ${{ vars.MAVEN_MIRROR_URL }}
           EOF
-      - name: Scan base
-        run: trivy fs --config /tmp/trivy.yaml --scanners vuln --format sarif --output /tmp/base.sarif /tmp/base
-      - name: Scan head
-        run: trivy fs --config /tmp/trivy.yaml --scanners vuln --format sarif --output /tmp/head.sarif /tmp/head
+      - name: Scan
+        run: trivy fs --config /tmp/trivy.yaml --scanners vuln --format sarif --output /tmp/scan.sarif "$PWD/head"
 ```
 
 A proxy that needs credentials is better configured as a `<mirror>` with a
@@ -235,15 +283,20 @@ config-file mirror can only take credentials inside the URL.
 
 #### Option 2: fill a cached `~/.m2` with Maven
 
-Without a proxy, let Maven download the base commit's POMs once and keep them
-in the cache; the head scan then downloads only what the PR adds. This is the
-only setup that needs a JDK and Maven. Insert these steps before **Scan base**:
+Without a proxy, let Maven download the default branch's POMs once and keep
+them in the cache; the scan of the head commit then downloads only what the PR
+adds. This is the only setup that needs a JDK and Maven. Insert these steps
+before **Scan**:
 
 ```yaml
+      # The default branch the job was dispatched from: merged, trusted code.
+      - uses: actions/checkout@v4
+        with:
+          path: trusted
       - uses: actions/cache@v4
         with:
           path: ~/.m2/repository
-          key: cve-scan-m2-${{ inputs.base_sha }}
+          key: cve-scan-m2-${{ github.sha }}
           restore-keys: cve-scan-m2-
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }   # your project's Java version
@@ -256,10 +309,10 @@ only setup that needs a JDK and Maven. Insert these steps before **Scan base**:
               | tar -xz -C /opt
             echo /opt/apache-maven-3.9.11/bin >> "$GITHUB_PATH"
           fi
-      # Base commit only: it is merged, trusted code. Multi-module projects: `install -DskipTests`.
-      - name: Fill the Maven cache from the base commit
+      # Multi-module projects: `install -DskipTests`.
+      - name: Fill the Maven cache from the default branch
         continue-on-error: true
-        run: mvn -B -q -f /tmp/base/pom.xml dependency:resolve
+        run: mvn -B -q -f trusted/pom.xml dependency:resolve
 ```
 
 Never run Maven on the head commit: a PR can change `pom.xml` or
@@ -269,15 +322,7 @@ permissions.
 Do not use `--offline-scan` instead. It stops all Maven requests, but Trivy
 then skips every dependency whose version comes from a POM it cannot find;
 for a Spring Boot project without a filled `~/.m2` that is most of them, and
-the comparison would miss real vulnerabilities.
-
-If the runner is already blocked, the next run fails with the same error
-whatever you change; wait for the time given in `Retry-After`.
-
-Pass `basePath` (the directory the scanner ran in) whenever the scanner writes
-absolute paths (osv-scanner, Grype CycloneDX): the bot strips it so base and
-head locations compare equal. Without it the bot strips the directory common
-to all paths of the report.
+the scan would miss real vulnerabilities.
 
 ### 3. Enable the workflow
 
@@ -290,17 +335,16 @@ bot's deployment target); each dispatches its own CI job.
 |---|---|---|
 | `cveReportTarget` | — (required) | The `CI_ACTION_CVE_REPORT` target |
 | `skipPathPatterns` | `**/*.md, doc/**, docs/**, **/*.txt` | When **all** changed files match, no job is dispatched and no comment is posted |
-| `minSeverity` | `low` | Changes below it are counted, not listed |
+| `minSeverity` | `low` | Verdicts below it are counted, not listed |
 | `maxReportBytes` | 10 MB (1–50 MB) | Upper bound per uploaded report |
-| `commentWhenUnaffected` | `false` | Also comment when nothing changed |
-
-`@bot cve-impact` re-runs the workflow. Scans already stored for the same base
-and head commits are reused, so no CI job is dispatched again.
+| `commentWhenUnaffected` | `false` | Also comment when no verdict is affected, mitigated or needs review |
+| `maxAiFindings` | `25` (1–100) | Candidates the AI assesses per run, highest severity first |
+| `maxToolRounds` | `12` (1–30) | Explore/verdict rounds of the AI agent |
 
 ## Upload endpoint
 
 ```text
-POST /api/workflow-report/{runId}/{secret}?role=base|head[&basePath=/tmp/head]
+POST /api/workflow-report/{runId}/{secret}[?basePath=/checkout/dir]
 Content-Type: application/sarif+json | application/vnd.cyclonedx+json | application/json
 X-AI-Bot-Signature: sha256=<hex>        (optional, HMAC-SHA256 of the body with the run's callback secret)
 ```
@@ -312,13 +356,13 @@ osv-scanner JSON.
 | Code | When |
 |---|---|
 | 202 | New report stored: `{"scanId": …, "findings": n}` |
-| 200 | Same role re-sent with the same content |
+| 200 | Same report re-sent |
 | 401 | Wrong secret or signature |
-| 409 | Run is terminal, or the role was already received with different content |
+| 409 | Run is terminal, or a different report was already received for the run |
 | 413 | Body over `maxReportBytes` |
-| 400 | Unknown role, unreadable report, or not a `cve-impact` run |
+| 400 | Unreadable report, or not a `cve-impact` run |
 
-When both roles are stored the waiting run continues. CI failures reach the
+Once the report is stored the waiting run continues. CI failures reach the
 run through the `status_url` callback or the CI-run poller; a timeout uses
 the target's `timeout_seconds`. Each ends the run with one comment naming the
 reason.
@@ -342,17 +386,29 @@ reason.
   the scan `PARTIAL`, which the comment says), malformed findings are skipped
   and counted, text is truncated, and only `http(s)` references are kept.
   Report text is escaped in the comment.
+- **No model-made facts.** The AI can only set one of four verdicts on the
+  candidates it was given; a reference over the limit, or an unknown one, is
+  rejected. Versions, IDs and severities come from the stored scan rows, and
+  positive verdicts need evidence the bot verified.
+- **Untrusted text to the model.** Advisory titles, the PR title and the diff
+  reach the agent only inside data fences (titles as JSON string values), and
+  its prompt tells it to treat them as data. The reasoning it writes is
+  escaped in the comment like report text.
 - **Restart.** A run still waiting when the bot restarts is failed with a
-  comment; `@bot cve-impact` resumes it with the reports that already arrived.
+  comment; `@bot cve-impact` runs it again with a new scan.
 
 ## Data model
 
 | Table | Content |
 |---|---|
-| `security_scans` | One row per uploaded report: scope, PR, run, role, expected and reported commit, tool, format, digest, `COMPLETE`/`PARTIAL`, counts |
+| `security_scans` | One row per uploaded report = one scanned PR head commit: scope, PR, run, **branch** (the PR's head branch), commit and reported commit, tool, format, digest, `COMPLETE`/`PARTIAL`, counts, `received_at` |
 | `vulnerabilities` | Catalogue, deduplicated across scans and aliases (CVE preferred as primary ID); highest reported severity and CVSS score |
-| `vulnerability_occurrences` | One finding of one scan: package, purl, installed and fixed versions, manifest path |
-| `cve_impact_entries` | Classification per output (`O1234-V3`), with the base and head occurrence it compares; the PR comment is rendered from these rows |
+| `vulnerability_occurrences` | One finding of one scan: package, purl, installed and fixed versions, manifest path, reported severity |
+| `cve_impact_entries` | One verdict per candidate of an output (`O1234-V3`): the occurrence it is about, the verdict, who decided it (`AI`, `SYSTEM`), the reasoning and, for AI verdicts, the verified evidence (`evidence_json`); the PR comment is rendered from these rows |
+
+Statistics use the absolute figures per commit, grouped by branch: a commit's
+figure is its latest scan (a later scan of the same commit can find more,
+because the scanner's database grows), and a timeline uses `received_at`.
 
 The comment's references (`O1234`, `O1234-V1`) are the stored output and its
 entries.

@@ -11,9 +11,8 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * {@code @bot cve-impact}: re-runs the {@link CveImpactWorkflow} on a pull request. Stored scans of
- * unchanged base and head commits are reused, so a re-run after a restart does not dispatch the CI
- * job again when both reports already arrived. Ignored on bots without the workflow.
+ * {@code @bot cve-impact}: re-runs the {@link CveImpactWorkflow} on a pull request, with a new scan
+ * of its head commit. Ignored on bots without the workflow.
  */
 @Service
 public class CveImpactSlashCommandHandler extends PrWorkflowSlashCommandHandler {

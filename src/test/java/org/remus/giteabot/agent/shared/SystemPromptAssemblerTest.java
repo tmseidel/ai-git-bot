@@ -199,6 +199,7 @@ class SystemPromptAssemblerTest {
                 Map.entry(PromptKind.README_SYNC_AGENT, "### Updating the documentation"),
                 Map.entry(PromptKind.I18N_COVERAGE_AGENT, "### Updating the locale files"),
                 Map.entry(PromptKind.UNIT_TEST_AUTHOR_AGENT, "production code is off-limits"),
+                Map.entry(PromptKind.CVE_IMPACT_AGENT, "### Recording verdicts"),
                 Map.entry(PromptKind.AGENT_REVIEW_AGENT, "## Recording the review"),
                 Map.entry(PromptKind.AGENT_REVIEW_QA, "### Answering a follow-up question"));
 

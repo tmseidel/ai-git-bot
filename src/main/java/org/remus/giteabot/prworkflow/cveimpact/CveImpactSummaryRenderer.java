@@ -4,6 +4,7 @@ import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactReport;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactScanInfo;
 import org.remus.giteabot.security.model.ImpactClassification;
+import org.remus.giteabot.security.model.ImpactDecider;
 import org.remus.giteabot.security.model.ScanStatus;
 import org.remus.giteabot.security.model.VulnerabilitySeverity;
 import org.remus.giteabot.util.TextSupport;
@@ -11,7 +12,6 @@ import org.remus.giteabot.util.TextSupport;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 
 /**
  * Renders the Markdown PR comments of the {@code cve-impact} workflow. The result comment is built
@@ -19,13 +19,15 @@ import java.util.Objects;
  *
  * <p>Everything that came from a report (IDs, titles, package names, versions, paths) is escaped:
  * table and emphasis characters, HTML, and {@code @} (which would mention users). Only
- * {@code http(s)} URLs — already filtered on import — become links.</p>
+ * {@code http(s)} URLs — already filtered on import — become links. Model reasoning is escaped the
+ * same way.</p>
  */
 public final class CveImpactSummaryRenderer {
 
     static final String HEADER = "## 🛡️ CVE impact";
 
     private static final int MAX_TITLE_CHARS = 120;
+    private static final int MAX_REASONING_CHARS = 400;
 
     private CveImpactSummaryRenderer() {
     }
@@ -35,32 +37,32 @@ public final class CveImpactSummaryRenderer {
     }
 
     public static String renderFailed(long prNumber, String reason) {
-        return HEADER + "\n\n❌ The vulnerability comparison for **PR #" + prNumber + "** could not be completed: "
+        return HEADER + "\n\n❌ The vulnerability check for **PR #" + prNumber + "** could not be completed: "
                 + reason + "\n";
     }
 
-    /** Whether the report contains anything besides unchanged findings. */
-    public static boolean hasChanges(CveImpactReport report) {
-        return report.rows().stream().anyMatch(r -> r.classification() != ImpactClassification.UNCHANGED);
+    /** Whether a verdict needs the reader: affected, mitigated, or left for review. */
+    public static boolean needsAttention(CveImpactReport report) {
+        return report.rows().stream().anyMatch(r -> r.classification() != ImpactClassification.NOT_AFFECTED);
     }
 
     /**
-     * The result comment.
+     * The result comment: the head commit's absolute figures, then the verdicts.
      *
-     * @param minSeverity rows below it are counted, not listed
+     * @param minSeverity verdicts below it are counted, not listed
      */
     public static String renderReport(CveImpactReport report, VulnerabilitySeverity minSeverity) {
         StringBuilder sb = new StringBuilder(HEADER).append("\n\n");
         sb.append("**PR #").append(report.prNumber()).append("**");
-        String tool = toolLabel(report.head() != null ? report.head() : report.base());
+        String tool = toolLabel(report.scan());
         if (tool != null) {
             sb.append(" · ").append(tool);
         }
-        sb.append(" · base ").append(commitLabel(report.base()))
-                .append(" · head ").append(commitLabel(report.head()))
-                .append(" · `").append(report.outputReference()).append("`\n");
+        sb.append(" · ").append(commitLabel(report.scan()))
+                .append(" · `").append(report.outputReference()).append("`\n\n");
+        sb.append(figuresLine(report)).append('\n');
 
-        List<String> warnings = warnings(report);
+        List<String> warnings = warnings(report.scan());
         if (!warnings.isEmpty()) {
             sb.append('\n');
             for (String warning : warnings) {
@@ -69,11 +71,10 @@ public final class CveImpactSummaryRenderer {
         }
 
         int hidden = 0;
-        boolean listed = false;
         for (Section section : Section.values()) {
             List<CveImpactRow> rows = new ArrayList<>();
             for (CveImpactRow row : report.rows()) {
-                if (section.covers(row.classification())) {
+                if (row.classification() == section.classification) {
                     if (severityOf(row).isAtLeast(minSeverity)) {
                         rows.add(row);
                     } else {
@@ -84,42 +85,33 @@ public final class CveImpactSummaryRenderer {
             if (rows.isEmpty()) {
                 continue;
             }
-            listed = true;
             sb.append("\n### ").append(section.title).append(" (").append(rows.size()).append(")\n\n");
-            sb.append("| Ref | Vulnerability | Severity | Package | Version | Location |");
-            sb.append(section == Section.FIXED ? " How |\n|---|---|---|---|---|---|---|\n" : "\n|---|---|---|---|---|---|\n");
+            sb.append("| Ref | Vulnerability | Severity | Package | Version | Location |\n");
+            sb.append("|---|---|---|---|---|---|\n");
             for (CveImpactRow row : rows) {
                 sb.append("| `").append(code(row.reference())).append("` | ")
                         .append(vulnerabilityCell(row)).append(" | ")
                         .append(severityOf(row).name()).append(" | ")
                         .append('`').append(code(row.packageName())).append("` | ")
                         .append(versionCell(row)).append(" | ")
-                        .append('`').append(code(row.manifestPath())).append("` |");
-                if (section == Section.FIXED) {
-                    sb.append(' ').append(row.classification() == ImpactClassification.FIXED_BY_REMOVAL
-                            ? "removal" : row.classification() == ImpactClassification.MITIGATED_IN_CODE
-                            ? "code" : "upgrade").append(" |");
-                }
-                sb.append('\n');
+                        .append('`').append(code(row.manifestPath())).append("` |\n");
             }
+            appendExplanations(sb, rows);
         }
 
-        long unchanged = report.rows().stream()
-                .filter(r -> r.classification() == ImpactClassification.UNCHANGED).count();
-        if (!listed && unchanged == 0 && hidden == 0) {
-            sb.append("\nNo known vulnerabilities in base or head.\n");
-        } else if (!listed && hidden == 0) {
-            sb.append("\nThis pull request does not change which known vulnerabilities affect the software.\n");
+        long notAffected = report.rows().stream()
+                .filter(r -> r.classification() == ImpactClassification.NOT_AFFECTED).count();
+        if (report.rows().isEmpty()) {
+            sb.append(report.totalFindings() == 0 ? "\nNo known vulnerabilities in this commit.\n"
+                    : "\nThe pull request changes no source or manifest file of an affected ecosystem, so no"
+                    + " finding was assessed against the change.\n");
         }
-        if (unchanged > 0) {
-            sb.append("\n<details><summary>Unchanged: ").append(unchanged)
-                    .append(unchanged == 1 ? " finding" : " findings")
-                    .append(" present in base and head</summary>\n\n")
-                    .append("These were already present before this pull request and are not affected by it.\n")
-                    .append("</details>\n");
+        if (notAffected > 0) {
+            sb.append("\n_Not affected by this change: ").append(notAffected)
+                    .append(notAffected == 1 ? " assessed finding" : " assessed findings").append("._\n");
         }
         if (hidden > 0) {
-            sb.append("\n_").append(hidden).append(hidden == 1 ? " change" : " changes")
+            sb.append("\n_").append(hidden).append(hidden == 1 ? " verdict" : " verdicts")
                     .append(" below the minimum severity (").append(minSeverity.name())
                     .append(") ").append(hidden == 1 ? "is" : "are").append(" not listed._\n");
         }
@@ -129,54 +121,97 @@ public final class CveImpactSummaryRenderer {
         return sb.toString();
     }
 
-    private enum Section {
-        INTRODUCED("Introduced by this PR", ImpactClassification.INTRODUCED_BY_DEPENDENCY),
-        NEWLY_REACHABLE("Newly reachable", ImpactClassification.NEWLY_REACHABLE),
-        STILL_AFFECTED("Still affected", ImpactClassification.STILL_AFFECTED),
-        FIXED("Fixed by this PR", ImpactClassification.FIXED_BY_UPGRADE, ImpactClassification.FIXED_BY_REMOVAL,
-                ImpactClassification.MITIGATED_IN_CODE),
-        NEEDS_REVIEW("Needs review", ImpactClassification.NEEDS_HUMAN);
-
-        private final String title;
-        private final List<ImpactClassification> classes;
-
-        Section(String title, ImpactClassification... classes) {
-            this.title = title;
-            this.classes = List.of(classes);
+    /** {@code Vulnerabilities in this commit: 67 findings (critical 2 · high 21 · ...)}. */
+    private static String figuresLine(CveImpactReport report) {
+        int total = report.totalFindings();
+        StringBuilder sb = new StringBuilder("Vulnerabilities in this commit: **").append(total).append("** ")
+                .append(total == 1 ? "finding" : "findings");
+        List<String> parts = new ArrayList<>();
+        for (VulnerabilitySeverity severity : VulnerabilitySeverity.values()) {
+            Integer count = report.figures().get(severity);
+            if (count != null && count > 0) {
+                parts.add(severity.name().toLowerCase(Locale.ROOT) + " " + count);
+            }
         }
+        if (!parts.isEmpty()) {
+            sb.append(" (").append(String.join(" · ", parts)).append(')');
+        }
+        return sb.toString();
+    }
 
-        boolean covers(ImpactClassification classification) {
-            return classes.contains(classification);
+    /**
+     * Below a table: why the AI (or the workflow) decided — the reasoning, escaped like report text,
+     * and the verified evidence locations.
+     */
+    private static void appendExplanations(StringBuilder sb, List<CveImpactRow> rows) {
+        List<CveImpactRow> explained = rows.stream()
+                .filter(r -> r.reasoning() != null && !r.reasoning().isBlank())
+                .toList();
+        if (explained.isEmpty()) {
+            return;
+        }
+        sb.append('\n');
+        for (CveImpactRow row : explained) {
+            sb.append("- `").append(code(row.reference())).append("`")
+                    .append(row.decidedBy() == ImpactDecider.AI ? " (AI): " : ": ")
+                    .append(escape(TextSupport.abbreviate(TextSupport.collapseWhitespace(row.reasoning()),
+                            MAX_REASONING_CHARS)));
+            if (!row.evidence().isEmpty()) {
+                sb.append(" — ").append(String.join(", ", row.evidence().stream()
+                        .map(e -> "`" + code(e.label()) + "`").toList()));
+            }
+            sb.append('\n');
         }
     }
 
-    private static List<String> warnings(CveImpactReport report) {
-        List<String> warnings = new ArrayList<>();
-        CveImpactScanInfo base = report.base();
-        CveImpactScanInfo head = report.head();
-        if (base != null && head != null && (!Objects.equals(lower(base.toolName()), lower(head.toolName()))
-                || !Objects.equals(base.toolVersion(), head.toolVersion()))) {
-            warnings.add("Base and head were scanned with different tools (" + escape(toolLabel(base)) + " vs. "
-                    + escape(toolLabel(head)) + "); differences may come from the scanners, not the pull request.");
+    private enum Section {
+        AFFECTED("Affected by this change", ImpactClassification.AFFECTED_BY_CHANGE),
+        MITIGATED("Mitigated by this change", ImpactClassification.MITIGATED_BY_CHANGE),
+        NEEDS_REVIEW("Needs review", ImpactClassification.NEEDS_HUMAN);
+
+        private final String title;
+        private final ImpactClassification classification;
+
+        Section(String title, ImpactClassification classification) {
+            this.title = title;
+            this.classification = classification;
         }
-        for (CveImpactScanInfo scan : new CveImpactScanInfo[]{base, head}) {
-            if (scan == null) {
-                continue;
-            }
-            String role = scan == base ? "base" : "head";
-            if (Boolean.FALSE.equals(scan.commitMatches())) {
-                warnings.add("The " + role + " report names a different commit than `" + shortSha(scan.commitSha())
-                        + "`; it may not describe this pull request.");
-            }
-            if (scan.status() == ScanStatus.PARTIAL) {
-                warnings.add("The " + role + " report had more findings than the import limit; only the first "
-                        + scan.findingCount() + " were compared.");
-            }
-            if (scan.skippedCount() > 0) {
-                warnings.add(scan.skippedCount() + " malformed finding(s) of the " + role + " report were skipped.");
-            }
+    }
+
+    private static List<String> warnings(CveImpactScanInfo scan) {
+        List<String> warnings = new ArrayList<>();
+        if (scan == null) {
+            return warnings;
+        }
+        if (Boolean.FALSE.equals(scan.commitMatches())) {
+            warnings.add("The report names a different commit than `" + shortSha(scan.commitSha())
+                    + "`; it may not describe this pull request.");
+        }
+        if (scan.status() == ScanStatus.PARTIAL) {
+            warnings.add("The report had more findings than the import limit; only the first "
+                    + scan.findingCount() + " were imported.");
+        }
+        if (scan.skippedCount() > 0) {
+            warnings.add(scan.skippedCount() + " malformed finding(s) of the report were skipped.");
         }
         return warnings;
+    }
+
+    private static String versionCell(CveImpactRow row) {
+        String text = row.version() == null ? "?" : code(row.version());
+        if (!row.fixedVersions().isEmpty()) {
+            text += " (fixed in " + code(String.join(", ", row.fixedVersions())) + ")";
+        }
+        return "`" + text.replace("`", "") + "`";
+    }
+
+    private static String commitLabel(CveImpactScanInfo scan) {
+        if (scan == null) {
+            return "(no scan)";
+        }
+        String mark = scan.commitMatches() == null ? "" : scan.commitMatches() ? " ✓" : " ✗";
+        String branch = scan.branch() == null || scan.branch().isBlank() ? "" : "`" + code(scan.branch()) + "` @ ";
+        return branch + "`" + shortSha(scan.commitSha()) + "`" + mark;
     }
 
     private static VulnerabilitySeverity severityOf(CveImpactRow row) {
@@ -192,41 +227,11 @@ public final class CveImpactSummaryRenderer {
         return cell;
     }
 
-    private static String versionCell(CveImpactRow row) {
-        String base = row.baseVersion();
-        String head = row.headVersion();
-        String text;
-        if (base != null && head != null) {
-            text = base.equals(head) ? code(base) + " (unchanged)" : code(base) + " → " + code(head);
-        } else if (base != null) {
-            text = code(base) + switch (row.classification()) {
-                case FIXED_BY_REMOVAL -> " → removed";
-                case FIXED_BY_UPGRADE -> row.fixedVersions().isEmpty() ? " → not affected"
-                        : " → not affected (fixed in " + code(String.join(", ", row.fixedVersions())) + ")";
-                default -> "";
-            };
-        } else if (head != null) {
-            text = "→ " + code(head) + (row.fixedVersions().isEmpty() ? ""
-                    : " (fixed in " + code(String.join(", ", row.fixedVersions())) + ")");
-        } else {
-            text = "?";
-        }
-        return "`" + text.replace("`", "") + "`";
-    }
-
     private static String toolLabel(CveImpactScanInfo scan) {
         if (scan == null || scan.toolName() == null) {
             return null;
         }
         return code(scan.toolName()) + (scan.toolVersion() == null ? "" : " " + code(scan.toolVersion()));
-    }
-
-    private static String commitLabel(CveImpactScanInfo scan) {
-        if (scan == null) {
-            return "(no scan)";
-        }
-        String mark = scan.commitMatches() == null ? "" : scan.commitMatches() ? " ✓" : " ✗";
-        return "`" + shortSha(scan.commitSha()) + "`" + mark;
     }
 
     private static String shortSha(String sha) {
@@ -267,9 +272,5 @@ public final class CveImpactSummaryRenderer {
     private static String linkTarget(String url) {
         return url.replace(" ", "%20").replace("(", "%28").replace(")", "%29").replace("<", "%3C")
                 .replace(">", "%3E");
-    }
-
-    private static String lower(String value) {
-        return value == null ? null : value.toLowerCase(Locale.ROOT);
     }
 }

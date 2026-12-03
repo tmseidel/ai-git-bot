@@ -21,7 +21,13 @@ public enum CveImpactParam implements WorkflowParamName {
     MAX_REPORT_BYTES("maxReportBytes"),
 
     /** Post a "no change in vulnerabilities" comment when nothing changed. */
-    COMMENT_WHEN_UNAFFECTED("commentWhenUnaffected");
+    COMMENT_WHEN_UNAFFECTED("commentWhenUnaffected"),
+
+    /** Cap on the candidates the AI assesses per run. */
+    MAX_AI_FINDINGS("maxAiFindings"),
+
+    /** Cap on the AI agent's explore/verdict rounds. */
+    MAX_TOOL_ROUNDS("maxToolRounds");
 
     private final String key;
 

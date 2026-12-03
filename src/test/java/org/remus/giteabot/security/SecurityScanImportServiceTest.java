@@ -9,7 +9,6 @@ import org.remus.giteabot.security.model.ReportFormat;
 import org.remus.giteabot.security.model.ScanFinding;
 import org.remus.giteabot.security.model.ScanImportRequest;
 import org.remus.giteabot.security.model.ScanImportResult;
-import org.remus.giteabot.security.model.ScanRole;
 import org.remus.giteabot.security.model.ScanStatus;
 import org.remus.giteabot.security.model.VulnerabilitySeverity;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,8 +34,8 @@ class SecurityScanImportServiceTest {
     @Autowired private VulnerabilityRepository vulnerabilityRepository;
     @Autowired private VulnerabilityOccurrenceRepository occurrenceRepository;
 
-    private static ScanImportRequest request(long runId, ScanRole role, String digest) {
-        return new ScanImportRequest(1L, 2L, "acme", "web", null, 42L, runId, role, "abc1234def", digest);
+    private static ScanImportRequest request(long runId, String digest) {
+        return new ScanImportRequest(1L, 2L, "acme", "web", null, 42L, runId, "feature/x", "abc1234def", digest);
     }
 
     private static ScanFinding finding(String id, Set<String> aliases, String pkg, String version, String manifest,
@@ -57,10 +56,10 @@ class SecurityScanImportServiceTest {
         long baseRun = RUN_IDS.incrementAndGet();
         long headRun = RUN_IDS.incrementAndGet();
 
-        ScanImportResult base = importService.importReport(request(baseRun, ScanRole.BASE, "d1"), report(List.of(
+        ScanImportResult base = importService.importReport(request(baseRun, "d1"), report(List.of(
                 finding(cve, Set.of(), "lodash", "4.17.20", "package-lock.json", VulnerabilitySeverity.HIGH),
                 finding(cve, Set.of(), "lodash", "4.17.20", "web/package-lock.json", VulnerabilitySeverity.HIGH))));
-        ScanImportResult head = importService.importReport(request(headRun, ScanRole.HEAD, "d2"), report(List.of(
+        ScanImportResult head = importService.importReport(request(headRun, "d2"), report(List.of(
                 finding(ghsa, Set.of(cve), "lodash", "4.17.20", "package-lock.json", VulnerabilitySeverity.CRITICAL))));
 
         assertThat(base.outcome()).isEqualTo(ScanImportResult.Outcome.CREATED);
@@ -90,9 +89,9 @@ class SecurityScanImportServiceTest {
     void aGhsaSeenFirstBecomesTheCveOnceItIsKnown() {
         String cve = "CVE-2031-" + RUN_IDS.incrementAndGet();
         String ghsa = "GHSA-" + suffix();
-        ScanImportResult first = importService.importReport(request(RUN_IDS.incrementAndGet(), ScanRole.BASE, "g1"),
+        ScanImportResult first = importService.importReport(request(RUN_IDS.incrementAndGet(), "g1"),
                 report(List.of(finding(ghsa, Set.of(), "minimist", "1.2.5", "package-lock.json", VulnerabilitySeverity.HIGH))));
-        importService.importReport(request(RUN_IDS.incrementAndGet(), ScanRole.HEAD, "g2"),
+        importService.importReport(request(RUN_IDS.incrementAndGet(), "g2"),
                 report(List.of(finding(cve, Set.of(ghsa), "minimist", "1.2.5", "package-lock.json", VulnerabilitySeverity.HIGH))));
 
         Long vulnerabilityId = occurrenceRepository.findByScanIdOrderByIdAsc(first.scanId()).getFirst().getVulnerabilityId();
@@ -102,21 +101,21 @@ class SecurityScanImportServiceTest {
     }
 
     @Test
-    void theSameReportTwiceForTheSameRunAndRoleIsStoredOnce() {
+    void theSameReportTwiceForTheSameRunIsStoredOnce() {
         long runId = RUN_IDS.incrementAndGet();
         String cve = "CVE-2031-" + RUN_IDS.incrementAndGet();
         ParsedScanReport report = report(List.of(
                 finding(cve, Set.of(), "lodash", "4.17.20", "package-lock.json", VulnerabilitySeverity.HIGH)));
 
-        ScanImportResult first = importService.importReport(request(runId, ScanRole.HEAD, "same"), report);
-        ScanImportResult again = importService.importReport(request(runId, ScanRole.HEAD, "same"), report);
-        ScanImportResult other = importService.importReport(request(runId, ScanRole.HEAD, "different"), report);
+        ScanImportResult first = importService.importReport(request(runId, "same"), report);
+        ScanImportResult again = importService.importReport(request(runId, "same"), report);
+        ScanImportResult other = importService.importReport(request(runId, "different"), report);
 
         assertThat(first.outcome()).isEqualTo(ScanImportResult.Outcome.CREATED);
         assertThat(again.outcome()).isEqualTo(ScanImportResult.Outcome.DUPLICATE);
         assertThat(again.scanId()).isEqualTo(first.scanId());
         assertThat(other.outcome()).isEqualTo(ScanImportResult.Outcome.CONFLICT);
-        assertThat(scanRepository.findByPrWorkflowRunId(runId)).hasSize(1);
+        assertThat(scanRepository.findByPrWorkflowRunId(runId)).isPresent();
     }
 
     @Test
@@ -131,7 +130,7 @@ class SecurityScanImportServiceTest {
                 finding(cve, Set.of(), "lodash", "4.17.20", "package-lock.json", VulnerabilitySeverity.HIGH), broken));
         long vulnerabilitiesBefore = vulnerabilityRepository.count();
 
-        assertThatThrownBy(() -> importService.importReport(request(runId, ScanRole.BASE, "boom"), report))
+        assertThatThrownBy(() -> importService.importReport(request(runId, "boom"), report))
                 .isInstanceOf(RuntimeException.class);
 
         assertThat(scanRepository.findByPrWorkflowRunId(runId)).isEmpty();

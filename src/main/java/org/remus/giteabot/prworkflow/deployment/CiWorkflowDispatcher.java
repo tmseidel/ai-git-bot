@@ -44,7 +44,7 @@ public class CiWorkflowDispatcher {
     /** Every placeholder {@link #applyPlaceholders} replaces. */
     public static final List<String> PLACEHOLDERS = List.of(
             "prNumber", "sha", "branch", "repoOwner", "repoName", "runId", "callbackUrl",
-            "callbackSecret", "baseSha", "baseRef", "headSha", "headRef", "defaultBranch",
+            "callbackSecret", "headSha", "headRef", "defaultBranch",
             "reportUploadUrl");
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z]+)}");
@@ -142,8 +142,6 @@ public class CiWorkflowDispatcher {
                 .replace("{headSha}", nullToEmpty(request.sha()))
                 .replace("{branch}", nullToEmpty(request.branch()))
                 .replace("{headRef}", nullToEmpty(request.branch()))
-                .replace("{baseSha}", nullToEmpty(request.baseSha()))
-                .replace("{baseRef}", nullToEmpty(request.baseRef()))
                 .replace("{defaultBranch}", nullToEmpty(request.defaultBranch()))
                 .replace("{repoOwner}", nullToEmpty(request.repoOwner()))
                 .replace("{repoName}", nullToEmpty(request.repoName()))

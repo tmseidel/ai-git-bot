@@ -4,8 +4,8 @@ package org.remus.giteabot.security.model;
  * Limits and hints for parsing one report.
  *
  * @param maxFindings findings imported at most; the rest makes the scan {@link ScanStatus#PARTIAL}
- * @param basePath    directory the scanner ran in (e.g. {@code /tmp/head}); stripped from absolute
- *                    manifest paths so base and head locations compare equal. {@code null} lets
+ * @param basePath    directory the scanner ran in (e.g. {@code /work/head}); stripped from absolute
+ *                    manifest paths so locations are repository-relative. {@code null} lets
  *                    the parser strip the common directory of all absolute paths in the report.
  */
 public record ScanParseOptions(int maxFindings, String basePath) {

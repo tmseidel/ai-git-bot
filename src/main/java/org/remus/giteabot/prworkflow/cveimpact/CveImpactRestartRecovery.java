@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * A {@code cve-impact} run waits for its CI job in memory. After a restart nothing waits for it
  * any more, so on startup every {@code cve-impact} run still in {@code WAITING_DEPLOY} is completed
  * as {@code FAILED}, with a PR comment telling how to resume: {@code @bot cve-impact} re-runs the
- * workflow and reuses the reports that already arrived.
+ * workflow, which dispatches a new scan.
  */
 @Slf4j
 @Component
@@ -56,7 +56,7 @@ public class CveImpactRestartRecovery {
                                 run.getRepoOwner(), run.getRepoName(), run.getPrNumber(),
                                 CveImpactSummaryRenderer.renderFailed(run.getPrNumber(),
                                         "the bot restarted while waiting for the CVE scan. Comment "
-                                                + "`@bot cve-impact` to resume; reports that already arrived are reused."));
+                                                + "`@bot cve-impact` to run it again."));
                     } catch (RuntimeException e) {
                         log.debug("cve-impact: restart notice for PR #{} failed: {}", run.getPrNumber(), e.getMessage());
                     }

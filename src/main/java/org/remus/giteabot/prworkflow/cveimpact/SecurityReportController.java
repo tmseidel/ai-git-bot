@@ -26,15 +26,15 @@ import java.util.Optional;
  * Upload endpoint of the {@code cve-impact} CI job (#619).
  *
  * <pre>
- * POST /api/workflow-report/{runId}/{secret}?role=base|head[&amp;basePath=/tmp/head]
+ * POST /api/workflow-report/{runId}/{secret}[?basePath=/checkout/dir]
  * Content-Type: application/sarif+json | application/vnd.cyclonedx+json | application/json
  * X-AI-Bot-Signature: sha256=&lt;hex&gt;        (optional, HMAC of the body with the run's callback secret)
  * </pre>
  *
  * <p>Responses: {@code 202 {"scanId": …, "findings": n}} for a new report, {@code 200} for the same
  * report again, {@code 401} for a wrong secret or signature, {@code 409} for a terminal run or a
- * different report for the same role, {@code 413} above the size limit, {@code 400} for an unknown
- * role or an unreadable report. The body is read raw (never through a message converter) and
+ * different report for the same run, {@code 413} above the size limit, {@code 400} for an
+ * unreadable report. The body is read raw (never through a message converter) and
  * bounded before anything parses it.</p>
  */
 @Slf4j
@@ -50,7 +50,6 @@ public class SecurityReportController {
     @PostMapping(value = "/workflow-report/{runId}/{secret}", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> upload(@PathVariable Long runId,
                                                       @PathVariable String secret,
-                                                      @RequestParam(value = "role", required = false) String role,
                                                       @RequestParam(value = "basePath", required = false) String basePath,
                                                       @RequestHeader(value = SIGNATURE_HEADER, required = false) String signature,
                                                       HttpServletRequest request) throws IOException {
@@ -67,8 +66,8 @@ public class SecurityReportController {
         if (body == null) {
             return respond(tooLarge(limit));
         }
-        ReportIntakeResult result = intakeService.accept(run.get(), role, signature, body, basePath);
-        log.info("CVE report upload for run id={} role={} -> {}", runId, role, result.status());
+        ReportIntakeResult result = intakeService.accept(run.get(), signature, body, basePath);
+        log.info("CVE report upload for run id={} -> {}", runId, result.status());
         return respond(result);
     }
 

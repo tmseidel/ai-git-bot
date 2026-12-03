@@ -2,8 +2,8 @@ package org.remus.giteabot.security.model;
 
 /** Who decided a {@link ImpactClassification}. */
 public enum ImpactDecider {
-    /** The deterministic base/head comparison of scanner output. */
-    COMPARISON,
-    /** The AI reachability assessment (with evidence). */
-    AI
+    /** The AI assessment (positive verdicts with verified evidence). */
+    AI,
+    /** The workflow itself: a candidate that was not assessed (limit, AI failure, no checkout). */
+    SYSTEM
 }

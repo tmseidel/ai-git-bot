@@ -11,10 +11,9 @@ import org.remus.giteabot.prworkflow.PrWorkflowRunService;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.cveimpact.model.CandidateSelection;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactReport;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
-import org.remus.giteabot.prworkflow.cveimpact.model.ImpactDraft;
-import org.remus.giteabot.prworkflow.cveimpact.model.OccurrenceView;
 import org.remus.giteabot.prworkflow.deployment.DeploymentCallbackNotifier;
 import org.remus.giteabot.prworkflow.deployment.DeploymentOrchestrator;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
@@ -30,14 +29,13 @@ import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.security.entity.SecurityScan;
 import org.remus.giteabot.security.model.ImpactClassification;
 import org.remus.giteabot.security.model.ImpactDecider;
-import org.remus.giteabot.security.model.ScanRole;
 import org.remus.giteabot.security.model.VulnerabilitySeverity;
 import org.remus.giteabot.util.GlobSet;
 import org.remus.giteabot.util.Globs;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,6 +44,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -58,6 +57,7 @@ class CveImpactServiceTest {
     private static final long RUN_ID = 42L;
     private static final String DIFF_CODE = "diff --git a/package-lock.json b/package-lock.json\n+x\n"
             + "diff --git a/README.md b/README.md\n+y\n";
+    private static final CandidateSelection NO_CANDIDATES = new CandidateSelection(List.of(), List.of());
     private static final String DIFF_DOCS = "diff --git a/README.md b/README.md\n+y\n"
             + "diff --git a/docs/guide.md b/docs/guide.md\n+z\n";
 
@@ -67,6 +67,7 @@ class CveImpactServiceTest {
     private DeploymentCallbackNotifier notifier;
     private PrWorkflowRunService runService;
     private CveImpactRecorder recorder;
+    private CveImpactAssessment assessment;
     private CveImpactService service;
     private Bot bot;
     private PrWorkflowRun run;
@@ -81,8 +82,10 @@ class CveImpactServiceTest {
         runService = mock(PrWorkflowRunService.class);
         WorkspaceService workspaceService = mock(WorkspaceService.class);
         recorder = mock(CveImpactRecorder.class);
+        assessment = mock(CveImpactAssessment.class);
+        when(assessment.assess(any())).thenReturn(new CveImpactAssessment.Outcome(0, 0, 0, false));
         service = new CveImpactService(client, deploymentOrchestrator, targetService, notifier, runService,
-                workspaceService, recorder);
+                workspaceService, recorder, assessment);
         service.setWaitSliceMillis(20);
 
         bot = new Bot();
@@ -109,7 +112,6 @@ class CveImpactServiceTest {
                 "title", "body", null, "feature/x", "head1234567", "main", "base1234567")));
         when(client.getPullRequestDiff("acme", "web", 5L)).thenReturn(DIFF_CODE);
         when(client.getDefaultBranch("acme", "web")).thenReturn("main");
-        when(recorder.latestScanOf(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
         when(deploymentOrchestrator.requestDeployment(any(), any(), any()))
                 .thenReturn(DeploymentResult.pending("{}"));
         when(notifier.awaitResult(eq(RUN_ID), anyLong())).thenReturn(null);
@@ -130,27 +132,30 @@ class CveImpactServiceTest {
         PrWorkflowContext context = new PrWorkflowContext(bot, payload, RUN_ID, (n, l) -> { }, () -> false);
         return new CveImpactService.Request(context, "cve-scan",
                 GlobSet.of(Globs.splitList(CveImpactWorkflow.DEFAULT_SKIP_PATH_PATTERNS)),
-                VulnerabilitySeverity.LOW, commentWhenUnaffected);
+                VulnerabilitySeverity.LOW, commentWhenUnaffected, 25, 12);
     }
 
-    private static SecurityScan scan(long id, ScanRole role, String sha) {
+    private static SecurityScan scan(long id, String sha) {
         SecurityScan scan = new SecurityScan();
         scan.setId(id);
-        scan.setRole(role);
-        scan.setExpectedCommitSha(sha);
+        scan.setBranch("feature/x");
+        scan.setCommitSha(sha);
+        scan.setFindingCount(67);
         return scan;
     }
 
-    private void storeComparison(List<CveImpactRow> rows) {
-        when(recorder.occurrences(anyLong())).thenReturn(List.of());
-        when(recorder.record(any(), any(), any())).thenReturn(new CveImpactRecorder.StoredOutput(500L, "O77"));
-        when(recorder.load(500L, 1L, 2L)).thenReturn(new CveImpactReport("O77", 5L, null, null, rows, null));
+    private void storeOutput(long scanId, List<CveImpactRow> rows) {
+        when(recorder.findings(anyLong())).thenReturn(List.of());
+        when(recorder.record(any(), any(), any(), anyString()))
+                .thenReturn(new CveImpactRecorder.StoredOutput(500L, "O77", NO_CANDIDATES));
+        when(recorder.load(500L, scanId)).thenReturn(new CveImpactReport("O77", 5L, null,
+                Map.of(VulnerabilitySeverity.HIGH, 67), rows, null));
     }
 
-    private static CveImpactRow introducedRow() {
-        return new CveImpactRow("O77-V1", ImpactClassification.INTRODUCED_BY_DEPENDENCY, ImpactDecider.COMPARISON,
+    private static CveImpactRow affectedRow() {
+        return new CveImpactRow("O77-V1", ImpactClassification.AFFECTED_BY_CHANGE, ImpactDecider.AI,
                 "CVE-2021-23337", List.of(), "Command injection", VulnerabilitySeverity.HIGH, null, "lodash",
-                "package-lock.json", null, "4.17.20", List.of("4.17.21"), "new");
+                "package-lock.json", "4.17.20", List.of("4.17.21"), "new template call", List.of());
     }
 
     @Test
@@ -165,45 +170,89 @@ class CveImpactServiceTest {
     }
 
     @Test
-    void bothReportsArriveThenTheResultIsStoredAndPostedWithoutAnyAiRequest() throws Exception {
-        when(recorder.scansOfRun(RUN_ID)).thenReturn(List.of(),
-                List.of(scan(1L, ScanRole.BASE, "base1234567"), scan(2L, ScanRole.HEAD, "head1234567")));
-        storeComparison(List.of(introducedRow()));
+    void theReportArrivesThenTheResultIsStoredAndPosted() throws Exception {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of(affectedRow()));
 
         CveImpactService.Result result = service.run(request(false));
 
         assertThat(result.status()).isEqualTo(CveImpactService.Result.Status.SUCCESS);
-        assertThat(result.summary()).startsWith("O77");
+        assertThat(result.summary()).startsWith("O77: 67 finding(s)");
         ArgumentCaptor<DeploymentRevisions> revisions = ArgumentCaptor.forClass(DeploymentRevisions.class);
         verify(deploymentOrchestrator).requestDeployment(any(), eq(target), revisions.capture());
-        assertThat(revisions.getValue())
-                .isEqualTo(new DeploymentRevisions("feature/x", "head1234567", "main", "base1234567", "main"));
+        assertThat(revisions.getValue()).isEqualTo(new DeploymentRevisions("feature/x", "head1234567", "main"));
         verify(runService).resumeFromDeploy(RUN_ID, null);
         ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
         verify(client, times(1)).postPullRequestComment(eq("acme"), eq("web"), eq(5L), comment.capture());
-        assertThat(comment.getValue()).contains("Introduced by this PR (1)", "O77-V1", "CVE-2021-23337");
+        assertThat(comment.getValue()).contains("Affected by this change (1)", "O77-V1", "CVE-2021-23337",
+                "Vulnerabilities in this commit: **67**");
         assertThat(comment.getValue()).doesNotContain("workflow-report");
     }
 
     @Test
-    void storedScansOfTheSameCommitsAreReusedWithoutDispatch() {
-        when(recorder.latestScanOf(3L, "acme", "web", ScanRole.BASE, "base1234567"))
-                .thenReturn(Optional.of(scan(1L, ScanRole.BASE, "base1234567")));
-        when(recorder.latestScanOf(3L, "acme", "web", ScanRole.HEAD, "head1234567"))
-                .thenReturn(Optional.of(scan(2L, ScanRole.HEAD, "head1234567")));
-        storeComparison(List.of());
+    void theAssessmentRunsBetweenStoringAndRenderingWithThePullRequestsDiff() {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of(affectedRow()));
+
+        service.run(request(false));
+
+        var order = inOrder(recorder, assessment);
+        order.verify(recorder).findings(1L);
+        order.verify(recorder).record(any(), eq(1L), any(), argThat(reason -> reason.contains("at most 25")));
+        order.verify(assessment).assess(argThat(r -> r.outputId() == 500L && DIFF_CODE.equals(r.diff())
+                && "base1234567".equals(r.baseSha()) && "feature/x".equals(r.headRef())
+                && r.selection() == NO_CANDIDATES && r.maxToolRounds() == 12));
+        order.verify(recorder).load(500L, 1L);
+    }
+
+    @Test
+    void aFailingAssessmentDoesNotFailTheRun() {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of(affectedRow()));
+        when(assessment.assess(any())).thenThrow(new IllegalStateException("checkout broke"));
 
         CveImpactService.Result result = service.run(request(false));
 
         assertThat(result.status()).isEqualTo(CveImpactService.Result.Status.SUCCESS);
-        verify(deploymentOrchestrator, never()).requestDeployment(any(), any(), any());
-        // Nothing changed and commentWhenUnaffected is off: no comment.
+        verify(client, times(1)).postPullRequestComment(eq("acme"), eq("web"), eq(5L), anyString());
+    }
+
+    /**
+     * The scanner's vulnerability database changes daily: a commit scanned by an earlier run is
+     * scanned again, so the assessment works on the current list.
+     */
+    @Test
+    void everyRunDispatchesANewScanAlsoForACommitScannedBefore() {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")),
+                Optional.empty(), Optional.of(scan(2L, "head1234567")));
+        storeOutput(1L, List.of());
+        when(recorder.load(500L, 2L)).thenReturn(new CveImpactReport("O78", 5L, null, Map.of(), List.of(), null));
+
+        service.run(request(false));
+        service.run(request(false));
+
+        verify(deploymentOrchestrator, times(2)).requestDeployment(any(), eq(target), any());
+        verify(recorder).load(500L, 1L);
+        verify(recorder).load(500L, 2L);
+        // No verdict needs attention and commentWhenUnaffected is off: no comment.
         verify(client, never()).postPullRequestComment(anyString(), anyString(), anyLong(), anyString());
     }
 
     @Test
+    void commentWhenUnaffectedPostsTheAbsoluteFigures() {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of());
+
+        service.run(request(true));
+
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(client).postPullRequestComment(eq("acme"), eq("web"), eq(5L), comment.capture());
+        assertThat(comment.getValue()).contains("Vulnerabilities in this commit: **67** findings (high 67)");
+    }
+
+    @Test
     void aCiFailureEndsTheRunWithOneComment() throws Exception {
-        when(recorder.scansOfRun(RUN_ID)).thenReturn(List.of());
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty());
         when(notifier.awaitResult(eq(RUN_ID), anyLong())).thenReturn(
                 new DeploymentCallbackNotifier.CallbackResult(DeploymentStatus.FAILED, null, "trivy exited 1"));
 
@@ -213,12 +262,12 @@ class CveImpactServiceTest {
         ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
         verify(client, times(1)).postPullRequestComment(eq("acme"), eq("web"), eq(5L), comment.capture());
         assertThat(comment.getValue()).contains("trivy exited 1");
-        verify(recorder, never()).record(any(), any(), any());
+        verify(recorder, never()).record(any(), any(), any(), anyString());
     }
 
     @Test
     void aFailureReportedThroughTheStatusCallbackEndsTheRun() {
-        when(recorder.scansOfRun(RUN_ID)).thenReturn(List.of());
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty());
         run.setStatus(PrWorkflowRunStatus.FAILED);
         run.setSummary("Deployment callback reported FAILED: scan failed");
 
@@ -231,31 +280,31 @@ class CveImpactServiceTest {
     @Test
     void aTimeoutEndsTheRunWithTheTimeoutInTheComment() {
         target.setTimeoutSeconds(1);
-        when(recorder.scansOfRun(RUN_ID)).thenReturn(List.of(scan(1L, ScanRole.BASE, "base1234567")));
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty());
 
         CveImpactService.Result result = service.run(request(false));
 
         assertThat(result.status()).isEqualTo(CveImpactService.Result.Status.FAILED);
         ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
         verify(client).postPullRequestComment(eq("acme"), eq("web"), eq(5L), comment.capture());
-        assertThat(comment.getValue()).contains("timed out after 1s", "received: base");
+        assertThat(comment.getValue()).contains("timed out after 1s");
     }
 
     @Test
-    void aCiRunThatFinishesWithoutBothReportsFails() throws Exception {
-        when(recorder.scansOfRun(RUN_ID)).thenReturn(List.of(scan(1L, ScanRole.BASE, "base1234567")));
+    void aCiRunThatFinishesWithoutTheReportFails() throws Exception {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty());
         when(notifier.awaitResult(eq(RUN_ID), anyLong())).thenReturn(
                 new DeploymentCallbackNotifier.CallbackResult(DeploymentStatus.READY, null, null));
 
         CveImpactService.Result result = service.run(request(false));
 
         assertThat(result.status()).isEqualTo(CveImpactService.Result.Status.FAILED);
-        assertThat(result.summary()).contains("without uploading the head report");
+        assertThat(result.summary()).contains("without uploading a report");
     }
 
     @Test
     void aSupersededRunStopsWaiting() {
-        when(recorder.scansOfRun(RUN_ID)).thenReturn(List.of());
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty());
         run.setStatus(PrWorkflowRunStatus.CANCELLED);
 
         assertThatThrownBy(() -> service.run(request(false))).isInstanceOf(WorkflowCancelledException.class);
@@ -281,30 +330,5 @@ class CveImpactServiceTest {
         assertThat(result.status()).isEqualTo(CveImpactService.Result.Status.SKIPPED);
         verify(client, times(1)).postPullRequestComment(eq("acme"), eq("web"), eq(5L), anyString());
         verify(deploymentOrchestrator, never()).requestDeployment(any(), any(), any());
-    }
-
-    @Test
-    void fixedFindingsLookAtTheManifestAtTheHeadCommit() {
-        when(recorder.latestScanOf(3L, "acme", "web", ScanRole.BASE, "base1234567"))
-                .thenReturn(Optional.of(scan(1L, ScanRole.BASE, "base1234567")));
-        when(recorder.latestScanOf(3L, "acme", "web", ScanRole.HEAD, "head1234567"))
-                .thenReturn(Optional.of(scan(2L, ScanRole.HEAD, "head1234567")));
-        when(recorder.occurrences(1L)).thenReturn(List.of(
-                new OccurrenceView(10L, 1L, Set.of("CVE-2021-23337"), "lodash", "lodash", "package-lock.json",
-                        "4.17.20", VulnerabilitySeverity.HIGH),
-                new OccurrenceView(11L, 2L, Set.of("CVE-2022-1471"), "org.yaml:snakeyaml", "snakeyaml", "pom.xml",
-                        "1.33", VulnerabilitySeverity.HIGH)));
-        when(recorder.occurrences(2L)).thenReturn(List.of());
-        when(client.getFileContent("acme", "web", "package-lock.json", "head1234567"))
-                .thenReturn("{\"node_modules/lodash\":{\"version\":\"4.17.21\"}}");
-        when(client.getFileContent("acme", "web", "pom.xml", "head1234567")).thenReturn("<project/>");
-        when(recorder.record(any(), any(), any())).thenReturn(new CveImpactRecorder.StoredOutput(500L, "O77"));
-        when(recorder.load(500L, 1L, 2L)).thenReturn(new CveImpactReport("O77", 5L, null, null, List.of(), null));
-
-        service.run(request(false));
-
-        verify(recorder).record(any(), argThat(drafts -> drafts.stream().map(ImpactDraft::classification).toList()
-                        .equals(List.of(ImpactClassification.FIXED_BY_UPGRADE, ImpactClassification.FIXED_BY_REMOVAL))),
-                eq(List.of(1L, 2L)));
     }
 }

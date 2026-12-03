@@ -67,7 +67,7 @@ public record ScanFinding(
         return ids;
     }
 
-    /** The comparison key of the package: see {@link #packageKey(String, String, String)}. */
+    /** The identity key of the package: see {@link #packageKey(String, String, String)}. */
     public String packageKey() {
         return packageKey(ecosystem, packageNamespace, packageName);
     }

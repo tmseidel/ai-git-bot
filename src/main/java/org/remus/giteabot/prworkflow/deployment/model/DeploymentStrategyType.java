@@ -25,8 +25,8 @@ public enum DeploymentStrategyType {
     MCP("MCP"),
 
     /**
-     * Provider-native CI job that scans the PR's base and head commits for known vulnerabilities and
-     * uploads both reports to the bot ({@code cve-impact} workflow, #619).
+     * Provider-native CI job that scans the PR's head commit for known vulnerabilities and uploads
+     * the report to the bot ({@code cve-impact} workflow, #619).
      */
     CI_ACTION_CVE_REPORT("CI_ACTION_CVE_REPORT");
 

@@ -14,26 +14,26 @@ import jakarta.persistence.UniqueConstraint;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.remus.giteabot.security.model.ReportFormat;
-import org.remus.giteabot.security.model.ScanRole;
 import org.remus.giteabot.security.model.ScanStatus;
 
 import java.time.Instant;
 
 /**
- * One uploaded scan report: the scanner, the commit it covers and its findings count. The findings
- * themselves are {@link VulnerabilityOccurrence} rows. Scope columns are plain ids like on
- * {@code workflow_outputs}.
+ * One uploaded scan report: the scanner, the pull request head commit and branch it covers, and its
+ * findings count. The findings themselves are {@link VulnerabilityOccurrence} rows. Scope columns
+ * are plain ids like on {@code workflow_outputs}. A commit's figures are those of its latest scan:
+ * the scanner's database grows, so a later scan of the same commit can find more.
  */
 @Data
 @NoArgsConstructor
 @Entity
 @Table(name = "security_scans",
-        uniqueConstraints = @UniqueConstraint(name = "uk_security_scans_run_role",
-                columnNames = {"pr_workflow_run_id", "role"}),
+        uniqueConstraints = @UniqueConstraint(name = "uk_security_scans_run",
+                columnNames = {"pr_workflow_run_id"}),
         indexes = {
                 @Index(name = "idx_security_scans_received", columnList = "received_at"),
-                @Index(name = "idx_security_scans_commit",
-                        columnList = "git_integration_id, repo_owner, repo_name, expected_commit_sha")
+                @Index(name = "idx_security_scans_branch",
+                        columnList = "git_integration_id, repo_owner, repo_name, branch")
         })
 public class SecurityScan {
 
@@ -62,16 +62,17 @@ public class SecurityScan {
     @Column(name = "pr_workflow_run_id")
     private Long prWorkflowRunId;
 
-    /** The output (PR comment) whose comparison used this scan; set once the comparison ran. */
+    /** The output (PR comment) rendered from this scan; set once the assessment ran. */
     @Column(name = "workflow_output_id")
     private Long workflowOutputId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 8)
-    private ScanRole role;
+    /** The scanned branch: the pull request's head branch (grouping key of the statistics). */
+    @Column(length = 255)
+    private String branch;
 
-    @Column(name = "expected_commit_sha", length = 64)
-    private String expectedCommitSha;
+    /** The scanned commit: the pull request's head commit pinned by the run. */
+    @Column(name = "commit_sha", length = 64)
+    private String commitSha;
 
     @Column(name = "reported_commit_sha", length = 64)
     private String reportedCommitSha;

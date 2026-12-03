@@ -10,8 +10,8 @@ package org.remus.giteabot.security.model;
  * @param providerRepositoryId provider repository id; may be {@code null}
  * @param prNumber             pull request; may be {@code null} for scans outside a pull request
  * @param prWorkflowRunId      the workflow run the report was uploaded for
- * @param role                 base or head
- * @param expectedCommitSha    the commit the run pinned for this role
+ * @param branch               the scanned branch (the pull request's head branch); may be {@code null}
+ * @param commitSha            the commit the run pinned for the scan
  * @param reportDigest         SHA-256 of the uploaded bytes
  */
 public record ScanImportRequest(
@@ -22,7 +22,7 @@ public record ScanImportRequest(
         String providerRepositoryId,
         Long prNumber,
         Long prWorkflowRunId,
-        ScanRole role,
-        String expectedCommitSha,
+        String branch,
+        String commitSha,
         String reportDigest) {
 }

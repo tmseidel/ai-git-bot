@@ -12,6 +12,7 @@ import org.remus.giteabot.security.model.ScanImportResult;
 import org.remus.giteabot.security.model.ScanStatus;
 import org.remus.giteabot.security.model.VulnerabilitySeverity;
 import org.remus.giteabot.security.report.ReportText;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -39,7 +40,7 @@ import java.util.Set;
  * known, its other IDs become aliases. Severity and CVSS score keep the highest value any scan
  * reported.</p>
  *
- * <p>Idempotent per run and role: the same report (same digest) again is a
+ * <p>Idempotent per run: the same report (same digest) again is a
  * {@link ScanImportResult.Outcome#DUPLICATE}, a different one a
  * {@link ScanImportResult.Outcome#CONFLICT}; neither writes anything.</p>
  */
@@ -56,13 +57,13 @@ public class SecurityScanImportService {
     private final VulnerabilityRepository vulnerabilityRepository;
     private final VulnerabilityOccurrenceRepository occurrenceRepository;
 
-    /** The scan already stored for this run and role, compared by digest; empty when there is none. */
+    /** The scan already stored for this run, compared by digest; empty when there is none. */
     @Transactional(readOnly = true)
     public Optional<ScanImportResult> existing(ScanImportRequest request) {
         if (request.prWorkflowRunId() == null) {
             return Optional.empty();
         }
-        return scanRepository.findByPrWorkflowRunIdAndRole(request.prWorkflowRunId(), request.role())
+        return scanRepository.findByPrWorkflowRunId(request.prWorkflowRunId())
                 .map(scan -> scan.getReportDigest().equals(request.reportDigest())
                         ? new ScanImportResult(ScanImportResult.Outcome.DUPLICATE, scan.getId(), scan.getFindingCount())
                         : new ScanImportResult(ScanImportResult.Outcome.CONFLICT, null, 0));
@@ -83,10 +84,10 @@ public class SecurityScanImportService {
         scan.setProviderRepositoryId(request.providerRepositoryId());
         scan.setPrNumber(request.prNumber());
         scan.setPrWorkflowRunId(request.prWorkflowRunId());
-        scan.setRole(request.role());
-        scan.setExpectedCommitSha(request.expectedCommitSha());
+        scan.setBranch(TextSupport.truncate(request.branch(), 255));
+        scan.setCommitSha(request.commitSha());
         scan.setReportedCommitSha(report.reportedCommitSha());
-        scan.setCommitMatches(commitMatches(request.expectedCommitSha(), report.reportedCommitSha()));
+        scan.setCommitMatches(commitMatches(request.commitSha(), report.reportedCommitSha()));
         scan.setToolName(report.toolName());
         scan.setToolVersion(report.toolVersion());
         scan.setReportFormat(report.format());
@@ -125,8 +126,8 @@ public class SecurityScanImportService {
         }
         scan.setFindingCount(count);
         scanRepository.save(scan);
-        log.info("Imported {} scan for run id={} ({} {}): {} finding(s), {} skipped{}",
-                request.role(), request.prWorkflowRunId(), report.format(), report.toolName(), count,
+        log.info("Imported scan of {}@{} for run id={} ({} {}): {} finding(s), {} skipped{}",
+                request.branch(), request.commitSha(), request.prWorkflowRunId(), report.format(), report.toolName(), count,
                 report.skippedCount(), report.truncated() ? ", PARTIAL" : "");
         return new ScanImportResult(ScanImportResult.Outcome.CREATED, scan.getId(), count);
     }

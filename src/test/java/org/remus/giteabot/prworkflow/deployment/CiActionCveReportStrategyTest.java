@@ -29,7 +29,7 @@ class CiActionCveReportStrategyTest {
 
     private static final String CONFIG = """
             {"workflowRef":"cve-scan.yml","pollIntervalSeconds":15,
-             "inputs":{"base_sha":"{baseSha}","head_sha":"{headSha}","head_ref":"{headRef}","pr_number":"{prNumber}",
+             "inputs":{"head_sha":"{headSha}","head_ref":"{headRef}","pr_number":"{prNumber}",
                        "report_url":"{reportUploadUrl}","status_url":"{callbackUrl}"}}
             """;
 
@@ -50,7 +50,7 @@ class CiActionCveReportStrategyTest {
         run.setCallbackSecret("cbsecret");
         run.setStartedAt(Instant.now());
         return new DeploymentRequest(run, target, "acme", "web", 5L, "headsha1", "feature/x",
-                "https://bot/api/workflow-callback/42/cbsecret", "basesha1", "main", "develop",
+                "https://bot/api/workflow-callback/42/cbsecret", "develop",
                 "https://bot/api/workflow-report/42/cbsecret");
     }
 
@@ -61,7 +61,7 @@ class CiActionCveReportStrategyTest {
     }
 
     @Test
-    void dispatchesFromTheDefaultBranchWithPinnedCommitsAndUrls() {
+    void dispatchesFromTheDefaultBranchWithThePinnedCommitAndUrls() {
         Bot bot = new Bot();
         bot.setName("bot");
         GitIntegration integration = new GitIntegration();
@@ -80,17 +80,16 @@ class CiActionCveReportStrategyTest {
         WorkflowDispatchRequest dispatched = captor.getValue();
         assertThat(dispatched.gitRef()).isEqualTo("refs/heads/develop");
         assertThat(dispatched.inputs())
-                .containsEntry("base_sha", "basesha1")
                 .containsEntry("head_sha", "headsha1")
                 .containsEntry("head_ref", "feature/x")
                 .containsEntry("pr_number", "5")
                 .containsEntry("report_url", "https://bot/api/workflow-report/42/cbsecret")
                 .containsEntry("status_url", "https://bot/api/workflow-callback/42/cbsecret");
 
-        // The poller understands the handle, and the upload endpoint finds the pinned commits.
+        // The poller understands the handle, and the upload endpoint finds the pinned commit.
         assertThat(CiActionTriggerStrategy.parseHandle(result.handleJson())).isPresent();
-        assertThat(CiActionCveReportStrategy.pinnedCommits(result.handleJson()))
-                .contains(new CiActionCveReportStrategy.PinnedCommits("basesha1", "headsha1"));
+        assertThat(CiActionCveReportStrategy.pinnedCommit(result.handleJson()))
+                .contains(new CiActionCveReportStrategy.PinnedCommit("headsha1", "feature/x"));
         assertThat(result.handleJson()).doesNotContain("cbsecret");
     }
 
@@ -137,9 +136,9 @@ class CiActionCveReportStrategyTest {
     }
 
     @Test
-    void pinnedCommitsIgnoreOtherHandles() {
-        assertThat(CiActionCveReportStrategy.pinnedCommits("{\"strategy\":\"CI_ACTION\"}")).isEmpty();
-        assertThat(CiActionCveReportStrategy.pinnedCommits(null)).isEmpty();
-        assertThat(CiActionCveReportStrategy.pinnedCommits("garbage")).isEmpty();
+    void pinnedCommitIgnoresOtherHandles() {
+        assertThat(CiActionCveReportStrategy.pinnedCommit("{\"strategy\":\"CI_ACTION\"}")).isEmpty();
+        assertThat(CiActionCveReportStrategy.pinnedCommit(null)).isEmpty();
+        assertThat(CiActionCveReportStrategy.pinnedCommit("garbage")).isEmpty();
     }
 }

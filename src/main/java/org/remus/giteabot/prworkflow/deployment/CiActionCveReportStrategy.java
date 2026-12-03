@@ -16,24 +16,22 @@ import java.util.Optional;
 
 /**
  * {@code CI_ACTION_CVE_REPORT}: dispatches a provider-native CI job that scans the pull request's
- * base and head commits for known vulnerabilities and uploads one report per commit to
- * {@code POST /api/workflow-report/{runId}/{secret}?role=base|head} (#619).
+ * head commit for known vulnerabilities and uploads the report to
+ * {@code POST /api/workflow-report/{runId}/{secret}} (#619).
  *
  * <p>Configured like {@code CI_ACTION} (same {@code workflowRef}, {@code refTemplate},
  * {@code pollIntervalSeconds} and {@code inputs}), with two differences:</p>
  * <ul>
  *     <li>{@code refTemplate} defaults to {@code refs/heads/{defaultBranch}}: the job definition
  *     comes from trusted code, not from the pull request, which could otherwise rewrite the job
- *     and read the upload secret. The job checks out {@code {baseSha}} and {@code {headSha}}
- *     itself.</li>
+ *     and read the upload secret. The job checks out {@code {headSha}} itself.</li>
  *     <li>The inputs must hand {@code {reportUploadUrl}} to the job.</li>
  * </ul>
  *
  * <p>The dispatch is shared with {@link CiActionTriggerStrategy} through
- * {@link CiWorkflowDispatcher}; the handle additionally records the pinned commits, which the
- * upload endpoint compares with the commit a report names. {@link #awaitsCallback()} is
- * {@code false}: the {@code cve-impact} workflow waits for both reports itself, re-checking the
- * stored scans, because one report alone is not a result. {@link CiActionPoller} still watches the
+ * {@link CiWorkflowDispatcher}; the handle additionally records the pinned commit and branch, which
+ * the upload endpoint stores with the scan. {@link #awaitsCallback()} is {@code false}: the
+ * {@code cve-impact} workflow waits for the report itself, re-checking the stored scan. {@link CiActionPoller} still watches the
  * CI run and reports a failed job.</p>
  */
 @Component
@@ -43,8 +41,8 @@ public class CiActionCveReportStrategy implements DeploymentStrategy {
     public static final String DEFAULT_REF_TEMPLATE = "refs/heads/{defaultBranch}";
     public static final int DEFAULT_TIMEOUT_SECONDS = 900;
 
-    public static final String HANDLE_BASE_SHA = "baseSha";
     public static final String HANDLE_HEAD_SHA = "headSha";
+    public static final String HANDLE_HEAD_REF = "headRef";
 
     /** Placeholders that make the CI job definition come from the pull request's own branch. */
     private static final List<String> PR_CONTROLLED_REF_MARKERS = List.of(
@@ -63,17 +61,17 @@ public class CiActionCveReportStrategy implements DeploymentStrategy {
     public DeploymentResult trigger(DeploymentRequest request) {
         return dispatcher.dispatch(request, DeploymentStrategyType.CI_ACTION_CVE_REPORT, DEFAULT_REF_TEMPLATE,
                 handle -> {
-                    handle.put(HANDLE_BASE_SHA, request.baseSha());
                     handle.put(HANDLE_HEAD_SHA, request.sha());
+                    handle.put(HANDLE_HEAD_REF, request.branch());
                 });
     }
 
-    /** The commits a run's CVE scan was dispatched for, read from its deployment handle. */
-    public record PinnedCommits(String baseSha, String headSha) {
+    /** The commit and branch a run's CVE scan was dispatched for, read from its deployment handle. */
+    public record PinnedCommit(String headSha, String headRef) {
     }
 
-    /** The pinned commits of a {@code CI_ACTION_CVE_REPORT} handle; empty for any other handle. */
-    public static Optional<PinnedCommits> pinnedCommits(String handleJson) {
+    /** The pinned commit of a {@code CI_ACTION_CVE_REPORT} handle; empty for any other handle. */
+    public static Optional<PinnedCommit> pinnedCommit(String handleJson) {
         if (handleJson == null || handleJson.isBlank()) {
             return Optional.empty();
         }
@@ -83,8 +81,8 @@ public class CiActionCveReportStrategy implements DeploymentStrategy {
                     JsonNodes.textOrNull(node, CiActionTriggerStrategy.HANDLE_STRATEGY))) {
                 return Optional.empty();
             }
-            return Optional.of(new PinnedCommits(JsonNodes.strippedTextOrNull(node, HANDLE_BASE_SHA),
-                    JsonNodes.strippedTextOrNull(node, HANDLE_HEAD_SHA)));
+            return Optional.of(new PinnedCommit(JsonNodes.strippedTextOrNull(node, HANDLE_HEAD_SHA),
+                    JsonNodes.strippedTextOrNull(node, HANDLE_HEAD_REF)));
         } catch (Exception e) {
             return Optional.empty();
         }

@@ -24,18 +24,23 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * {@link PrWorkflow} {@code cve-impact} (#619): answers for every pull request whether it fixes a
- * known vulnerability and whether it makes the software affected by one.
+ * {@link PrWorkflow} {@code cve-impact} (#619): answers for every pull request whether its code change
+ * makes the software affected by a currently known vulnerability, or mitigates one.
  *
  * <p>The bot does not scan. A {@code CI_ACTION_CVE_REPORT} deployment target — chosen in this
  * workflow's parameters, so it runs next to workflows using the bot's own target — dispatches a CI
- * job that scans the PR's base and head commits and uploads both reports to
+ * job that scans the PR's head commit on every change and uploads the report to
  * {@code /api/workflow-report/{runId}/{secret}}. Versions, IDs and severities always come from the
- * scanner; the base/head comparison is deterministic and stored as structured data before the PR
- * comment is rendered from it.</p>
+ * scanner and are stored as structured data, per commit and branch.</p>
+ *
+ * <p>The AI step ({@link CveImpactAssessment}) runs on every pull request: for the findings whose
+ * ecosystem's source or manifest files the PR changes, it judges whether the change alters the
+ * exposure. There is no switch for it — the relation of changed code to the current vulnerability
+ * list always needs checking.</p>
  *
  * <p>Category {@link PrWorkflowCategory#SECURITY}: opt-in per workflow configuration. The run waits
- * for CI without holding the bot's AI concurrency slot ({@link #holdsAiPermitForWholeRun()}).</p>
+ * for CI without holding the bot's AI concurrency slot ({@link #holdsAiPermitForWholeRun()}); the
+ * assessment takes the slot only for its agent call.</p>
  */
 @Slf4j
 @Component
@@ -46,6 +51,10 @@ public class CveImpactWorkflow implements PrWorkflow {
     static final String DEFAULT_SKIP_PATH_PATTERNS = "**/*.md, doc/**, docs/**, **/*.txt";
     static final VulnerabilitySeverity DEFAULT_MIN_SEVERITY = VulnerabilitySeverity.LOW;
     static final long DEFAULT_MAX_REPORT_BYTES = CveReportIntakeService.DEFAULT_MAX_REPORT_BYTES;
+    static final int DEFAULT_MAX_AI_FINDINGS = 25;
+    static final int ABSOLUTE_MAX_AI_FINDINGS = 100;
+    static final int DEFAULT_MAX_TOOL_ROUNDS = 12;
+    static final int ABSOLUTE_MAX_TOOL_ROUNDS = 30;
 
     private final CveImpactServiceFactory serviceFactory;
     private final WorkflowSelectionService selectionService;
@@ -71,9 +80,10 @@ public class CveImpactWorkflow implements PrWorkflow {
 
     @Override
     public String description() {
-        return "Lets the repository's CI scan the pull request's base and head commits for known vulnerabilities "
-                + "(Trivy, Grype, osv-scanner, ...), compares both scans and reports which vulnerabilities the pull "
-                + "request fixes, introduces or leaves affected. Needs a CI_ACTION_CVE_REPORT deployment target.";
+        return "Lets the repository's CI scan the pull request's head commit for known vulnerabilities on every "
+                + "change (Trivy, Grype, osv-scanner, ...) and lets the AI judge whether the changed code or "
+                + "manifests make the software affected by a vulnerability of the current list, or mitigate one. "
+                + "Needs a CI_ACTION_CVE_REPORT deployment target.";
     }
 
     @Override
@@ -81,7 +91,7 @@ public class CveImpactWorkflow implements PrWorkflow {
         return PrWorkflowCategory.SECURITY;
     }
 
-    /** The run mostly waits for CI and makes no AI request in this release. */
+    /** The run mostly waits for CI; the assessment takes the slot itself, only around the agent. */
     @Override
     public boolean holdsAiPermitForWholeRun() {
         return false;
@@ -92,8 +102,8 @@ public class CveImpactWorkflow implements PrWorkflow {
         return WorkflowParamsSchema.of(
                 WorkflowParamField.deploymentTarget(CveImpactParam.CVE_REPORT_TARGET,
                         "CVE report target", true,
-                        "The CI_ACTION_CVE_REPORT deployment target whose CI job scans base and head and uploads "
-                                + "the reports. Only targets of that type are listed.",
+                        "The CI_ACTION_CVE_REPORT deployment target whose CI job scans the pull request's head "
+                                + "commit and uploads the report. Only targets of that type are listed.",
                         DeploymentStrategyType.CI_ACTION_CVE_REPORT),
                 new WorkflowParamField(CveImpactParam.SKIP_PATH_PATTERNS,
                         "Skip path patterns",
@@ -105,12 +115,12 @@ public class CveImpactWorkflow implements PrWorkflow {
                         "Minimum listed severity",
                         false,
                         DEFAULT_MIN_SEVERITY.name().toLowerCase(Locale.ROOT),
-                        "Changes below this severity are counted in the comment but not listed.",
+                        "Verdicts below this severity are counted in the comment but not listed.",
                         List.of(
                                 new WorkflowParamField.EnumOption("critical", "Critical", null),
                                 new WorkflowParamField.EnumOption("high", "High", null),
                                 new WorkflowParamField.EnumOption("medium", "Medium", null),
-                                new WorkflowParamField.EnumOption("low", "Low", "List every change (default)."))),
+                                new WorkflowParamField.EnumOption("low", "Low", "List every verdict (default)."))),
                 new WorkflowParamField(CveImpactParam.MAX_REPORT_BYTES,
                         "Max report size (bytes)",
                         WorkflowParamField.ParamType.INTEGER, false,
@@ -122,7 +132,22 @@ public class CveImpactWorkflow implements PrWorkflow {
                         "Comment when unaffected",
                         WorkflowParamField.ParamType.BOOLEAN, false,
                         "false",
-                        "Also post a comment when the pull request changes no vulnerability.")
+                        "Also post a comment when no finding is affected or mitigated by the change and none "
+                                + "needs review."),
+                new WorkflowParamField(CveImpactParam.MAX_AI_FINDINGS,
+                        "Max AI findings",
+                        WorkflowParamField.ParamType.INTEGER, false,
+                        String.valueOf(DEFAULT_MAX_AI_FINDINGS),
+                        "Upper bound on the findings the AI assesses per run (1-" + ABSOLUTE_MAX_AI_FINDINGS
+                                + "), highest severity first. Further candidates are listed as not analysed.",
+                        1L, (long) ABSOLUTE_MAX_AI_FINDINGS),
+                new WorkflowParamField(CveImpactParam.MAX_TOOL_ROUNDS,
+                        "Max tool rounds",
+                        WorkflowParamField.ParamType.INTEGER, false,
+                        String.valueOf(DEFAULT_MAX_TOOL_ROUNDS),
+                        "Upper bound on the explore/verdict rounds of the AI agent (1-"
+                                + ABSOLUTE_MAX_TOOL_ROUNDS + ").",
+                        1L, (long) ABSOLUTE_MAX_TOOL_ROUNDS)
         );
     }
 
@@ -151,10 +176,14 @@ public class CveImpactWorkflow implements PrWorkflow {
                 problem -> log.warn("cve-impact: ignoring skip path pattern. {}", problem));
         VulnerabilitySeverity minSeverity = severityParam(params, DEFAULT_MIN_SEVERITY);
         boolean commentWhenUnaffected = Boolean.TRUE.equals(params.get(CveImpactParam.COMMENT_WHEN_UNAFFECTED.key()));
+        int maxAiFindings = Math.clamp(CveImpactParam.MAX_AI_FINDINGS.readInt(params, DEFAULT_MAX_AI_FINDINGS),
+                1, ABSOLUTE_MAX_AI_FINDINGS);
+        int maxToolRounds = Math.clamp(CveImpactParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS),
+                1, ABSOLUTE_MAX_TOOL_ROUNDS);
 
         context.requireActive("before running cve-impact workflow");
         CveImpactService.Result result = serviceFactory.create(bot).run(new CveImpactService.Request(
-                context, targetName, skipGlobs, minSeverity, commentWhenUnaffected));
+                context, targetName, skipGlobs, minSeverity, commentWhenUnaffected, maxAiFindings, maxToolRounds));
         return switch (result.status()) {
             case SUCCESS -> WorkflowResult.success(result.summary());
             case SKIPPED -> WorkflowResult.skipped(result.summary());

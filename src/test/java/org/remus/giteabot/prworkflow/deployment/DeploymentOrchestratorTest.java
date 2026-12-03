@@ -198,8 +198,7 @@ class DeploymentOrchestratorTest {
         when(cveStrategy.awaitsCallback()).thenReturn(false);
 
         DeploymentResult result = orchestrator.requestDeployment(ctx(bot), cveTarget,
-                new DeploymentRevisions(
-                        "feature/x", "head111", "main", "base222", "develop"));
+                new DeploymentRevisions("feature/x", "head111", "develop"));
 
         assertThat(result.status()).isEqualTo(DeploymentStatus.PENDING);
         ArgumentCaptor<DeploymentRequest> captor = ArgumentCaptor.forClass(DeploymentRequest.class);
@@ -207,8 +206,6 @@ class DeploymentOrchestratorTest {
         var request = captor.getValue();
         assertThat(request.target().getId()).isEqualTo(6L);
         assertThat(request.sha()).isEqualTo("head111");
-        assertThat(request.baseSha()).isEqualTo("base222");
-        assertThat(request.baseRef()).isEqualTo("main");
         assertThat(request.defaultBranch()).isEqualTo("develop");
         assertThat(request.reportUploadUrl()).isEqualTo("https://bot.acme.io/api/workflow-report/99/cb");
         verify(strategy, never()).trigger(any());

@@ -18,7 +18,7 @@ import org.remus.giteabot.security.model.ImpactDecider;
 import java.time.Instant;
 
 /**
- * The classification of one vulnerability at one location for one {@code cve-impact} output. Its
+ * The verdict on one vulnerability finding of the head scan for one {@code cve-impact} output. Its
  * public reference is {@code <output reference>-V<ordinal>}, e.g. {@code O1234-V3}. The PR comment
  * is rendered from these rows only.
  */
@@ -45,11 +45,9 @@ public class CveImpactEntry {
     @Column(name = "vulnerability_id", nullable = false)
     private Long vulnerabilityId;
 
-    @Column(name = "base_occurrence_id")
-    private Long baseOccurrenceId;
-
-    @Column(name = "head_occurrence_id")
-    private Long headOccurrenceId;
+    /** The finding of the head scan the verdict is about. */
+    @Column(name = "occurrence_id")
+    private Long occurrenceId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)

@@ -11,12 +11,10 @@ import org.remus.giteabot.prworkflow.deployment.DeploymentCallbackNotifier;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.security.SecurityScanImportService;
-import org.remus.giteabot.security.SecurityScanRepository;
 import org.remus.giteabot.security.model.ParsedScanReport;
 import org.remus.giteabot.security.model.ScanImportRequest;
 import org.remus.giteabot.security.model.ScanImportResult;
 import org.remus.giteabot.security.model.ScanParseOptions;
-import org.remus.giteabot.security.model.ScanRole;
 import org.remus.giteabot.security.report.ScanReportException;
 import org.remus.giteabot.security.report.ScanReportParsers;
 import org.remus.giteabot.util.Digests;
@@ -28,18 +26,15 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Receives the scan reports a {@code cve-impact} CI job uploads ({@link SecurityReportController}):
  * authenticates the upload with the run's callback secret (and the optional HMAC signature),
- * enforces the size limit, parses the report and imports it. Once both roles are stored it wakes
- * the waiting workflow run.
+ * enforces the size limit, parses the report and imports it, then wakes the waiting workflow run.
  *
  * <p>The rules mirror {@code WorkflowCallbackController}: per-run secret compared in constant time,
  * {@code X-AI-Bot-Signature: sha256=<hex>} verified when present, and no change to terminal runs.</p>
@@ -57,7 +52,6 @@ public class CveReportIntakeService {
     private final WorkflowSelectionService selectionService;
     private final ScanReportParsers parsers;
     private final SecurityScanImportService importService;
-    private final SecurityScanRepository scanRepository;
     private final DeploymentCallbackNotifier callbackNotifier;
 
     public CveReportIntakeService(PrWorkflowRunService runService,
@@ -65,14 +59,12 @@ public class CveReportIntakeService {
                                   @Lazy WorkflowSelectionService selectionService,
                                   ScanReportParsers parsers,
                                   SecurityScanImportService importService,
-                                  SecurityScanRepository scanRepository,
                                   DeploymentCallbackNotifier callbackNotifier) {
         this.runService = runService;
         this.botRepository = botRepository;
         this.selectionService = selectionService;
         this.parsers = parsers;
         this.importService = importService;
-        this.scanRepository = scanRepository;
         this.callbackNotifier = callbackNotifier;
     }
 
@@ -104,28 +96,21 @@ public class CveReportIntakeService {
      * Handles one authenticated upload.
      *
      * @param run       the authenticated run
-     * @param roleParam the {@code role} query parameter
      * @param signature the {@code X-AI-Bot-Signature} header; may be {@code null}
      * @param body      the complete body (already bounded by {@link #maxReportBytes})
      * @param basePath  the optional {@code basePath} query parameter
      */
-    public ReportIntakeResult accept(PrWorkflowRun run, String roleParam, String signature, byte[] body,
-                                     String basePath) {
+    public ReportIntakeResult accept(PrWorkflowRun run, String signature, byte[] body, String basePath) {
         if (signature != null && !signature.isBlank() && !verifySignature(signature, body, run.getCallbackSecret())) {
             log.warn("Rejected CVE report for run id={} - signature mismatch", run.getId());
             return ReportIntakeResult.of(ReportIntakeResult.Status.UNAUTHORIZED, "Unauthorized");
-        }
-        Optional<ScanRole> role = ScanRole.parse(roleParam);
-        if (role.isEmpty()) {
-            return ReportIntakeResult.of(ReportIntakeResult.Status.BAD_REQUEST,
-                    "Query parameter 'role' must be 'base' or 'head'");
         }
         if (!CveImpactWorkflow.KEY.equals(run.getWorkflowKey())) {
             return ReportIntakeResult.of(ReportIntakeResult.Status.BAD_REQUEST,
                     "Run " + run.getId() + " is not a cve-impact run");
         }
-        Optional<CiActionCveReportStrategy.PinnedCommits> pinned =
-                CiActionCveReportStrategy.pinnedCommits(run.getDeploymentHandleJson());
+        Optional<CiActionCveReportStrategy.PinnedCommit> pinned =
+                CiActionCveReportStrategy.pinnedCommit(run.getDeploymentHandleJson());
         if (pinned.isEmpty()) {
             return ReportIntakeResult.of(ReportIntakeResult.Status.CONFLICT,
                     "Run " + run.getId() + " has not dispatched a CVE scan");
@@ -134,10 +119,9 @@ public class CveReportIntakeService {
         if (bot == null || bot.getGitIntegration() == null) {
             return ReportIntakeResult.of(ReportIntakeResult.Status.CONFLICT, "The run's bot no longer exists");
         }
-        String expectedSha = role.get() == ScanRole.BASE ? pinned.get().baseSha() : pinned.get().headSha();
         ScanImportRequest request = new ScanImportRequest(bot.getGitIntegration().getId(), bot.getId(),
-                run.getRepoOwner(), run.getRepoName(), null, run.getPrNumber(), run.getId(), role.get(),
-                expectedSha, Digests.sha256Hex(body));
+                run.getRepoOwner(), run.getRepoName(), null, run.getPrNumber(), run.getId(),
+                pinned.get().headRef(), pinned.get().headSha(), Digests.sha256Hex(body));
 
         // A re-sent report is answered from what is stored, even once the run has finished.
         Optional<ScanImportResult> existing = importService.existing(request);
@@ -160,25 +144,19 @@ public class CveReportIntakeService {
         try {
             imported = importService.importReport(request, report);
         } catch (DataIntegrityViolationException e) {
-            // The other role's upload created the same catalogue row (or this role) concurrently:
-            // the retry finds the committed rows.
+            // A concurrent upload created the same catalogue row (or the scan): the retry finds the
+            // committed rows.
             log.debug("Retrying CVE report import for run id={} after a concurrent insert: {}",
                     run.getId(), e.getMessage());
             imported = importService.importReport(request, report);
         }
         ReportIntakeResult result = toResult(imported);
-        if (imported.outcome() == ScanImportResult.Outcome.CREATED && bothRolesReceived(run.getId())) {
+        if (imported.outcome() == ScanImportResult.Outcome.CREATED) {
             boolean delivered = callbackNotifier.notifyResult(run.getId(),
                     new DeploymentCallbackNotifier.CallbackResult(DeploymentStatus.READY, null, null));
-            log.info("Both CVE reports received for run id={} (delivered-to-thread={})", run.getId(), delivered);
+            log.info("CVE report received for run id={} (delivered-to-thread={})", run.getId(), delivered);
         }
         return result;
-    }
-
-    private boolean bothRolesReceived(Long runId) {
-        Set<ScanRole> roles = EnumSet.noneOf(ScanRole.class);
-        scanRepository.findByPrWorkflowRunId(runId).forEach(scan -> roles.add(scan.getRole()));
-        return roles.containsAll(EnumSet.allOf(ScanRole.class));
     }
 
     private static ReportIntakeResult toResult(ScanImportResult imported) {
@@ -188,7 +166,7 @@ public class CveReportIntakeService {
             case DUPLICATE -> new ReportIntakeResult(ReportIntakeResult.Status.ALREADY_RECEIVED, imported.scanId(),
                     imported.findings(), null);
             case CONFLICT -> ReportIntakeResult.of(ReportIntakeResult.Status.CONFLICT,
-                    "A different report was already received for this role");
+                    "A different report was already received for this run");
         };
     }
 

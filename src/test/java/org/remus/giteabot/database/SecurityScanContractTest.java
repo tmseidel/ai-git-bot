@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * The cve-impact tables (#619) on both shipped engines, migrated by the real Flyway chain: one scan
- * per run and role, one catalogue row per primary ID, one occurrence per finding and location, and
+ * per run, one catalogue row per primary ID, one occurrence per finding and location, and
  * deleting a scan removes its occurrences while impact entries keep their row.
  */
 @Isolated("migrates a full fixture; see FlywayDatabaseContractTest")
@@ -25,16 +25,15 @@ class SecurityScanContractTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"h2", "postgresql"})
-    void aRunHasOneScanPerRoleAndTheCatalogueOneRowPerId(String vendor) throws Exception {
+    void aRunHasOneScanAndTheCatalogueOneRowPerId(String vendor) throws Exception {
         try (var database = FlywayDatabase.open(vendor)) {
             database.flyway().migrate();
             var sql = new JdbcTemplate(database.dataSource());
-            insertScan(sql, 1L, "BASE");
-            insertScan(sql, 1L, "HEAD");
-            assertThrows(DataIntegrityViolationException.class, () -> insertScan(sql, 1L, "HEAD"));
-            // Scans outside a run (later default-branch triage) are not limited.
-            insertScan(sql, null, "HEAD");
-            insertScan(sql, null, "HEAD");
+            insertScan(sql, 1L);
+            assertThrows(DataIntegrityViolationException.class, () -> insertScan(sql, 1L));
+            // Scans outside a run are not limited.
+            insertScan(sql, null);
+            insertScan(sql, null);
 
             insertVulnerability(sql, "CVE-2021-23337");
             assertThrows(DataIntegrityViolationException.class, () -> insertVulnerability(sql, "CVE-2021-23337"));
@@ -47,7 +46,7 @@ class SecurityScanContractTest {
         try (var database = FlywayDatabase.open(vendor)) {
             database.flyway().migrate();
             var sql = new JdbcTemplate(database.dataSource());
-            long scan = insertScan(sql, 7L, "BASE");
+            long scan = insertScan(sql, 7L);
             long vulnerability = insertVulnerability(sql, "CVE-2021-44906");
             long occurrence = insertOccurrence(sql, scan, vulnerability, "package-lock.json");
             assertThrows(DataIntegrityViolationException.class,
@@ -56,29 +55,29 @@ class SecurityScanContractTest {
 
             long output = insertOutput(sql);
             sql.update("INSERT INTO cve_impact_entries (workflow_output_id, ordinal, vulnerability_id,"
-                    + " base_occurrence_id, classification, decided_by, created_at) VALUES (?, 1, ?, ?,"
-                    + " 'FIXED_BY_UPGRADE', 'COMPARISON', ?)", output, vulnerability, occurrence, NOW);
+                    + " occurrence_id, classification, decided_by, created_at) VALUES (?, 1, ?, ?,"
+                    + " 'AFFECTED_BY_CHANGE', 'AI', ?)", output, vulnerability, occurrence, NOW);
             assertThrows(DataIntegrityViolationException.class, () -> sql.update(
                     "INSERT INTO cve_impact_entries (workflow_output_id, ordinal, vulnerability_id, classification,"
-                            + " decided_by, created_at) VALUES (?, 1, ?, 'UNCHANGED', 'COMPARISON', ?)",
+                            + " decided_by, created_at) VALUES (?, 1, ?, 'NOT_AFFECTED', 'AI', ?)",
                     output, vulnerability, NOW));
 
             sql.update("DELETE FROM security_scans WHERE id = ?", scan);
 
             assertEquals(0, sql.queryForObject(
                     "SELECT COUNT(*) FROM vulnerability_occurrences WHERE scan_id = ?", Integer.class, scan));
-            assertNull(sql.queryForObject("SELECT base_occurrence_id FROM cve_impact_entries WHERE workflow_output_id = ?",
+            assertNull(sql.queryForObject("SELECT occurrence_id FROM cve_impact_entries WHERE workflow_output_id = ?",
                     Long.class, output));
             assertEquals(1, sql.queryForObject("SELECT COUNT(*) FROM vulnerabilities WHERE id = ?",
                     Integer.class, vulnerability));
         }
     }
 
-    private static long insertScan(JdbcTemplate sql, Long runId, String role) {
+    private static long insertScan(JdbcTemplate sql, Long runId) {
         sql.update("INSERT INTO security_scans (git_integration_id, bot_id, repo_owner, repo_name, pr_number,"
-                + " pr_workflow_run_id, role, expected_commit_sha, report_format, report_digest, status,"
-                + " finding_count, skipped_count, received_at) VALUES (1, 2, 'acme', 'web', 5, ?, ?, 'abc',"
-                + " 'SARIF', 'd', 'COMPLETE', 0, 0, ?)", runId, role, NOW);
+                + " pr_workflow_run_id, branch, commit_sha, report_format, report_digest, status,"
+                + " finding_count, skipped_count, received_at) VALUES (1, 2, 'acme', 'web', 5, ?, 'feature/x',"
+                + " 'abc', 'SARIF', 'd', 'COMPLETE', 0, 0, ?)", runId, NOW);
         return sql.queryForObject("SELECT MAX(id) FROM security_scans", Long.class);
     }
 
