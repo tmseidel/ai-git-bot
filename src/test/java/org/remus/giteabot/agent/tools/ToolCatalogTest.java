@@ -360,7 +360,8 @@ class ToolCatalogTest {
         assertThat(catalog.builtinToolNames(ToolRole.PR_WORKFLOW))
                 .contains("pr-test-write", "pr-test-run", "preview-url", "preview-status",
                         "attach-artifact", "unit-test-write", "doc-write", "doc-delete",
-                        "i18n-write", "i18n-delete")
+                        "i18n-write", "i18n-delete", "cve-impact-candidates", "cve-impact-verdict",
+                        "cve-impact-complete")
                 .doesNotContain("cat", "write-file", "mvn", "get-issue");
 
         assertThat(catalog.builtinToolNames(ToolRole.WRITER))

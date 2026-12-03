@@ -22,7 +22,13 @@ public enum DeploymentStrategyType {
     CI_ACTION("CI_ACTION"),
 
     /** Deployment performed by an MCP server tool (M5). */
-    MCP("MCP");
+    MCP("MCP"),
+
+    /**
+     * Provider-native CI job that scans the PR's head commit for known vulnerabilities and uploads
+     * the report to the bot ({@code cve-impact} workflow, #619).
+     */
+    CI_ACTION_CVE_REPORT("CI_ACTION_CVE_REPORT");
 
     private final String key;
 

@@ -516,6 +516,41 @@ Figures per pull-request author are off by default. An administrator can enable 
 
 Some figures need data that older versions did not record: the author, title and diff size of a reviewed pull request, the link from a review to its workflow run, whether a pull request was merged or closed, and the finding matching above. There is no backfill. Where a figure depends on such data, a note under the tab shows since when it is recorded.
 
+## Security
+
+The Security page (`/security`) shows the known vulnerabilities in the pull-request commits the [cve-impact workflow](PR_WORKFLOWS_CVE_IMPACT.md) had scanned, and how the AI judged each change against them. It only reports; nothing on it changes a scan or a verdict.
+
+The figures are **absolute per commit, grouped by branch**: the workflow scans a pull request's head commit on every change, so a branch is a pull request's head branch, and its figure is that of its latest scanned commit. There is no "introduced" or "fixed" bookkeeping: a later commit simply has more or fewer findings than the one before.
+
+Every tab shares one filter bar: **Bot**, **Repository**, **Branch**, **Pull requests** (open only, or closed too), **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Min. severity**, **Ecosystem** and **Search** (vulnerability ID, alias or package). The filters are part of the page's address and survive paging and tab switches. **Counting rules** opens the rules next to the figures.
+
+### Counting rules
+
+- **Only pull-request head commits are scanned.** Each uploaded report is one scan of one commit.
+- **A commit counts with its latest scan.** A later scan of the same commit can find more, because the scanner's vulnerability database grows; the Commits tab still lists every scan and marks the earlier ones as *rescanned*.
+- **A branch counts with its latest scanned commit in the period.** *vs. previous commit* compares its total with the commit scanned before it.
+- **Open pull requests only, by default.** A branch counts while the pull request of its latest scan is open, and a verdict while its pull request is open. **Closed too** adds merged and closed ones. Whether a pull request was merged or closed comes from the same record as on the [Review quality page](#review-quality); a pull request without one counts as open.
+- **A finding** is one vulnerability in one package at one location. Severity, ecosystem and search filter the findings; a branch without matching findings shows zeros.
+- **Verdicts** are the AI's judgement in each cve-impact run, counted in the period of the run. *Not affected* and candidates over the AI limit are counted, not listed.
+- **Dates are in UTC**; weeks start on Monday.
+
+### Tabs
+
+| Tab | What it shows |
+|---|---|
+| **Overview** | The findings in the branches' latest commits by severity and as distinct vulnerabilities, the commits scanned, and the verdicts of the period (affected, mitigated, needs review). A chart of each branch's findings per scanned commit over time (the eight branches with the most scanned commits); filtered to one branch, the chart shows its commits stacked by severity. The verdicts per week, and the five critical and high vulnerabilities found in the most branches. |
+| **Branches** | One row per repository and head branch: the pull request and its state, the latest scanned commit (✓ when the report named the requested commit), its findings by severity, the change against the commit scanned before, the number of scanned commits and the last scan with its scanner. The branch opens its scans on the Commits tab. |
+| **Commits** | Every uploaded report, newest first: repository, branch, commit, pull request, findings by severity, the run's verdicts (affected / mitigated / needs review), scanner, *partial* when the report exceeded the finding limit, a link to the run on the Workflow runs page, and the reference of the stored output (`O1234`) the PR comment names. |
+| **Vulnerabilities** | Every vulnerability in the branches' latest commits, one row per location: ID and aliases, severity, package and version, the fixed versions, the manifest (linked to the file at the scanned commit where the provider allows it), the branches that have it, and the affected / mitigated verdicts it received. The ID opens its detail page. |
+
+The detail page of a vulnerability (`/security/vulnerabilities/{id}`) shows its catalogue data and references, the branches whose latest commit has it (with how many of their scanned commits had it), every verdict on it with the reasoning and the evidence, and the scans that found it.
+
+<img src="screenshots/security/overview.png" alt="Security — findings in the branches' latest commits, verdicts and findings per branch over time" width="700"/>
+
+<img src="screenshots/security/branches.png" alt="Security — one row per head branch with its latest scanned commit" width="700"/>
+
+<img src="screenshots/security/detail.png" alt="Security — a vulnerability with the branches that have it, the AI verdicts and the scans that found it" width="700"/>
+
 ## Workflow Configurations
 
 Workflow configurations are managed in **System settings → Workflow configurations**. They are named whitelists of PR workflows that run on every pull-request webhook for bots using that configuration.

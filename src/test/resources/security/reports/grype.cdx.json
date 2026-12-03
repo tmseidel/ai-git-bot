@@ -1,0 +1,133 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:9a3f0c8e-0000-4000-8000-000000000002",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-02T10:00:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "author": "anchore",
+          "name": "grype",
+          "version": "0.84.0"
+        }
+      ]
+    },
+    "component": {
+      "bom-ref": "root",
+      "type": "file",
+      "name": "/tmp/head"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "6a5a7b1d9fe2a6d0",
+      "type": "library",
+      "name": "lodash",
+      "version": "4.17.20",
+      "purl": "pkg:npm/lodash@4.17.20",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "javascript-lock-cataloger"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "npm"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/package-lock.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "7b6c8d2e0af3b7e1",
+      "type": "library",
+      "name": "minimist",
+      "version": "1.2.5",
+      "purl": "pkg:npm/minimist@1.2.5",
+      "properties": [
+        {
+          "name": "syft:package:type",
+          "value": "npm"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/package-lock.json"
+        }
+      ]
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "bom-ref": "urn:uuid:1",
+      "id": "GHSA-35jh-r3h4-6jhm",
+      "source": {
+        "name": "github:language:javascript",
+        "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm"
+      },
+      "references": [
+        {
+          "id": "CVE-2021-23337",
+          "source": {
+            "name": "nvd:cpe",
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-23337"
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "score": 7.2,
+          "severity": "high",
+          "method": "CVSSv31",
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H"
+        }
+      ],
+      "description": "Command Injection in lodash",
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "6a5a7b1d9fe2a6d0"
+        }
+      ]
+    },
+    {
+      "bom-ref": "urn:uuid:2",
+      "id": "GHSA-xvch-5gv4-984h",
+      "source": {
+        "name": "github:language:javascript",
+        "url": "https://github.com/advisories/GHSA-xvch-5gv4-984h"
+      },
+      "references": [
+        {
+          "id": "CVE-2021-44906",
+          "source": {
+            "name": "nvd:cpe",
+            "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44906"
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "score": 9.8,
+          "severity": "critical",
+          "method": "CVSSv31"
+        }
+      ],
+      "description": "Prototype Pollution in minimist",
+      "affects": [
+        {
+          "ref": "7b6c8d2e0af3b7e1"
+        }
+      ]
+    }
+  ]
+}

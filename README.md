@@ -12,6 +12,7 @@
 > **The self-hosted AI workflow automation platform for Git repositories.**
 
 - 🔍 Review pull requests
+- 🛡️ Check every pull-request change against known vulnerabilities (CVEs)
 - 🧪 Generate tests
 - ✏️ Improve issues
 - 🧭 Triage and route new issues
@@ -249,6 +250,7 @@ Assign an issue to a bot with the Coding Agent issue workflow and it can create 
 | **[Full-Stack QA](doc/PR_WORKFLOWS_E2E.md)** | PR opened | Playwright suite executed against preview environment |
 | **[README Sync](doc/PR_WORKFLOWS_README_SYNC.md)** | PR opened or command triggered | Documentation updated to match code changes |
 | **[i18n Coverage](doc/PR_WORKFLOWS_I18N_COVERAGE.md)** | PR opened or command triggered | Missing translations drafted across locale files |
+| **[CVE Impact](doc/PR_WORKFLOWS_CVE_IMPACT.md)** | PR opened or updated, or `@bot cve-impact` | CI scans the PR head commit (Trivy, Grype, osv-scanner); the AI judges which vulnerabilities the change makes reachable or mitigates; optional change request; Security dashboard |
 | **[PR Re-Review](doc/PR_WORKFLOWS_REVIEW.md)** | Force-push or review request | Updated analysis |
 | **[Workflow Automation](doc/PR_WORKFLOWS.md)** | Git events | Automated engineering chores |
 | **[Prometheus Metrics](doc/DEPLOYMENT.md#metrics-prometheus)** | Built-in `/actuator/prometheus` endpoint | Operational metrics for reviews, findings, AI usage, errors, and tool calls |
@@ -325,6 +327,21 @@ Automatically review pull requests and provide:
 - Inline comments
 - Suggested improvements
 - Follow-up discussions
+
+---
+
+### 🛡️ CVE Impact
+
+Find out whether a pull request makes your software affected by a known vulnerability (CVE), or fixes one.
+
+On every change of a pull request, the bot:
+
+1. Lets your CI scan the head commit (Trivy, Grype, osv-scanner, …) and imports the report
+2. Has the AI check the changed code against the findings
+3. Posts one comment with the affected and mitigated findings, with evidence
+4. Optionally requests changes, and lifts the request once fixed
+
+The **Security** page shows the figures per branch over time.
 
 ---
 

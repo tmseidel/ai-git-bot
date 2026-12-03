@@ -162,6 +162,7 @@ class WorkflowConfigurationControllerMvcTest {
             case BOOLEAN -> Boolean.toString(tag.equals("alpha"));
             case INTEGER -> tag.equals("alpha") ? "1" : "99";
             case ENUM -> field.allowedValues().isEmpty() ? tag : field.allowedValues().get(0).key();
+            case DEPLOYMENT_TARGET -> tag + "-target";
         };
     }
 

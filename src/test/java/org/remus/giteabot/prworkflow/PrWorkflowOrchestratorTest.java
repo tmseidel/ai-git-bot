@@ -503,6 +503,66 @@ class PrWorkflowOrchestratorTest {
         verify(aiUsageService).runAdmitted();
     }
 
+    /**
+     * A workflow that waits for something other than AI (e.g. {@code cve-impact} waiting for CI)
+     * does not hold the integration's only slot, so another workflow of the bot runs meanwhile.
+     */
+    @Test
+    void aWorkflowThatDoesNotHoldThePermitLeavesTheSlotToOthers() throws Exception {
+        when(runService.start(anyLong(), any(), any(), anyLong(), any()))
+                .thenReturn(runWithId(30L), runWithId(31L));
+        when(runService.complete(anyLong(), any(), any()))
+                .thenReturn(runWithIdAndStatus(30L, PrWorkflowRunStatus.SUCCESS));
+
+        CountDownLatch waiting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        PrWorkflow waitsForCi = new PrWorkflow() {
+            @Override public String key() { return "waits-for-ci"; }
+            @Override public String displayName() { return "Waits"; }
+            @Override public PrWorkflowCategory category() { return PrWorkflowCategory.SECURITY; }
+            @Override public boolean holdsAiPermitForWholeRun() { return false; }
+            @Override public WorkflowResult run(PrWorkflowContext ctx) {
+                waiting.countDown();
+                try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                return new WorkflowResult(WorkflowResultStatus.SUCCESS, "ok");
+            }
+        };
+        CountDownLatch reviewed = new CountDownLatch(1);
+        PrWorkflow review = new PrWorkflow() {
+            @Override public String key() { return "test-wf"; }
+            @Override public String displayName() { return "Test"; }
+            @Override public PrWorkflowCategory category() { return PrWorkflowCategory.REVIEW; }
+            @Override public WorkflowResult run(PrWorkflowContext ctx) {
+                reviewed.countDown();
+                return new WorkflowResult(WorkflowResultStatus.SUCCESS, "ok");
+            }
+        };
+        PrWorkflowOrchestrator orchestrator = newOrchestrator(waitsForCi, review);
+        Bot bot = new Bot();
+        withIntegrations(bot);
+        bot.setId(1L);
+        AiIntegration integration = new AiIntegration();
+        integration.setId(9L);
+        integration.setParallelWorkerLimit(1);
+        bot.setAiIntegration(integration);
+
+        Thread first = new Thread(() -> orchestrator.run(bot, pullRequestPayload("o", "r", 1), "waits-for-ci"));
+        first.start();
+        assertTrue(waiting.await(5, TimeUnit.SECONDS), "the waiting workflow must be running");
+
+        Thread second = new Thread(() -> orchestrator.run(bot, pullRequestPayload("o", "r", 1), "test-wf"));
+        second.start();
+        assertTrue(reviewed.await(5, TimeUnit.SECONDS),
+                "the second workflow must get the only slot while the first one waits");
+        verify(aiUsageService, never()).runQueued();
+
+        release.countDown();
+        first.join(5000);
+        second.join(5000);
+        assertFalse(first.isAlive(), "the first run thread must have finished");
+        assertFalse(second.isAlive(), "the second run thread must have finished");
+    }
+
     private static PrWorkflowRun runWithId(long id) {
         PrWorkflowRun run = new PrWorkflowRun();
         run.setId(id);

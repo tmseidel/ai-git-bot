@@ -69,7 +69,7 @@
   /* ---------- layout ---------- */
   .cols { column-count: 2; column-gap: 6mm; column-fill: balance; margin-top: 4.5mm; }
   .col { display: block; }
-  section { margin-bottom: 3.4mm; break-inside: avoid; }
+  section { margin-bottom: 2.6mm; break-inside: avoid; }
   h2 {
     font-size: 11pt; margin: 0 0 2mm; padding-bottom: 1mm; font-weight: 700;
     border-bottom: 1.4px solid var(--line); display: flex; align-items: center; gap: 2mm;
@@ -181,7 +181,7 @@
         <tr><td>Open a PR / add bot as reviewer</td><td>Inline findings + summary review</td></tr>
         <tr><td>Re-request the bot's review</td><td>Reviews the new commits again</td></tr>
         <tr><td>Assign the bot to a PR</td><td>Starts a review (Gitea, GitHub, GitLab)</td></tr>
-        <tr><td>Push to an open PR</td><td>Re-runs PR-update workflows (tests, E2E, docs, i18n)</td></tr>
+        <tr><td>Push to an open PR</td><td>Re-runs PR-update workflows (tests, E2E, docs, i18n, CVE impact)</td></tr>
         <tr><td>Assign an issue to a <b>coding</b> bot</td><td>Implements, validates, opens a PR</td></tr>
         <tr><td>Assign an issue to a <b>writer</b> bot</td><td>Clarifies, then files <code>AI Created Issue: …</code></td></tr>
         <tr><td>Assign / open issue for <b>triage</b></td><td>Routes it to the right assignee</td></tr>
@@ -206,12 +206,20 @@
         <div class="what">Re-runs the review. Also understood: <code>re-review</code>, <code>rereview</code>, <code>review this PR again</code>, <code>repeat the code review</code>. Deliberately narrow: "explain that review comment again?" stays a question.</div>
       </div>
     </section>
+
+    <section>
+      <h2><span class="num">4</span> Vulnerabilities <span class="wf">cve-impact</span></h2>
+      <div class="cmd">
+        <div class="sig">@bot cve-impact</div>
+        <div class="what">New CI scan of the PR head; the AI judges whether the change makes the software affected by a known CVE, or mitigates one.</div>
+      </div>
+    </section>
   </div>
 
   <!-- ---------- right column ---------- -->
   <div class="col">
     <section>
-      <h2><span class="num">4</span> Full-stack QA / E2E <span class="wf">e2e-test</span></h2>
+      <h2><span class="num">5</span> Full-stack QA / E2E <span class="wf">e2e-test</span></h2>
       <div class="cmd">
         <div class="sig">@bot rerun-tests</div>
         <div class="what">Re-runs the latest generated E2E suite against the preview. No re-planning, no LLM authoring.</div>
@@ -226,7 +234,7 @@
     </section>
 
     <section>
-      <h2><span class="num">5</span> Unit-test author <span class="wf">unit-test</span></h2>
+      <h2><span class="num">6</span> Unit-test author <span class="wf">unit-test</span></h2>
       <div class="cmd">
         <div class="sig">@bot generate-tests</div>
         <div class="what">Writes white-box unit tests for the PR diff, runs them with the project's own runner and reports pass/fail + coverage. May commit the tests to the PR branch.</div>
@@ -238,7 +246,7 @@
     </section>
 
     <section>
-      <h2><span class="num">6</span> Docs &amp; translations <span class="wf">readme-sync · i18n</span></h2>
+      <h2><span class="num">7</span> Docs &amp; translations <span class="wf">readme-sync · i18n</span></h2>
       <div class="cmd o">
         <div class="sig">@bot regenerate-readme <i>[instruction]</i></div>
         <div class="what">Re-syncs the README / docs with the code change now. Extra text is passed as guidance. Markdown only, within the configured doc scope.</div>
@@ -252,7 +260,7 @@
     </section>
 
     <section>
-      <h2><span class="num">7</span> Working with a coding agent</h2>
+      <h2><span class="num">8</span> Working with a coding agent</h2>
       <p>A PR created by the coding bot belongs to an <b>agent session</b>. Comments on that PR (or its issue) are <b>instructions to the agent</b> &mdash; it keeps working on the same branch.</p>
       <div class="ex mono small">@bot the test in UserServiceTest fails, please fix it</div>
       <p class="small" style="margin-top:1mm">On such PRs, "review again" never starts a review of the bot's own work &mdash; it is passed to the agent.</p>
@@ -275,7 +283,7 @@
     <!-- ---------- left ---------- -->
     <div class="col">
       <section>
-        <h2><span class="num">8</span> Reference IDs the bot prints</h2>
+        <h2><span class="num">9</span> Reference IDs the bot prints</h2>
         <table>
           <tr><th>ID</th><th>Means</th><th>Use in</th></tr>
           <tr><td><code>O1234</code></td><td>A complete (finalized) agentic review</td><td>feedback</td></tr>
@@ -289,7 +297,7 @@
       </section>
 
       <section>
-        <h2><span class="num">9</span> Feedback <span class="wf">feedbackEnabled = true</span></h2>
+        <h2><span class="num">10</span> Feedback <span class="wf">feedbackEnabled = true</span></h2>
         <div class="cmd">
           <div class="sig">@bot feedback <i>&lt;target&gt; &lt;verdict&gt; [reason]</i></div>
           <div class="what">Records your verdict on a review, finding or assessment. Line 1 is the command; every following line is the reason (max 4&nbsp;000 chars). The bot answers <code>Recorded FB31 &hellip;</code>.</div>
@@ -313,7 +321,7 @@
     <!-- ---------- right ---------- -->
     <div class="col">
       <section>
-        <h2><span class="num">10</span> Lessons <span class="wf">learningMode = CURATED</span></h2>
+        <h2><span class="num">11</span> Lessons <span class="wf">learningMode = CURATED</span></h2>
         <p class="lead">A lesson is short review guidance written from a feedback record. Nothing goes live until a maintainer activates an exact revision. Active lessons are added to later agentic reviews (max 5, path-matched first).</p>
         <div class="cmd o">
           <div class="sig">@bot learning propose FB31 <i>&lt;lesson&gt;</i></div>
@@ -351,7 +359,7 @@ inspect the enclosing security filter.</div>
   <div class="cols" style="margin-top:5mm">
     <div class="col">
       <section>
-        <h2><span class="num">11</span> Which handler wins?</h2>
+        <h2><span class="num">12</span> Which handler wins?</h2>
         <p class="lead">A PR comment that mentions the bot is routed in this order &mdash; the first match consumes it:</p>
         <ol class="route">
           <li><b>feedback / learning</b> commands (always first &mdash; a reason may contain "review again")</li>
@@ -359,15 +367,15 @@ inspect the enclosing security filter.</div>
           <li><b>agent-session PR</b> &rarr; instruction to the coding / writer agent</li>
           <li><code>rerun-tests</code> · <code>regenerate-tests</code></li>
           <li><code>generate-tests</code> · <code>rerun-unit-tests</code></li>
+          <li><code>regenerate-readme</code> · <code>regenerate-i18n</code> · <code>cve-impact</code></li>
           <li><code>clarify</code>, then any other mention as a clarification (agentic review)</li>
-          <li><code>regenerate-readme</code>, then <code>regenerate-i18n</code></li>
           <li>Free-form Q&amp;A via the review workflow &mdash; else a "command not understood" reply listing what is available</li>
         </ol>
       </section>
     </div>
     <div class="col">
       <section>
-        <h2><span class="num">12</span> Pro tips</h2>
+        <h2><span class="num">13</span> Pro tips</h2>
         <div class="grid2">
           <div class="callout">
             <b class="t">Get better results</b>

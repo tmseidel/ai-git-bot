@@ -67,6 +67,8 @@ public class SystemPromptAssembler {
         README_SYNC_AGENT("readme-sync", ToolRole.PR_WORKFLOW),
         I18N_COVERAGE_AGENT("i18n-coverage", ToolRole.PR_WORKFLOW),
         UNIT_TEST_AUTHOR_AGENT("unit-test-author", ToolRole.PR_WORKFLOW),
+        /** CVE impact: AI verdicts on how a PR's changes relate to the head scan's findings (read-only). */
+        CVE_IMPACT_AGENT("cve-impact", ToolRole.PR_WORKFLOW),
         /** Structured agentic review: findings/assessment are recorded through the review tools. */
         AGENT_REVIEW_AGENT("agentic-review", ToolRole.WRITER),
         /** Clarification/Q&A about a reviewed pull request: a plain answer, no review tools. */
@@ -248,7 +250,7 @@ public class SystemPromptAssembler {
             case WRITER_AGENT, TRIAGE_AGENT, AGENT_REVIEW_QA ->
                     legacyRenderer.renderWriterAgent(toolCatalog, allowedBuiltinTools);
             case E2E_TEST_AUTHOR, E2E_TEST_RUNNER, README_SYNC_AGENT,
-                 I18N_COVERAGE_AGENT, UNIT_TEST_AUTHOR_AGENT ->
+                 I18N_COVERAGE_AGENT, UNIT_TEST_AUTHOR_AGENT, CVE_IMPACT_AGENT ->
                     legacyRenderer.renderE2eAgent(toolCatalog, allowedBuiltinTools);
         };
     }

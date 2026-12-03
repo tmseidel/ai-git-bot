@@ -131,6 +131,7 @@ class WorkflowSelectionServiceIntegrationTest {
             case BOOLEAN -> "true";
             case INTEGER -> "1";
             case ENUM -> field.allowedValues().isEmpty() ? "alpha" : field.allowedValues().get(0).key();
+            case DEPLOYMENT_TARGET -> "alpha-target";
         };
     }
 
@@ -141,6 +142,7 @@ class WorkflowSelectionServiceIntegrationTest {
             case INTEGER -> "99";
             case ENUM -> field.allowedValues().isEmpty() ? "bravo"
                     : field.allowedValues().get(field.allowedValues().size() - 1).key();
+            case DEPLOYMENT_TARGET -> "bravo-target";
         };
     }
 }

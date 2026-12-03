@@ -30,7 +30,7 @@ class WorkflowConfigurationControllerTest {
             WorkflowConfigurationService configurationService,
             WorkflowSelectionService selectionService) {
         return new WorkflowConfigurationController(configurationService, selectionService,
-                TestMessageSources.messages());
+                mock(DeploymentTargetService.class), TestMessageSources.messages());
     }
 
     /** A configuration service that finds the configuration {@code id} of {@code kind}. */

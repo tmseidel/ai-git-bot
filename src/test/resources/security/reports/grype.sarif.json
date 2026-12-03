@@ -1,0 +1,123 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0-rtm.5.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Grype",
+          "version": "0.84.0",
+          "informationUri": "https://github.com/anchore/grype",
+          "rules": [
+            {
+              "id": "CVE-2021-23337-lodash",
+              "name": "NpmMatcherExactDirectMatch",
+              "shortDescription": {
+                "text": "CVE-2021-23337 high vulnerability for lodash package"
+              },
+              "fullDescription": {
+                "text": "Lodash versions prior to 4.17.21 are vulnerable to Command Injection via the template function."
+              },
+              "helpUri": "https://github.com/anchore/grype",
+              "help": {
+                "text": "Vulnerability CVE-2021-23337\nSeverity: high\nPackage: lodash\nVersion: 4.17.20\nFix Version: 4.17.21\nType: npm\nLocation: /package-lock.json\nData Namespace: github:language:javascript\nLink: [GHSA-35jh-r3h4-6jhm](https://github.com/advisories/GHSA-35jh-r3h4-6jhm)"
+              },
+              "properties": {
+                "security-severity": "7.2",
+                "tags": [
+                  "security",
+                  "high"
+                ],
+                "purls": [
+                  "pkg:npm/lodash@4.17.20"
+                ]
+              }
+            },
+            {
+              "id": "CVE-2021-44906-minimist",
+              "name": "NpmMatcherExactDirectMatch",
+              "shortDescription": {
+                "text": "CVE-2021-44906 critical vulnerability for minimist package"
+              },
+              "fullDescription": {
+                "text": "Minimist <=1.2.5 is vulnerable to Prototype Pollution."
+              },
+              "helpUri": "https://github.com/anchore/grype",
+              "help": {
+                "text": "Vulnerability CVE-2021-44906\nSeverity: critical\nPackage: minimist\nVersion: 1.2.5\nFix Version: 1.2.6\nType: npm\nLocation: /package-lock.json\nData Namespace: github:language:javascript\nLink: [GHSA-xvch-5gv4-984h](https://github.com/advisories/GHSA-xvch-5gv4-984h)"
+              },
+              "properties": {
+                "security-severity": "9.8",
+                "tags": [
+                  "security",
+                  "critical"
+                ],
+                "purls": [
+                  "pkg:npm/minimist@1.2.5"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "CVE-2021-23337-lodash",
+          "level": "error",
+          "message": {
+            "text": "A high vulnerability in npm package: lodash, version 4.17.20 was found at: /package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1,
+                  "endLine": 1,
+                  "endColumn": 1
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "/package-lock.json",
+                  "fullyQualifiedName": "/package-lock.json"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "ruleId": "CVE-2021-44906-minimist",
+          "level": "error",
+          "message": {
+            "text": "A critical vulnerability in npm package: minimist, version 1.2.5 was found at: /package-lock.json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "package-lock.json"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1,
+                  "endLine": 1,
+                  "endColumn": 1
+                }
+              },
+              "logicalLocations": [
+                {
+                  "name": "/package-lock.json",
+                  "fullyQualifiedName": "/package-lock.json"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

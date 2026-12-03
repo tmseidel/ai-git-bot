@@ -32,7 +32,7 @@ class CiActionTriggerStrategyTest {
     private final RepositoryApiClient apiClient = mock(RepositoryApiClient.class);
 
     private final CiActionTriggerStrategy strategy =
-            new CiActionTriggerStrategy(botRepository, repositoryPlatformFactory);
+            new CiActionTriggerStrategy(new CiWorkflowDispatcher(botRepository, repositoryPlatformFactory));
 
     private DeploymentRequest request(String configJson) {
         DeploymentTarget target = new DeploymentTarget();

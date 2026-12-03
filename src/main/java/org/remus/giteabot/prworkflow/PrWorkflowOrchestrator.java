@@ -126,6 +126,10 @@ public class PrWorkflowOrchestrator {
         // webhooks only start once the slot is granted.
         AuditRun auditRun = AiAuditContext.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
         try {
+            if (!workflow.holdsAiPermitForWholeRun()) {
+                // The workflow takes the slot itself around its AI phase (see PrWorkflow).
+                return runWithPermit(bot, payload, workflow, hints, owner, repoName, prNumber, auditRun);
+            }
             return concurrencyLimiter.withPermit(bot.getAiIntegration(),
                     () -> runWithPermit(bot, payload, workflow, hints, owner, repoName, prNumber, auditRun));
         } catch (WorkflowCancelledException cancelled) {
@@ -137,7 +141,10 @@ public class PrWorkflowOrchestrator {
         }
     }
 
-    /** The run itself, executed while holding the AI integration's slot. */
+    /**
+     * The run itself, executed while holding the AI integration's slot — unless the workflow
+     * {@linkplain PrWorkflow#holdsAiPermitForWholeRun() takes the slot itself}.
+     */
     private PrWorkflowRun runWithPermit(Bot bot, WebhookPayload payload, PrWorkflow workflow,
                                         Map<String, String> hints, String owner, String repoName,
                                         Long prNumber, AuditRun auditRun) {

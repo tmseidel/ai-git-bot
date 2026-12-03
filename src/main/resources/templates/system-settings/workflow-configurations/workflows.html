@@ -138,6 +138,33 @@
                                    th:name="|params.${row.workflowKey}.${field.name}|"
                                    th:value="${currentValue}"/>
 
+                            <!-- DEPLOYMENT_TARGET — dropdown of the targets of the field's strategy type -->
+                            <select th:if="${field.type.name() == 'DEPLOYMENT_TARGET'}"
+                                    class="form-select"
+                                    th:id="'param-' + ${row.workflowKey} + '-' + ${field.name}"
+                                    th:name="|params.${row.workflowKey}.${field.name}|"
+                                    th:with="targetNames=${deploymentTargetNames == null ? null
+                                            : (field.targetStrategyType != null ? deploymentTargetNames.get(field.targetStrategyType)
+                                            : allDeploymentTargetNames)}">
+                                <option value="" th:text="#{workflow.param.deploymentTarget.none}"
+                                        th:selected="${currentValue == null or currentValue.isEmpty()}">(no target selected)</option>
+                                <option th:each="targetName : ${targetNames}"
+                                        th:value="${targetName}"
+                                        th:text="${targetName}"
+                                        th:selected="${currentValue == targetName}"></option>
+                                <!-- Keep a persisted value visible even when the target is gone or changed type. -->
+                                <option th:if="${currentValue != null and !currentValue.isEmpty()
+                                                 and (targetNames == null or !targetNames.contains(currentValue))}"
+                                        th:value="${currentValue}"
+                                        th:text="${currentValue} + ' ⚠'"
+                                        selected></option>
+                            </select>
+                            <div th:if="${field.type.name() == 'DEPLOYMENT_TARGET' and field.targetStrategyType != null}"
+                                 class="form-text"
+                                 th:text="#{workflow.param.deploymentTarget.typeHint(${field.targetStrategyType.key()})}">
+                                Only targets of this strategy type are listed.
+                            </div>
+
                             <!-- ENUM — radio-button group -->
                             <div th:if="${field.type.name() == 'ENUM'}"
                                  th:each="opt : ${field.allowedValues}"
