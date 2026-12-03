@@ -58,6 +58,43 @@ class McpConfigurationServiceTest {
     }
 
     @Test
+    void save_rejectsAnOAuthTokenUrlAsTheOnlyEndpoint() {
+        McpConfiguration mcpConfiguration = configuration("""
+                {"name":"x","oauth":{"token_url":"https://idp.example/token","client_id":"id","client_secret":"s"}}
+                """);
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> mcpConfigurationService.save(mcpConfiguration));
+
+        assertEquals("MCP configuration must contain a remote HTTP, HTTPS, WS, WSS, or SSE endpoint",
+                exception.getMessage());
+        verify(mcpConfigurationRepository, never()).save(any());
+    }
+
+    @Test
+    void save_acceptsAServerUrlNextToAnOAuthBlock() {
+        String jsonContent = """
+                {"name":"x","url":"https://mcp.example/mcp",
+                 "oauth":{"token_url":"https://idp.example/token","client_id":"id","client_secret":"s"}}
+                """;
+        McpConfiguration mcpConfiguration = configuration(jsonContent);
+        when(mcpConfigurationRepository.save(mcpConfiguration)).thenReturn(mcpConfiguration);
+
+        assertSame(mcpConfiguration, mcpConfigurationService.save(mcpConfiguration));
+    }
+
+    @Test
+    void save_acceptsAServerThatIsNamedOAuth() {
+        String jsonContent = """
+                {"mcpServers":{"oauth":{"type":"url","url":"https://mcp.example/mcp"}}}
+                """;
+        McpConfiguration mcpConfiguration = configuration(jsonContent);
+        when(mcpConfigurationRepository.save(mcpConfiguration)).thenReturn(mcpConfiguration);
+
+        assertSame(mcpConfiguration, mcpConfigurationService.save(mcpConfiguration));
+    }
+
+    @Test
     void save_acceptsRemoteTransport() {
         String jsonContent = """
                 {"name":"github","type":"url","url":"https://api.githubcopilot.com/mcp/"}

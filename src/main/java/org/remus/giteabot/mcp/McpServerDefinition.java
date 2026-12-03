@@ -9,7 +9,7 @@ public record McpServerDefinition(
         String type,
         String url,
         SecretTemplate authorizationToken,
-        Map<String, SecretTemplate> headers
+        Map<String, SecretTemplate> headers,
+        McpOAuthConfig oauth
 ) {
 }
-

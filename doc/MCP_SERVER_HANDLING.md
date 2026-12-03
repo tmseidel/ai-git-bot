@@ -40,7 +40,7 @@ You can also use object-style server definitions (for example with `mcpServers`)
 
 ### Secret References in the MCP JSON
 
-Credentials in the MCP JSON do not have to be written into the configuration itself. `authorization_token` (including its `authorizationToken` / `token` aliases) and every `headers` value accept a [secret reference](SECRET_REFERENCES.md), which is resolved each time a request to the MCP server is made:
+Credentials in the MCP JSON do not have to be written into the configuration itself. `authorization_token` (including its `authorizationToken` / `token` aliases), every `headers` value and the `oauth` `client_id` / `client_secret` accept a [secret reference](SECRET_REFERENCES.md). `authorization_token` and `headers` values are resolved on every request to the MCP server. The `oauth` credentials are resolved only when an access token is requested, so a rotated secret is picked up when the cached token is refreshed (60 seconds before it expires, or a tenth of the lifetime for tokens that live less than 10 minutes) or after a restart:
 
 ```json
 [
@@ -56,7 +56,48 @@ Credentials in the MCP JSON do not have to be written into the configuration its
 
 With `${env:...}`, the environment variable must be listed in `GITEABOT_SECRET_ENV_WHITELIST` before it can be read; nothing is readable by default. Escaping (`$${env:NAME}`), mixing references with literal text (`"Bearer ${env:TOKEN}"`), what happens when a reference cannot be resolved, the reserved variable names, and how to add further secret sources are all described in [Secret References](SECRET_REFERENCES.md) — the mechanism is not MCP-specific.
 
-MCP-specific detail: only `authorization_token` and `headers` values are resolved. The `url` field does **not** support secret references, because MCP endpoints are logged for diagnostics.
+MCP-specific detail: only `authorization_token`, `headers` values and the `oauth` `client_id` / `client_secret` are resolved. The `url` field does **not** support secret references, because MCP endpoints are logged for diagnostics.
+
+### OAuth Client Credentials
+
+For an MCP server that expects an OAuth 2.0 access token, add an `oauth` block instead of a static `authorization_token`. The bot requests a token with the client-credentials grant and sends it as `Authorization: Bearer <token>`:
+
+```json
+[
+  {
+    "name": "internal-docs",
+    "type": "url",
+    "url": "https://mcp.example.com/mcp",
+    "oauth": {
+      "token_url": "https://idp.example.com/oauth2/token",
+      "client_id": "${env:MCP_CLIENT_ID}",
+      "client_secret": "${env:MCP_CLIENT_SECRET}",
+      "scope": "mcp.read",
+      "audience": "https://mcp.example.com",
+      "auth_method": "basic"
+    }
+  }
+]
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `token_url` | yes | Token endpoint of the identity provider. |
+| `client_id`, `client_secret` | yes | Accept [secret references](SECRET_REFERENCES.md). `camelCase` spellings (`clientId`, `clientSecret`, `tokenUrl`) are accepted too. |
+| `scope` | no | Space-separated scopes. |
+| `audience` | no | Sent as the `audience` parameter, for providers that need it. |
+| `auth_method` | no | `basic` (default) sends the credentials as HTTP Basic authentication; `post` sends them in the form body. |
+
+Behavior:
+
+- The token is cached in memory and requested again shortly before it expires: 60 seconds early, or a tenth of its lifetime for tokens that live less than 10 minutes (5 minutes are assumed if the response has no `expires_in`). It is not stored in the database and is lost on restart.
+- If the MCP server answers 401 or 403, the cached token is dropped and the call is retried once with a new token. The SSE transport of the MCP SDK does not report the status code, so for a server of type `sse` a failure of the connection handshake triggers this single retry (a failed token request does not). A failure after the handshake is not retried, because the tool call may already have run.
+- `token_url` must use HTTPS, because the client secret is sent to this endpoint. Any other URL fails the call with an error. It does **not** support secret references, because the URL appears in logs and error messages, as the `url` field does.
+- The identity provider's `error` / `error_description` are shown with control characters replaced by `?` and cut to 200 characters.
+- If the token request fails, the call fails with the provider's `error` / `error_description`, without further connection attempts. The client secret and tokens are never logged.
+- An explicit `Authorization` entry in `headers` takes precedence over `oauth`, and `oauth` takes precedence over `authorization_token` (the bot logs a warning if both are set).
+- An `oauth` value that is not an object, or a block without `token_url`, `client_id` or `client_secret`, is ignored with a warning.
+- Only the client-credentials grant is supported, not the authorization-code flow or the MCP authorization discovery.
 
 ## 2) Select MCP Tools (Whitelist)
 
