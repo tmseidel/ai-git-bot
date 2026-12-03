@@ -6,7 +6,7 @@ import org.remus.giteabot.agent.packagemanager.PackageManagerDetection;
 import org.remus.giteabot.agent.packagemanager.PackageManagerDetector;
 import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;

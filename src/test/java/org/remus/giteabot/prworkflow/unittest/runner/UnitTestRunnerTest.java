@@ -1,9 +1,9 @@
 package org.remus.giteabot.prworkflow.unittest.runner;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.prworkflow.unittest.UnitTestCaseRepository;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageParser;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult;

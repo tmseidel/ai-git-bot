@@ -10,7 +10,7 @@ import io.modelcontextprotocol.spec.ProtocolVersions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.EncryptionService;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.ApplicationVersion;
 import org.remus.giteabot.secret.KeyResolveException;
 import org.remus.giteabot.secret.SecretTemplate;

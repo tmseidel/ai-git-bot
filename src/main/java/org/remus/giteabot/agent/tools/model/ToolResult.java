@@ -1,4 +1,4 @@
-package org.remus.giteabot.agent.validation.model;
+package org.remus.giteabot.agent.tools.model;
 
 /**
  * Result of a tool execution containing exit code, stdout, and any error message.

@@ -3,7 +3,7 @@ package org.remus.giteabot.agent.tools.builtin.context;
 import org.remus.giteabot.agent.tools.builtin.ToolOutput;
 import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
