@@ -339,7 +339,7 @@ Bots are the core entities that connect an AI provider with a Git provider. Navi
 
 ## Workflow runs
 
-The Workflow runs page (`/workflow-runs`) shows what the bot did with the AI: one entry per triggered workflow (a review, a Writer Agent run, …), each with its AI interactions (rounds) and the tool calls the model requested.
+The Workflow runs page (`/workflow-runs`, menu **Analysis/Reports**) shows what the bot did with the AI: one entry per triggered workflow (a review, a Writer Agent run, …), each with its AI interactions (rounds) and the tool calls the model requested.
 
 ### Run list
 
@@ -386,7 +386,7 @@ Runs recorded before this page existed (from the former usage and error logs) ap
 
 ## Reviews
 
-The Reviews page (`/reviews`) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
+The Reviews page (`/reviews`, menu **Analysis/Reports**) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
 
 The page has three tabs. Each tab has a **Bot** and a **Repository** filter. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs).
 
@@ -465,7 +465,7 @@ The page offers the same actions as the Git commands, and they change state exac
 
 ## Review quality
 
-The Review quality page (`/review-quality`) answers four questions about the [agentic reviews](PR_WORKFLOWS_AGENTIC_REVIEW.md) of a period: what they find, whether it gets fixed, whether the reviewers of the pull requests agree with it, and what it costs. It reads the same records as the [Reviews page](#reviews) and only reports; nothing on it changes a review, a finding or a lesson. Normal (non-agentic) reviews keep no structured record and are not counted.
+The Review quality page (`/review-quality`, menu **Analysis/Reports**) answers four questions about the [agentic reviews](PR_WORKFLOWS_AGENTIC_REVIEW.md) of a period: what they find, whether it gets fixed, whether the reviewers of the pull requests agree with it, and what it costs. It reads the same records as the [Reviews page](#reviews) and only reports; nothing on it changes a review, a finding or a lesson. Normal (non-agentic) reviews keep no structured record and are not counted.
 
 Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Compare with** (the previous period of the same length, or nothing), **Severity** (all findings, blocker + medium, or blockers only) and **Bucket** (week or month) for the charts. The filters are part of the page's address, so a view can be bookmarked or shared, and switching tabs keeps them. Tables page with **Rows per page** and page links, as on the [Workflow runs page](#workflow-runs). **Metric definitions** opens the counting rules next to the figures, and hovering a figure shows how it is computed.
 
@@ -518,7 +518,7 @@ Some figures need data that older versions did not record: the author, title and
 
 ## Security
 
-The Security page (`/security`) shows the known vulnerabilities in the pull-request commits the [cve-impact workflow](PR_WORKFLOWS_CVE_IMPACT.md) had scanned, and how the AI judged each change against them. It only reports; nothing on it changes a scan or a verdict.
+The Security page (`/security`, menu **Analysis/Reports**) shows the known vulnerabilities in the pull-request commits the [cve-impact workflow](PR_WORKFLOWS_CVE_IMPACT.md) had scanned, and how the AI judged each change against them. It only reports; nothing on it changes a scan or a verdict.
 
 The figures are **absolute per commit, grouped by branch**: the workflow scans a pull request's head commit on every change, so a branch is a pull request's head branch, and its figure is that of its latest scanned commit. There is no "introduced" or "fixed" bookkeeping: a later commit simply has more or fewer findings than the one before.
 

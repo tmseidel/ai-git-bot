@@ -12,12 +12,11 @@
     <link rel="icon" type="image/png" th:href="@{/images/favicon.png}"/>
     <script th:src="@{/js/theme-init.js}"></script>
     <style>
-        /* Ten entries fit the expanded navbar below wide screens only with tighter (and, below xl, smaller) links. */
-        @media (min-width: 992px) and (max-width: 1399.98px) {
-            .navbar-expand-lg .navbar-nav .nav-link { padding-left: .35rem; padding-right: .35rem; }
-        }
-        @media (min-width: 992px) and (max-width: 1199.98px) {
-            .navbar-expand-lg .navbar-nav .nav-link { padding-left: .25rem; padding-right: .25rem; font-size: .875rem; }
+        /* Labels never wrap. Below xl the menu collapses; between xl and xxl the entries (in every locale) fit only without the brand text and with tighter links. */
+        .navbar .navbar-nav .nav-link, .navbar form .btn { white-space: nowrap; }
+        @media (min-width: 1200px) and (max-width: 1399.98px) {
+            .navbar-brand span { display: none; }
+            .navbar-expand-xl .navbar-nav .nav-link { padding-left: .35rem; padding-right: .35rem; font-size: .9375rem; }
         }
     </style>
     <th:block th:if="${extraHead != null}">
@@ -26,7 +25,7 @@
 </head>
 <body>
 
-    <nav class="navbar navbar-expand-lg border-bottom shadow-sm mb-4" 
+    <nav class="navbar navbar-expand-xl border-bottom shadow-sm mb-4" 
          style="background-color: light-dark(#212529, #1a1d20); border-color: light-dark(#dee2e6, #343a40) !important;"
          data-bs-theme="dark">
         <div class="container">
@@ -73,37 +72,40 @@
                             <i class="bi bi-git"></i> <span th:text="#{nav.gitIntegrations}">Git Integrations</span>
                         </a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link" th:href="@{/reviews}"
-                           th:classappend="${activeNav == 'reviews'} ? 'active'"
-                           data-tour="reviews" th:data-tour-title="#{tour.reviews.title}"
-                           th:data-tour-text="#{tour.reviews.text}">
-                            <i class="bi bi-clipboard-check"></i> <span th:text="#{nav.reviews}">Reviews</span>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button" id="navAnalysis"
+                           data-bs-toggle="dropdown" aria-expanded="false"
+                           th:classappend="${activeNav == 'reviews' or activeNav == 'reviewQuality' or activeNav == 'security' or activeNav == 'workflowRuns'} ? 'active'"
+                           data-tour="analysis" th:data-tour-title="#{tour.analysis.title}"
+                           th:data-tour-text="#{tour.analysis.text}">
+                            <i class="bi bi-clipboard-data"></i> <span th:text="#{nav.analysis}">Analysis/Reports</span>
                         </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" th:href="@{/review-quality}"
-                           th:classappend="${activeNav == 'reviewQuality'} ? 'active'"
-                           data-tour="reviewQuality" th:data-tour-title="#{tour.reviewQuality.title}"
-                           th:data-tour-text="#{tour.reviewQuality.text}">
-                            <i class="bi bi-bar-chart-line"></i> <span th:text="#{nav.reviewQuality}">Review quality</span>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" th:href="@{/security}"
-                           th:classappend="${activeNav == 'security'} ? 'active'"
-                           data-tour="security" th:data-tour-title="#{tour.security.title}"
-                           th:data-tour-text="#{tour.security.text}">
-                            <i class="bi bi-shield-check"></i> <span th:text="#{nav.security}">Security</span>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" th:href="@{/workflow-runs}"
-                           th:classappend="${activeNav == 'workflowRuns'} ? 'active'"
-                           data-tour="workflowRuns" th:data-tour-title="#{tour.workflowRuns.title}"
-                           th:data-tour-text="#{tour.workflowRuns.text}">
-                            <i class="bi bi-graph-up"></i> <span th:text="#{nav.workflowRuns}">Workflow runs</span>
-                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="navAnalysis">
+                            <li>
+                                <a class="dropdown-item" th:href="@{/reviews}"
+                                   th:classappend="${activeNav == 'reviews'} ? 'active'">
+                                    <i class="bi bi-clipboard-check"></i> <span th:text="#{nav.reviews}">Reviews</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" th:href="@{/review-quality}"
+                                   th:classappend="${activeNav == 'reviewQuality'} ? 'active'">
+                                    <i class="bi bi-bar-chart-line"></i> <span th:text="#{nav.reviewQuality}">Review quality</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" th:href="@{/security}"
+                                   th:classappend="${activeNav == 'security'} ? 'active'">
+                                    <i class="bi bi-shield-check"></i> <span th:text="#{nav.security}">Security</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" th:href="@{/workflow-runs}"
+                                   th:classappend="${activeNav == 'workflowRuns'} ? 'active'">
+                                    <i class="bi bi-graph-up"></i> <span th:text="#{nav.workflowRuns}">Workflow runs</span>
+                                </a>
+                            </li>
+                        </ul>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" th:href="@{/system-settings}"
