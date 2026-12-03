@@ -148,7 +148,12 @@ public class McpConfigurationService {
         }
         if (node.isObject()) {
             for (var field : node.properties()) {
-                if (containsRemoteEndpoint(field.getValue())) {
+                // The token endpoint of an oauth block is not the MCP server's endpoint. A server may be
+                // called "oauth" in the mcpServers format, so only an object with a token URL is skipped.
+                JsonNode value = field.getValue();
+                boolean oauthBlock = "oauth".equalsIgnoreCase(field.getKey())
+                        && (value.has("token_url") || value.has("tokenUrl"));
+                if (!oauthBlock && containsRemoteEndpoint(value)) {
                     return true;
                 }
             }

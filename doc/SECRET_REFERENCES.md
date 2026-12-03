@@ -14,7 +14,7 @@ Nothing in the configuration changes shape: a reference is written where the lit
 
 | Feature | Fields | Guide |
 |---|---|---|
-| MCP servers | `authorization_token` (and its `authorizationToken` / `token` aliases), every `headers` value | [MCP Server Handling](MCP_SERVER_HANDLING.md#secret-references-in-the-mcp-json) |
+| MCP servers | `authorization_token` (and its `authorizationToken` / `token` aliases), every `headers` value, `oauth.client_id` and `oauth.client_secret` | [MCP Server Handling](MCP_SERVER_HANDLING.md#secret-references-in-the-mcp-json) |
 
 Fields not listed here treat `${env:NAME}` as ordinary text. Endpoint URLs in particular do **not** support references, because they are written to the log for diagnostics.
 
@@ -35,6 +35,7 @@ A reference is resolved **when the value is actually used** — for MCP servers,
 - The plain secret exists only for the duration of that one request. It is not persisted with the configuration, not held in any cache, and not written to any log.
 - Changing the variable in the environment changes what the next request sends; the configuration does not have to be touched. (Restart the application to pick up a value that was missing when a remote server's capabilities were first discovered.)
 - A reference is resolved on every use, so rotating a credential does not require re-saving anything.
+- Exception: the `oauth` `client_id` and `client_secret` of an MCP server are resolved when an access token is requested, not on every request. The bot caches that token, so a rotated secret takes effect when the token is next refreshed (60 seconds before it expires, or a tenth of the lifetime for tokens that live less than 10 minutes) or after a restart.
 
 ### When a reference cannot be resolved
 
