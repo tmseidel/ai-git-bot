@@ -144,7 +144,7 @@
                                     <span th:if="${r.run.triggerNumber != null}"
                                           th:text="${r.run.triggerKind != null} ? ${#messages.msg('workflowRuns.ref.' + r.run.triggerKind.name(), r.run.triggerNumber)} : |#${r.run.triggerNumber}|">PR #1</span>
                                 </td>
-                                <td class="text-nowrap"><time th:datetime="${r.run.startedAt}" data-format="datetime" th:text="${r.run.startedAt}">start</time></td>
+                                <td class="text-nowrap"><time th:replace="~{fragments/time :: instant(${r.run.startedAt}, 'datetime')}"></time></td>
                                 <td class="text-end text-nowrap" th:data-duration-ms="${r.durationMs}" th:text="|${r.durationMs} ms|">0 ms</td>
                             </tr>
                         </tbody>
@@ -193,8 +193,7 @@
                                 </td>
                                 <td th:text="${bot.webhookCallCount}"></td>
                                 <td>
-                                    <span th:if="${bot.lastWebhookAt != null}"
-                                          th:text="${#temporals.format(bot.lastWebhookAt, 'yyyy-MM-dd HH:mm')}"></span>
+                                    <time th:replace="~{fragments/time :: instant(${bot.lastWebhookAt}, 'datetime')}"></time>
                                     <span th:if="${bot.lastWebhookAt == null}" class="text-secondary" th:text="#{label.never}">Never</span>
                                 </td>
                                 <td>
@@ -203,8 +202,7 @@
                                           data-bs-toggle="tooltip"
                                           th:title="${bot.lastErrorMessage}">
                                         <i class="bi bi-exclamation-circle"></i>
-                                        <span th:if="${bot.lastErrorAt != null}"
-                                              th:text="${#temporals.format(bot.lastErrorAt, 'yyyy-MM-dd HH:mm')}"></span>
+                                        <time th:replace="~{fragments/time :: instant(${bot.lastErrorAt}, 'datetime')}"></time>
                                     </span>
                                     <span th:if="${bot.lastErrorMessage == null}" class="text-secondary" th:text="#{label.none}">None</span>
                                 </td>

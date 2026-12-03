@@ -66,13 +66,13 @@
                                       th:text="${delivery.lastResponseCode}"></span>
                                 <span th:if="${delivery.lastResponseCode == null}" class="text-secondary">—</span>
                             </td>
-                            <td class="small" th:text="${delivery.createdAt}"></td>
+                            <td class="small"><time th:replace="~{fragments/time :: instant(${delivery.createdAt}, 'datetime')}"></time></td>
                             <td class="small">
-                                <span th:if="${delivery.completedAt != null}" th:text="${delivery.completedAt}"></span>
+                                <time th:replace="~{fragments/time :: instant(${delivery.completedAt}, 'datetime')}"></time>
                                 <span th:if="${delivery.completedAt == null}" class="text-secondary">—</span>
                             </td>
                             <td class="small">
-                                <span th:if="${delivery.nextAttemptAt != null}" th:text="${delivery.nextAttemptAt}"></span>
+                                <time th:replace="~{fragments/time :: instant(${delivery.nextAttemptAt}, 'datetime')}"></time>
                                 <span th:if="${delivery.nextAttemptAt == null}" class="text-secondary">—</span>
                             </td>
                             <td>

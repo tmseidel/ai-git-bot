@@ -476,7 +476,7 @@ Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 da
 - **Feedback** counts the record in effect per reviewer and target; superseded and retracted feedback is history.
 - **Precision** = useful ÷ (useful + incorrect + irrelevant), from feedback on findings. *Needs improvement* is feedback, but neither right nor wrong.
 - **Small samples show "–".** A rate computed from fewer than `REVIEW_QUALITY_MIN_SAMPLE` items (default 10) shows "–" instead of a percentage; hovering it still shows the counts.
-- **Dates are in UTC**; weeks start on Monday.
+- **Periods and chart buckets are in UTC**; weeks start on Monday. Individual dates and times are shown in your browser's time zone.
 
 ### Tabs
 

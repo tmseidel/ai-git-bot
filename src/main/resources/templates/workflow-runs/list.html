@@ -194,7 +194,7 @@
                                     <span th:if="${r.triggerUrl == null}" th:text="${ref}">PR #1</span>
                                 </th:block>
                             </td>
-                            <td class="text-nowrap"><time th:datetime="${r.run.startedAt}" data-format="datetime" th:text="${r.run.startedAt}">start</time></td>
+                            <td class="text-nowrap"><time th:replace="~{fragments/time :: instant(${r.run.startedAt}, 'datetime')}"></time></td>
                             <td class="text-end text-nowrap" th:data-duration-ms="${r.durationMs}" th:text="|${r.durationMs} ms|">0 ms</td>
                             <td class="text-end" th:data-number="${r.rounds}" th:text="${r.rounds}">0</td>
                             <td class="text-end text-nowrap">
@@ -256,7 +256,7 @@
                                                 <i class="bi bi-arrow-return-right" aria-hidden="true"></i>
                                                 <span th:text="#{workflowRuns.round.attempt(${a.row.attempt})}">attempt 2</span>
                                             </td>
-                                            <td class="text-nowrap"><time th:datetime="${a.row.startedAt}" data-format="time" th:text="${a.row.startedAt}">time</time></td>
+                                            <td class="text-nowrap"><time th:replace="~{fragments/time :: instant(${a.row.startedAt}, 'time')}"></time></td>
                                             <td class="text-end text-nowrap">
                                                 <span th:data-duration-ms="${a.durationMs(now)}" th:text="|${a.durationMs(now)} ms|">0 ms</span>
                                                 <span th:if="${a.running}" class="small text-secondary" th:text="#{workflowRuns.round.soFar}">so far</span>
