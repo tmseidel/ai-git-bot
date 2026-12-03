@@ -332,19 +332,16 @@ Automatically review pull requests and provide:
 
 ### 🛡️ CVE Impact
 
-Vulnerability scanners list every known CVE in your dependencies — usually dozens, almost none of them caused by the pull request in front of you. CVE Impact answers the question a reviewer actually has: **does this change make the software affected by one of them, or mitigate one?**
+Find out whether a pull request makes your software affected by a known vulnerability (CVE), or fixes one.
 
-On every change of a pull request:
+On every change of a pull request, the bot:
 
-1. Your own CI scans the PR's head commit (Trivy, Grype, osv-scanner, … — SARIF, CycloneDX or OSV JSON) and uploads the report; the job definition comes from the default branch, so a PR cannot alter it
-2. The bot stores the findings as structured data and picks the ones whose ecosystem the change touches (source files or manifests)
-3. The AI reads the changed code with read-only tools and judges each finding: **affected by the change**, **mitigated by the change**, **not affected** or **needs review** — with its own reasoning per finding, and verified `path:line` evidence for the first two
-4. One PR comment lists what matters; unrelated findings are only counted
-5. Optionally the result becomes a review decision: request changes for an affected finding at or above a chosen severity, and lift that request once a later commit fixes it
+1. Lets your CI scan the head commit (Trivy, Grype, osv-scanner, …) and imports the report
+2. Has the AI check the changed code against the findings
+3. Posts one comment with the affected and mitigated findings, with evidence
+4. Optionally requests changes, and lifts the request once fixed
 
-The **Security** page of the admin panel shows the absolute figures per scanned commit, grouped by branch, the AI verdicts over time, and every vulnerability with the branches that have it.
-
-→ [CVE Impact documentation](doc/PR_WORKFLOWS_CVE_IMPACT.md)
+The **Security** page shows the figures per branch over time.
 
 ---
 
