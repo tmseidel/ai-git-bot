@@ -81,6 +81,14 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link" th:href="@{/security}"
+                           th:classappend="${activeNav == 'security'} ? 'active'"
+                           data-tour="security" th:data-tour-title="#{tour.security.title}"
+                           th:data-tour-text="#{tour.security.text}">
+                            <i class="bi bi-shield-check"></i> <span th:text="#{nav.security}">Security</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link" th:href="@{/workflow-runs}"
                            th:classappend="${activeNav == 'workflowRuns'} ? 'active'"
                            data-tour="workflowRuns" th:data-tour-title="#{tour.workflowRuns.title}"

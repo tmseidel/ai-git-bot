@@ -213,7 +213,8 @@ public class CveImpactRecorder {
         return JSON.writeValueAsString(array);
     }
 
-    static List<EvidenceLocation> evidenceFromJson(String json) {
+    /** The stored evidence of a verdict; an unreadable value is no evidence. */
+    public static List<EvidenceLocation> evidenceFromJson(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
         }

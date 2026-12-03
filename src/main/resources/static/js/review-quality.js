@@ -1,11 +1,12 @@
-// Review quality page: draws the charts from the JSON the server rendered into #reviewQualityCharts
+// Review quality and Security pages: draw the charts from the JSON the server rendered into
+// #reviewQualityCharts or #securityCharts
 // (one spec per canvas id) and shows the date fields of a custom period.
 (function () {
     'use strict';
 
     var period = document.getElementById('filterPeriod');
     function toggleCustomPeriod() {
-        document.querySelectorAll('#reviewQualityFilters .custom-period').forEach(function (field) {
+        document.querySelectorAll('#reviewQualityFilters .custom-period, #securityFilters .custom-period').forEach(function (field) {
             field.classList.toggle('d-none', period.value !== 'custom');
         });
     }
@@ -14,7 +15,7 @@
         toggleCustomPeriod();
     }
 
-    var source = document.getElementById('reviewQualityCharts');
+    var source = document.getElementById('reviewQualityCharts') || document.getElementById('securityCharts');
     if (!source || !window.Chart) {
         return;
     }
@@ -63,7 +64,8 @@
         var stacked = spec.kind === 'stacked';
         var scales = {
             x: {stacked: stacked},
-            y: {stacked: stacked, beginAtZero: true, title: {display: !!yTitle, text: yTitle}}
+            y: {stacked: stacked, beginAtZero: true, title: {display: !!yTitle, text: yTitle},
+                ticks: spec.integer ? {precision: 0} : {}}
         };
         if (series.some(function (s) { return s.axis === 'y2'; })) {
             scales.y2 = {

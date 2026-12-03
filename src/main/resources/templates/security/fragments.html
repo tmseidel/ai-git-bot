@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Page styles of the Security page (on top of the Review quality page styles) -->
+<style th:fragment="styles">
+    .vsev { display: inline-block; border-radius: .35rem; font-size: .72rem; font-weight: 600; padding: .1rem .4rem; white-space: nowrap; }
+    .vsev-CRITICAL { background: #7f1d1d; color: #fff; }
+    .vsev-HIGH { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+    .vsev-MEDIUM { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+    .vsev-LOW, .vsev-UNKNOWN { background: var(--bs-secondary-bg-subtle); color: var(--bs-secondary-text-emphasis); }
+    .fig-zero { color: var(--bs-secondary-color); opacity: .6; }
+    .sha { font-family: var(--bs-font-monospace); font-size: .85em; }
+</style>
+
+<!-- Page header and the tabs; every tab keeps the filter -->
+<div th:fragment="header(tab)">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h2 class="mb-0"><i class="bi bi-shield-check" aria-hidden="true"></i>
+                <span th:text="#{nav.security}">Security</span></h2>
+            <small class="text-secondary" th:text="#{security.subtitle}">Known vulnerabilities in the scanned pull-request commits, by branch, and how the AI judged the changes.</small>
+        </div>
+        <a href="#" class="small" data-bs-toggle="offcanvas" data-bs-target="#securityDefinitions">
+            <i class="bi bi-journal-text" aria-hidden="true"></i> <span th:text="#{security.definitions}">Counting rules</span></a>
+    </div>
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item" th:each="t : ${ {'overview', 'branches', 'commits', 'vulnerabilities'} }">
+            <a class="nav-link" th:classappend="${tab == t} ? 'active'" th:attr="aria-current=${tab == t} ? 'page' : null"
+               th:href="|@{${t == 'overview' ? '/security' : '/security/' + t}}?${filter.scope()}|"
+               th:text="${#messages.msg('security.tab.' + t)}">tab</a>
+        </li>
+    </ul>
+</div>
+
+<!-- Filter bar shared by every tab -->
+<form th:fragment="filters(base)" method="get" th:action="@{${base}}" class="row g-2 align-items-end mb-3" id="securityFilters">
+    <th:block th:replace="~{reviews/fragments :: scopeFields}"></th:block>
+    <div class="col-auto" style="width: 12rem;">
+        <label for="filterBranch" class="form-label mb-0 small" th:text="#{security.filter.branch}">Branch</label>
+        <input type="text" class="form-control form-control-sm" id="filterBranch" name="branch" maxlength="255"
+               th:value="${filter.effectiveBranch()}" th:placeholder="#{security.filter.allBranches}"/>
+    </div>
+    <div class="col-auto" style="width: 11rem;">
+        <label for="filterState" class="form-label mb-0 small" th:text="#{security.filter.state}">Pull requests</label>
+        <select class="form-select form-select-sm" id="filterState" name="state">
+            <option value="open" th:text="#{security.state.open}">Open only</option>
+            <option value="all" th:text="#{security.state.all}" th:selected="${filter.includeClosed()}">Closed too</option>
+        </select>
+    </div>
+    <div class="col-auto" style="width: 11.5rem;">
+        <label for="filterPeriod" class="form-label mb-0 small" th:text="#{reviewQuality.filter.period}">Period</label>
+        <select class="form-select form-select-sm" id="filterPeriod" name="period">
+            <option th:each="p : ${ {'12w', '30d', 'quarter', 'custom'} }" th:value="${p}"
+                    th:text="${#messages.msg('reviewQuality.period.' + p)}" th:selected="${p == filter.effectivePeriod()}">period</option>
+        </select>
+    </div>
+    <div class="col-auto custom-period" style="width: 9.5rem;">
+        <label for="filterFrom" class="form-label mb-0 small" th:text="#{reviewQuality.filter.from}">From</label>
+        <input type="date" class="form-control form-control-sm" id="filterFrom" name="from" th:value="${filter.from}"/>
+    </div>
+    <div class="col-auto custom-period" style="width: 9.5rem;">
+        <label for="filterTo" class="form-label mb-0 small" th:text="#{reviewQuality.filter.to}">To</label>
+        <input type="date" class="form-control form-control-sm" id="filterTo" name="to" th:value="${filter.to}"/>
+    </div>
+    <div class="col-auto" style="width: 9rem;">
+        <label for="filterSeverity" class="form-label mb-0 small" th:text="#{security.filter.severity}">Min. severity</label>
+        <select class="form-select form-select-sm" id="filterSeverity" name="severity">
+            <option th:each="s : ${ {'all', 'medium', 'high', 'critical'} }" th:value="${s}"
+                    th:text="${#messages.msg('security.minSeverity.' + s)}" th:selected="${s == filter.effectiveSeverity()}">all</option>
+        </select>
+    </div>
+    <div class="col-auto" style="width: 8.5rem;">
+        <label for="filterEcosystem" class="form-label mb-0 small" th:text="#{security.filter.ecosystem}">Ecosystem</label>
+        <select class="form-select form-select-sm" id="filterEcosystem" name="ecosystem">
+            <option value="" th:text="#{security.filter.allEcosystems}">All</option>
+            <option th:each="e : ${ecosystems}" th:value="${e}" th:text="${e}"
+                    th:selected="${e == filter.effectiveEcosystem()}">maven</option>
+        </select>
+    </div>
+    <div class="col-auto" style="width: 13rem;">
+        <label for="filterQuery" class="form-label mb-0 small" th:text="#{security.filter.search}">Search</label>
+        <input type="search" class="form-control form-control-sm" id="filterQuery" name="q" maxlength="100"
+               th:value="${filter.q}" th:placeholder="#{security.filter.searchHint}"/>
+    </div>
+    <input type="hidden" name="size" th:value="${filter.effectiveSize()}"/>
+    <div th:replace="~{reviews/fragments :: filterButtons(${base})}"></div>
+</form>
+
+<!-- A severity badge -->
+<span th:fragment="severity(s)" class="vsev" th:classappend="|vsev-${s}|"
+      th:text="${#messages.msg('security.severity.' + s)}">High</span>
+
+<!-- Findings by severity as table cells: critical, high, medium, low, total -->
+<th:block th:fragment="figureCells(f)">
+    <td class="num" th:classappend="${f.critical == 0} ? 'fig-zero' : 'fw-semibold text-danger-emphasis'" th:text="${f.critical}">0</td>
+    <td class="num" th:classappend="${f.high == 0} ? 'fig-zero'" th:text="${f.high}">0</td>
+    <td class="num" th:classappend="${f.medium == 0} ? 'fig-zero'" th:text="${f.medium}">0</td>
+    <td class="num" th:classappend="${f.low == 0} ? 'fig-zero'" th:text="${f.low}">0</td>
+    <td class="num fw-semibold" th:text="${f.total}">0</td>
+</th:block>
+
+<!-- Header cells matching figureCells -->
+<th:block th:fragment="figureHeaders">
+    <th class="num" th:text="#{security.severity.CRITICAL}">Critical</th>
+    <th class="num" th:text="#{security.severity.HIGH}">High</th>
+    <th class="num" th:text="#{security.severity.MEDIUM}">Medium</th>
+    <th class="num" th:text="#{security.severity.LOW}">Low</th>
+    <th class="num" th:title="#{security.col.totalHint}" th:text="#{security.col.total}">Total</th>
+</th:block>
+
+<!-- A pull request: number (linked when the provider has a page) and a badge unless open -->
+<span th:fragment="pr(p)" class="text-nowrap">
+    <th:block th:if="${p != null}">
+        <a th:if="${p.url != null}" th:href="${p.url}" target="_blank" rel="noopener" th:text="|#${p.number}|">#1</a>
+        <span th:if="${p.url == null}" th:text="|#${p.number}|">#1</span>
+        <span th:if="${p.state.name() != 'OPEN'}" class="badge text-bg-secondary"
+              th:text="${#messages.msg('security.prState.' + p.state.name())}">merged</span>
+    </th:block>
+    <span th:if="${p == null}" class="text-secondary">–</span>
+</span>
+
+<!-- A commit: short sha and whether the report named the requested commit -->
+<span th:fragment="commit(sha, matches)" class="text-nowrap">
+    <span class="sha" th:text="${sha != null ? sha : '–'}">abc1234</span>
+    <i th:if="${matches != null and matches}" class="bi bi-check-lg text-success" th:title="#{security.commit.matches}"></i>
+    <i th:if="${matches != null and !matches}" class="bi bi-exclamation-triangle text-warning" th:title="#{security.commit.mismatch}"></i>
+</span>
+
+<!-- A verdict badge -->
+<span th:fragment="verdict(c)" class="badge"
+      th:classappend="${c.name() == 'AFFECTED_BY_CHANGE'} ? 'text-bg-danger' : (${c.name() == 'MITIGATED_BY_CHANGE'} ? 'text-bg-success' : (${c.name() == 'NEEDS_HUMAN'} ? 'text-bg-warning' : 'text-bg-secondary'))"
+      th:text="${#messages.msg('security.verdict.' + c.name())}">Affected</span>
+
+<!-- A location, linked to the file at the scanned commit when the provider allows it -->
+<span th:fragment="location(l)">
+    <a th:if="${l.url != null}" th:href="${l.url}" target="_blank" rel="noopener"><code class="small" th:text="${l.path}">pom.xml</code></a>
+    <code th:if="${l.url == null}" class="small" th:text="${l.path}">pom.xml</code>
+</span>
+
+<!-- Chart data and scripts -->
+<th:block th:fragment="scripts">
+    <script type="application/json" id="securityCharts" th:utext="${chartsJson}">{}</script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script th:src="@{/js/review-quality.js}"></script>
+</th:block>
+
+<!-- Counting rules -->
+<div th:fragment="definitions" class="offcanvas offcanvas-end" tabindex="-1" id="securityDefinitions" style="width: 38rem;"
+     aria-labelledby="securityDefinitionsTitle">
+    <div class="offcanvas-header">
+        <h5 class="offcanvas-title" id="securityDefinitionsTitle"><i class="bi bi-journal-text" aria-hidden="true"></i>
+            <span th:text="#{security.definitions}">Counting rules</span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" th:aria-label="#{button.close}"></button>
+    </div>
+    <div class="offcanvas-body small">
+        <ul>
+            <li th:text="#{security.def.headOnly}">Only pull-request head commits are scanned.</li>
+            <li th:text="#{security.def.latestScan}">A commit counts with its latest scan.</li>
+            <li th:text="#{security.def.branch}">A branch counts with its latest scanned commit.</li>
+            <li th:text="#{security.def.openOnly}">Only open pull requests count by default.</li>
+            <li th:text="#{security.def.findings}">A finding is a vulnerability in a package at one location.</li>
+            <li th:text="#{security.def.verdicts}">Verdicts are counted by the time of the run.</li>
+            <li th:text="#{security.def.snapshot}">Figures are snapshots of the vulnerability database.</li>
+        </ul>
+        <p class="text-secondary" th:text="#{reviewQuality.def.utc}">Periods and buckets are in UTC.</p>
+    </div>
+</div>
+
+</body>
+</html>

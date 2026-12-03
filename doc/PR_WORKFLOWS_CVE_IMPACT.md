@@ -425,9 +425,10 @@ reason.
 | `vulnerability_occurrences` | One finding of one scan: package, purl, installed and fixed versions, manifest path, reported severity |
 | `cve_impact_entries` | One verdict per candidate of an output (`O1234-V3`): the occurrence it is about, the verdict, who decided it (`AI`, `SYSTEM`), the reasoning and, for AI verdicts, the verified evidence (`evidence_json`); the PR comment is rendered from these rows |
 
-Statistics use the absolute figures per commit, grouped by branch: a commit's
-figure is its latest scan (a later scan of the same commit can find more,
-because the scanner's database grows), and a timeline uses `received_at`.
+The [Security page](USER_GUIDE.md#security) shows these rows as absolute figures
+per commit, grouped by branch: a commit's figure is its latest scan (a later
+scan of the same commit can find more, because the scanner's database grows),
+and a timeline uses `received_at`.
 
 The comment's references (`O1234`, `O1234-V1`) are the stored output and its
 entries.

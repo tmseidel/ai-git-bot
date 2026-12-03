@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(#{nav.security}, ~{::pageContent})}">
+<body>
+<div th:fragment="pageContent" id="securityPage">
+    <style th:replace="~{reviews/fragments :: styles}"></style>
+    <style th:replace="~{review-quality/fragments :: styles}"></style>
+    <style th:replace="~{security/fragments :: styles}"></style>
+    <div th:replace="~{security/fragments :: header('branches')}"></div>
+    <form th:replace="~{security/fragments :: filters('/security/branches')}"></form>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 small">
+                <thead>
+                <tr>
+                    <th th:text="#{security.col.repository}">Repository</th>
+                    <th th:text="#{security.col.branch}">Branch</th>
+                    <th th:text="#{security.col.pr}">PR</th>
+                    <th th:text="#{security.col.latestCommit}">Latest commit</th>
+                    <th:block th:replace="~{security/fragments :: figureHeaders}"></th:block>
+                    <th class="num" th:title="#{security.col.deltaHint}" th:text="#{security.col.delta}">vs. previous commit</th>
+                    <th class="num" th:text="#{security.col.commits}">Scanned commits</th>
+                    <th th:text="#{security.col.lastScan}">Last scan</th>
+                </tr>
+                </thead>
+                <tbody class="table-group-divider">
+                <tr th:if="${view.rows.rows.isEmpty()}">
+                    <td colspan="12" class="text-center text-secondary py-4" th:text="#{security.empty}">No scans in the period.</td>
+                </tr>
+                <tr th:each="row : ${view.rows.rows}">
+                    <td th:text="${row.project}">owner/repo</td>
+                    <td><a th:href="|@{/security/commits}?${row.commitsQuery}|"><code th:text="${row.branch}">feature/x</code></a></td>
+                    <td><span th:replace="~{security/fragments :: pr(${row.pr})}"></span></td>
+                    <td><span th:replace="~{security/fragments :: commit(${row.commit}, ${row.commitMatches})}"></span></td>
+                    <th:block th:replace="~{security/fragments :: figureCells(${row.figures})}"></th:block>
+                    <td class="num">
+                        <span th:if="${row.delta == null or row.delta == 0}" class="text-secondary">–</span>
+                        <span th:if="${row.delta != null and row.delta > 0}" class="text-danger-emphasis" th:text="|+${row.delta}|">+1</span>
+                        <span th:if="${row.delta != null and row.delta < 0}" class="text-success-emphasis" th:text="${row.delta}">-1</span>
+                    </td>
+                    <td class="num" th:text="${row.commits}">1</td>
+                    <td class="text-nowrap"><span th:text="${row.lastScan}">2026-12-03 08:41</span>
+                        <div class="text-secondary" th:if="${row.tool != null}" th:text="${row.tool}">trivy 0.77.0</div></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-body pt-0">
+            <div th:replace="~{reviews/fragments :: pager(${view.rows}, '/security/branches')}"></div>
+            <div class="src mt-2" th:text="#{security.branches.source}">Branches are the pull requests' head branches.</div>
+        </div>
+    </div>
+
+    <div th:replace="~{security/fragments :: definitions}"></div>
+    <th:block th:replace="~{security/fragments :: scripts}"></th:block>
+</div>
+</body>
+</html>

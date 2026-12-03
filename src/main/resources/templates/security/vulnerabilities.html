@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(#{nav.security}, ~{::pageContent})}">
+<body>
+<div th:fragment="pageContent" id="securityPage">
+    <style th:replace="~{reviews/fragments :: styles}"></style>
+    <style th:replace="~{review-quality/fragments :: styles}"></style>
+    <style th:replace="~{security/fragments :: styles}"></style>
+    <div th:replace="~{security/fragments :: header('vulnerabilities')}"></div>
+    <form th:replace="~{security/fragments :: filters('/security/vulnerabilities')}"></form>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 small">
+                <thead>
+                <tr>
+                    <th th:text="#{security.col.vulnerability}">Vulnerability</th>
+                    <th th:text="#{security.col.severity}">Severity</th>
+                    <th th:text="#{security.col.package}">Package</th>
+                    <th th:text="#{security.col.version}">Version</th>
+                    <th th:text="#{security.col.fixedIn}">Fixed in</th>
+                    <th th:text="#{security.col.location}">Location</th>
+                    <th class="num" th:title="#{security.col.branchesHint}" th:text="#{security.col.branches}">Branches</th>
+                    <th class="num" th:title="#{security.col.affectedMitigatedHint}" th:text="#{security.col.affectedMitigated}">Affected / mitigated</th>
+                </tr>
+                </thead>
+                <tbody class="table-group-divider">
+                <tr th:if="${view.rows.rows.isEmpty()}">
+                    <td colspan="8" class="text-center text-secondary py-4" th:text="#{security.vulnerabilities.empty}">No vulnerability in the latest commits.</td>
+                </tr>
+                <tr th:each="row : ${view.rows.rows}">
+                    <td><a th:href="|@{/security/vulnerabilities/{id}(id=${row.primaryId})}?${filter.scope()}|" th:text="${row.primaryId}">CVE</a>
+                        <div class="text-secondary text-truncate" style="max-width: 16rem;" th:if="${!row.aliases.isEmpty()}"
+                             th:text="${#strings.listJoin(row.aliases, ', ')}">GHSA</div></td>
+                    <td><span th:replace="~{security/fragments :: severity(${row.severity})}"></span></td>
+                    <td><code class="small" th:text="${row.packageLabel}">pkg</code></td>
+                    <td class="text-nowrap"><code class="small" th:text="${row.version}">1.0</code></td>
+                    <td th:text="${row.fixedIn != null ? row.fixedIn : '–'}">1.1</td>
+                    <td><span th:replace="~{security/fragments :: location(${row.location})}"></span></td>
+                    <td class="num" th:text="${row.branches}">1</td>
+                    <td class="num text-nowrap">
+                        <span th:classappend="${row.affected > 0} ? 'text-danger-emphasis fw-semibold'" th:text="${row.affected}">0</span> /
+                        <span th:classappend="${row.mitigated > 0} ? 'text-success-emphasis fw-semibold'" th:text="${row.mitigated}">0</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-body pt-0">
+            <div th:replace="~{reviews/fragments :: pager(${view.rows}, '/security/vulnerabilities')}"></div>
+            <div class="src mt-2" th:text="#{security.vulnerabilities.source}">Vulnerabilities in the latest scanned commit of each branch.</div>
+        </div>
+    </div>
+
+    <div th:replace="~{security/fragments :: definitions}"></div>
+    <th:block th:replace="~{security/fragments :: scripts}"></th:block>
+</div>
+</body>
+</html>

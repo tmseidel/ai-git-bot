@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(#{nav.security}, ~{::pageContent})}">
+<body>
+<div th:fragment="pageContent" id="securityPage">
+    <style th:replace="~{reviews/fragments :: styles}"></style>
+    <style th:replace="~{review-quality/fragments :: styles}"></style>
+    <style th:replace="~{security/fragments :: styles}"></style>
+    <div th:replace="~{security/fragments :: header('commits')}"></div>
+    <form th:replace="~{security/fragments :: filters('/security/commits')}"></form>
+
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 small">
+                <thead>
+                <tr>
+                    <th th:text="#{security.col.scanned}">Scanned</th>
+                    <th th:text="#{security.col.repository}">Repository</th>
+                    <th th:text="#{security.col.branch}">Branch</th>
+                    <th th:text="#{security.col.commit}">Commit</th>
+                    <th th:text="#{security.col.pr}">PR</th>
+                    <th:block th:replace="~{security/fragments :: figureHeaders}"></th:block>
+                    <th class="num" th:title="#{security.col.verdictsHint}" th:text="#{security.col.verdicts}">Verdicts A / M / R</th>
+                    <th th:text="#{security.col.scanner}">Scanner</th>
+                    <th th:text="#{security.col.links}">Links</th>
+                </tr>
+                </thead>
+                <tbody class="table-group-divider">
+                <tr th:if="${view.rows.rows.isEmpty()}">
+                    <td colspan="13" class="text-center text-secondary py-4" th:text="#{security.empty}">No scans in the period.</td>
+                </tr>
+                <tr th:each="row : ${view.rows.rows}" th:classappend="${row.superseded} ? 'text-secondary'">
+                    <td class="text-nowrap" th:text="${row.scannedAt}">2026-12-03 08:41</td>
+                    <td th:text="${row.project}">owner/repo</td>
+                    <td><code th:text="${row.branch}">feature/x</code></td>
+                    <td><span th:replace="~{security/fragments :: commit(${row.commit}, ${row.commitMatches})}"></span>
+                        <span th:if="${row.superseded}" class="badge text-bg-light border" th:title="#{security.commits.supersededHint}"
+                              th:text="#{security.commits.superseded}">rescanned</span></td>
+                    <td><span th:replace="~{security/fragments :: pr(${row.pr})}"></span></td>
+                    <th:block th:replace="~{security/fragments :: figureCells(${row.figures})}"></th:block>
+                    <td class="num text-nowrap">
+                        <span th:classappend="${row.affected > 0} ? 'text-danger-emphasis fw-semibold'" th:text="${row.affected}">0</span> /
+                        <span th:classappend="${row.mitigated > 0} ? 'text-success-emphasis fw-semibold'" th:text="${row.mitigated}">0</span> /
+                        <span th:text="${row.needsReview}">0</span>
+                    </td>
+                    <td class="text-nowrap"><span th:text="${row.tool != null ? row.tool : '–'}">trivy</span>
+                        <span th:if="${row.status != null and row.status.name() == 'PARTIAL'}" class="badge text-bg-warning"
+                              th:title="#{security.commits.partialHint}" th:text="#{security.commits.partial}">partial</span></td>
+                    <td class="text-nowrap">
+                        <a th:if="${row.runsQuery != null}" th:href="|@{/workflow-runs}?${row.runsQuery}|" th:text="#{security.commits.run}">run</a>
+                        <span th:if="${row.outputReference != null}" class="ref" th:text="${row.outputReference}">O1</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-body pt-0">
+            <div th:replace="~{reviews/fragments :: pager(${view.rows}, '/security/commits')}"></div>
+            <div class="src mt-2" th:text="#{security.commits.source}">Every uploaded report, newest first.</div>
+        </div>
+    </div>
+
+    <div th:replace="~{security/fragments :: definitions}"></div>
+    <th:block th:replace="~{security/fragments :: scripts}"></th:block>
+</div>
+</body>
+</html>
