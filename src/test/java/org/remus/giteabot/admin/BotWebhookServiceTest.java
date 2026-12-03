@@ -53,6 +53,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,6 +74,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -637,6 +639,89 @@ class BotWebhookServiceTest {
             payload.getPullRequest().setHead(head);
             botWebhookService.reviewPullRequest(bot, payload, WebhookEventKind.PR_SYNCHRONIZED);
             verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
+        }
+    }
+
+    /**
+     * Source-branch allowlist gate on PR workflows (Issue #652): the same semantics as the
+     * target {@link BranchFilterGate}, matched against the PR's head (source) branch.
+     */
+    @Nested
+    class SourceBranchFilterGate {
+
+        private WebhookPayload prPayload(String baseRef, String headRef) {
+            WebhookPayload payload = new WebhookPayload();
+            WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
+            WebhookPayload.Head base = new WebhookPayload.Head();
+            base.setRef(baseRef);
+            pr.setBase(base);
+            if (headRef != null) {
+                WebhookPayload.Head head = new WebhookPayload.Head();
+                head.setRef(headRef);
+                pr.setHead(head);
+            }
+            payload.setPullRequest(pr);
+            return payload;
+        }
+
+        @ParameterizedTest(name = "source filter \"{0}\", source {1}")
+        @CsvSource(nullValues = "NULL", value = {
+                "'', renovate/patch-x",
+                "NULL, renovate/patch-x",
+                "*, renovate/patch-x",
+                "'feature/*,bugfix/*', feature/login",
+                "refs/heads/feature/*, feature/login"})
+        void filterAdmittingTheSourceBranch_proceeds(String sourceBranchFilter, String sourceBranch) {
+            Bot bot = createBot("b", "ai_bot");
+            bot.setSourceBranchFilter(sourceBranchFilter);
+            botWebhookService.reviewPullRequest(bot, prPayload("main", sourceBranch), WebhookEventKind.PR_OPENED);
+            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
+        }
+
+        @Test
+        void nonMatchingSourceBranch_skipsWorkflowAndClients() {
+            Bot bot = createBot("b", "ai_bot");
+            bot.setSourceBranchFilter("feature/*,bugfix/*");
+            CompletableFuture<Boolean> result = botWebhookService.reviewPullRequest(bot,
+                    prPayload("main", "renovate/patch-x"), WebhookEventKind.PR_OPENED);
+            assertFalse(result.join());
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(aiClientFactory, never()).getClient(any());
+            verify(repositoryPlatformFactory, never()).getApiClient(any());
+        }
+
+        @Test
+        void nonMatchingFilter_noHeadRef_skipsWorkflow() {
+            Bot bot = createBot("b", "ai_bot");
+            bot.setSourceBranchFilter("feature/*");
+            botWebhookService.reviewPullRequest(bot, prPayload("main", null), WebhookEventKind.PR_SYNCHRONIZED);
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+        }
+
+        @Test
+        void sourceFilterIsMatchedAgainstTheHeadRef_notTheBaseRef() {
+            // A PR from renovate/x INTO feature/base: the base ref matches 'feature/*',
+            // the head ref does not.
+            Bot bot = createBot("b", "ai_bot");
+            bot.setSourceBranchFilter("feature/*");
+            botWebhookService.reviewPullRequest(bot, prPayload("feature/base", "renovate/x"),
+                    WebhookEventKind.PR_SYNCHRONIZED);
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+        }
+
+        @ParameterizedTest(name = "target {0}, source {1} -> runs {2}")
+        @CsvSource({
+                "main, feature/x, true",
+                "develop, feature/x, false",
+                "main, renovate/x, false"})
+        void bothFiltersMustAdmitThePullRequest(String targetBranch, String sourceBranch, boolean runs) {
+            Bot bot = createBot("b", "ai_bot");
+            bot.setBranchFilter("main");
+            bot.setSourceBranchFilter("feature/*");
+            botWebhookService.reviewPullRequest(bot, prPayload(targetBranch, sourceBranch),
+                    WebhookEventKind.PR_SYNCHRONIZED);
+            verify(prWorkflowOrchestrator, runs ? times(1) : never())
+                    .runAll(any(Bot.class), any(WebhookPayload.class));
         }
     }
 

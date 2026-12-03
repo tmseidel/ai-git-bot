@@ -239,8 +239,12 @@ public class BotWebhookService {
     }
 
     /**
-     * Returns {@code true} when the incoming PR's branch/ref is allowed to start a
-     * PR workflow under the bot's configured {@code branchFilter}.
+     * Returns {@code true} when the incoming PR's branches are allowed to start a
+     * PR workflow under the bot's configured {@code branchFilter} (target branch)
+     * and {@code sourceBranchFilter} (source branch). Both filters must admit the PR.
+     *
+     * <p>The source filter is matched against the PR's <em>head</em> ref (the branch the PR
+     * comes from — e.g. {@code feature/x}).
      *
      * <p>The ref is taken from the PR's <em>base</em> (the target branch the PR
      * merges into — e.g. {@code releases/1.2} in a git-flow setup), falling back
@@ -250,12 +254,29 @@ public class BotWebhookService {
      */
     private boolean prWorkflowAllowedForBranch(Bot bot, WebhookPayload payload) {
         String branch = prBranchForFilter(payload);
-        if (BranchFilter.matches(bot.getBranchFilter(), branch)) {
-            return true;
+        if (!BranchFilter.matches(bot.getBranchFilter(), branch)) {
+            log.info("Ignoring PR workflow for bot '{}': branch '{}' does not match branch filter '{}'",
+                    bot.getName(), branch, bot.getBranchFilter());
+            return false;
         }
-        log.info("Ignoring PR workflow for bot '{}': branch '{}' does not match branch filter '{}'",
-                bot.getName(), branch, bot.getBranchFilter());
-        return false;
+        String sourceBranch = prSourceBranchForFilter(payload);
+        if (!BranchFilter.matches(bot.getSourceBranchFilter(), sourceBranch)) {
+            log.info("Ignoring PR workflow for bot '{}': source branch '{}' does not match source branch filter '{}'",
+                    bot.getName(), sourceBranch, bot.getSourceBranchFilter());
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Resolves the branch/ref the source branch filter is matched against: the PR head
+     * (source branch), or {@code null} when the payload carries none.
+     */
+    private String prSourceBranchForFilter(WebhookPayload payload) {
+        if (payload.getPullRequest() == null || payload.getPullRequest().getHead() == null) {
+            return null;
+        }
+        return payload.getPullRequest().getHead().getRef();
     }
 
     /**

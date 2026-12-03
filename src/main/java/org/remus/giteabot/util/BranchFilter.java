@@ -7,7 +7,9 @@ import java.util.regex.Pattern;
 /**
  * Evaluates a bot's {@code branchFilter} (a gobwas/glob-style branch/ref
  * allowlist) against an incoming webhook's pull-request <em>target</em> branch
- * (the PR base ref, e.g. {@code releases/1.2} in a git-flow setup).
+ * (the PR base ref, e.g. {@code releases/1.2} in a git-flow setup), and its
+ * {@code sourceBranchFilter} — same syntax and semantics — against the PR's
+ * <em>source</em> branch (the head ref).
  *
  * <p>The filter is a comma-separated list of glob patterns. It is empty or
  * {@code *} (or {@code **}) by default, which allows every branch/tag. A

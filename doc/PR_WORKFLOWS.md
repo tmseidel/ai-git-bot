@@ -74,6 +74,7 @@ request:
 | **Run workflow when PR is opened** | Off | Runs on every new or reopened PR, no reviewer request needed. |
 | **Run workflow when PR head is updated** | Off | Runs configured workflows whenever new commits are pushed to the PR branch. Title and description edits, label changes and reviewer votes do not count. |
 | **Branch Filter** | Blank (all refs allowed) | Restricts triggering to PRs whose target (base) branch matches the comma-separated glob list — e.g. `releases/*` runs workflows only on PRs into a release branch. A non-matching PR is ignored — no workflow, no PR comment — and the skip is logged at `INFO`. |
+| **Source Branch Filter** | Blank (all branches allowed) | Same as **Branch Filter**, but matched against the PR's source (head) branch — e.g. `feature/*,bugfix/*` runs workflows only on PRs from feature or bugfix branches. A PR must pass both filters. |
 
 Opening a PR with the bot as reviewer, or assigning the bot and requesting it as reviewer
 in one go, makes most providers send several events at once (opened, review requested,
@@ -98,6 +99,14 @@ branches: the filter is matched against the PR's target (base) branch, falling
 back to the source (head) branch only when no base ref is present. The filter only
 affects whether a PR workflow *starts*; it does not change the workflow's
 behaviour once it runs, and it does not affect issue/agent workflows.
+
+**Source Branch Filter** *(optional)* works exactly like **Branch Filter** —
+same syntax, blank or `*` allows everything — but is matched against the PR's
+source (head) branch. Use it to run workflows only for PRs from certain
+branches, e.g. `feature/*,bugfix/*,hotfix/*`; PRs from other branches (such as
+`renovate/*` dependency updates) are then ignored. It is an allow-list, so
+exclude branches by listing the ones to keep. When both filters are set, a PR
+must match both.
 
 #### Triggers per Git provider
 
