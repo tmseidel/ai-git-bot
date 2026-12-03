@@ -4,7 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.model.ToolDisplayBucket;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.util.UrlRedaction;

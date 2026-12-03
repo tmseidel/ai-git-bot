@@ -388,7 +388,7 @@ Runs recorded before this page existed (from the former usage and error logs) ap
 
 The Reviews page (`/reviews`, menu **Analysis/Reports**) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
 
-The page has three tabs. Each tab has a **Bot** and a **Repository** filter. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs).
+The page has three tabs. Each tab has a **Bot** and a **Repository** filter. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs). Times are shown in your browser's time zone.
 
 ### Reviews tab
 
@@ -476,7 +476,7 @@ Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 da
 - **Feedback** counts the record in effect per reviewer and target; superseded and retracted feedback is history.
 - **Precision** = useful ÷ (useful + incorrect + irrelevant), from feedback on findings. *Needs improvement* is feedback, but neither right nor wrong.
 - **Small samples show "–".** A rate computed from fewer than `REVIEW_QUALITY_MIN_SAMPLE` items (default 10) shows "–" instead of a percentage; hovering it still shows the counts.
-- **Dates are in UTC**; weeks start on Monday.
+- **Periods and chart buckets are in UTC**; weeks start on Monday. Individual dates and times are shown in your browser's time zone.
 
 ### Tabs
 
@@ -1030,3 +1030,11 @@ Providers occasionally refuse a request because they are overloaded — Google a
 | `AI_RETRY_MAX_DELAY` | `60s` | Upper bound for a single wait, including one requested by a `Retry-After` header |
 | `AI_RETRY_JITTER` | `0.2` | Relative random spread per wait (`0.2` = ±20%) |
 | `AI_RETRY_NOTICE_COOLDOWN` | `5m` | Minimum gap between two "retry scheduled" comments in one run |
+
+### Concurrency (Virtual Threads)
+
+Webhook events (reviews, comments, issue workflows), scheduled jobs and HTTP requests run on Java virtual threads. Every event starts right away instead of waiting for one of a fixed number of worker threads, so a burst of pull requests no longer queues reviews behind each other. A workflow spends most of its time waiting for the AI provider or the git host, and a waiting virtual thread does not occupy an operating-system thread.
+
+Because events are no longer queued behind a thread pool, the AI provider sees as many parallel requests as there are running workflows. To stay within a provider's rate limits, cap them per AI integration with the [Parallel worker limit](#parallel-worker-limit); jobs waiting for a free slot only hold a virtual thread.
+
+Set [`VIRTUAL_THREADS_ENABLED`](DEPLOYMENT.md#concurrency-optional) to `false` to fall back to Spring Boot's thread pools.

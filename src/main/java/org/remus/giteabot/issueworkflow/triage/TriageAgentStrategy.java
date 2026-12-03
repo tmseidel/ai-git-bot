@@ -15,7 +15,7 @@ import org.remus.giteabot.agent.tools.ToolArguments;
 import org.remus.giteabot.agent.tools.model.ToolCallContext;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.model.ToolRole;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;

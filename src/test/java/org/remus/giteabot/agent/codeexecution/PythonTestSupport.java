@@ -1,7 +1,7 @@
 package org.remus.giteabot.agent.codeexecution;
 
 import org.junit.jupiter.api.Assumptions;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;

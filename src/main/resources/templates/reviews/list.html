@@ -61,7 +61,7 @@
                         <span class="text-secondary" th:if="${r.prNumber != null}" th:text="|#${r.prNumber}|">#1</span>
                     </td>
                     <td class="small text-nowrap">
-                        <span th:text="${#temporals.format(r.finalizedAt != null ? r.finalizedAt : r.createdAt, 'yyyy-MM-dd HH:mm')}">date</span>
+                        <time th:replace="~{fragments/time :: instant(${r.shownAt()}, 'datetime')}"></time>
                         <div class="text-secondary ref" th:text="${r.shortSha()}">sha</div>
                     </td>
                     <td class="small">

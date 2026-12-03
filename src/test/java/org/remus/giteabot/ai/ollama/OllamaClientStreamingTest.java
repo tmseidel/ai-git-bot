@@ -8,7 +8,7 @@ import org.remus.giteabot.agent.loop.AgentRunContext;
 import org.remus.giteabot.agent.loop.StepDecision;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.AiAuditRecorder;
 import org.remus.giteabot.ai.StubHttpServer;
 import org.remus.giteabot.ai.model.ChatTurn;

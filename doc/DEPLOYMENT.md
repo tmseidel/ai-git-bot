@@ -365,6 +365,14 @@ These settings apply to all outbound HTTP clients, including AI providers and Gi
 | `HTTP_CLIENT_READ_TIMEOUT` | `120s` | Outbound HTTP read timeout. |
 | `HTTP_CLIENT_MAX_CONNECTIONS` | `100` | Connections each AI or Git integration may hold open at the same time. Requests beyond that wait for a free connection. Keep it above the AI integrations' [parallel worker limit](USER_GUIDE.md#parallel-worker-limit). |
 
+### Concurrency (Optional)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `VIRTUAL_THREADS_ENABLED` | `true` | Runs webhook events, scheduled jobs and HTTP requests on virtual threads. `false` falls back to Spring Boot's thread pools, where events beyond the async pool's threads wait in a queue. See [Concurrency](USER_GUIDE.md#concurrency-virtual-threads). |
+
+With virtual threads, every webhook event starts its workflow right away. Unless the AI integrations have a [parallel worker limit](USER_GUIDE.md#parallel-worker-limit) (the default `0` means unlimited), nothing caps how many workflows run at the same time, and a burst of events is held back only by the database connection pool (10 connections by default) and the [`HTTP_CLIENT_MAX_CONNECTIONS`](#http-client-timeouts-and-connections-optional) of each integration. A workflow that waits more than 30 seconds for a database connection fails. Set a parallel worker limit on the AI integrations to keep bursts within what the database and the AI provider can take.
+
 ### Audit Retention (Optional)
 
 | Variable | Default | Description |

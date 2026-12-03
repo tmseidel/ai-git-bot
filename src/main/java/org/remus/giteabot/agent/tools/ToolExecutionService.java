@@ -1,11 +1,12 @@
-package org.remus.giteabot.agent.validation;
+package org.remus.giteabot.agent.tools;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.tools.builtin.validation.PathBinaryTool;
 import org.remus.giteabot.agent.tools.model.ToolKind;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
+import org.remus.giteabot.agent.validation.PathRejectedException;
+import org.remus.giteabot.agent.validation.Workspace;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;

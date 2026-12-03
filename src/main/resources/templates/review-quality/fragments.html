@@ -127,7 +127,8 @@
 <div th:fragment="notes(notes)" class="src mt-2">
     <div th:each="n : ${notes}">
         <i class="bi bi-info-circle" aria-hidden="true"></i>
-        <span th:if="${n.since != null}" th:text="${#messages.msg(n.messageKey, #temporals.format(n.since, 'yyyy-MM-dd'))}">since</span>
+        <span th:if="${n.since != null}" th:with="msg=${#messages.msg(n.messageKey, '§')}"><span
+              th:text="${#strings.substringBefore(msg, '§')}">since </span><time th:replace="~{fragments/time :: instant(${n.since}, 'date')}"></time><span th:text="${#strings.substringAfter(msg, '§')}"></span></span>
         <span th:if="${n.since == null}" th:text="${#messages.msg(n.messageKey + '.none')}">not yet</span>
     </div>
 </div>

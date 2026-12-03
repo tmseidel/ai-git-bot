@@ -3,7 +3,7 @@ package org.remus.giteabot.agent.tools.builtin.file;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.agent.filetransfer.FileTransferService;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.model.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 
 import java.nio.file.Path;
 import java.util.List;

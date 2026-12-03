@@ -93,11 +93,11 @@
                         <tr th:each="v : ${d.revisions}" th:classappend="${s.activeRevision != null and v.number == s.activeRevision} ? 'table-primary'">
                             <td class="ref" th:text="|@${v.number}|">@1</td>
                             <td th:text="${#messages.msg('reviews.lessonState.' + v.state.name())}">state</td>
-                            <td><span th:replace="~{reviews/fragments :: actor(${v.createdBy})}"></span> · <span th:text="${#temporals.format(v.createdAt, 'yyyy-MM-dd')}">date</span></td>
+                            <td><span th:replace="~{reviews/fragments :: actor(${v.createdBy})}"></span> · <time th:replace="~{fragments/time :: instant(${v.createdAt}, 'date')}"></time></td>
                             <td><th:block th:if="${v.activatedAt != null}"><span th:replace="~{reviews/fragments :: actor(${v.activatedBy})}"></span> ·
-                                <span th:text="${#temporals.format(v.activatedAt, 'yyyy-MM-dd')}">date</span></th:block></td>
+                                <time th:replace="~{fragments/time :: instant(${v.activatedAt}, 'date')}"></time></th:block></td>
                             <td><th:block th:if="${v.endedAt != null}"><span th:replace="~{reviews/fragments :: actor(${v.endedBy})}"></span> ·
-                                <span th:text="${#temporals.format(v.endedAt, 'yyyy-MM-dd')}">date</span></th:block></td>
+                                <time th:replace="~{fragments/time :: instant(${v.endedAt}, 'date')}"></time></th:block></td>
                         </tr>
                         </tbody>
                     </table>
@@ -127,7 +127,7 @@
                         <strong th:text="${#messages.msgOrNull('reviews.event.' + h.type.name()) ?: h.type.name()}">activated</strong>
                         <span class="ref" th:if="${h.revision != null}" th:text="|@${h.revision}|">@1</span>
                         · <span th:replace="~{reviews/fragments :: actor(${h.actor})}"></span>
-                        <span class="text-secondary" th:text="${#temporals.format(h.at, 'yyyy-MM-dd HH:mm')}">date</span>
+                        <span class="text-secondary" th:insert="~{fragments/time :: instant(${h.at}, 'datetime')}"></span>
                         <div class="text-secondary text-pre" th:if="${h.detail != null}" th:text="${h.detail}">detail</div>
                     </li>
                 </ul>
@@ -140,7 +140,7 @@
                         <span><a class="ref" th:href="@{/reviews/{ref}(ref=${u.outputReference})}" th:text="${u.outputReference}">O1</a>
                             <span th:if="${u.prNumber != null}" th:text="|#${u.prNumber}|">#1</span></span>
                         <span class="text-secondary"><span class="ref" th:text="|@${u.revision}|">@1</span> ·
-                            <span th:text="${#temporals.format(u.suppliedAt, 'yyyy-MM-dd HH:mm')}">date</span></span>
+                            <time th:replace="~{fragments/time :: instant(${u.suppliedAt}, 'datetime')}"></time></span>
                     </li>
                 </ul>
             </div>

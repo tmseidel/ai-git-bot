@@ -81,7 +81,7 @@
                             <td th:text="${row.project}">owner/repo</td>
                             <td><span th:text="${row.category != null ? row.category : '*'}">category</span> ·
                                 <span class="ref" th:text="${row.paths.isEmpty() ? #messages.msg('reviews.repositoryWide') : #strings.listJoin(row.paths, ' ')}">**</span></td>
-                            <td th:text="${#temporals.format(row.activeSince, 'yyyy-MM-dd')}">date</td>
+                            <td><time th:replace="~{fragments/time :: instant(${row.activeSince}, 'date')}"></time></td>
                             <td class="num" th:text="${row.usage}">0</td>
                             <td class="num"><span th:replace="~{review-quality/fragments :: rate(${row.incorrectBefore})}"></span></td>
                             <td class="num"><span th:replace="~{review-quality/fragments :: rate(${row.incorrectAfter})}"></span></td>
