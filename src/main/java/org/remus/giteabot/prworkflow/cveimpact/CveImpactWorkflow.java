@@ -7,6 +7,7 @@ import org.remus.giteabot.prworkflow.config.DeploymentTargetRepository;
 import org.remus.giteabot.prworkflow.config.WorkflowParamsValidator;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.cveimpact.model.FormalDecisionMode;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
 import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
@@ -55,6 +56,7 @@ public class CveImpactWorkflow implements PrWorkflow {
     static final int ABSOLUTE_MAX_AI_FINDINGS = 500;
     static final int DEFAULT_MAX_TOOL_ROUNDS = 12;
     static final int ABSOLUTE_MAX_TOOL_ROUNDS = 30;
+    static final VulnerabilitySeverity DEFAULT_DECISION_MIN_SEVERITY = VulnerabilitySeverity.HIGH;
 
     private final CveImpactServiceFactory serviceFactory;
     private final WorkflowSelectionService selectionService;
@@ -147,7 +149,31 @@ public class CveImpactWorkflow implements PrWorkflow {
                         String.valueOf(DEFAULT_MAX_TOOL_ROUNDS),
                         "Upper bound on the explore/verdict rounds of the AI agent (1-"
                                 + ABSOLUTE_MAX_TOOL_ROUNDS + ").",
-                        1L, (long) ABSOLUTE_MAX_TOOL_ROUNDS)
+                        1L, (long) ABSOLUTE_MAX_TOOL_ROUNDS),
+                new WorkflowParamField(CveImpactParam.FORMAL_DECISION,
+                        "Formal decision",
+                        false,
+                        FormalDecisionMode.NONE.key(),
+                        "Whether the result is also a review decision on the pull request.",
+                        List.of(
+                                new WorkflowParamField.EnumOption(FormalDecisionMode.NONE.key(), "None",
+                                        "Only a comment (default)."),
+                                new WorkflowParamField.EnumOption(
+                                        FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED.key(),
+                                        "Request changes on affected",
+                                        "Request changes when a finding at or above the decision severity is "
+                                                + "affected by the change; approve only to lift such a request "
+                                                + "once a later commit no longer warrants it."))),
+                new WorkflowParamField(CveImpactParam.DECISION_MIN_SEVERITY,
+                        "Decision severity",
+                        false,
+                        DEFAULT_DECISION_MIN_SEVERITY.name().toLowerCase(Locale.ROOT),
+                        "Lowest severity of an affected finding that requests changes.",
+                        List.of(
+                                new WorkflowParamField.EnumOption("critical", "Critical", null),
+                                new WorkflowParamField.EnumOption("high", "High", "Default."),
+                                new WorkflowParamField.EnumOption("medium", "Medium", null),
+                                new WorkflowParamField.EnumOption("low", "Low", null)))
         );
     }
 
@@ -174,7 +200,10 @@ public class CveImpactWorkflow implements PrWorkflow {
         GlobSet skipGlobs = GlobSet.ofValid(Globs.splitList(
                         stringParam(params, CveImpactParam.SKIP_PATH_PATTERNS.key(), DEFAULT_SKIP_PATH_PATTERNS)),
                 problem -> log.warn("cve-impact: ignoring skip path pattern. {}", problem));
-        VulnerabilitySeverity minSeverity = severityParam(params, DEFAULT_MIN_SEVERITY);
+        VulnerabilitySeverity minSeverity = severityParam(params, CveImpactParam.MIN_SEVERITY, DEFAULT_MIN_SEVERITY);
+        FormalDecisionMode decisionMode = FormalDecisionMode.fromKey(params.get(CveImpactParam.FORMAL_DECISION.key()));
+        VulnerabilitySeverity decisionMinSeverity = severityParam(params, CveImpactParam.DECISION_MIN_SEVERITY,
+                DEFAULT_DECISION_MIN_SEVERITY);
         boolean commentWhenUnaffected = Boolean.TRUE.equals(params.get(CveImpactParam.COMMENT_WHEN_UNAFFECTED.key()));
         int maxAiFindings = Math.clamp(CveImpactParam.MAX_AI_FINDINGS.readInt(params, DEFAULT_MAX_AI_FINDINGS),
                 1, ABSOLUTE_MAX_AI_FINDINGS);
@@ -183,7 +212,8 @@ public class CveImpactWorkflow implements PrWorkflow {
 
         context.requireActive("before running cve-impact workflow");
         CveImpactService.Result result = serviceFactory.create(bot).run(new CveImpactService.Request(
-                context, targetName, skipGlobs, minSeverity, commentWhenUnaffected, maxAiFindings, maxToolRounds));
+                context, targetName, skipGlobs, minSeverity, commentWhenUnaffected, maxAiFindings, maxToolRounds,
+                decisionMode, decisionMinSeverity));
         return switch (result.status()) {
             case SUCCESS -> WorkflowResult.success(result.summary());
             case SKIPPED -> WorkflowResult.skipped(result.summary());
@@ -191,9 +221,9 @@ public class CveImpactWorkflow implements PrWorkflow {
         };
     }
 
-    private static VulnerabilitySeverity severityParam(Map<String, Object> params, VulnerabilitySeverity fallback) {
-        VulnerabilitySeverity parsed = VulnerabilitySeverity.fromText(
-                stringParam(params, CveImpactParam.MIN_SEVERITY.key(), null));
+    private static VulnerabilitySeverity severityParam(Map<String, Object> params, CveImpactParam param,
+                                                       VulnerabilitySeverity fallback) {
+        VulnerabilitySeverity parsed = VulnerabilitySeverity.fromText(stringParam(params, param.key(), null));
         return parsed == VulnerabilitySeverity.UNKNOWN ? fallback : parsed;
     }
 

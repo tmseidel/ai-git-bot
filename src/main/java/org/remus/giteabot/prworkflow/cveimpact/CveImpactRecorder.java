@@ -8,6 +8,7 @@ import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactScanInfo;
 import org.remus.giteabot.prworkflow.cveimpact.model.ImpactCandidate;
 import org.remus.giteabot.prworkflow.cveimpact.model.ImpactVerdict;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.review.structured.ReferenceAllocator;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
@@ -85,6 +86,23 @@ public class CveImpactRecorder {
     @Transactional(readOnly = true)
     public Optional<SecurityScan> scanOfRun(Long runId) {
         return scanRepository.findByPrWorkflowRunId(runId);
+    }
+
+    /**
+     * Whether the latest review action the workflow posted on this pull request — for another scan —
+     * requested changes.
+     */
+    @Transactional(readOnly = true)
+    public boolean changeRequestPending(OutputScope scope, Long scanId) {
+        List<PostReviewAction> decisions = scanRepository.formalDecisionsOfPullRequest(scope.gitIntegrationId(),
+                scope.botId(), scope.repoOwner(), scope.repoName(), scope.prNumber(), scanId);
+        return !decisions.isEmpty() && decisions.getFirst() == PostReviewAction.REQUEST_CHANGES;
+    }
+
+    /** Records the review action posted for a scan. */
+    @Transactional
+    public void recordDecision(Long scanId, PostReviewAction action) {
+        scanRepository.recordFormalDecision(scanId, action);
     }
 
     /** Every finding of a scan with its catalogue data, in scan order (no references yet). */

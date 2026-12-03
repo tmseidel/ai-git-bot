@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.cveimpact;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactReport;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactScanInfo;
+import org.remus.giteabot.prworkflow.cveimpact.model.FormalDecision;
 import org.remus.giteabot.security.model.ImpactClassification;
 import org.remus.giteabot.security.model.ImpactDecider;
 import org.remus.giteabot.security.model.ScanStatus;
@@ -12,6 +13,7 @@ import org.remus.giteabot.util.TextSupport;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * Renders the Markdown PR comments of the {@code cve-impact} workflow. The result comment is built
@@ -39,6 +41,23 @@ public final class CveImpactSummaryRenderer {
     public static String renderFailed(long prNumber, String reason) {
         return HEADER + "\n\n❌ The vulnerability check for **PR #" + prNumber + "** could not be completed: "
                 + reason + "\n";
+    }
+
+    /** The line that explains a formal review action (R4); empty for {@code NONE}. */
+    public static String renderDecision(FormalDecision decision) {
+        String threshold = decision.minSeverity() == null ? "any severity"
+                : decision.minSeverity().name().toLowerCase(Locale.ROOT);
+        return switch (decision.action()) {
+            case REQUEST_CHANGES -> "\n**Changes requested:** " + decision.blocking().size()
+                    + (decision.blocking().size() == 1 ? " finding" : " findings") + " at or above *" + threshold
+                    + "* " + (decision.blocking().size() == 1 ? "is" : "are") + " affected by this change ("
+                    + decision.blocking().stream().map(ref -> "`" + escape(ref) + "`")
+                    .collect(Collectors.joining(", ")) + ").\n";
+            case APPROVE -> "\n**Change request lifted:** no finding at or above *" + threshold
+                    + "* is affected by this change any more. This approval only lifts the earlier vulnerability "
+                    + "check; it is not a review of the pull request.\n";
+            case NONE -> "";
+        };
     }
 
     /** Whether a verdict needs the reader: affected, mitigated, left for review, or not assessed. */

@@ -7,6 +7,7 @@ import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactReport;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
 import org.remus.giteabot.prworkflow.cveimpact.model.ImpactCandidate;
 import org.remus.giteabot.prworkflow.cveimpact.model.ImpactVerdict;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.security.SecurityScanImportService;
 import org.remus.giteabot.security.model.EvidenceLocation;
 import org.remus.giteabot.security.model.EvidenceSide;
@@ -111,5 +112,24 @@ class CveImpactRecorderTest {
         assertThat(overLimit.reasoning()).isEqualTo("Not analysed (limit): at most 2.");
         assertThat(recorder.scanOfRun(run)).hasValueSatisfying(s -> assertThat(s.getWorkflowOutputId())
                 .isEqualTo(output.id()));
+    }
+
+    @Test
+    void aChangeRequestIsPendingUntilTheWorkflowPostsAnotherDecisionOnThatPullRequest() {
+        Long first = importScan(IDS.incrementAndGet(), List.of());
+        Long second = importScan(IDS.incrementAndGet(), List.of());
+        Long third = importScan(IDS.incrementAndGet(), List.of());
+        CveImpactRecorder.OutputScope scope = new CveImpactRecorder.OutputScope(1L, 2L, "ACME", "web", null, 42L,
+                null, null, null);
+        CveImpactRecorder.OutputScope otherPr = new CveImpactRecorder.OutputScope(1L, 2L, "acme", "web", null, 43L,
+                null, null, null);
+
+        recorder.recordDecision(first, PostReviewAction.REQUEST_CHANGES);
+        assertThat(recorder.changeRequestPending(scope, third)).isTrue();
+        assertThat(recorder.changeRequestPending(otherPr, third)).isFalse();
+        assertThat(recorder.changeRequestPending(scope, first)).isFalse();
+
+        recorder.recordDecision(second, PostReviewAction.APPROVE);
+        assertThat(recorder.changeRequestPending(scope, third)).isFalse();
     }
 }

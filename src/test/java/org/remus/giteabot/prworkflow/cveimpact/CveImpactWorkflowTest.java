@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.cveimpact;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetRepository;
@@ -8,6 +9,7 @@ import org.remus.giteabot.prworkflow.config.WorkflowParamsValidator;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.cveimpact.model.FormalDecisionMode;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
 import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
@@ -15,7 +17,6 @@ import org.remus.giteabot.prworkflow.model.WorkflowParamField;
 import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.security.model.VulnerabilitySeverity;
-import org.mockito.ArgumentCaptor;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -90,7 +91,8 @@ class CveImpactWorkflowTest {
         bot.setWorkflowConfiguration(configuration);
         when(selectionService.resolveParams(9L, "cve-impact")).thenReturn(Map.of(
                 "cveReportTarget", "scan", "minSeverity", "high", "commentWhenUnaffected", true,
-                "maxAiFindings", 900L, "maxToolRounds", 0L));
+                "maxAiFindings", 900L, "maxToolRounds", 0L, "formalDecision", "request-changes-on-affected",
+                "decisionMinSeverity", "critical"));
         CveImpactService service = mock(CveImpactService.class);
         when(factory.create(bot)).thenReturn(service);
         when(service.run(any())).thenReturn(CveImpactService.Result.skipped("docs only"));
@@ -107,6 +109,8 @@ class CveImpactWorkflowTest {
         assertThat(request.getValue().skipGlobs().matches("docs/readme.md")).isTrue();
         assertThat(request.getValue().maxAiFindings()).isEqualTo(500);
         assertThat(request.getValue().maxToolRounds()).isEqualTo(1);
+        assertThat(request.getValue().decisionMode()).isEqualTo(FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED);
+        assertThat(request.getValue().decisionMinSeverity()).isEqualTo(VulnerabilitySeverity.CRITICAL);
     }
 
     @Test
@@ -128,6 +132,8 @@ class CveImpactWorkflowTest {
         verify(service).run(request.capture());
         assertThat(request.getValue().maxAiFindings()).isEqualTo(100);
         assertThat(request.getValue().maxToolRounds()).isEqualTo(12);
+        assertThat(request.getValue().decisionMode()).isEqualTo(FormalDecisionMode.NONE);
+        assertThat(request.getValue().decisionMinSeverity()).isEqualTo(VulnerabilitySeverity.HIGH);
     }
 
     @Test

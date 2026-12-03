@@ -14,6 +14,7 @@ import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.cveimpact.model.CandidateSelection;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactReport;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
+import org.remus.giteabot.prworkflow.cveimpact.model.FormalDecisionMode;
 import org.remus.giteabot.prworkflow.deployment.DeploymentCallbackNotifier;
 import org.remus.giteabot.prworkflow.deployment.DeploymentOrchestrator;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
@@ -24,6 +25,7 @@ import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestDetails;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.security.entity.SecurityScan;
@@ -118,6 +120,10 @@ class CveImpactServiceTest {
     }
 
     private CveImpactService.Request request(boolean commentWhenUnaffected) {
+        return request(commentWhenUnaffected, FormalDecisionMode.NONE);
+    }
+
+    private CveImpactService.Request request(boolean commentWhenUnaffected, FormalDecisionMode decisionMode) {
         WebhookPayload payload = new WebhookPayload();
         WebhookPayload.Repository repository = new WebhookPayload.Repository();
         repository.setName("web");
@@ -132,7 +138,7 @@ class CveImpactServiceTest {
         PrWorkflowContext context = new PrWorkflowContext(bot, payload, RUN_ID, (n, l) -> { }, () -> false);
         return new CveImpactService.Request(context, "cve-scan",
                 GlobSet.of(Globs.splitList(CveImpactWorkflow.DEFAULT_SKIP_PATH_PATTERNS)),
-                VulnerabilitySeverity.LOW, commentWhenUnaffected, 25, 12);
+                VulnerabilitySeverity.LOW, commentWhenUnaffected, 25, 12, decisionMode, VulnerabilitySeverity.HIGH);
     }
 
     private static SecurityScan scan(long id, String sha) {
@@ -330,5 +336,75 @@ class CveImpactServiceTest {
         assertThat(result.status()).isEqualTo(CveImpactService.Result.Status.SKIPPED);
         verify(client, times(1)).postPullRequestComment(eq("acme"), eq("web"), eq(5L), anyString());
         verify(deploymentOrchestrator, never()).requestDeployment(any(), any(), any());
+    }
+
+    @Test
+    void anAffectedHighFindingIsPostedAsAChangeRequestAndRecorded() {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of(affectedRow()));
+
+        CveImpactService.Result result = service.run(request(false, FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED));
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(client).postReview(eq("acme"), eq("web"), eq(5L), body.capture(), eq(PostReviewAction.REQUEST_CHANGES));
+        assertThat(body.getValue()).contains("Affected by this change (1)", "**Changes requested:** 1 finding at "
+                + "or above *high* is affected by this change (`O77-V1`)");
+        verify(client, never()).postPullRequestComment(anyString(), anyString(), anyLong(), anyString());
+        verify(recorder).recordDecision(1L, PostReviewAction.REQUEST_CHANGES);
+        assertThat(result.summary()).endsWith("formal decision REQUEST_CHANGES");
+    }
+
+    @Test
+    void aCleanCommitApprovesOnlyWhenTheWorkflowsOwnRequestIsPending() {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of());
+        when(recorder.changeRequestPending(any(), eq(1L))).thenReturn(true);
+
+        service.run(request(false, FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED));
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(client).postReview(eq("acme"), eq("web"), eq(5L), body.capture(), eq(PostReviewAction.APPROVE));
+        assertThat(body.getValue()).contains("**Change request lifted:**", "not a review of the pull request");
+        verify(recorder).recordDecision(1L, PostReviewAction.APPROVE);
+    }
+
+    @Test
+    void withoutAPendingRequestACleanCommitPostsNothingAndNeverApproves() {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of());
+        when(recorder.changeRequestPending(any(), eq(1L))).thenReturn(false);
+
+        service.run(request(false, FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED));
+
+        verify(client, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+        verify(client, never()).postPullRequestComment(anyString(), anyString(), anyLong(), anyString());
+        verify(recorder, never()).recordDecision(anyLong(), any());
+    }
+
+    @Test
+    void aRefusedReviewFallsBackToACommentAndRecordsNoDecision() {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of(affectedRow()));
+        org.mockito.Mockito.doThrow(new IllegalStateException("403 reviews disabled")).when(client)
+                .postReview(anyString(), anyString(), anyLong(), anyString(), any());
+
+        CveImpactService.Result result = service.run(request(false, FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED));
+
+        assertThat(result.status()).isEqualTo(CveImpactService.Result.Status.SUCCESS);
+        verify(client).postPullRequestComment(eq("acme"), eq("web"), eq(5L), anyString());
+        verify(recorder, never()).recordDecision(anyLong(), any());
+        assertThat(result.summary()).doesNotContain("formal decision");
+    }
+
+    @Test
+    void theModeNoneKeepsThePlainCommentAndNeverReadsTheHistory() {
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of(affectedRow()));
+
+        service.run(request(false));
+
+        verify(client, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+        verify(client).postPullRequestComment(eq("acme"), eq("web"), eq(5L), anyString());
+        verify(recorder, never()).changeRequestPending(any(), anyLong());
     }
 }

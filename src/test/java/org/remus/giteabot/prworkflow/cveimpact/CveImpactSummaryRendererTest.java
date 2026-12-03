@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactReport;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactScanInfo;
+import org.remus.giteabot.prworkflow.cveimpact.model.FormalDecision;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.security.model.EvidenceLocation;
 import org.remus.giteabot.security.model.EvidenceSide;
 import org.remus.giteabot.security.model.ImpactClassification;
@@ -127,5 +129,17 @@ class CveImpactSummaryRendererTest {
                 row("O1-V1", ImpactClassification.NOT_AFFECTED, VulnerabilitySeverity.HIGH, "x")), null);
 
         assertThat(CveImpactSummaryRenderer.needsAttention(report)).isFalse();
+    }
+
+    @Test
+    void theDecisionLineNamesTheBlockingFindingsOrLiftsTheRequest() {
+        assertThat(CveImpactSummaryRenderer.renderDecision(new FormalDecision(PostReviewAction.REQUEST_CHANGES,
+                List.of("O8-V1", "O8-V3"), VulnerabilitySeverity.HIGH)))
+                .contains("**Changes requested:** 2 findings at or above *high* are affected by this change "
+                        + "(`O8-V1`, `O8-V3`).");
+        assertThat(CveImpactSummaryRenderer.renderDecision(new FormalDecision(PostReviewAction.APPROVE, List.of(),
+                VulnerabilitySeverity.CRITICAL))).contains("**Change request lifted:** no finding at or above "
+                + "*critical*");
+        assertThat(CveImpactSummaryRenderer.renderDecision(FormalDecision.none(VulnerabilitySeverity.HIGH))).isEmpty();
     }
 }

@@ -12,6 +12,8 @@ import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.cveimpact.model.CandidateSelection;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactReport;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
+import org.remus.giteabot.prworkflow.cveimpact.model.FormalDecision;
+import org.remus.giteabot.prworkflow.cveimpact.model.FormalDecisionMode;
 import org.remus.giteabot.prworkflow.deployment.DeploymentCallbackNotifier;
 import org.remus.giteabot.prworkflow.deployment.DeploymentOrchestrator;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
@@ -22,6 +24,7 @@ import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestDetails;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.security.entity.SecurityScan;
@@ -105,8 +108,10 @@ public class CveImpactService {
     /**
      * Inputs resolved from the workflow params by {@link CveImpactWorkflow}.
      *
-     * @param maxAiFindings cap on the candidates the AI assesses per run
-     * @param maxToolRounds cap on the agent's explore/verdict rounds
+     * @param maxAiFindings       cap on the candidates the AI assesses per run
+     * @param maxToolRounds       cap on the agent's explore/verdict rounds
+     * @param decisionMode        whether the result is also a review decision (R4)
+     * @param decisionMinSeverity lowest severity of an affected finding that requests changes
      */
     public record Request(PrWorkflowContext context,
                           String targetName,
@@ -114,7 +119,9 @@ public class CveImpactService {
                           VulnerabilitySeverity minSeverity,
                           boolean commentWhenUnaffected,
                           int maxAiFindings,
-                          int maxToolRounds) {
+                          int maxToolRounds,
+                          FormalDecisionMode decisionMode,
+                          VulnerabilitySeverity decisionMinSeverity) {
     }
 
     /** Terminal result the workflow maps onto a {@code WorkflowResult}. */
@@ -212,10 +219,11 @@ public class CveImpactService {
         int maxAiFindings = request.maxAiFindings();
         CandidateSelection selection = CveImpactCandidateSelector.select(recorder.findings(scan.getId()), diff,
                 maxAiFindings);
-        CveImpactRecorder.StoredOutput output = recorder.record(new CveImpactRecorder.OutputScope(
-                        gitIntegrationId, bot.getId(), owner, repo, null, prNumber, context.runId(),
-                        pr == null || pr.getUser() == null ? null : pr.getUser().getLogin(),
-                        pr == null ? null : pr.getTitle()),
+        CveImpactRecorder.OutputScope scope = new CveImpactRecorder.OutputScope(
+                gitIntegrationId, bot.getId(), owner, repo, null, prNumber, context.runId(),
+                pr == null || pr.getUser() == null ? null : pr.getUser().getLogin(),
+                pr == null ? null : pr.getTitle());
+        CveImpactRecorder.StoredOutput output = recorder.record(scope,
                 scan.getId(), selection, "Not analysed (limit): at most " + maxAiFindings
                         + " findings are assessed by the AI per run.");
         context.appendStep("cve-impact-scan", scan.getFindingCount() + " finding(s) in " + shortSha(headSha) + "; "
@@ -226,10 +234,64 @@ public class CveImpactService {
         assess(request, owner, repo, prNumber, headRef, baseSha, pr == null ? null : pr.getTitle(), diff,
                 output);
         CveImpactReport report = recorder.load(output.id(), scan.getId());
-        if (CveImpactSummaryRenderer.needsAttention(report) || request.commentWhenUnaffected()) {
-            postComment(owner, repo, prNumber, CveImpactSummaryRenderer.renderReport(report, request.minSeverity()));
+        FormalDecision decision = decide(request, scope, scan.getId(), report);
+        String body = CveImpactSummaryRenderer.renderReport(report, request.minSeverity());
+        String posted = null;
+        if (decision.action() != PostReviewAction.NONE) {
+            posted = publishDecision(context, owner, repo, prNumber, scan.getId(),
+                    body + "\n" + CveImpactSummaryRenderer.renderDecision(decision), decision);
+        } else if (CveImpactSummaryRenderer.needsAttention(report) || request.commentWhenUnaffected()) {
+            postComment(owner, repo, prNumber, body);
         }
-        return Result.success(output.reference() + ": " + summarize(report));
+        return Result.success(output.reference() + ": " + summarize(report)
+                + (posted == null ? "" : ", formal decision " + posted));
+    }
+
+    /** Step 6 (R4): the review action from the stored verdicts; NONE unless the mode asks for one. */
+    private FormalDecision decide(Request request, CveImpactRecorder.OutputScope scope, Long scanId,
+                                  CveImpactReport report) {
+        if (request.decisionMode() != FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED) {
+            return FormalDecision.none(request.decisionMinSeverity());
+        }
+        boolean pending;
+        try {
+            pending = recorder.changeRequestPending(scope, scanId);
+        } catch (RuntimeException e) {
+            // Without the history the workflow cannot know whether it has a request to lift: no approval.
+            log.warn("cve-impact: could not read the earlier decisions of PR #{}: {}", scope.prNumber(),
+                    e.getMessage());
+            pending = false;
+        }
+        return CveImpactDecision.decide(report, request.decisionMode(), request.decisionMinSeverity(), pending);
+    }
+
+    /**
+     * Submits the comment as a review with the decided action and records it for the next run. A
+     * refused review falls back to a plain comment and records nothing, so no request is pending.
+     *
+     * @return the action posted, or {@code null} when it fell back to a comment
+     */
+    private String publishDecision(PrWorkflowContext context, String owner, String repo, long prNumber, Long scanId,
+                                   String body, FormalDecision decision) {
+        try {
+            client.postReview(owner, repo, prNumber, body, decision.action());
+        } catch (RuntimeException e) {
+            log.warn("cve-impact: posting the {} review on PR #{} failed ({}); posting a plain comment instead",
+                    decision.action(), prNumber, e.getMessage());
+            postComment(owner, repo, prNumber, body);
+            context.appendStep("cve-impact-decision", decision.action() + " was refused by the provider; "
+                    + "posted as a comment");
+            return null;
+        }
+        try {
+            recorder.recordDecision(scanId, decision.action());
+        } catch (RuntimeException e) {
+            log.warn("cve-impact: could not record the {} decision for PR #{}: {}", decision.action(), prNumber,
+                    e.getMessage());
+        }
+        context.appendStep("cve-impact-decision", decision.action() + (decision.blocking().isEmpty() ? ""
+                : " for " + String.join(", ", decision.blocking())));
+        return decision.action().name();
     }
 
     /**

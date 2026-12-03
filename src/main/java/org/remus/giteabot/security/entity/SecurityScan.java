@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.security.model.ReportFormat;
 import org.remus.giteabot.security.model.ScanStatus;
 
@@ -97,6 +98,14 @@ public class SecurityScan {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private ScanStatus status;
+
+    /**
+     * The formal review action posted for this scan by the cve-impact workflow ({@code REQUEST_CHANGES}
+     * or {@code APPROVE}); {@code null} when none was posted.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "formal_decision", length = 16)
+    private PostReviewAction formalDecision;
 
     @Column(name = "finding_count", nullable = false)
     private int findingCount;

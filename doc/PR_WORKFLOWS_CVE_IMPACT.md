@@ -361,6 +361,34 @@ bot's deployment target); each dispatches its own CI job.
 | `commentWhenUnaffected` | `false` | Also comment when no verdict is affected, mitigated or needs review |
 | `maxAiFindings` | `100` (1–500) | Candidates the AI assesses per run, highest severity first |
 | `maxToolRounds` | `12` (1–30) | Explore/verdict rounds of the AI agent |
+| `formalDecision` | `none` | `request-changes-on-affected` also makes the result a review decision; see [Formal decision](#formal-decision) |
+| `decisionMinSeverity` | `high` | Lowest severity of an affected finding that requests changes |
+
+### Formal decision
+
+With `formalDecision = request-changes-on-affected` the result comment is
+submitted as a review with a decision, taken from the stored verdicts only:
+
+| This commit | Earlier decision of the workflow on the PR | Review action |
+|---|---|---|
+| An `AFFECTED_BY_CHANGE` finding at or above `decisionMinSeverity` | any | **Request changes**, naming the blocking findings |
+| None such | **Request changes** | **Approve**, only to lift that request |
+| None such | none, or **Approve** | none: a plain comment as usual (or nothing, see `commentWhenUnaffected`) |
+
+- Only `AFFECTED_BY_CHANGE` blocks. `NEEDS_HUMAN`, `MITIGATED_BY_CHANGE`,
+  `NOT_AFFECTED` and candidates over the AI limit never request changes.
+- The workflow approves **only** to lift its own pending change request. A
+  plain "changes requested" would otherwise stay on GitHub and Gitea after the
+  fix, because a comment review does not clear it. The approval says it only
+  lifts the vulnerability check and is not a review of the pull request; if
+  approvals of the bot account count towards your branch protection, keep that
+  in mind or leave the mode at `none`.
+- The posted action is stored per scan (`security_scans.formal_decision`), so
+  the next run knows whether a request is pending. A review the provider
+  refuses (for example a bot that may not review) falls back to a plain
+  comment and is not recorded.
+- Providers without review decisions (GitLab, Bitbucket, Azure DevOps) get the
+  comment; their `postReviewAction` is a no-op.
 
 ## Upload endpoint
 
@@ -422,7 +450,7 @@ reason.
 
 | Table | Content |
 |---|---|
-| `security_scans` | One row per uploaded report = one scanned PR head commit: scope, PR, run, **branch** (the PR's head branch), commit and reported commit, tool, format, digest, `COMPLETE`/`PARTIAL`, counts, `received_at` |
+| `security_scans` | One row per uploaded report = one scanned PR head commit: scope, PR, run, **branch** (the PR's head branch), commit and reported commit, tool, format, digest, `COMPLETE`/`PARTIAL`, counts, `received_at`, and the formal review action posted for it (`formal_decision`) |
 | `vulnerabilities` | Catalogue, deduplicated across scans and aliases (CVE preferred as primary ID); highest reported severity and CVSS score |
 | `vulnerability_occurrences` | One finding of one scan: package, purl, installed and fixed versions, manifest path, reported severity |
 | `cve_impact_entries` | One verdict per candidate of an output (`O1234-V3`): the occurrence it is about, the verdict, who decided it (`AI`, `SYSTEM`), the reasoning and, for AI verdicts, the verified evidence (`evidence_json`); the PR comment is rendered from these rows |
