@@ -51,8 +51,8 @@ public class CveImpactWorkflow implements PrWorkflow {
     static final String DEFAULT_SKIP_PATH_PATTERNS = "**/*.md, doc/**, docs/**, **/*.txt";
     static final VulnerabilitySeverity DEFAULT_MIN_SEVERITY = VulnerabilitySeverity.LOW;
     static final long DEFAULT_MAX_REPORT_BYTES = CveReportIntakeService.DEFAULT_MAX_REPORT_BYTES;
-    static final int DEFAULT_MAX_AI_FINDINGS = 25;
-    static final int ABSOLUTE_MAX_AI_FINDINGS = 100;
+    static final int DEFAULT_MAX_AI_FINDINGS = 100;
+    static final int ABSOLUTE_MAX_AI_FINDINGS = 500;
     static final int DEFAULT_MAX_TOOL_ROUNDS = 12;
     static final int ABSOLUTE_MAX_TOOL_ROUNDS = 30;
 
@@ -139,7 +139,7 @@ public class CveImpactWorkflow implements PrWorkflow {
                         WorkflowParamField.ParamType.INTEGER, false,
                         String.valueOf(DEFAULT_MAX_AI_FINDINGS),
                         "Upper bound on the findings the AI assesses per run (1-" + ABSOLUTE_MAX_AI_FINDINGS
-                                + "), highest severity first. Further candidates are listed as not analysed.",
+                                + "), highest severity first. Further candidates are only counted as not analysed.",
                         1L, (long) ABSOLUTE_MAX_AI_FINDINGS),
                 new WorkflowParamField(CveImpactParam.MAX_TOOL_ROUNDS,
                         "Max tool rounds",

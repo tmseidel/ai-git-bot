@@ -52,7 +52,8 @@ for its agent call.
 | `AFFECTED_BY_CHANGE` | The change adds a call path into the vulnerable component, enables the affected feature, removes a mitigation, or adds the dependency / moves it into a vulnerable version |
 | `MITIGATED_BY_CHANGE` | The change removes the call path or adds an effective mitigation |
 | `NOT_AFFECTED` | The change does not alter the exposure (counted only) |
-| `NEEDS_HUMAN` | AI verdict without valid evidence, or a candidate that was not assessed |
+| `NEEDS_HUMAN` | AI verdict without valid evidence, or a candidate the AI could not assess (failure, budget) |
+| `NOT_ANALYSED` | A candidate beyond `maxAiFindings`, never given to the AI (counted only) |
 
 Findings that are not candidates get no verdict; they appear only in the
 absolute figures of the comment.
@@ -71,13 +72,15 @@ need checking.
    component through code that already uses it. Changed import lines and
    manifest lines that name the package are passed to the agent as hints.
    Candidates are ordered by severity, those with hints first; at most
-   `maxAiFindings` are assessed, the rest are listed under **Needs review** as
-   "Not analysed (limit)". Findings of ecosystems the PR does not touch (e.g.
+   `maxAiFindings` are assessed, the rest are only counted as "not assessed"
+   in the comment. Findings of ecosystems the PR does not touch (e.g.
    npm findings in a Java-only PR) are not candidates.
 2. **Agent.** The agent works on a read-only checkout of the PR head with the
    bot's read-only tools plus three of its own: `cve-impact-candidates`,
    `cve-impact-verdict` and `cve-impact-complete`. It can only judge the
-   candidates it was given, with one of the four verdicts.
+   candidates it was given, with one of the four verdicts. Candidates the
+   change clearly does not touch — usually most of them — it dismisses in one
+   call (`refs` with `NOT_AFFECTED`), so they never appear in the comment.
 3. **Evidence.** `AFFECTED_BY_CHANGE` and `MITIGATED_BY_CHANGE` need at least
    one location `{path, line, side}` that exists: a line of the head checkout
    (`HEAD`), or a line of the file at the PR's base commit (`BASE`, for
@@ -209,6 +212,11 @@ jobs:
                -d '{"status":"FAILED","errorMessage":"cve-scan job failed"}'
 ```
 
+`actions/cache` needs the runner's cache service. On Gitea, enable it in the
+act_runner's `config.yaml` (`cache: enabled: true`) and restart the runner;
+without it the step only logs "Cache action is only supported on GHES version
+>= 3.5" and caches nothing. A cache is saved only when the job succeeds.
+
 The bot answers the upload with:
 
 - `202` and `{"scanId": …, "findings": n}`: the report is stored.
@@ -277,6 +285,13 @@ organisation variable `MAVEN_MIRROR_URL` and replace the scan step:
         run: trivy fs --config /tmp/trivy.yaml --scanners vuln --format sarif --output /tmp/scan.sarif "$PWD/head"
 ```
 
+The local test stack (`systemtest/docker-compose-local-gitea.yml`) includes
+such a proxy: a Reposilite container whose `releases` repository proxies Maven
+Central and keeps what it fetched. Job containers reach it on `gitea-net`, so
+set `MAVEN_MIRROR_URL` to `http://reposilite:8080/releases/`. Its settings come
+from `systemtest/reposilite/configuration.shared.json`; the dashboard is on
+http://localhost:8085.
+
 A proxy that needs credentials is better configured as a `<mirror>` with a
 `<server>` entry in `~/.m2/settings.xml`, which Trivy reads as well; a
 config-file mirror can only take credentials inside the URL.
@@ -315,6 +330,10 @@ before **Scan**:
         run: mvn -B -q -f trusted/pom.xml dependency:resolve
 ```
 
+The cache fills only once a job succeeds, and the fill itself downloads from
+Maven Central: while the runner is blocked, wait for `Retry-After` to pass
+before the first run.
+
 Never run Maven on the head commit: a PR can change `pom.xml` or
 `.mvn/extensions.xml` so that Maven runs the PR's code with the job's
 permissions.
@@ -338,7 +357,7 @@ bot's deployment target); each dispatches its own CI job.
 | `minSeverity` | `low` | Verdicts below it are counted, not listed |
 | `maxReportBytes` | 10 MB (1–50 MB) | Upper bound per uploaded report |
 | `commentWhenUnaffected` | `false` | Also comment when no verdict is affected, mitigated or needs review |
-| `maxAiFindings` | `25` (1–100) | Candidates the AI assesses per run, highest severity first |
+| `maxAiFindings` | `100` (1–500) | Candidates the AI assesses per run, highest severity first |
 | `maxToolRounds` | `12` (1–30) | Explore/verdict rounds of the AI agent |
 
 ## Upload endpoint

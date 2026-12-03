@@ -297,7 +297,8 @@ final class BuiltinToolDefinitions {
                     objectSchema())
                 .withHint("**See what to judge**: `cve-impact-candidates` lists the vulnerability findings whose ecosystem this pull request changes."),
             entry("cve-impact-verdict", ToolKind.PR_WORKFLOW, EnumSet.of(ToolRole.PR_WORKFLOW),
-                    "Record the verdict for one candidate. AFFECTED_BY_CHANGE: the change adds a call path "
+                    "Record the verdict for one candidate ('ref'), or one NOT_AFFECTED / NEEDS_HUMAN verdict "
+                            + "for several ('refs'). AFFECTED_BY_CHANGE: the change adds a call path "
                             + "into the vulnerable component, enables the affected feature, removes a mitigation "
                             + "or adds the dependency in a vulnerable version. MITIGATED_BY_CHANGE: it removes the "
                             + "call path or adds an effective mitigation. NOT_AFFECTED: exposure unchanged. "
@@ -480,6 +481,11 @@ final class BuiltinToolDefinitions {
         ObjectNode root = newObjectSchema();
         ObjectNode props = root.putObject("properties");
         putString(props, "ref", "Reference of the candidate, e.g. \"O1234-V3\".");
+        ObjectNode refs = props.putObject("refs");
+        refs.put("type", "array");
+        refs.put("description", "Several references sharing one NOT_AFFECTED or NEEDS_HUMAN verdict and reasoning, "
+                + "e.g. every candidate the change clearly does not touch. Use instead of 'ref'.");
+        refs.putObject("items").put("type", "string");
         ObjectNode verdict = props.putObject("verdict");
         verdict.put("type", "string");
         verdict.put("description", "AFFECTED_BY_CHANGE, MITIGATED_BY_CHANGE, NOT_AFFECTED or NEEDS_HUMAN.");
@@ -501,7 +507,7 @@ final class BuiltinToolDefinitions {
         side.put("description", "HEAD for a line of the pull request's version, BASE for a line it removed.");
         side.putArray("enum").add("BASE").add("HEAD");
         items.putArray("required").add("path").add("line").add("side");
-        root.putArray("required").add("ref").add("verdict").add("reasoning");
+        root.putArray("required").add("verdict").add("reasoning");
         return root;
     }
 

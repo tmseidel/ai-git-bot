@@ -112,8 +112,8 @@ public class CveImpactRecorder {
 
     /**
      * Stores a run: reserves the output reference, writes one entry per candidate — the selected ones
-     * first, as "not assessed" until a verdict replaces it, then those over the limit with
-     * {@code overLimitReason} — and links the scan to the output.
+     * first, as "not assessed" until a verdict replaces it, then those over the limit as
+     * {@code NOT_ANALYSED} with {@code overLimitReason} — and links the scan to the output.
      */
     @Transactional
     public StoredOutput record(OutputScope scope, Long scanId, CandidateSelection selection, String overLimitReason) {
@@ -138,13 +138,13 @@ public class CveImpactRecorder {
         List<CandidateMatch> selected = new ArrayList<>();
         for (CandidateMatch match : selection.selected()) {
             ImpactCandidate stored = match.candidate().withReference(output.getReference() + "-V" + ordinal, ordinal);
-            entries.add(entry(output.getId(), ordinal++, stored, NOT_ASSESSED));
+            entries.add(entry(output.getId(), ordinal++, stored, ImpactVerdict.notAssessed(NOT_ASSESSED)));
             selected.add(new CandidateMatch(stored, match.referencingLines()));
         }
         List<ImpactCandidate> overLimit = new ArrayList<>();
         for (ImpactCandidate candidate : selection.overLimit()) {
             ImpactCandidate stored = candidate.withReference(output.getReference() + "-V" + ordinal, ordinal);
-            entries.add(entry(output.getId(), ordinal++, stored, overLimitReason));
+            entries.add(entry(output.getId(), ordinal++, stored, ImpactVerdict.overLimit(overLimitReason)));
             overLimit.add(stored);
         }
         entryRepository.saveAll(entries);
@@ -154,8 +154,7 @@ public class CveImpactRecorder {
         return new StoredOutput(output.getId(), output.getReference(), new CandidateSelection(selected, overLimit));
     }
 
-    private static CveImpactEntry entry(Long outputId, int ordinal, ImpactCandidate candidate, String reasoning) {
-        ImpactVerdict pending = ImpactVerdict.notAssessed(reasoning);
+    private static CveImpactEntry entry(Long outputId, int ordinal, ImpactCandidate candidate, ImpactVerdict pending) {
         CveImpactEntry entry = new CveImpactEntry();
         entry.setWorkflowOutputId(outputId);
         entry.setOrdinal(ordinal);
@@ -163,7 +162,7 @@ public class CveImpactRecorder {
         entry.setOccurrenceId(candidate.occurrenceId());
         entry.setClassification(pending.classification());
         entry.setDecidedBy(pending.decidedBy());
-        entry.setReasoning(TextSupport.fitWithin(reasoning, CveImpactEntry.MAX_REASONING_CHARS, "…"));
+        entry.setReasoning(TextSupport.fitWithin(pending.reasoning(), CveImpactEntry.MAX_REASONING_CHARS, "…"));
         return entry;
     }
 

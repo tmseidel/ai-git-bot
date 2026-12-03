@@ -22,9 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -34,7 +36,8 @@ import java.util.stream.Stream;
  *
  * <ul>
  *     <li>{@code cve-impact-candidates} lists the candidates.</li>
- *     <li>{@code cve-impact-verdict} records a verdict. The reference must be a candidate of this
+ *     <li>{@code cve-impact-verdict} records a verdict — for several references at once when it is
+ *     {@code NOT_AFFECTED} or {@code NEEDS_HUMAN}. A reference must be a candidate of this
  *     run — not an unknown one, and not one over the AI limit. {@code AFFECTED_BY_CHANGE} and
  *     {@code MITIGATED_BY_CHANGE} need at least one evidence location that exists: a line of the head
  *     checkout, or for {@code BASE} a line of the file at the base commit. Without one the verdict is
@@ -114,19 +117,25 @@ public class CveImpactToolExecutor {
     }
 
     String verdict(Map<String, Object> args, CveImpactToolContext ctx) {
-        String ref = WorkflowToolArguments.requireString(args, "ref").strip();
-        if (ctx.candidate(ref).isEmpty()) {
-            if (ctx.isOtherEntry(ref)) {
-                return "ERROR: " + ref + " is over this run's AI limit and not a candidate; only the references `"
-                        + CANDIDATES + "` lists can be judged.";
-            }
-            return "ERROR: unknown reference '" + TextSupport.abbreviate(ref, 40) + "'; only the references `"
-                    + CANDIDATES + "` lists can be judged.";
+        List<String> refs = references(args);
+        if (refs.isEmpty()) {
+            throw new IllegalArgumentException("'ref' (or 'refs') is required");
         }
         Verdict verdict = parseVerdict(WorkflowToolArguments.requireString(args, "verdict"));
         String reasoning = TextSupport.collapseWhitespace(WorkflowToolArguments.requireString(args, "reasoning")).strip();
         if (reasoning.isEmpty()) {
             throw new IllegalArgumentException("'reasoning' must not be blank");
+        }
+        if (refs.size() > 1) {
+            if (verdict.needsEvidence) {
+                return "ERROR: " + verdict.name() + " needs its own evidence per candidate: record it with a single "
+                        + "'ref'. Several 'refs' are accepted for NOT_AFFECTED and NEEDS_HUMAN only.";
+            }
+            return batch(refs, verdict, reasoning, ctx);
+        }
+        String ref = refs.getFirst();
+        if (ctx.candidate(ref).isEmpty()) {
+            return "ERROR: " + rejection(ref, ctx);
         }
 
         List<EvidenceLocation> valid = new ArrayList<>();
@@ -165,6 +174,69 @@ public class CveImpactToolExecutor {
             sb.append("; rejected evidence: ").append(String.join("; ", rejected));
         }
         return sb.toString();
+    }
+
+    /** One verdict without evidence for several candidates, e.g. every finding the change clearly does not touch. */
+    private String batch(List<String> refs, Verdict verdict, String reasoning, CveImpactToolContext ctx) {
+        List<String> stored = new ArrayList<>();
+        List<String> rejected = new ArrayList<>();
+        for (String ref : refs) {
+            var candidate = ctx.candidate(ref);
+            if (candidate.isEmpty()) {
+                rejected.add(rejection(ref, ctx));
+                continue;
+            }
+            String reference = candidate.get().candidate().reference();
+            ctx.record(reference, new ImpactVerdict(verdict.classification, ImpactDecider.AI, fit(reasoning), List.of()));
+            stored.add(reference);
+        }
+        StringBuilder sb = new StringBuilder(stored.isEmpty() ? "ERROR: nothing stored" : "OK: " + stored.size()
+                + " candidate(s) stored as " + verdict.classification.name() + ": " + String.join(", ", stored));
+        if (!rejected.isEmpty()) {
+            sb.append("; rejected: ").append(String.join("; ", rejected));
+        }
+        int open = ctx.unassessed().size();
+        return sb.append(open == 0 ? "; every candidate has a verdict." : "; " + open + " candidate(s) still open.")
+                .toString();
+    }
+
+    private static String rejection(String ref, CveImpactToolContext ctx) {
+        if (ctx.isOtherEntry(ref)) {
+            return ref + " is over this run's AI limit and not a candidate; only the references `" + CANDIDATES
+                    + "` lists can be judged.";
+        }
+        return "unknown reference '" + TextSupport.abbreviate(ref, 40) + "'; only the references `" + CANDIDATES
+                + "` lists can be judged.";
+    }
+
+    /** {@code ref} and/or {@code refs} (a list, a JSON array or comma-separated text), de-duplicated. */
+    private static List<String> references(Map<String, Object> args) {
+        LinkedHashSet<String> refs = new LinkedHashSet<>();
+        Object single = args.get("ref");
+        if (single != null && !single.toString().isBlank()) {
+            refs.add(single.toString().strip());
+        }
+        Object many = args.get("refs");
+        if (many instanceof List<?> list) {
+            list.forEach(item -> addRef(refs, item));
+        } else if (many != null) {
+            String text = many.toString().strip();
+            if (text.startsWith("[")) {
+                parse(text).forEach(node -> addRef(refs, node.asString("")));
+            } else {
+                for (String part : text.split("[,\\s]+")) {
+                    addRef(refs, part);
+                }
+            }
+        }
+        return new ArrayList<>(refs);
+    }
+
+    private static void addRef(Set<String> refs, Object item) {
+        String value = item instanceof JsonNode node ? node.asString("") : String.valueOf(item);
+        if (value != null && !value.isBlank()) {
+            refs.add(value.strip());
+        }
     }
 
     String complete(CveImpactToolContext ctx) {

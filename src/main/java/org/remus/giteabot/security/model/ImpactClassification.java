@@ -14,8 +14,10 @@ public enum ImpactClassification {
     AFFECTED_BY_CHANGE,
     /** The change removes the call path or adds an effective mitigation. */
     MITIGATED_BY_CHANGE,
-    /** An AI verdict without valid evidence, or a candidate that was not assessed. */
+    /** An AI verdict without valid evidence, or a candidate the AI could not assess (failure, budget). */
     NEEDS_HUMAN,
     /** The change does not alter the exposure; only counted. */
-    NOT_AFFECTED
+    NOT_AFFECTED,
+    /** A candidate beyond {@code maxAiFindings}, so never given to the AI; only counted. */
+    NOT_ANALYSED
 }

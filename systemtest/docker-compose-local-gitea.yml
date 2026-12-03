@@ -109,6 +109,27 @@ services:
       # Docker socket so those job containers run on the same engine.
       - /var/run/docker.sock:/var/run/docker.sock
 
+  # Reposilite — a Maven proxy for jobs on gitea-net. Scanners such as Trivy fetch parent POMs and
+  # BOMs of a pom.xml from Maven Central; many runs from one IP get it blocked (HTTP 429). The
+  # `releases` repository proxies Maven Central and stores what it fetched in the volume, so each
+  # POM is downloaded once. Jobs reach it at http://reposilite:8080/releases/ (see
+  # doc/PR_WORKFLOWS_CVE_IMPACT.md § "Maven projects"); the dashboard is on http://localhost:8085.
+  reposilite:
+    image: dzikoysk/reposilite:3.6.8
+    container_name: reposilite
+    restart: always
+    environment:
+      # Settings come from the mounted file instead of the database, so the proxy needs no setup.
+      - REPOSILITE_OPTS=--shared-configuration=/etc/reposilite/configuration.shared.json
+    networks:
+      - gitea
+    ports:
+      - "8085:8080"
+    volumes:
+      - reposilite_data:/app/data
+      # Outside /app: the image's entrypoint chowns /app, which fails on a read-only mount.
+      - ./reposilite/configuration.shared.json:/etc/reposilite/configuration.shared.json:ro
+
 networks:
   gitea:
     # Pin a stable name so the runner's config.yaml can reference it
@@ -120,3 +141,4 @@ networks:
 
 volumes:
   gitea_runner_data:
+  reposilite_data:

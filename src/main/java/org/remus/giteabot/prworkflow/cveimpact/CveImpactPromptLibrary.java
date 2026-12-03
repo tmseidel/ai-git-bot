@@ -62,8 +62,11 @@ public final class CveImpactPromptLibrary {
     public static final String PROTOCOL = """
             Rules:
               * Judge only the references `cve-impact-candidates` lists.
-              * Record one `cve-impact-verdict` per candidate: ref, verdict, reasoning (at most 800
-                characters, plain text) and evidence.
+              * Every candidate needs a verdict. Record AFFECTED_BY_CHANGE and MITIGATED_BY_CHANGE with one
+                `cve-impact-verdict` per candidate: ref, verdict, reasoning (at most 800 characters, plain
+                text) and evidence. Candidates the change clearly does not touch — most of them, usually —
+                take one call with `refs` listing all of them, verdict NOT_AFFECTED and a short shared
+                reasoning; do not leave them open.
               * AFFECTED_BY_CHANGE and MITIGATED_BY_CHANGE need at least one evidence location that
                 exists: {path, line, side} with side HEAD for a line of the pull request's version, BASE
                 for a line the pull request removed. The bot checks every location; a verdict without a

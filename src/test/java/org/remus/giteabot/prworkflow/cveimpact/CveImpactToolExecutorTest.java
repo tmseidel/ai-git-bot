@@ -151,4 +151,35 @@ class CveImpactToolExecutorTest {
         assertThat(open.classification()).isEqualTo(ImpactClassification.NEEDS_HUMAN);
         assertThat(open.decidedBy()).isEqualTo(ImpactDecider.SYSTEM);
     }
+
+    @Test
+    void notAffectedCanBeRecordedForSeveralCandidatesAtOnce() {
+        String out = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("refs", List.of("O5-V1", "o5-v2", "O5-V9"),
+                "verdict", "NOT_AFFECTED", "reasoning", "The change only touches CSS and a theme toggle."), ctx);
+
+        assertThat(out).startsWith("OK: 2 candidate(s) stored as NOT_AFFECTED: O5-V1, O5-V2")
+                .contains("rejected: O5-V9 is over this run's AI limit", "every candidate has a verdict");
+        assertThat(ctx.verdicts()).containsOnlyKeys("O5-V1", "O5-V2");
+        assertThat(ctx.verdicts().values()).allSatisfy(v -> {
+            assertThat(v.classification()).isEqualTo(ImpactClassification.NOT_AFFECTED);
+            assertThat(v.decidedBy()).isEqualTo(ImpactDecider.AI);
+        });
+    }
+
+    @Test
+    void refsAlsoAcceptJsonTextAndAreDeduplicatedWithRef() {
+        String out = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("ref", "O5-V1", "refs", "[\"O5-V1\",\"O5-V2\"]",
+                "verdict", "NEEDS_HUMAN", "reasoning", "unclear"), ctx);
+
+        assertThat(out).startsWith("OK: 2 candidate(s) stored as NEEDS_HUMAN");
+    }
+
+    @Test
+    void positiveVerdictsCannotBeRecordedInBulk() {
+        String out = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("refs", List.of("O5-V1", "O5-V2"),
+                "verdict", "AFFECTED_BY_CHANGE", "reasoning", "x"), ctx);
+
+        assertThat(out).startsWith("ERROR: AFFECTED_BY_CHANGE needs its own evidence per candidate");
+        assertThat(ctx.verdicts()).isEmpty();
+    }
 }

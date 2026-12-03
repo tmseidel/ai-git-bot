@@ -90,7 +90,7 @@ class CveImpactWorkflowTest {
         bot.setWorkflowConfiguration(configuration);
         when(selectionService.resolveParams(9L, "cve-impact")).thenReturn(Map.of(
                 "cveReportTarget", "scan", "minSeverity", "high", "commentWhenUnaffected", true,
-                "maxAiFindings", 500L, "maxToolRounds", 0L));
+                "maxAiFindings", 900L, "maxToolRounds", 0L));
         CveImpactService service = mock(CveImpactService.class);
         when(factory.create(bot)).thenReturn(service);
         when(service.run(any())).thenReturn(CveImpactService.Result.skipped("docs only"));
@@ -105,7 +105,7 @@ class CveImpactWorkflowTest {
         assertThat(request.getValue().minSeverity()).isEqualTo(VulnerabilitySeverity.HIGH);
         assertThat(request.getValue().commentWhenUnaffected()).isTrue();
         assertThat(request.getValue().skipGlobs().matches("docs/readme.md")).isTrue();
-        assertThat(request.getValue().maxAiFindings()).isEqualTo(100);
+        assertThat(request.getValue().maxAiFindings()).isEqualTo(500);
         assertThat(request.getValue().maxToolRounds()).isEqualTo(1);
     }
 
@@ -126,7 +126,7 @@ class CveImpactWorkflowTest {
 
         ArgumentCaptor<CveImpactService.Request> request = ArgumentCaptor.forClass(CveImpactService.Request.class);
         verify(service).run(request.capture());
-        assertThat(request.getValue().maxAiFindings()).isEqualTo(25);
+        assertThat(request.getValue().maxAiFindings()).isEqualTo(100);
         assertThat(request.getValue().maxToolRounds()).isEqualTo(12);
     }
 

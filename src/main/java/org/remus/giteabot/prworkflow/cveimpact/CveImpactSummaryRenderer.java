@@ -41,7 +41,7 @@ public final class CveImpactSummaryRenderer {
                 + reason + "\n";
     }
 
-    /** Whether a verdict needs the reader: affected, mitigated, or left for review. */
+    /** Whether a verdict needs the reader: affected, mitigated, left for review, or not assessed. */
     public static boolean needsAttention(CveImpactReport report) {
         return report.rows().stream().anyMatch(r -> r.classification() != ImpactClassification.NOT_AFFECTED);
     }
@@ -101,6 +101,8 @@ public final class CveImpactSummaryRenderer {
 
         long notAffected = report.rows().stream()
                 .filter(r -> r.classification() == ImpactClassification.NOT_AFFECTED).count();
+        long notAnalysed = report.rows().stream()
+                .filter(r -> r.classification() == ImpactClassification.NOT_ANALYSED).count();
         if (report.rows().isEmpty()) {
             sb.append(report.totalFindings() == 0 ? "\nNo known vulnerabilities in this commit.\n"
                     : "\nThe pull request changes no source or manifest file of an affected ecosystem, so no"
@@ -109,6 +111,11 @@ public final class CveImpactSummaryRenderer {
         if (notAffected > 0) {
             sb.append("\n_Not affected by this change: ").append(notAffected)
                     .append(notAffected == 1 ? " assessed finding" : " assessed findings").append("._\n");
+        }
+        if (notAnalysed > 0) {
+            sb.append("\n_").append(notAnalysed).append(notAnalysed == 1 ? " further finding" : " further findings")
+                    .append(" related to the change ").append(notAnalysed == 1 ? "was" : "were")
+                    .append(" not assessed: the AI limit (`maxAiFindings`) was reached._\n");
         }
         if (hidden > 0) {
             sb.append("\n_").append(hidden).append(hidden == 1 ? " verdict" : " verdicts")

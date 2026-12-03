@@ -106,7 +106,7 @@ class CveImpactRecorderTest {
         assertThat(affected.fixedVersions()).containsExactly("9.9");
         assertThat(report.rows().get(1).classification()).isEqualTo(ImpactClassification.NOT_AFFECTED);
         CveImpactRow overLimit = report.rows().get(2);
-        assertThat(overLimit.classification()).isEqualTo(ImpactClassification.NEEDS_HUMAN);
+        assertThat(overLimit.classification()).isEqualTo(ImpactClassification.NOT_ANALYSED);
         assertThat(overLimit.decidedBy()).isEqualTo(ImpactDecider.SYSTEM);
         assertThat(overLimit.reasoning()).isEqualTo("Not analysed (limit): at most 2.");
         assertThat(recorder.scanOfRun(run)).hasValueSatisfying(s -> assertThat(s.getWorkflowOutputId())

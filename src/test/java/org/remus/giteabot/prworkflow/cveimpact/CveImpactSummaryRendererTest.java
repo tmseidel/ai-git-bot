@@ -45,12 +45,15 @@ class CveImpactSummaryRendererTest {
                 "CVE-2022-1471", List.of(), null, VulnerabilitySeverity.HIGH, null, "org.yaml:snakeyaml", "pom.xml",
                 "1.33", List.of(), "The only Yaml.load call was deleted.",
                 List.of(new EvidenceLocation("src/main/java/Config.java", 12, EvidenceSide.BASE)));
-        CveImpactRow limit = new CveImpactRow("O9-V3", ImpactClassification.NEEDS_HUMAN, ImpactDecider.SYSTEM,
+        CveImpactRow review = new CveImpactRow("O9-V3", ImpactClassification.NEEDS_HUMAN, ImpactDecider.SYSTEM,
                 "CVE-2021-1", List.of(), null, VulnerabilitySeverity.LOW, null, "x", "pom.xml", "1", List.of(),
-                "Not analysed (limit): at most 2 findings are assessed by the AI per run.", List.of());
+                "Not assessed: the AI request failed.", List.of());
+        CveImpactRow limit = new CveImpactRow("O9-V5", ImpactClassification.NOT_ANALYSED, ImpactDecider.SYSTEM,
+                "CVE-2021-2", List.of(), null, VulnerabilitySeverity.HIGH, null, "y", "pom.xml", "1", List.of(),
+                "Not analysed (limit): at most 4 findings are assessed by the AI per run.", List.of());
         CveImpactRow notAffected = row("O9-V4", ImpactClassification.NOT_AFFECTED, VulnerabilitySeverity.HIGH, "x");
         CveImpactReport report = new CveImpactReport("O9", 42L, scan(true, ScanStatus.COMPLETE, 0), FIGURES,
-                List.of(affected, mitigated, limit, notAffected), "O8");
+                List.of(affected, mitigated, review, notAffected, limit), "O8");
 
         String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW);
 
@@ -62,10 +65,11 @@ class CveImpactSummaryRendererTest {
                 .contains("- `O9-V1` (AI): New import endpoint parses untrusted &lt;b&gt;nested&lt;/b&gt; JSON &#64;admin"
                         + " — `src/main/java/ImportController.java:88`")
                 .contains("- `O9-V2` (AI): The only Yaml.load call was deleted. — `src/main/java/Config.java:12 (base)`")
-                .contains("- `O9-V3`: Not analysed \\(limit\\)")
+                .contains("- `O9-V3`: Not assessed: the AI request failed.")
                 .contains("Not affected by this change: 1 assessed finding.")
+                .contains("1 further finding related to the change was not assessed: the AI limit (`maxAiFindings`) was reached.")
                 .contains("Supersedes the previous result `O8`")
-                .doesNotContain("O9-V4", "<b>", "@admin");
+                .doesNotContain("O9-V4", "O9-V5", "<b>", "@admin");
         assertThat(CveImpactSummaryRenderer.needsAttention(report)).isTrue();
     }
 
