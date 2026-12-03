@@ -388,7 +388,7 @@ Runs recorded before this page existed (from the former usage and error logs) ap
 
 The Reviews page (`/reviews`) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
 
-The page has three tabs. Each tab has a **Bot** and a **Repository** filter. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs).
+The page has three tabs. Each tab has a **Bot** and a **Repository** filter. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs). Times are shown in your browser's time zone.
 
 ### Reviews tab
 
@@ -476,7 +476,7 @@ Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 da
 - **Feedback** counts the record in effect per reviewer and target; superseded and retracted feedback is history.
 - **Precision** = useful ÷ (useful + incorrect + irrelevant), from feedback on findings. *Needs improvement* is feedback, but neither right nor wrong.
 - **Small samples show "–".** A rate computed from fewer than `REVIEW_QUALITY_MIN_SAMPLE` items (default 10) shows "–" instead of a percentage; hovering it still shows the counts.
-- **Dates are in UTC**; weeks start on Monday.
+- **Periods and chart buckets are in UTC**; weeks start on Monday. Individual dates and times are shown in your browser's time zone.
 
 ### Tabs
 

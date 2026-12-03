@@ -4,7 +4,7 @@
  * JavaScript. The whole page is formatted once it has loaded; content added later (the details
  * modal) is formatted with formatLocale(root).
  *
- *   <time datetime="2026-11-20T08:30:00Z" data-format="datetime|time">
+ *   <time datetime="2026-11-20T08:30:00Z" data-format="datetime|date|time">
  *   <span data-duration-ms="1234">   <span data-number="42">   <span data-percent="0.5">
  */
 (function () {
@@ -25,6 +25,7 @@
                 wholeSeconds: unit('second', 0),
                 minutes: unit('minute', 0),
                 dateTime: new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'medium'}),
+                date: new Intl.DateTimeFormat(locale, {dateStyle: 'medium'}),
                 time: new Intl.DateTimeFormat(locale, {timeStyle: 'medium'})
             };
         }
@@ -42,18 +43,23 @@
         return f.minutes.format(Math.floor(total / 60)) + ' ' + f.wholeSeconds.format(total % 60);
     }
 
+    /** The instant in the requested format, or null when the browser cannot parse it. */
     function formatInstant(iso, format, f) {
         const date = new Date(iso);
         if (isNaN(date.getTime())) {
-            return iso;
+            return null;
         }
-        return format === 'time' ? f.time.format(date) : f.dateTime.format(date);
+        return (format === 'time' ? f.time : format === 'date' ? f.date : f.dateTime).format(date);
     }
 
     window.formatLocale = function (root) {
         const f = getFormats();
         root.querySelectorAll('time[datetime]').forEach(function (el) {
-            el.textContent = formatInstant(el.getAttribute('datetime'), el.dataset.format, f);
+            const text = formatInstant(el.getAttribute('datetime'), el.dataset.format, f);
+            if (text !== null) {
+                // Otherwise the server's text stays.
+                el.textContent = text;
+            }
         });
         root.querySelectorAll('[data-duration-ms]').forEach(function (el) {
             el.textContent = formatDuration(Number(el.dataset.durationMs), f);

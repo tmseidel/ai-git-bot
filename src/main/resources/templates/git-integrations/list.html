@@ -41,8 +41,7 @@
                                 </td>
                                 <td th:text="${integration.url}"></td>
                                 <td>
-                                    <span th:if="${integration.createdAt != null}"
-                                          th:text="${#temporals.format(integration.createdAt, 'yyyy-MM-dd HH:mm')}"></span>
+                                    <time th:replace="~{fragments/time :: instant(${integration.createdAt}, 'datetime')}"></time>
                                 </td>
                                 <td>
                                     <div class="btn-group-with-gap btn-group-sm">

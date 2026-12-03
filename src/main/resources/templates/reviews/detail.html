@@ -16,7 +16,7 @@
                 <span th:text="${r.project()}">owner/repo</span>
                 <span th:if="${r.prNumber != null}" th:text="|#${r.prNumber}|">#1</span>
                 · <span th:text="#{reviews.head}">head</span> <span class="ref" th:text="${r.shortSha()}">sha</span>
-                · <span th:text="${#temporals.format(r.finalizedAt != null ? r.finalizedAt : r.createdAt, 'yyyy-MM-dd HH:mm')}">date</span>
+                · <time th:replace="~{fragments/time :: instant(${r.shownAt()}, 'datetime')}"></time>
                 · <span th:text="${r.botName}">bot</span>
             </div>
         </div>
@@ -102,7 +102,7 @@
                         th:classappend="${s.reference == r.reference} ? 'bg-primary-subtle'">
                         <span><a class="ref" th:href="@{/reviews/{ref}(ref=${s.reference})}" th:text="${s.reference}">O1</a>
                             <span class="ref text-secondary" th:text="${s.shortSha()}">sha</span>
-                            <span class="d-block text-secondary" th:text="${#temporals.format(s.finalizedAt != null ? s.finalizedAt : s.createdAt, 'yyyy-MM-dd HH:mm')}">date</span></span>
+                            <span class="d-block text-secondary" th:insert="~{fragments/time :: instant(${s.shownAt()}, 'datetime')}"></span></span>
                         <span th:replace="~{reviews/fragments :: severities(${s})}"></span>
                     </li>
                 </ul>

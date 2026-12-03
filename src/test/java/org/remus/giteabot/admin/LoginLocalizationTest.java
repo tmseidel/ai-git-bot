@@ -44,6 +44,7 @@ class LoginLocalizationTest {
         when(adminService.isSetupRequired()).thenReturn(false);
         mockMvc.perform(get("/login").header("Accept-Language", "de"))
                 .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<html lang=\"de\"")))
                 .andExpect(content().string(containsString("Melden Sie sich an")));
     }
 

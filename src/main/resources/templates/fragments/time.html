@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* An instant that locale-format.js shows in the page's locale and the browser's time zone;
+       format is datetime, date or time. Without JavaScript the server's text stays. */-->
+<time th:fragment="instant(value, format)" th:if="${value != null}" th:datetime="${value}" th:data-format="${format}"
+      th:text="${#temporals.format(value, format == 'date' ? 'yyyy-MM-dd' : (format == 'time' ? 'HH:mm:ss' : 'yyyy-MM-dd HH:mm'))}">2026-01-01 00:00</time>
+</body>
+</html>

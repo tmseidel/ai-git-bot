@@ -54,6 +54,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.when;
@@ -209,6 +210,9 @@ class ReviewQualityIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(content().string(containsString("reviewQualityCharts")));
         }
+        mockMvc.perform(get("/review-quality").param("project", project).with(user("admin")))
+                .andExpect(content().string(matchesPattern("(?s).*is recorded for reviews since </span><time datetime=\"[^\"]+Z\" "
+                        + "data-format=\"date\">\\d{4}-\\d{2}-\\d{2}</time><span>\\.</span>.*")));
         mockMvc.perform(get("/review-quality/repositories").param("project", project).with(user("admin")))
                 .andExpect(content().string(containsString(project)));
         mockMvc.perform(get("/review-quality/accuracy").param("project", project).with(user("admin")))

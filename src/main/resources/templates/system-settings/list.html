@@ -97,8 +97,7 @@
                                         <span th:if="${workflowConfiguration.defaultEntry}" class="badge bg-primary" th:text="#{label.default}">Default</span>
                                     </td>
                                     <td>
-                                        <span th:if="${workflowConfiguration.updatedAt != null}"
-                                              th:text="${#temporals.format(workflowConfiguration.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+                                        <time th:replace="~{fragments/time :: instant(${workflowConfiguration.updatedAt}, 'datetime')}"></time>
                                     </td>
                                     <td>
                                         <div class="btn-group-with-gap btn-group-sm">
@@ -172,8 +171,7 @@
                                         <span th:if="${workflowConfiguration.defaultEntry}" class="badge bg-primary" th:text="#{label.default}">Default</span>
                                     </td>
                                     <td>
-                                        <span th:if="${workflowConfiguration.updatedAt != null}"
-                                              th:text="${#temporals.format(workflowConfiguration.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+                                        <time th:replace="~{fragments/time :: instant(${workflowConfiguration.updatedAt}, 'datetime')}"></time>
                                     </td>
                                     <td>
                                         <div class="btn-group-with-gap btn-group-sm">
@@ -247,8 +245,7 @@
                                         <span th:if="${systemPrompt.defaultEntry}" class="badge bg-primary" th:text="#{label.default}">Default</span>
                                     </td>
                                     <td>
-                                        <span th:if="${systemPrompt.updatedAt != null}"
-                                              th:text="${#temporals.format(systemPrompt.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+                                        <time th:replace="~{fragments/time :: instant(${systemPrompt.updatedAt}, 'datetime')}"></time>
                                     </td>
                                     <td>
                                         <div class="btn-group-with-gap btn-group-sm">
@@ -314,8 +311,7 @@
                                 <tr th:each="mcpConfiguration : ${mcpConfigurations}">
                                     <td th:text="${mcpConfiguration.name}"></td>
                                     <td>
-                                        <span th:if="${mcpConfiguration.updatedAt != null}"
-                                              th:text="${#temporals.format(mcpConfiguration.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+                                        <time th:replace="~{fragments/time :: instant(${mcpConfiguration.updatedAt}, 'datetime')}"></time>
                                     </td>
                                     <td>
                                         <div class="btn-group-with-gap btn-group-sm">
@@ -384,8 +380,7 @@
                                         <span th:if="${botToolConfiguration.defaultEntry}" class="badge bg-primary" th:text="#{label.default}">Default</span>
                                     </td>
                                     <td>
-                                        <span th:if="${botToolConfiguration.updatedAt != null}"
-                                              th:text="${#temporals.format(botToolConfiguration.updatedAt, 'yyyy-MM-dd HH:mm')}"></span>
+                                        <time th:replace="~{fragments/time :: instant(${botToolConfiguration.updatedAt}, 'datetime')}"></time>
                                     </td>
                                     <td>
                                         <div class="btn-group-with-gap btn-group-sm">

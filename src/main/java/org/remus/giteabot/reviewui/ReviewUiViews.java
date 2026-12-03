@@ -65,6 +65,11 @@ public final class ReviewUiViews {
         public String shortSha() {
             return headSha == null ? null : headSha.substring(0, Math.min(7, headSha.length()));
         }
+
+        /** When the review was finalized, or when it was created if it never was. */
+        public Instant shownAt() {
+            return finalizedAt != null ? finalizedAt : createdAt;
+        }
     }
 
     /** One feedback record on a review target. */

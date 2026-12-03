@@ -49,6 +49,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.when;
@@ -142,6 +143,22 @@ class ReviewUiIntegrationTest {
                 .andExpect(content().string(containsString("Inspect the security filter chain first.")))
                 .andExpect(content().string(containsString("admin:alice")));
         mockMvc.perform(get("/reviews/O99999999").with(user("alice"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void timestampsAreRenderedAsInstantsForTheBrowserToShowInItsTimeZone() throws Exception {
+        String project = OWNER + "/" + repo;
+        String lesson = propose("Inspect the security filter chain first.", "src/**");
+        String instant = "(?s).*<time[^>]* datetime=\"\\d{4}-\\d{2}-\\d{2}T[^\"]*Z\" data-format=\"%s\">.*";
+        for (String page : new String[]{"/reviews?project=" + project, "/reviews/" + review,
+                "/reviews/feedback?project=" + project, "/reviews/lessons/" + lesson}) {
+            mockMvc.perform(get(page).with(user("alice")))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(matchesPattern(String.format(instant, "datetime"))))
+                    .andExpect(content().string(containsString("/js/locale-format.js")));
+        }
+        mockMvc.perform(get("/reviews/lessons/" + lesson).with(user("alice")))
+                .andExpect(content().string(matchesPattern(String.format(instant, "date"))));
     }
 
     @Test
