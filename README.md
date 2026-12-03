@@ -12,6 +12,7 @@
 > **The self-hosted AI workflow automation platform for Git repositories.**
 
 - 🔍 Review pull requests
+- 🛡️ Check every pull-request change against known vulnerabilities (CVEs)
 - 🧪 Generate tests
 - ✏️ Improve issues
 - 🧭 Triage and route new issues
@@ -249,6 +250,7 @@ Assign an issue to a bot with the Coding Agent issue workflow and it can create 
 | **[Full-Stack QA](doc/PR_WORKFLOWS_E2E.md)** | PR opened | Playwright suite executed against preview environment |
 | **[README Sync](doc/PR_WORKFLOWS_README_SYNC.md)** | PR opened or command triggered | Documentation updated to match code changes |
 | **[i18n Coverage](doc/PR_WORKFLOWS_I18N_COVERAGE.md)** | PR opened or command triggered | Missing translations drafted across locale files |
+| **[CVE Impact](doc/PR_WORKFLOWS_CVE_IMPACT.md)** | PR opened or updated, or `@bot cve-impact` | CI scans the PR head commit (Trivy, Grype, osv-scanner); the AI judges which vulnerabilities the change makes reachable or mitigates; optional change request; Security dashboard |
 | **[PR Re-Review](doc/PR_WORKFLOWS_REVIEW.md)** | Force-push or review request | Updated analysis |
 | **[Workflow Automation](doc/PR_WORKFLOWS.md)** | Git events | Automated engineering chores |
 | **[Prometheus Metrics](doc/DEPLOYMENT.md#metrics-prometheus)** | Built-in `/actuator/prometheus` endpoint | Operational metrics for reviews, findings, AI usage, errors, and tool calls |
@@ -325,6 +327,24 @@ Automatically review pull requests and provide:
 - Inline comments
 - Suggested improvements
 - Follow-up discussions
+
+---
+
+### 🛡️ CVE Impact
+
+Vulnerability scanners list every known CVE in your dependencies — usually dozens, almost none of them caused by the pull request in front of you. CVE Impact answers the question a reviewer actually has: **does this change make the software affected by one of them, or mitigate one?**
+
+On every change of a pull request:
+
+1. Your own CI scans the PR's head commit (Trivy, Grype, osv-scanner, … — SARIF, CycloneDX or OSV JSON) and uploads the report; the job definition comes from the default branch, so a PR cannot alter it
+2. The bot stores the findings as structured data and picks the ones whose ecosystem the change touches (source files or manifests)
+3. The AI reads the changed code with read-only tools and judges each finding: **affected by the change**, **mitigated by the change**, **not affected** or **needs review** — with its own reasoning per finding, and verified `path:line` evidence for the first two
+4. One PR comment lists what matters; unrelated findings are only counted
+5. Optionally the result becomes a review decision: request changes for an affected finding at or above a chosen severity, and lift that request once a later commit fixes it
+
+The **Security** page of the admin panel shows the absolute figures per scanned commit, grouped by branch, the AI verdicts over time, and every vulnerability with the branches that have it.
+
+→ [CVE Impact documentation](doc/PR_WORKFLOWS_CVE_IMPACT.md)
 
 ---
 

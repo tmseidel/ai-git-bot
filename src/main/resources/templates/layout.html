@@ -11,6 +11,15 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"/>
     <link rel="icon" type="image/png" th:href="@{/images/favicon.png}"/>
     <script th:src="@{/js/theme-init.js}"></script>
+    <style>
+        /* Ten entries fit the expanded navbar below wide screens only with tighter (and, below xl, smaller) links. */
+        @media (min-width: 992px) and (max-width: 1399.98px) {
+            .navbar-expand-lg .navbar-nav .nav-link { padding-left: .35rem; padding-right: .35rem; }
+        }
+        @media (min-width: 992px) and (max-width: 1199.98px) {
+            .navbar-expand-lg .navbar-nav .nav-link { padding-left: .25rem; padding-right: .25rem; font-size: .875rem; }
+        }
+    </style>
     <th:block th:if="${extraHead != null}">
         <th:block th:replace="${extraHead}"></th:block>
     </th:block>

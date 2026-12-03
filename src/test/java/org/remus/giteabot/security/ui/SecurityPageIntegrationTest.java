@@ -437,6 +437,9 @@ class SecurityPageIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Affected by the change")))
                 .andExpect(content().string(containsString("Reasoning 1 for AFFECTED_BY_CHANGE")));
+        mockMvc.perform(get("/security").param("bot", botParam).param("branch", branch(0, 0)).with(user("admin")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("4 scans · 1 branch · 1 repository")));
         mockMvc.perform(get("/security").param("bot", botParam).with(user("admin")).locale(Locale.GERMAN))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("Sicherheit")));
     }
