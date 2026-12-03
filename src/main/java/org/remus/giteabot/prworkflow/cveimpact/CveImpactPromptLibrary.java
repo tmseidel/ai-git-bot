@@ -64,9 +64,10 @@ public final class CveImpactPromptLibrary {
               * Judge only the references `cve-impact-candidates` lists.
               * Every candidate needs a verdict. Record AFFECTED_BY_CHANGE and MITIGATED_BY_CHANGE with one
                 `cve-impact-verdict` per candidate: ref, verdict, reasoning (at most 800 characters, plain
-                text) and evidence. Candidates the change clearly does not touch — most of them, usually —
-                take one call with `refs` listing all of them, verdict NOT_AFFECTED and a short shared
-                reasoning; do not leave them open.
+                text) and evidence. Candidates the change does not touch — most of them, usually — take
+                NOT_AFFECTED calls with `items`: [{ref, reasoning}, ...], several candidates per call. Give
+                each its own reasoning of one or two sentences: why the change does not reach that
+                candidate's vulnerable component or feature. Do not leave candidates open.
               * AFFECTED_BY_CHANGE and MITIGATED_BY_CHANGE need at least one evidence location that
                 exists: {path, line, side} with side HEAD for a line of the pull request's version, BASE
                 for a line the pull request removed. The bot checks every location; a verdict without a

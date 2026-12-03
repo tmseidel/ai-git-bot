@@ -153,13 +153,17 @@ class CveImpactToolExecutorTest {
     }
 
     @Test
-    void notAffectedCanBeRecordedForSeveralCandidatesAtOnce() {
-        String out = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("refs", List.of("O5-V1", "o5-v2", "O5-V9"),
-                "verdict", "NOT_AFFECTED", "reasoning", "The change only touches CSS and a theme toggle."), ctx);
+    void notAffectedCanBeRecordedForSeveralCandidatesAtOnceEachWithItsOwnReasoning() {
+        String out = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("verdict", "NOT_AFFECTED", "items", List.of(
+                Map.of("ref", "O5-V1", "reasoning", "No XsltView anywhere; the change only adds CSS."),
+                Map.of("ref", "o5-v2", "reasoning", "No DIGEST authenticator is configured."),
+                Map.of("ref", "O5-V9", "reasoning", "over the limit"))), ctx);
 
         assertThat(out).startsWith("OK: 2 candidate(s) stored as NOT_AFFECTED: O5-V1, O5-V2")
                 .contains("rejected: O5-V9 is over this run's AI limit", "every candidate has a verdict");
         assertThat(ctx.verdicts()).containsOnlyKeys("O5-V1", "O5-V2");
+        assertThat(ctx.verdicts().get("O5-V1").reasoning()).isEqualTo("No XsltView anywhere; the change only adds CSS.");
+        assertThat(ctx.verdicts().get("O5-V2").reasoning()).isEqualTo("No DIGEST authenticator is configured.");
         assertThat(ctx.verdicts().values()).allSatisfy(v -> {
             assertThat(v.classification()).isEqualTo(ImpactClassification.NOT_AFFECTED);
             assertThat(v.decidedBy()).isEqualTo(ImpactDecider.AI);
@@ -167,19 +171,24 @@ class CveImpactToolExecutorTest {
     }
 
     @Test
-    void refsAlsoAcceptJsonTextAndAreDeduplicatedWithRef() {
-        String out = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("ref", "O5-V1", "refs", "[\"O5-V1\",\"O5-V2\"]",
-                "verdict", "NEEDS_HUMAN", "reasoning", "unclear"), ctx);
+    void itemsAlsoComeAsJsonTextAndAnItemWithoutReasoningStaysOpen() {
+        String out = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("verdict", "NEEDS_HUMAN",
+                "items", "[{\"ref\":\"O5-V1\",\"reasoning\":\"unclear\"},{\"ref\":\"O5-V2\",\"reasoning\":\" \"}]"), ctx);
 
-        assertThat(out).startsWith("OK: 2 candidate(s) stored as NEEDS_HUMAN");
+        assertThat(out).startsWith("OK: 1 candidate(s) stored as NEEDS_HUMAN: O5-V1")
+                .contains("O5-V2 has no 'reasoning'", "1 candidate(s) still open");
+        assertThat(ctx.verdicts()).containsOnlyKeys("O5-V1");
     }
 
     @Test
-    void positiveVerdictsCannotBeRecordedInBulk() {
-        String out = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("refs", List.of("O5-V1", "O5-V2"),
-                "verdict", "AFFECTED_BY_CHANGE", "reasoning", "x"), ctx);
+    void positiveVerdictsCannotBeRecordedInBulkAndSharedReasoningIsRefused() {
+        String bulk = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("verdict", "AFFECTED_BY_CHANGE",
+                "items", List.of(Map.of("ref", "O5-V1", "reasoning", "x"))), ctx);
+        String shared = executor.execute(CveImpactToolExecutor.VERDICT, Map.of("refs", List.of("O5-V1", "O5-V2"),
+                "verdict", "NOT_AFFECTED", "reasoning", "x"), ctx);
 
-        assertThat(out).startsWith("ERROR: AFFECTED_BY_CHANGE needs its own evidence per candidate");
+        assertThat(bulk).startsWith("ERROR: AFFECTED_BY_CHANGE needs its own evidence per candidate");
+        assertThat(shared).startsWith("ERROR: 'refs' is not supported: give every candidate its own reasoning");
         assertThat(ctx.verdicts()).isEmpty();
     }
 }

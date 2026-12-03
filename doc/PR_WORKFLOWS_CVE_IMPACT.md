@@ -79,8 +79,10 @@ need checking.
    bot's read-only tools plus three of its own: `cve-impact-candidates`,
    `cve-impact-verdict` and `cve-impact-complete`. It can only judge the
    candidates it was given, with one of the four verdicts. Candidates the
-   change clearly does not touch — usually most of them — it dismisses in one
-   call (`refs` with `NOT_AFFECTED`), so they never appear in the comment.
+   change does not touch — usually most of them — it dismisses several at a
+   time (`items` with `NOT_AFFECTED`), each with its own short reasoning; they
+   are only counted in the comment, and the reasoning shows on the
+   [Security page](USER_GUIDE.md#security).
 3. **Evidence.** `AFFECTED_BY_CHANGE` and `MITIGATED_BY_CHANGE` need at least
    one location `{path, line, side}` that exists: a line of the head checkout
    (`HEAD`), or a line of the file at the PR's base commit (`BASE`, for
