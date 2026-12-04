@@ -3,27 +3,27 @@ package org.remus.giteabot.reviewui;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
-import org.remus.giteabot.learning.feedback.FeedbackScope;
-import org.remus.giteabot.learning.feedback.FeedbackState;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
-import org.remus.giteabot.learning.feedback.WorkflowFeedback;
-import org.remus.giteabot.learning.knowledge.KnowledgeLesson;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonRepository;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
-import org.remus.giteabot.learning.knowledge.LessonState;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettings;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLesson;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettingsResolver;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.review.structured.FindingCategories;
-import org.remus.giteabot.review.structured.FinalizedReview;
-import org.remus.giteabot.review.structured.ReviewConclusion;
-import org.remus.giteabot.review.structured.ReviewPublicationState;
-import org.remus.giteabot.review.structured.ReviewSeverity;
-import org.remus.giteabot.review.structured.ReviewState;
 import org.remus.giteabot.review.structured.StructuredReviewService;
-import org.remus.giteabot.review.structured.WorkflowOutput;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.model.FinalizedReview;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewPublicationState;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewState;
 import org.remus.giteabot.reviewui.ReviewUiViews.BotOption;
 import org.remus.giteabot.reviewui.ReviewUiViews.CitingLesson;
 import org.remus.giteabot.reviewui.ReviewUiViews.FeedbackItem;
@@ -306,9 +306,8 @@ public class ReviewUiQueryService {
         if (attention) {
             summaries = summaries.stream().filter(ReviewUiQueryService::needsAttention).toList();
         }
-        int from = Math.min(summaries.size(), filter.pageIndex() * filter.effectiveSize());
-        List<KnowledgeLessonService.Summary> page = summaries.subList(from,
-                Math.min(summaries.size(), from + filter.effectiveSize()));
+        List<KnowledgeLessonService.Summary> page = PageOf.slice(summaries, filter.pageIndex(),
+                filter.effectiveSize());
         List<Long> botIds = page.stream().map(summary -> botOf.get(summary.id())).toList();
         Map<Long, String> bots = botNames(botIds);
         Map<Long, Boolean> curated = curatedByBot(botIds);

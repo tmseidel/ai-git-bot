@@ -1,22 +1,18 @@
 package org.remus.giteabot.prworkflow.deployment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.admin.BotRepository;
-import org.remus.giteabot.admin.GitIntegration;
-import org.remus.giteabot.admin.RepositoryPlatformFactory;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentRequest;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.repository.RepositoryType;
-import org.remus.giteabot.repository.WorkflowDispatchRequest;
+import org.remus.giteabot.repository.model.RepositoryType;
+import org.remus.giteabot.util.JsonNodes;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -72,14 +68,13 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
     public static final String HANDLE_POLL_INTERVAL = "pollIntervalSeconds";
 
     static final String DEFAULT_REF_TEMPLATE = "refs/heads/{branch}";
-    static final int DEFAULT_POLL_INTERVAL_SECONDS = 15;
+    public static final int DEFAULT_POLL_INTERVAL_SECONDS = 15;
     static final int MIN_POLL_INTERVAL_SECONDS = 5;
     static final int MAX_POLL_INTERVAL_SECONDS = 120;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    private final BotRepository botRepository;
-    private final RepositoryPlatformFactory repositoryPlatformFactory;
+    private final CiWorkflowDispatcher dispatcher;
 
     @Override
     public DeploymentStrategyType typeKey() {
@@ -99,57 +94,7 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
 
     @Override
     public DeploymentResult trigger(DeploymentRequest request) {
-        JsonNode config;
-        try {
-            String raw = request.target().getConfigJson();
-            config = (raw == null || raw.isBlank())
-                    ? OBJECT_MAPPER.createObjectNode()
-                    : OBJECT_MAPPER.readTree(raw);
-        } catch (Exception e) {
-            return DeploymentResult.rejected("CI_ACTION config is not valid JSON: " + e.getMessage());
-        }
-
-        String workflowRef = textOrNull(config, CONFIG_WORKFLOW_REF);
-        if (workflowRef == null || workflowRef.isBlank()) {
-            return DeploymentResult.rejected("CI_ACTION config is missing '" + CONFIG_WORKFLOW_REF + "'");
-        }
-
-        Bot bot = botRepository.findByIdWithIntegrations(request.run().getBotId()).orElse(null);
-        if (bot == null) {
-            return DeploymentResult.rejected("Bot id=" + request.run().getBotId() + " no longer exists");
-        }
-        GitIntegration integration = bot.getGitIntegration();
-        if (integration == null) {
-            return DeploymentResult.rejected("Bot '" + bot.getName() + "' has no Git integration configured");
-        }
-        RepositoryApiClient client = repositoryPlatformFactory.getApiClient(integration);
-
-        String refTemplate = textOr(config, CONFIG_REF_TEMPLATE, DEFAULT_REF_TEMPLATE);
-        String gitRef = applyPlaceholders(refTemplate, request);
-        Map<String, String> inputs = renderInputs(config.get(CONFIG_INPUTS), request);
-        int pollIntervalSeconds = clampPollInterval(intOr(config, CONFIG_POLL_INTERVAL_SECONDS,
-                DEFAULT_POLL_INTERVAL_SECONDS));
-        String previewUrlOutput = textOr(config, CONFIG_PREVIEW_URL_OUTPUT, "preview_url");
-
-        String runId;
-        try {
-            runId = client.dispatchWorkflow(new WorkflowDispatchRequest(
-                    request.repoOwner(), request.repoName(), workflowRef, gitRef, inputs));
-        } catch (UnsupportedOperationException e) {
-            return DeploymentResult.rejected("Provider '" + integration.getProviderType()
-                    + "' does not support CI_ACTION dispatch yet");
-        } catch (Exception e) {
-            log.warn("CI_ACTION dispatch failed for run id={} pr=#{} workflow={}: {}",
-                    request.run().getId(), request.prNumber(), workflowRef, e.getMessage());
-            return DeploymentResult.failed("CI dispatch failed: " + e.getMessage(), "{}");
-        }
-
-        String handle = buildHandle(integration, request, workflowRef, runId,
-                previewUrlOutput, pollIntervalSeconds);
-        log.info("CI_ACTION dispatched workflow '{}' (run id={}) for PR #{} on {}/{} (ref={})",
-                workflowRef, runId, request.prNumber(), request.repoOwner(),
-                request.repoName(), gitRef);
-        return DeploymentResult.pending(handle);
+        return dispatcher.dispatch(request, DeploymentStrategyType.CI_ACTION, DEFAULT_REF_TEMPLATE, null);
     }
 
     @Override
@@ -183,12 +128,13 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
         try {
             JsonNode node = OBJECT_MAPPER.readTree(handleJson);
             if (!node.isObject()) return Optional.empty();
-            String strategy = textOrNull(node, HANDLE_STRATEGY);
-            if (!DeploymentStrategyType.CI_ACTION.key().equalsIgnoreCase(strategy)) {
+            String strategy = JsonNodes.textOrNull(node, HANDLE_STRATEGY);
+            if (!DeploymentStrategyType.CI_ACTION.key().equalsIgnoreCase(strategy)
+                    && !DeploymentStrategyType.CI_ACTION_CVE_REPORT.key().equalsIgnoreCase(strategy)) {
                 return Optional.empty();
             }
             RepositoryType provider = null;
-            String providerStr = textOrNull(node, HANDLE_PROVIDER);
+            String providerStr = JsonNodes.textOrNull(node, HANDLE_PROVIDER);
             if (providerStr != null) {
                 try {
                     provider = RepositoryType.valueOf(providerStr);
@@ -198,16 +144,15 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
             }
             JsonNode intIdNode = node.get(HANDLE_INTEGRATION_ID);
             Long integrationId = (intIdNode != null && intIdNode.canConvertToLong()) ? intIdNode.asLong() : null;
-            int pollInterval = node.has(HANDLE_POLL_INTERVAL) && node.get(HANDLE_POLL_INTERVAL).canConvertToInt()
-                    ? node.get(HANDLE_POLL_INTERVAL).asInt() : DEFAULT_POLL_INTERVAL_SECONDS;
+            int pollInterval = JsonNodes.intOr(node, HANDLE_POLL_INTERVAL, DEFAULT_POLL_INTERVAL_SECONDS);
             Handle handle = new Handle(
                     provider,
                     integrationId,
-                    textOrNull(node, HANDLE_OWNER),
-                    textOrNull(node, HANDLE_REPO),
-                    textOrNull(node, HANDLE_WORKFLOW_REF),
-                    textOrNull(node, HANDLE_RUN_ID),
-                    textOrNull(node, HANDLE_PREVIEW_URL_OUTPUT),
+                    JsonNodes.textOrNull(node, HANDLE_OWNER),
+                    JsonNodes.textOrNull(node, HANDLE_REPO),
+                    JsonNodes.textOrNull(node, HANDLE_WORKFLOW_REF),
+                    JsonNodes.textOrNull(node, HANDLE_RUN_ID),
+                    JsonNodes.textOrNull(node, HANDLE_PREVIEW_URL_OUTPUT),
                     clampPollInterval(pollInterval));
             return handle.isComplete() ? Optional.of(handle) : Optional.empty();
         } catch (Exception e) {
@@ -217,71 +162,13 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
 
     // ---- internals ----
 
-    private String buildHandle(GitIntegration integration, DeploymentRequest request,
-                               String workflowRef, String runId, String previewUrlOutput,
-                               int pollIntervalSeconds) {
-        ObjectNode handle = OBJECT_MAPPER.createObjectNode();
-        handle.put(HANDLE_STRATEGY, DeploymentStrategyType.CI_ACTION.key());
-        handle.put(HANDLE_PROVIDER, integration.getProviderType().name());
-        handle.put(HANDLE_INTEGRATION_ID, integration.getId());
-        handle.put(HANDLE_OWNER, request.repoOwner());
-        handle.put(HANDLE_REPO, request.repoName());
-        handle.put(HANDLE_WORKFLOW_REF, workflowRef);
-        handle.put(HANDLE_RUN_ID, runId);
-        handle.put(HANDLE_PREVIEW_URL_OUTPUT, previewUrlOutput);
-        handle.put(HANDLE_POLL_INTERVAL, pollIntervalSeconds);
-        try {
-            return OBJECT_MAPPER.writeValueAsString(handle);
-        } catch (Exception e) {
-            return "{}";
-        }
-    }
-
-    private Map<String, String> renderInputs(JsonNode inputsNode, DeploymentRequest request) {
-        if (inputsNode == null || !inputsNode.isObject()) return Map.of();
-        Map<String, String> out = new LinkedHashMap<>();
-        inputsNode.properties().forEach(entry -> {
-            String value = entry.getValue() == null || entry.getValue().isNull()
-                    ? "" : entry.getValue().asText();
-            out.put(entry.getKey(), applyPlaceholders(value, request));
-        });
-        return out;
-    }
-
     static String applyPlaceholders(String template, DeploymentRequest request) {
-        if (template == null) return "";
-        return template
-                .replace("{prNumber}", String.valueOf(request.prNumber()))
-                .replace("{sha}", request.sha() == null ? "" : request.sha())
-                .replace("{branch}", request.branch() == null ? "" : request.branch())
-                .replace("{repoOwner}", request.repoOwner() == null ? "" : request.repoOwner())
-                .replace("{repoName}", request.repoName() == null ? "" : request.repoName())
-                .replace("{runId}", String.valueOf(request.run().getId()))
-                .replace("{callbackUrl}", request.callbackUrl() == null ? "" : request.callbackUrl())
-                .replace("{callbackSecret}", request.run().getCallbackSecret() == null
-                        ? "" : request.run().getCallbackSecret());
+        return CiWorkflowDispatcher.applyPlaceholders(template, request);
     }
 
-    static int clampPollInterval(int seconds) {
+    public static int clampPollInterval(int seconds) {
         if (seconds < MIN_POLL_INTERVAL_SECONDS) return MIN_POLL_INTERVAL_SECONDS;
         return Math.min(seconds, MAX_POLL_INTERVAL_SECONDS);
-    }
-
-    private static String textOrNull(JsonNode node, String field) {
-        if (node == null) return null;
-        JsonNode v = node.get(field);
-        return (v == null || v.isNull()) ? null : v.asText();
-    }
-
-    private static String textOr(JsonNode node, String field, String fallback) {
-        String v = textOrNull(node, field);
-        return (v == null || v.isBlank()) ? fallback : v;
-    }
-
-    private static int intOr(JsonNode node, String field, int fallback) {
-        if (node == null) return fallback;
-        JsonNode v = node.get(field);
-        return (v == null || v.isNull() || !v.canConvertToInt()) ? fallback : v.asInt();
     }
 }
 

@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.codeexecution.PythonExecutionService;
 import org.remus.giteabot.agent.issueimpl.AiResponseParser;
 import org.remus.giteabot.agent.loop.AgentBudget;
@@ -9,17 +9,17 @@ import org.remus.giteabot.agent.loop.AgentLoop;
 import org.remus.giteabot.agent.loop.AgentRunContext;
 import org.remus.giteabot.agent.loop.LoopOutcome;
 import org.remus.giteabot.agent.loop.ToolingMode;
-import org.remus.giteabot.agent.session.AgentSession;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.PullRequestWorkspaceMode;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AuditRun;
@@ -31,18 +31,20 @@ import org.remus.giteabot.learning.context.LessonSelectionRequest;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewContext;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.review.structured.ReviewDraftHandle;
-import org.remus.giteabot.review.structured.ReviewDraftRequest;
-import org.remus.giteabot.review.structured.ReviewLookupInvocation;
 import org.remus.giteabot.review.structured.ReviewLookupToolExecutor;
-import org.remus.giteabot.review.structured.ReviewInvocation;
-import org.remus.giteabot.review.structured.ReviewSnapshotRequest;
 import org.remus.giteabot.review.structured.ReviewSnapshotService;
-import org.remus.giteabot.review.structured.ReviewState;
 import org.remus.giteabot.review.structured.ReviewSubmissionToolExecutor;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.review.structured.model.ReviewDraftHandle;
+import org.remus.giteabot.review.structured.model.ReviewDraftRequest;
+import org.remus.giteabot.review.structured.model.ReviewInvocation;
+import org.remus.giteabot.review.structured.model.ReviewLookupInvocation;
+import org.remus.giteabot.review.structured.model.ReviewSnapshotRequest;
+import org.remus.giteabot.review.structured.model.ReviewState;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -528,10 +530,10 @@ public class AgentReviewExecution {
     /** A run whose guidance was revoked in flight is cancelled; nothing it produced is published. */
     private static void cancelIfRevoked(LearnedGuidance guidance, String what, Long prNumber) {
         Optional<String> revoked = guidance == null ? Optional.empty() : guidance.revokedReason();
-        if (revoked.isPresent()) {
+        revoked.ifPresent(reason -> {
             throw new GuidanceRevokedException(what + " of PR #" + prNumber
-                    + " cancelled before publication: " + revoked.get(), revoked.get());
-        }
+                    + " cancelled before publication: " + reason, reason);
+        });
     }
 
     /** The learned guidance block goes last, as reference data after the task itself. */

@@ -87,9 +87,10 @@ paths: src/main/java/example/settings/**, src/main/java/example/admin/**
 Before reporting a missing permission check, inspect the enclosing security filter.
 ```
 
-Patterns are repository-relative globs, at most 10 of up to 200 characters. Absolute
-paths, `..`, backslashes and invalid globs are refused. `paths: **` means the whole
-repository.
+Patterns are repository-relative [glob patterns](GLOB_PATTERNS.md), at most 10 of up to
+200 characters. `*.java` matches at any depth, `/pom.xml` only at the root, and `!` excludes
+again. Absolute paths, `..`, backslashes and invalid globs are refused. `paths: **` means the
+whole repository.
 
 The bot answers with the candidate exactly as it would be activated:
 

@@ -1,57 +1,64 @@
 package org.remus.giteabot.admin;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.agent.session.AgentSession;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.agent.session.AgentSessionService;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.session.entity.AgentSession;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.tools.model.ToolResult;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.config.ReviewChunkingProperties;
 import org.remus.giteabot.config.ReviewConfigProperties;
-import org.remus.giteabot.event.WebhookEventKind;
+import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewWorkflow;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
-import org.remus.giteabot.repository.PullRequestCommentKind;
 import org.remus.giteabot.repository.Reactions;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.remus.giteabot.session.SessionService;
-import org.remus.giteabot.systemsettings.McpConfiguration;
 import org.remus.giteabot.systemsettings.McpToolSelectionService;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.scheduling.annotation.Async;
 
+import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,12 +68,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -96,19 +104,20 @@ class BotWebhookServiceTest {
     @Mock private org.remus.giteabot.prworkflow.agentreview.AgentReviewSlashCommandHandler agentReviewSlashCommandHandler;
     @Mock private org.remus.giteabot.prworkflow.readmesync.ReadmeSyncSlashCommandHandler readmeSyncSlashCommandHandler;
     @Mock private org.remus.giteabot.prworkflow.i18n.I18nCoverageSlashCommandHandler i18nCoverageSlashCommandHandler;
+    @Mock private org.remus.giteabot.prworkflow.cveimpact.CveImpactSlashCommandHandler cveImpactSlashCommandHandler;
     @Mock private org.remus.giteabot.prworkflow.config.WorkflowSelectionService workflowSelectionService;
     @Mock private org.remus.giteabot.learning.feedback.FeedbackCommandHandler feedbackCommandHandler;
     @Mock private org.remus.giteabot.learning.knowledge.LearningCommandHandler learningCommandHandler;
     @Mock private ReviewChunkingProperties chunkingProperties;
     @Mock private org.remus.giteabot.eventhook.EventHookPublisher eventHookPublisher;
     @Mock private org.remus.giteabot.notification.WorkflowRetryNotices retryNotices;
-    @Mock private org.remus.giteabot.notification.IssueCommentAcknowledgement commentAcknowledgement;
+    @Mock private org.remus.giteabot.notification.CommentAcknowledgement commentAcknowledgement;
     @Mock private org.remus.giteabot.reviewquality.PrOutcomeService prOutcomeService;
 
     private BotWebhookService botWebhookService;
-    private org.remus.giteabot.prworkflow.config.WorkflowConfiguration codingIssueConfiguration;
-    private org.remus.giteabot.prworkflow.config.WorkflowConfiguration writerIssueConfiguration;
-    private org.remus.giteabot.prworkflow.config.WorkflowConfiguration emptyPrConfiguration;
+    private org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration codingIssueConfiguration;
+    private org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration writerIssueConfiguration;
+    private org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration emptyPrConfiguration;
 
     @BeforeEach
     void setUp() {
@@ -133,13 +142,13 @@ class BotWebhookServiceTest {
         org.remus.giteabot.issueworkflow.IssueWorkflowOrchestrator issueWorkflowOrchestrator =
                 new org.remus.giteabot.issueworkflow.IssueWorkflowOrchestrator(
                         issueWorkflowRegistry, workflowSelectionService, botService, eventHookPublisher,
-                        retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter());
+                        retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter(mock(AiUsageService.class)));
         botWebhookService = new BotWebhookService(repositoryPlatformFactory,
                 agentSessionService, botService,
                 prWorkflowOrchestrator, e2eTestPrCloseHandler,
                 e2eTestSlashCommandHandler, unitTestSlashCommandHandler,
                 agentReviewSlashCommandHandler, readmeSyncSlashCommandHandler,
-                i18nCoverageSlashCommandHandler,
+                i18nCoverageSlashCommandHandler, cveImpactSlashCommandHandler,
                 feedbackCommandHandler, learningCommandHandler, workflowSelectionService,
                 issueWorkflowOrchestrator, prOutcomeService);
         codingIssueConfiguration = namedConfiguration(101L, "coding-issue-cfg");
@@ -172,7 +181,7 @@ class BotWebhookServiceTest {
                     WebhookPayload p = invocation.getArgument(1);
                     @SuppressWarnings("unchecked")
                     java.util.Map<String, String> h = invocation.getArgument(3, java.util.Map.class);
-                    var ctx = new org.remus.giteabot.prworkflow.PrWorkflowContext(
+                    var ctx = new org.remus.giteabot.prworkflow.model.PrWorkflowContext(
                             b, p, 1L, (name, log) -> { /* no-op */ }, () -> false, h);
                     return reviewWorkflow.run(ctx);
                 });
@@ -185,7 +194,7 @@ class BotWebhookServiceTest {
                         any(RepositoryApiClient.class), eq(120000), eq(8), eq(60000), any()))
                 .thenAnswer(invocation -> {
                     Bot b = invocation.getArgument(0);
-                    return new org.remus.giteabot.review.CodeReviewService(
+                    return new org.remus.giteabot.prworkflow.review.CodeReviewService(
                             repositoryApiClient, aiClient, sessionService,
                             repositoryPlatform::getUser, new ReviewConfigProperties(),
                             "system-prompt:" + b.getSystemPrompt().getId(),
@@ -203,6 +212,45 @@ class BotWebhookServiceTest {
         // The test bots are Gitea bots: issues and pull requests share one number sequence.
         lenient().doReturn(true).when(repositoryPlatform).sharesIssueAndPullRequestNumbers();
         lenient().when(repositoryPlatformFactory.getPlatform(any())).thenReturn(repositoryPlatform);
+    }
+
+    /**
+     * Pins which {@link BotWebhookService} methods run off the webhook thread.
+     * <p>
+     * The webhook dispatcher and the internal dispatchers call these methods on the injected Spring proxy,
+     * so the annotation position is behaviour, not decoration: an entry point without {@code @Async} blocks
+     * the provider's HTTP response, which then times out and is redelivered. The dispatcher tests mock this
+     * service, so they cannot see that mistake; this assertion reads the class itself.
+     * <p>
+     * The opposite drift — {@code @Async} landing on a method whose result the caller needs, such as
+     * {@code tryHandleLearningCommand} — is caught for every class by
+     * {@code ArchitectureTest#async_methods_return_void_or_a_future}.
+     */
+    @Test
+    void theWebhookEntryPointsAreAllAsync() {
+        List<Method> entryPoints = List.of(
+                declaredMethod("reviewPullRequest", Bot.class, WebhookPayload.class, WebhookEventKind.class),
+                declaredMethod("handlePrComment", Bot.class, WebhookPayload.class),
+                declaredMethod("handleInlineComment", Bot.class, WebhookPayload.class),
+                declaredMethod("handleReviewSubmitted", Bot.class, WebhookPayload.class),
+                declaredMethod("handleIssueAssigned", Bot.class, WebhookPayload.class),
+                declaredMethod("handleIssueCreated", Bot.class, WebhookPayload.class),
+                declaredMethod("handleIssueComment", Bot.class, WebhookPayload.class));
+
+        assertThat(entryPoints.stream()
+                .filter(candidate -> !candidate.isAnnotationPresent(Async.class))
+                .map(Method::getName)
+                .toList())
+                .as("entry points that would block the webhook request thread")
+                .isEmpty();
+    }
+
+    private static Method declaredMethod(String name, Class<?>... parameters) {
+        return Arrays.stream(BotWebhookService.class.getDeclaredMethods())
+                .filter(candidate -> candidate.getName().equals(name))
+                .filter(candidate -> Arrays.equals(candidate.getParameterTypes(), parameters))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("BotWebhookService." + name + " not found"));
     }
 
     @Test
@@ -500,43 +548,17 @@ class BotWebhookServiceTest {
             return payload;
         }
 
-        @Test
-        void emptyFilter_proceeds() {
+        @ParameterizedTest(name = "filter \"{0}\", target {1}")
+        @CsvSource(nullValues = "NULL", value = {
+                "'', develop",
+                "NULL, develop",
+                "*, releases/1.2",
+                "releases/*, releases/1.2",
+                "refs/heads/develop, develop"})
+        void filterAdmittingTheTargetBranch_proceeds(String branchFilter, String targetBranch) {
             Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter("");
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("develop"), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
-        }
-
-        @Test
-        void nullFilter_proceeds() {
-            Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter(null);
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("develop"), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
-        }
-
-        @Test
-        void wildcardFilter_proceeds() {
-            Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter("*");
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("releases/1.2"), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
-        }
-
-        @Test
-        void matchingTargetBranch_proceeds() {
-            Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter("releases/*");
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("releases/1.2"), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
-        }
-
-        @Test
-        void fullRefFilter_matchesShortTargetBranch_proceeds() {
-            Bot bot = createBot("b", "ai_bot");
-            bot.setBranchFilter("refs/heads/develop");
-            botWebhookService.reviewPullRequest(bot, prPayloadWithBase("develop"), WebhookEventKind.PR_SYNCHRONIZED);
+            bot.setBranchFilter(branchFilter);
+            botWebhookService.reviewPullRequest(bot, prPayloadWithBase(targetBranch), WebhookEventKind.PR_SYNCHRONIZED);
             verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
         }
 
@@ -617,6 +639,89 @@ class BotWebhookServiceTest {
             payload.getPullRequest().setHead(head);
             botWebhookService.reviewPullRequest(bot, payload, WebhookEventKind.PR_SYNCHRONIZED);
             verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
+        }
+    }
+
+    /**
+     * Source-branch allowlist gate on PR workflows (Issue #652): the same semantics as the
+     * target {@link BranchFilterGate}, matched against the PR's head (source) branch.
+     */
+    @Nested
+    class SourceBranchFilterGate {
+
+        private WebhookPayload prPayload(String baseRef, String headRef) {
+            WebhookPayload payload = new WebhookPayload();
+            WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
+            WebhookPayload.Head base = new WebhookPayload.Head();
+            base.setRef(baseRef);
+            pr.setBase(base);
+            if (headRef != null) {
+                WebhookPayload.Head head = new WebhookPayload.Head();
+                head.setRef(headRef);
+                pr.setHead(head);
+            }
+            payload.setPullRequest(pr);
+            return payload;
+        }
+
+        @ParameterizedTest(name = "source filter \"{0}\", source {1}")
+        @CsvSource(nullValues = "NULL", value = {
+                "'', renovate/patch-x",
+                "NULL, renovate/patch-x",
+                "*, renovate/patch-x",
+                "'feature/*,bugfix/*', feature/login",
+                "refs/heads/feature/*, feature/login"})
+        void filterAdmittingTheSourceBranch_proceeds(String sourceBranchFilter, String sourceBranch) {
+            Bot bot = createBot("b", "ai_bot");
+            bot.setSourceBranchFilter(sourceBranchFilter);
+            botWebhookService.reviewPullRequest(bot, prPayload("main", sourceBranch), WebhookEventKind.PR_OPENED);
+            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
+        }
+
+        @Test
+        void nonMatchingSourceBranch_skipsWorkflowAndClients() {
+            Bot bot = createBot("b", "ai_bot");
+            bot.setSourceBranchFilter("feature/*,bugfix/*");
+            CompletableFuture<Boolean> result = botWebhookService.reviewPullRequest(bot,
+                    prPayload("main", "renovate/patch-x"), WebhookEventKind.PR_OPENED);
+            assertFalse(result.join());
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(aiClientFactory, never()).getClient(any());
+            verify(repositoryPlatformFactory, never()).getApiClient(any());
+        }
+
+        @Test
+        void nonMatchingFilter_noHeadRef_skipsWorkflow() {
+            Bot bot = createBot("b", "ai_bot");
+            bot.setSourceBranchFilter("feature/*");
+            botWebhookService.reviewPullRequest(bot, prPayload("main", null), WebhookEventKind.PR_SYNCHRONIZED);
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+        }
+
+        @Test
+        void sourceFilterIsMatchedAgainstTheHeadRef_notTheBaseRef() {
+            // A PR from renovate/x INTO feature/base: the base ref matches 'feature/*',
+            // the head ref does not.
+            Bot bot = createBot("b", "ai_bot");
+            bot.setSourceBranchFilter("feature/*");
+            botWebhookService.reviewPullRequest(bot, prPayload("feature/base", "renovate/x"),
+                    WebhookEventKind.PR_SYNCHRONIZED);
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+        }
+
+        @ParameterizedTest(name = "target {0}, source {1} -> runs {2}")
+        @CsvSource({
+                "main, feature/x, true",
+                "develop, feature/x, false",
+                "main, renovate/x, false"})
+        void bothFiltersMustAdmitThePullRequest(String targetBranch, String sourceBranch, boolean runs) {
+            Bot bot = createBot("b", "ai_bot");
+            bot.setBranchFilter("main");
+            bot.setSourceBranchFilter("feature/*");
+            botWebhookService.reviewPullRequest(bot, prPayload(targetBranch, sourceBranch),
+                    WebhookEventKind.PR_SYNCHRONIZED);
+            verify(prWorkflowOrchestrator, runs ? times(1) : never())
+                    .runAll(any(Bot.class), any(WebhookPayload.class));
         }
     }
 
@@ -1108,7 +1213,7 @@ class BotWebhookServiceTest {
         /** For tests where the agent path is taken, stub workspace to fail quickly. */
         private void stubAgentPath(AgentSession session) {
             lenient().when(workspaceService.prepareWorkspace(any(), any(), any(), any(), any()))
-                    .thenReturn(org.remus.giteabot.agent.validation.WorkspaceResult.failure("routing test"));
+                    .thenReturn(org.remus.giteabot.agent.validation.model.WorkspaceResult.failure("routing test"));
         }
 
         @Test
@@ -1677,12 +1782,12 @@ class BotWebhookServiceTest {
 
         var order = inOrder(eventHookPublisher);
         order.verify(eventHookPublisher).publish(
-                eq(org.remus.giteabot.eventhook.EventHookEventType.ISSUE_ASSIGNMENT_STARTED),
+                eq(org.remus.giteabot.eventhook.model.EventHookEventType.ISSUE_ASSIGNMENT_STARTED),
                 eq(bot), eq("Test"), eq("my-repo"), isNull(), eq(12L),
                 argThat(data -> Long.valueOf(12L).equals(data.get("issueNumber"))
                         && "Vague issue".equals(data.get("issueTitle"))));
         order.verify(eventHookPublisher).publish(
-                eq(org.remus.giteabot.eventhook.EventHookEventType.ISSUE_ASSIGNMENT_COMPLETED),
+                eq(org.remus.giteabot.eventhook.model.EventHookEventType.ISSUE_ASSIGNMENT_COMPLETED),
                 eq(bot), eq("Test"), eq("my-repo"), isNull(), eq(12L),
                 argThat(data -> Long.valueOf(12L).equals(data.get("issueNumber"))
                         && !data.containsKey("error")));
@@ -1700,14 +1805,14 @@ class BotWebhookServiceTest {
 
         var order = inOrder(eventHookPublisher);
         order.verify(eventHookPublisher).publish(
-                eq(org.remus.giteabot.eventhook.EventHookEventType.ISSUE_ASSIGNMENT_STARTED),
+                eq(org.remus.giteabot.eventhook.model.EventHookEventType.ISSUE_ASSIGNMENT_STARTED),
                 eq(bot), eq("Test"), eq("my-repo"), isNull(), eq(12L), anyMap());
         order.verify(eventHookPublisher).publish(
-                eq(org.remus.giteabot.eventhook.EventHookEventType.ISSUE_ASSIGNMENT_FAILED),
+                eq(org.remus.giteabot.eventhook.model.EventHookEventType.ISSUE_ASSIGNMENT_FAILED),
                 eq(bot), eq("Test"), eq("my-repo"), isNull(), eq(12L),
                 argThat(data -> "gitea down".equals(data.get("error"))));
         verify(eventHookPublisher, never()).publish(
-                eq(org.remus.giteabot.eventhook.EventHookEventType.ISSUE_ASSIGNMENT_COMPLETED),
+                eq(org.remus.giteabot.eventhook.model.EventHookEventType.ISSUE_ASSIGNMENT_COMPLETED),
                 any(), any(), any(), any(), any(), anyMap());
     }
 
@@ -1819,12 +1924,12 @@ class BotWebhookServiceTest {
 
         var order = inOrder(eventHookPublisher);
         order.verify(eventHookPublisher).publish(
-                eq(org.remus.giteabot.eventhook.EventHookEventType.ISSUE_ASSIGNMENT_STARTED),
+                eq(org.remus.giteabot.eventhook.model.EventHookEventType.ISSUE_ASSIGNMENT_STARTED),
                 eq(bot), eq("Test"), eq("my-repo"), isNull(), eq(12L),
                 argThat(data -> Long.valueOf(12L).equals(data.get("issueNumber"))
                         && "Vague issue".equals(data.get("issueTitle"))));
         order.verify(eventHookPublisher).publish(
-                eq(org.remus.giteabot.eventhook.EventHookEventType.ISSUE_ASSIGNMENT_COMPLETED),
+                eq(org.remus.giteabot.eventhook.model.EventHookEventType.ISSUE_ASSIGNMENT_COMPLETED),
                 eq(bot), eq("Test"), eq("my-repo"), isNull(), eq(12L),
                 argThat(data -> Long.valueOf(12L).equals(data.get("issueNumber"))
                         && !data.containsKey("error")));
@@ -1971,17 +2076,17 @@ class BotWebhookServiceTest {
         bot.setWorkflowConfiguration(emptyPrConfiguration);
     }
 
-    private org.remus.giteabot.prworkflow.config.WorkflowConfiguration namedConfiguration(
+    private org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration namedConfiguration(
             Long id, String name) {
-        org.remus.giteabot.prworkflow.config.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.WorkflowConfiguration();
+        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
+                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
         cfg.setId(id);
         cfg.setName(name);
         return cfg;
     }
 
     /**
-     * Builds a Bot with an explicit {@link org.remus.giteabot.prworkflow.config.WorkflowConfiguration}
+     * Builds a Bot with an explicit {@link org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration}
      * whose enabled keys are stubbed on {@link #workflowSelectionService}. Used to verify
      * the workflow-guard logic in {@code BotWebhookService} which must refuse to fall
      * into the code-review path when the {@code review} workflow is not enabled.
@@ -1989,8 +2094,8 @@ class BotWebhookServiceTest {
     private Bot createBotWithWorkflows(String name, String username,
                                        java.util.List<String> enabledWorkflowKeys) {
         Bot bot = createBot(name, username);
-        org.remus.giteabot.prworkflow.config.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.WorkflowConfiguration();
+        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
+                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
         cfg.setId(42L);
         cfg.setName(name + "-cfg");
         bot.setWorkflowConfiguration(cfg);

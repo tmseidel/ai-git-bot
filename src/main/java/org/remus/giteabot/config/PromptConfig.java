@@ -8,6 +8,4 @@ public class PromptConfig {
     private String file;
 
     private String model;
-
-    private String giteaToken;
 }

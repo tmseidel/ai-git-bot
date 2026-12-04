@@ -3,7 +3,7 @@ package org.remus.giteabot.workflowrun;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
 import org.remus.giteabot.aiusage.AiToolCallRepository;
-import org.remus.giteabot.aiusage.AiUsageRawPayload;
+import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.config.AiUsageProperties;
 
 import java.util.Optional;

@@ -25,7 +25,7 @@ You run the software, connect it to your Git hosts and AI providers, and configu
 | [Deployment](DEPLOYMENT.md) | Docker Compose deployment, environment variables, production setup |
 | [Secret References](SECRET_REFERENCES.md) | Keeping credentials out of configuration with `${env:NAME}` references: syntax, resolution, whitelist and reserved names |
 | [Admin Guide](USER_GUIDE.md) | The admin web UI: creating bots, AI integrations, Git integrations, workflow configurations, interface language |
-| [Migration 1.0 → 1.1](MIGRATION_1.0_TO_1.1.md) · [Migration 1.6 → 1.7](MIGRATION_1.6_TO_1.7.md) · [Migration 1.12 → 1.13](MIGRATION_1.12_TO_1.13.md) · [Migration 1.31 → 1.32](MIGRATION_1.31_TO_1.32.md) | Upgrade notes between releases |
+| [Migration 1.0 → 1.1](MIGRATION_1.0_TO_1.1.md) · [Migration 1.6 → 1.7](MIGRATION_1.6_TO_1.7.md) · [Migration 1.12 → 1.13](MIGRATION_1.12_TO_1.13.md) · [Migration 1.31 → 1.32](MIGRATION_1.31_TO_1.32.md) · [Migration 1.33 → 1.34](MIGRATION_1.33_TO_1.34.md) | Upgrade notes between releases |
 
 ### Connect a Git provider
 
@@ -60,6 +60,7 @@ Cloud providers (Anthropic, OpenAI, Google AI / Gemini) only need an API key —
 | [Full-Stack QA](PR_WORKFLOWS_E2E.md) | Generated Playwright tests run against a per-PR preview |
 | [README Sync](PR_WORKFLOWS_README_SYNC.md) | Keeps README and Markdown docs in sync with code changes |
 | [i18n Coverage](PR_WORKFLOWS_I18N_COVERAGE.md) | Drafts missing translations across locale files against a baseline locale |
+| [Glob patterns](GLOB_PATTERNS.md) | The one pattern syntax (`.gitignore` rules) behind every file-pattern setting |
 | [Issue Triage](ISSUE_TRIAGE.md) | Routes new issues to the right assignee (person, bot, or `none`) with an editable prompt |
 
 > Preview/execution environments, MCP servers, and tool-calling are being

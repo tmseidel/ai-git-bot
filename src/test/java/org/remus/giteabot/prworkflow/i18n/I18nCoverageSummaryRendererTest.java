@@ -1,8 +1,9 @@
 package org.remus.giteabot.prworkflow.i18n;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -23,7 +24,7 @@ class I18nCoverageSummaryRendererTest {
 
     @Test
     void renderCompletion_listsChangedFiles(@TempDir Path ws) {
-        I18nCoverageToolContext ctx = new I18nCoverageToolContext(ws, List.of("i18n/*.json"));
+        I18nCoverageToolContext ctx = new I18nCoverageToolContext(ws, GlobSet.of(List.of("i18n/*.json")));
         ctx.recordCreated("i18n/de.json");
         ctx.recordUpdated("i18n/fr.json");
         ctx.recordDeleted("i18n/obsolete.json");

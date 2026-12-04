@@ -2,9 +2,12 @@ package org.remus.giteabot.admin;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.admin.model.GitConnectionTestResult;
 import org.remus.giteabot.repository.OwnerRequiredException;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.RepositoryUser;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -62,17 +65,17 @@ public class GitConnectionTestService {
         candidate.setProviderType(submitted.getProviderType());
         candidate.setUrl(submitted.getUrl());
         gitIntegrationService.applyProviderDefaults(candidate);
-        if (isBlank(candidate.getUrl())) {
+        if (TextSupport.isBlank(candidate.getUrl())) {
             return GitConnectionTestResult.failure("test.git.urlRequired", null);
         }
 
         String plaintextToken;
-        if (!isBlank(token)) {
+        if (!TextSupport.isBlank(token)) {
             plaintextToken = token;
         } else {
             GitIntegration existing = clearToken || candidate.getId() == null ? null
                     : gitIntegrationService.findById(candidate.getId()).orElse(null);
-            if (existing == null || isBlank(existing.getToken())) {
+            if (existing == null || TextSupport.isBlank(existing.getToken())) {
                 return GitConnectionTestResult.failure("test.git.tokenRequired", null);
             }
             if (GitIntegrationService.endpointChanged(existing, candidate)) {
@@ -89,7 +92,8 @@ public class GitConnectionTestService {
         }
 
         try {
-            RepositoryUser user = client.getAuthenticatedUser(isBlank(organization) ? null : organization.trim());
+            RepositoryUser user = client.getAuthenticatedUser(
+                    TextSupport.isBlank(organization) ? null : organization.trim());
             log.info("Connection test of {} integration at {} succeeded as '{}'",
                     candidate.getProviderType(), candidate.getUrl(), user.username());
             return GitConnectionTestResult.success(user);
@@ -120,7 +124,7 @@ public class GitConnectionTestService {
             return GitConnectionTestResult.failure("test.git.unexpectedResponse",
                     httpDetail(unexpected.getStatusCode().value(), unexpected.getStatusText(),
                             unexpected.getResponseBodyAsString()),
-                    unexpected.getStatusCode().value(), contentType == null ? "?" : contentType.toString());
+                    unexpected.getStatusCode().value(), contentType.toString());
         }
         if (e instanceof ResourceAccessException access) {
             // The detail names the cause (unknown host, refused connection, timeout, ...); only TLS
@@ -136,17 +140,15 @@ public class GitConnectionTestService {
     }
 
     private static String httpDetail(int status, String statusText, String body) {
-        String line = "HTTP " + status + (isBlank(statusText) ? "" : " " + statusText);
-        return truncate(isBlank(body) ? line : line + "\n\n" + body.strip());
+        String line = "HTTP " + status + (TextSupport.isBlank(statusText) ? "" : " " + statusText);
+        return TextSupport.truncate(TextSupport.isBlank(body) ? line : line + "\n\n" + body.strip(),
+                MAX_DETAIL_LENGTH, " …");
     }
 
     private static String describe(Throwable t) {
         String message = t.getMessage();
-        return truncate(t.getClass().getName() + (isBlank(message) ? "" : ": " + message));
-    }
-
-    private static String truncate(String text) {
-        return text.length() <= MAX_DETAIL_LENGTH ? text : text.substring(0, MAX_DETAIL_LENGTH) + " …";
+        return TextSupport.truncate(t.getClass().getName() + (TextSupport.isBlank(message) ? "" : ": " + message),
+                MAX_DETAIL_LENGTH, " …");
     }
 
     private static String hostOf(String url) {
@@ -156,9 +158,5 @@ public class GitConnectionTestService {
         } catch (IllegalArgumentException e) {
             return url;
         }
-    }
-
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 }

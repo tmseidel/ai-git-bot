@@ -1,7 +1,6 @@
 package org.remus.giteabot.repository.model;
 
 import org.jspecify.annotations.Nullable;
-import org.remus.giteabot.repository.GitTransport;
 
 /**
  * Credentials for Git over SSH.

@@ -2,15 +2,26 @@ package org.remus.giteabot.learning.feedback;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedbackEvent;
+import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
+import org.remus.giteabot.learning.feedback.model.FeedbackEventType;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
+import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+import org.remus.giteabot.learning.feedback.model.FeedbackWithdrawnEvent;
 import org.remus.giteabot.review.structured.ReferenceAllocator;
-import org.remus.giteabot.review.structured.ReferenceNamespace;
-import org.remus.giteabot.review.structured.ReviewFinding;
-import org.remus.giteabot.review.structured.ReviewRecord;
 import org.remus.giteabot.review.structured.ReviewRecordRepository;
-import org.remus.giteabot.review.structured.ReviewState;
 import org.remus.giteabot.review.structured.StructuredReviewService;
-import org.remus.giteabot.review.structured.WorkflowOutput;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
+import org.remus.giteabot.review.structured.entity.ReviewFinding;
+import org.remus.giteabot.review.structured.entity.ReviewRecord;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.model.ReferenceNamespace;
+import org.remus.giteabot.review.structured.model.ReviewState;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -133,9 +144,9 @@ public class FeedbackService {
             throw new FeedbackRejectedException("unknown-actor",
                     "This command could not be attributed to a commenter, so it was not recorded.");
         }
-        Optional<WorkflowFeedback> replay = feedbackRepository.findBySourceKey(source.sourceKey());
-        if (replay.isPresent()) {
-            return replayed(replay.get(), FeedbackEventType.SUBMITTED);
+        WorkflowFeedback replay = feedbackRepository.findBySourceKey(source.sourceKey()).orElse(null);
+        if (replay != null) {
+            return replayed(replay, FeedbackEventType.SUBMITTED);
         }
 
         Resolved resolved = resolve(scope, target);

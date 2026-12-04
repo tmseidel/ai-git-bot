@@ -57,9 +57,6 @@ final class SandboxSlots {
      */
     private static final List<String> STOP_EVERYTHING = List.of("kill", "-KILL", "--", "-1");
 
-    /** How long the pool read gets: one small file, then one command per slot. */
-    private static final long LOAD_TIMEOUT_SECONDS = 10;
-
     /** Enough for a line per slot plus a refused switch, and a bound even if something misbehaves. */
     private static final int LOAD_OUTPUT_BYTES = 16 * 1024;
 

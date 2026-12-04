@@ -9,12 +9,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotWebhookService;
-import org.remus.giteabot.event.WebhookEvent;
-import org.remus.giteabot.event.WebhookEventKind;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.event.model.WebhookEvent;
+import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.repository.PullRequestCommentKind;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.springframework.http.ResponseEntity;
 
 import java.util.concurrent.CompletableFuture;

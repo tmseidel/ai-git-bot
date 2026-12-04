@@ -1,5 +1,9 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+
 /**
  * Strategy contract for one pluggable follow-up workflow that runs on a pull
  * request after a webhook event.
@@ -31,5 +35,16 @@ public interface PrWorkflow extends WorkflowDescriptor {
      * @return a non-{@code null} {@link WorkflowResult}; never {@code null}
      */
     WorkflowResult run(PrWorkflowContext context);
+
+    /**
+     * Whether {@link PrWorkflowOrchestrator} holds the bot's AI-integration concurrency slot for
+     * the whole run ({@code true}, the default). A workflow that spends most of its time waiting
+     * for something else — e.g. a CI job — returns {@code false} and takes the slot itself, only
+     * around its AI calls ({@code AiIntegrationConcurrencyLimiter#withPermit}), so it never blocks
+     * the bot's other workflows while it waits.
+     */
+    default boolean holdsAiPermitForWholeRun() {
+        return true;
+    }
 }
 

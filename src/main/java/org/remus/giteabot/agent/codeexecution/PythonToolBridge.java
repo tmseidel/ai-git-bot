@@ -1,8 +1,9 @@
 package org.remus.giteabot.agent.codeexecution;
 
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
+import org.remus.giteabot.ai.model.ToolDescriptor;
+import org.remus.giteabot.util.JsonNodes;
 import org.remus.giteabot.util.TextSupport;
-import org.remus.giteabot.ai.ToolDescriptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -80,8 +81,9 @@ final class PythonToolBridge {
         if (root == null || !root.isObject()) {
             return error(null, BAD_REQUEST, "request is not a JSON object");
         }
-        Request request = new Request(text(root, "type"), text(root, "id"),
-                text(root, "name"), root.get("arguments"));
+        Request request = new Request(JsonNodes.strippedTextOrNull(root, "type"),
+                JsonNodes.strippedTextOrNull(root, "id"),
+                JsonNodes.strippedTextOrNull(root, "name"), root.get("arguments"));
         String type = request.type() == null ? "" : request.type();
         return switch (type) {
             case "tools_list" -> toolsList(request.id());
@@ -107,7 +109,7 @@ final class PythonToolBridge {
         for (ToolDescriptor tool : available) {
             ObjectNode entry = list.addObject();
             entry.put("name", tool.name());
-            entry.put("description", oneLine(tool.description()));
+            entry.put("description", summaryLine(tool.description()));
         }
         return response;
     }
@@ -153,7 +155,7 @@ final class PythonToolBridge {
         ObjectNode payload = response.putObject("result");
         payload.put("success", result.success());
         payload.put("exitCode", result.exitCode());
-        String output = truncate(result.output());
+        String output = capNested(result.output());
         boolean truncated = result.outputTruncated()
                 || result.output() != null && result.output().length() > maxNestedResultChars;
         if (result.outputTruncated()) {
@@ -162,7 +164,7 @@ final class PythonToolBridge {
         payload.put("output", output);
         payload.put("outputTruncated", truncated);
         if (result.error() != null && !result.error().isBlank()) {
-            payload.put("error", truncate(result.error()));
+            payload.put("error", capNested(result.error()));
         }
         return response;
     }
@@ -193,45 +195,24 @@ final class PythonToolBridge {
      * A single nested result is capped before it crosses the bridge, so a program cannot smuggle a
      * large file into the model's context by printing the result it just fetched.
      */
-    private String truncate(String value) {
-        if (value == null) {
-            return "";
-        }
-        if (value.length() <= maxNestedResultChars) {
-            return value;
-        }
-        return TextSupport.cutAtCodePoint(value, maxNestedResultChars)
-                + "\n[nested result truncated at " + maxNestedResultChars + " chars]";
+    private String capNested(String value) {
+        return TextSupport.truncate(TextSupport.nullToEmpty(value), maxNestedResultChars,
+                "\n[nested result truncated at " + maxNestedResultChars + " chars]");
     }
 
     /** {@code tools.list()} carries one line per tool; the full text stays in {@code describe}. */
-    private static String oneLine(String description) {
-        if (description == null) {
-            return "";
-        }
-        String flattened = description.strip().replaceAll("\\s+", " ");
+    private static String summaryLine(String description) {
+        String flattened = TextSupport.collapseWhitespace(description);
         int sentence = flattened.indexOf(". ");
         if (sentence > 0) {
             flattened = flattened.substring(0, sentence + 1);
         }
-        if (flattened.length() <= MAX_SUMMARY_CHARS) {
-            return flattened;
-        }
-        return TextSupport.cutAtCodePoint(flattened, MAX_SUMMARY_CHARS - 3) + "...";
+        return TextSupport.fitWithin(flattened, MAX_SUMMARY_CHARS, "...");
     }
 
     private static String notAllowedMessage(String name) {
         return "tool '" + name + "' is not available in this execution; "
                 + "call tools.list() for the tools you may use";
-    }
-
-    private static String text(JsonNode node, String field) {
-        JsonNode value = node.get(field);
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        String text = value.asString();
-        return text == null || text.isBlank() ? null : text.strip();
     }
 
     /** The request shape, populated from the tree so unknown fields are tolerated. */

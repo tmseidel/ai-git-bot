@@ -1,13 +1,15 @@
 package org.remus.giteabot.systemsettings;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.EncryptionService;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.util.JsonMappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Optional;
@@ -17,7 +19,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class McpConfigurationService {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = JsonMappers.lenient();
 
     private final McpConfigurationRepository mcpConfigurationRepository;
     private final BotRepository botRepository;
@@ -111,8 +113,8 @@ public class McpConfigurationService {
         if (node.isObject()) {
             for (var field : node.properties()) {
                 if (("transport".equalsIgnoreCase(field.getKey()) || "type".equalsIgnoreCase(field.getKey()))
-                        && field.getValue().isTextual()
-                        && "stdio".equalsIgnoreCase(field.getValue().asText())) {
+                        && field.getValue().isString()
+                        && "stdio".equalsIgnoreCase(field.getValue().asString())) {
                     return true;
                 }
                 if ("command".equalsIgnoreCase(field.getKey())) {
@@ -136,8 +138,8 @@ public class McpConfigurationService {
         if (node == null) {
             return false;
         }
-        if (node.isTextual()) {
-            String value = node.asText().toLowerCase();
+        if (node.isString()) {
+            String value = node.asString().toLowerCase();
             return value.startsWith("http://")
                     || value.startsWith("https://")
                     || value.startsWith("ws://")
@@ -146,7 +148,12 @@ public class McpConfigurationService {
         }
         if (node.isObject()) {
             for (var field : node.properties()) {
-                if (containsRemoteEndpoint(field.getValue())) {
+                // The token endpoint of an oauth block is not the MCP server's endpoint. A server may be
+                // called "oauth" in the mcpServers format, so only an object with a token URL is skipped.
+                JsonNode value = field.getValue();
+                boolean oauthBlock = "oauth".equalsIgnoreCase(field.getKey())
+                        && (value.has("token_url") || value.has("tokenUrl"));
+                if (!oauthBlock && containsRemoteEndpoint(value)) {
                     return true;
                 }
             }

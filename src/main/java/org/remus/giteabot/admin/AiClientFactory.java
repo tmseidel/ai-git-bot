@@ -2,6 +2,7 @@ package org.remus.giteabot.admin;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AbstractAiClient;
 import org.remus.giteabot.ai.AiAuditRecorder;
 import org.remus.giteabot.ai.AiClient;
@@ -9,8 +10,8 @@ import org.remus.giteabot.ai.AiProviderMetadata;
 import org.remus.giteabot.ai.AiProviderRegistry;
 import org.remus.giteabot.ai.ProviderRetryNotifier;
 import org.remus.giteabot.ai.RetryAiClient;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.TokenPrices;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.TokenPrices;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.config.AiUsageProperties;

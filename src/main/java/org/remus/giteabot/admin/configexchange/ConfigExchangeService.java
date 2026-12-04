@@ -4,8 +4,8 @@ import jakarta.persistence.ManyToOne;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.AdminService;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.systemsettings.SystemPromptService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -198,7 +198,7 @@ public class ConfigExchangeService {
     /**
      * Admin accounts are the one row type whose document form is not the entity: the
      * password arrives in plaintext and must be hashed, so the generic save path is
-     * bypassed for {@link org.remus.giteabot.admin.AdminUser}.
+     * bypassed for {@link org.remus.giteabot.admin.entity.AdminUser}.
      *
      * <p>{@link #requireAdministrator} has already refused a document without any usable
      * administrator, so a passwordless entry that reaches this method is an extra one — an

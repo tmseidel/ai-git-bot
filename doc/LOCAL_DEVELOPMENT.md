@@ -4,13 +4,16 @@ This guide covers building, testing, and running AI-Git-Bot locally for developm
 
 ## Prerequisites
 
-- **Java 21** or later
+- **Java 25** or later
 - **Maven 3.9+**
 - **Docker** and **Docker Compose** (for the local Gitea instance)
 - **OpenSSH client tools** (`ssh`, `ssh-keygen`, and `ssh-keyscan`) on `PATH`
   when using SSH Git transport in native or executable-JAR runs. The official
   Docker image includes them through `openssh-client`.
 - **Git 2.43 or later**
+- **ripgrep** (`rg`) on `PATH` for the agents' `rg` search tool in native or
+  executable-JAR runs, e.g. `apt install ripgrep` or `brew install ripgrep`.
+  The official Docker image includes it. Without it, `SearchToolTest` is skipped.
 
 ## Developing on Windows
 
@@ -180,14 +183,14 @@ src/main/java/org/remus/giteabot/
 ├── admin/          # Admin UI, bot/integration entities and factories
 ├── ai/             # AI provider abstraction + provider implementations
 ├── agent/          # Coding-agent orchestration, writer agent, workspace/tool execution
-├── review/         # Code-review orchestration and PR context enrichment
-├── repository/     # Provider-agnostic Git API abstraction
+├── review/         # Structured review results (records, findings, publications)
+├── repository/     # Provider-agnostic Git API abstraction + provider implementations
+│   ├── gitea/      # Gitea webhook translation + API client
+│   ├── github/     # GitHub webhook translation + API client
+│   ├── gitlab/     # GitLab webhook translation + API client
+│   ├── bitbucket/  # Bitbucket webhook translation + API client
+│   └── azuredevops/ # Azure DevOps webhook translation + API client
 ├── webhook/        # Unified webhook controller
-├── gitea/          # Gitea webhook translation + API client
-├── github/         # GitHub webhook translation + API client
-├── gitlab/         # GitLab webhook translation + API client
-├── bitbucket/      # Bitbucket webhook translation + API client
-├── azuredevops/    # Azure DevOps webhook translation + API client
 ├── session/        # Review session persistence
 ├── systemsettings/ # Reusable system prompt entries and settings UI
 └── config/         # Spring configuration and properties
@@ -215,7 +218,7 @@ prompts/            # Bundled prompt seed files copied into the container image
 
 To add support for a new AI provider:
 
-1. Add the new type and its display name to the `AiProviderType` enum in `org.remus.giteabot.ai`
+1. Add the new type and its display name to the `AiProviderType` enum in `org.remus.giteabot.ai.model`
 2. Create a new package under `org.remus.giteabot.ai.{provider}/`
 3. Implement `AiProviderMetadata`:
    ```java
@@ -240,8 +243,8 @@ To add support for a new AI provider:
 
 To add support for a new Git hosting platform:
 
-1. Add the new type to `RepositoryType` enum in `org.remus.giteabot.repository`
-2. Create a new package under `org.remus.giteabot.{provider}/`
+1. Add the new type to `RepositoryType` enum in `org.remus.giteabot.repository.model`
+2. Create a new package under `org.remus.giteabot.repository.{provider}/`
 3. Implement `RepositoryApiClient`:
    ```java
    public class NewProviderApiClient implements RepositoryApiClient {

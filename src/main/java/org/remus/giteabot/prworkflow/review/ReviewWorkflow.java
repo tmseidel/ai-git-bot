@@ -1,19 +1,18 @@
 package org.remus.giteabot.prworkflow.review;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.config.ReviewChunkingProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrWorkflow;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
-import org.remus.giteabot.prworkflow.WorkflowResult;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.review.CodeReviewService;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -137,11 +136,10 @@ public class ReviewWorkflow implements PrWorkflow {
         // to the factory so every CodeReviewService has consistent configuration.
         Bot bot = context.bot();
         Map<String, Object> params = resolveWorkflowParams(bot);
-        int maxDiffCharsPerChunk = intParam(params, ReviewParam.MAX_DIFF_CHARS_PER_CHUNK,
+        int maxDiffCharsPerChunk = ReviewParam.MAX_DIFF_CHARS_PER_CHUNK.readInt(params,
                 chunkingProperties.getMaxDiffCharsPerChunk());
-        int maxDiffChunks = intParam(params, ReviewParam.MAX_DIFF_CHUNKS,
-                chunkingProperties.getMaxDiffChunks());
-        int retryTruncatedChunkChars = intParam(params, ReviewParam.RETRY_TRUNCATED_CHUNK_CHARS,
+        int maxDiffChunks = ReviewParam.MAX_DIFF_CHUNKS.readInt(params, chunkingProperties.getMaxDiffChunks());
+        int retryTruncatedChunkChars = ReviewParam.RETRY_TRUNCATED_CHUNK_CHARS.readInt(params,
                 chunkingProperties.getRetryTruncatedChunkChars());
         String excludedFilePatterns = strParam(params, ReviewParam.EXCLUDED_FILE_PATTERNS, "");
 
@@ -243,21 +241,6 @@ public class ReviewWorkflow implements PrWorkflow {
                 maxDiffCharsPerChunk, maxDiffChunks, retryTruncatedChunkChars, excludedFilePatterns);
         service.handlePrClosed(context.payload());
         return WorkflowResult.success("PR closed handled");
-    }
-
-    private static int intParam(Map<String, Object> params, ReviewParam name, int fallback) {
-        Object raw = params.get(name.key());
-        if (raw instanceof Number n) {
-            return n.intValue();
-        }
-        if (raw == null) {
-            return fallback;
-        }
-        try {
-            return Integer.parseInt(raw.toString().trim());
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
     }
 
     private static String strParam(Map<String, Object> params, ReviewParam name, String fallback) {

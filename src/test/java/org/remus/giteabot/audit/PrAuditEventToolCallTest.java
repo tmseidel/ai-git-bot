@@ -1,8 +1,12 @@
 package org.remus.giteabot.audit;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.audit.entity.PrAuditEvent;
+import org.remus.giteabot.audit.model.ActorType;
+import org.remus.giteabot.audit.model.AuditEventType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
@@ -21,6 +25,9 @@ class PrAuditEventToolCallTest {
     @Autowired
     private PrAuditEventService auditService;
 
+    @Autowired
+    private PrAuditEventRepository auditRepository;
+
     @Test
     void shouldEmitToolCallEventWithAllFields() {
         auditService.emitToolCall(
@@ -33,7 +40,7 @@ class PrAuditEventToolCallTest {
             250,
             1200L, 300L);
 
-        List<PrAuditEvent> events = auditService.findByBotAndRepoAndPr(1L, "owner", "repo", 1L);
+        List<PrAuditEvent> events = auditRepository.findAll(Sort.by("id"));
         assertThat(events).hasSize(1);
         PrAuditEvent e = events.getFirst();
         assertThat(e.getEventType()).isEqualTo(AuditEventType.TOOL_CALL_EXECUTED);
@@ -52,7 +59,7 @@ class PrAuditEventToolCallTest {
             null, null, 1, "cat", hugeArgs, hugeResult,
             true, 100, null, null);
 
-        List<PrAuditEvent> events = auditService.findByBotAndRepoAndPr(1L, "owner2", "repo", 2L);
+        List<PrAuditEvent> events = auditRepository.findAll(Sort.by("id"));
         String payload = events.getFirst().getEventPayloadJson();
         assertThat(payload).contains("...");
         assertThat(payload.length()).isLessThan(5000);
@@ -70,7 +77,7 @@ class PrAuditEventToolCallTest {
         auditService.emitToolCall(1L, "o", "r", 3L, null,
             null, null, 1, "read", "{}", "content", true, 10, 50L, 10L);
 
-        List<PrAuditEvent> events = auditService.findByBotAndRepoAndPr(1L, "o", "r", 3L);
+        List<PrAuditEvent> events = auditRepository.findAll(Sort.by("id"));
         assertThat(events).hasSize(2);
         assertThat(events.get(0).getPreviousHash()).isNull();
         assertThat(events.get(1).getPreviousHash()).isEqualTo(events.get(0).getHash());
@@ -81,7 +88,7 @@ class PrAuditEventToolCallTest {
         auditService.emitToolCall(1L, "o", "r", 4L, null,
             null, null, 5, "cat", "{}", "ok", true, 0, null, null);
 
-        List<PrAuditEvent> events = auditService.findByBotAndRepoAndPr(1L, "o", "r", 4L);
+        List<PrAuditEvent> events = auditRepository.findAll(Sort.by("id"));
         String payload = events.getFirst().getEventPayloadJson();
         assertThat(payload).contains("\"round\":5");
         assertThat(payload).contains("\"tool_name\":\"cat\"");

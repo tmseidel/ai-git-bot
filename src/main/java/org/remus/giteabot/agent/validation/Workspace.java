@@ -2,11 +2,13 @@ package org.remus.giteabot.agent.validation;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.filetransfer.BinaryFiles;
-import org.remus.giteabot.repository.SshEndpoint;
+import org.remus.giteabot.agent.validation.model.CommandResult;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.RepositoryCredentials;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.SshCredentials;
+import org.remus.giteabot.repository.model.SshEndpoint;
+import org.remus.giteabot.util.WorkspacePaths;
 
 import java.io.File;
 import java.io.IOException;
@@ -98,6 +100,21 @@ public class Workspace implements AutoCloseable {
     /** The directory of the checkout. */
     public Path path() {
         return directory;
+    }
+
+    /**
+     * Resolves a caller-supplied repository-relative path inside the checkout, rejecting anything
+     * that would escape it (see {@link WorkspacePaths#resolveInsideWorkspace}).
+     *
+     * @return the normalized absolute path; it may not exist yet
+     * @throws PathRejectedException if the path is blank or escapes the workspace
+     */
+    public Path resolve(String relativePath) throws PathRejectedException {
+        try {
+            return WorkspacePaths.resolveInsideWorkspace(directory, relativePath);
+        } catch (IllegalArgumentException e) {
+            throw new PathRejectedException(e.getMessage(), e);
+        }
     }
 
     /**
@@ -406,7 +423,8 @@ public class Workspace implements AutoCloseable {
         return result;
     }
 
-    CommandResult fetchBranch(String branch) {
+    /** Fetches {@code branch} from origin into {@code refs/remotes/origin/<branch>}. */
+    public CommandResult fetchBranch(String branch) {
         return gitRemote(60, "fetch", "origin", "refs/heads/" + branch + ":refs/remotes/origin/" + branch);
     }
 

@@ -1,21 +1,22 @@
 package org.remus.giteabot.prworkflow.i18n;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.PullRequestWorkspaceMode;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.WorkflowToolSurfaceFactory;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
+import org.remus.giteabot.util.GlobSet;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -76,7 +77,7 @@ public class I18nCoverageService {
 
     /** Inputs resolved from the workflow params by {@link I18nCoverageWorkflow}. */
     public record Request(PrWorkflowContext context,
-                          List<String> includePatterns,
+                          GlobSet includeGlobs,
                           String baselineLocale,
                           int maxToolRounds,
                           SuiteLifecycleMode lifecycleMode,
@@ -101,7 +102,7 @@ public class I18nCoverageService {
         String prTitle = payload.getPullRequest() == null ? null : payload.getPullRequest().getTitle();
         String prBody = payload.getPullRequest() == null ? null : payload.getPullRequest().getBody();
 
-        if (request.includePatterns().isEmpty()) {
+        if (request.includeGlobs().isEmpty()) {
             postComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderSkipped(prNumber,
                     "no i18n include patterns are configured — nothing is in scope."));
             return Result.skipped("No include patterns configured");
@@ -141,15 +142,15 @@ public class I18nCoverageService {
             }
             try (Workspace workspace = ws.workspace()) {
                 postComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderStarting(
-                        prNumber, request.includePatterns(), request.baselineLocale(), request.lifecycleMode()));
+                        prNumber, request.includeGlobs().patterns(), request.baselineLocale(), request.lifecycleMode()));
                 context.appendStep("i18n-coverage-start",
-                        "Checking translation coverage (patterns=" + request.includePatterns()
+                        "Checking translation coverage (patterns=" + request.includeGlobs()
                                 + ", baseline=" + request.baselineLocale()
                                 + ", lifecycle=" + request.lifecycleMode().key() + ")");
 
                 // ---- Detection: scan the whole checkout, diff each locale against the baseline.
                 I18nCoverageDetector.Report report = I18nCoverageDetector.detect(
-                        workspace.path(), request.includePatterns(), request.baselineLocale());
+                        workspace.path(), request.includeGlobs(), request.baselineLocale());
                 context.appendStep("i18n-coverage-detect",
                         report.hasGaps()
                                 ? report.totalMissingKeys() + " missing / " + report.totalStaleKeys()
@@ -164,7 +165,7 @@ public class I18nCoverageService {
                 }
 
                 I18nCoverageToolContext toolContext =
-                        new I18nCoverageToolContext(workspace.path(), request.includePatterns());
+                        new I18nCoverageToolContext(workspace.path(), request.includeGlobs());
                 String diff = repositoryClient.getPullRequestDiff(owner, repo, prNumber);
                 String kickoff = buildKickoffMessage(workspace.path(), request, prTitle, prBody, diff, report);
                 WorkflowToolSurface surface = surfaceFactory.create(request.context().bot(), repositoryClient,
@@ -173,7 +174,7 @@ public class I18nCoverageService {
                 context.requireActive("before running i18n-coverage agent");
                 I18nCoverageAgent.Result authored = agent.generate(
                         aiClient, surface, toolContext, kickoff, systemPrompt,
-                        request.includePatterns(), request.baselineLocale(), request.maxToolRounds());
+                        request.includeGlobs().patterns(), request.baselineLocale(), request.maxToolRounds());
 
                 if (!toolContext.touchedAnything()) {
                     postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderCompletion(
@@ -187,11 +188,11 @@ public class I18nCoverageService {
                 // Pre-commit guard (defence-in-depth behind the write-time guard):
                 // re-verify every changed file is inside the configured i18n scope.
                 List<String> offending = workspace.listChangedFiles().stream()
-                        .filter(p -> !I18nPathGuard.isAllowedI18nPath(request.includePatterns(), p))
+                        .filter(p -> !I18nPathGuard.isAllowedI18nPath(request.includeGlobs(), p))
                         .toList();
                 if (!offending.isEmpty()) {
                     log.warn("Aborting i18n-coverage commit for PR #{}: changed files outside i18n "
-                            + "scope {}: {}", prNumber, request.includePatterns(), offending);
+                            + "scope {}: {}", prNumber, request.includeGlobs(), offending);
                     postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderFailed(prNumber,
                             "the agent touched files outside the configured i18n scope "
                                     + "(" + offending + ") — no changes were committed."));

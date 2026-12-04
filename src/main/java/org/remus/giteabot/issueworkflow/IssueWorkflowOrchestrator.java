@@ -3,19 +3,19 @@ package org.remus.giteabot.issueworkflow;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.AiIntegrationConcurrencyLimiter;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotService;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.ai.AuditRun;
-import org.remus.giteabot.eventhook.EventHookEventType;
-import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.notification.IssueCommentAcknowledgement;
+import org.remus.giteabot.eventhook.EventHookPublisher;
+import org.remus.giteabot.eventhook.model.EventHookEventType;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.workflowrun.WorkflowRunTriggers;
 import org.springframework.stereotype.Service;
 
@@ -58,7 +58,7 @@ public class IssueWorkflowOrchestrator {
     private final BotService botService;
     private final EventHookPublisher eventHookPublisher;
     private final WorkflowRetryNotices retryNotices;
-    private final IssueCommentAcknowledgement commentAcknowledgement;
+    private final CommentAcknowledgement commentAcknowledgement;
     private final AiIntegrationConcurrencyLimiter concurrencyLimiter;
 
     /**

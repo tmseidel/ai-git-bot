@@ -1,14 +1,17 @@
 package org.remus.giteabot.admin;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.ai.TriggerKind;
-import org.remus.giteabot.aiusage.InteractionRow;
-import org.remus.giteabot.aiusage.ToolTotals;
-import org.remus.giteabot.workflowrun.AttemptView;
-import org.remus.giteabot.workflowrun.RunStatus;
-import org.remus.giteabot.workflowrun.RunView;
-import org.remus.giteabot.workflowrun.WorkflowRun;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.ai.model.TriggerKind;
+import org.remus.giteabot.aiusage.model.InteractionRow;
+import org.remus.giteabot.aiusage.model.ToolTotals;
 import org.remus.giteabot.workflowrun.WorkflowRunQueryService;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.model.AttemptView;
+import org.remus.giteabot.workflowrun.model.RunStatus;
+import org.remus.giteabot.workflowrun.model.RunView;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
@@ -74,6 +77,33 @@ class DashboardControllerTest {
         assertThat(html.indexOf("rel=\"icon\"")).isGreaterThan(html.indexOf("<head"));
         assertThat(html.indexOf("rel=\"icon\"")).isLessThan(html.indexOf("</head>"));
         assertThat(html.indexOf("<head")).isLessThan(html.indexOf("<body"));
+    }
+
+    @Test
+    void starNoticeIsRenderedWhileFewerThanTenRunsSucceeded() throws Exception {
+        when(botService.findAll()).thenReturn(List.of());
+        when(workflowRunQueryService.countSucceededRuns()).thenReturn(9L);
+
+        String html = mockMvc.perform(get("/dashboard").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // Hidden until star-notice.js finds no "already shown" cookie.
+        assertThat(html).contains("id=\"starNotice\" class=\"star-notice d-none\"")
+                .contains("href=\"https://github.com/tmseidel/ai-git-bot\"")
+                .contains("/js/star-notice.js");
+    }
+
+    @Test
+    void starNoticeIsNotRenderedFromTenSucceededRunsOn() throws Exception {
+        when(botService.findAll()).thenReturn(List.of());
+        when(workflowRunQueryService.countSucceededRuns()).thenReturn(10L);
+
+        String html = mockMvc.perform(get("/dashboard").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).doesNotContain("id=\"starNotice\"");
     }
 
     @Test

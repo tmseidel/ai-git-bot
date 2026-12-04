@@ -4,11 +4,19 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.admin.AdminUserRepository;
 import org.remus.giteabot.admin.SecurityConfig;
-import org.remus.giteabot.ai.TriggerKind;
-import org.remus.giteabot.aiusage.AiUsageRawPayload;
+import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.aiusage.AiUsageService;
-import org.remus.giteabot.aiusage.InteractionRow;
-import org.remus.giteabot.aiusage.ToolTotals;
+import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
+import org.remus.giteabot.aiusage.model.InteractionRow;
+import org.remus.giteabot.aiusage.model.ToolTotals;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.model.AttemptView;
+import org.remus.giteabot.workflowrun.model.BotOption;
+import org.remus.giteabot.workflowrun.model.FilterOptions;
+import org.remus.giteabot.workflowrun.model.InteractionDetails;
+import org.remus.giteabot.workflowrun.model.RunStatus;
+import org.remus.giteabot.workflowrun.model.RunView;
+import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
@@ -33,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -100,6 +109,36 @@ class WorkflowRunControllerTest {
     }
 
     @Test
+    void queuedRunIsShownWithItsStateAndHowLongRunsWaited() throws Exception {
+        Instant now = STARTED.plusSeconds(20);
+        WorkflowRun queued = run(43L, RunStatus.QUEUED);
+        queued.setQueuedAt(STARTED);
+        queued.setStartedAt(STARTED);
+        WorkflowRun waited = run(44L, RunStatus.SUCCEEDED);
+        waited.setQueuedAt(STARTED);
+        waited.setStartedAt(STARTED.plusSeconds(12));
+        waited.setEndedAt(STARTED.plusSeconds(15));
+        RunView queuedView = RunView.of(queued, List.of(), null, now);
+        RunView waitedView = RunView.of(waited, List.of(), null, now);
+
+        // A queued run has not started: no duration yet, and its wait is the time so far.
+        assertEquals(0, queuedView.durationMs());
+        assertEquals(20_000, queuedView.queuedMs());
+        // A run that waited: the duration excludes the 12 s it was queued.
+        assertEquals(3_000, waitedView.durationMs());
+        assertEquals(12_000, waitedView.queuedMs());
+        assertEquals(0, reviewRun().queuedMs());
+
+        stubPage(List.of(queuedView, waitedView), false);
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("bi-clock")))
+                .andExpect(content().string(containsString("Queued for")))
+                .andExpect(content().string(containsString("data-duration-ms=\"12000\"")))
+                .andExpect(content().string(containsString("state=QUEUED")));
+    }
+
+    @Test
     void rawPayloadSectionIsOnlyRenderedWhenCaptureIsEnabled() throws Exception {
         when(queryService.interactionDetails(101L)).thenReturn(Optional.of(details()));
 
@@ -117,7 +156,7 @@ class WorkflowRunControllerTest {
 
     @Test
     void failedInteractionShowsItsErrorAndNoTokenUsage() throws Exception {
-        org.remus.giteabot.aiusage.InteractionRow row = new org.remus.giteabot.aiusage.InteractionRow(102L, 42L, 2, 1,
+        org.remus.giteabot.aiusage.model.InteractionRow row = new org.remus.giteabot.aiusage.model.InteractionRow(102L, 42L, 2, 1,
                 "claude", RunStatus.ERROR, STARTED, 120_000L, null, 0, 0, 0, 0, "Timeout after 120 s");
         when(queryService.interactionDetails(102L)).thenReturn(Optional.of(
                 new InteractionDetails(row, "java.net.http.HttpTimeoutException", details().run(), 2, null, List.of())));
@@ -135,7 +174,7 @@ class WorkflowRunControllerTest {
     @Test
     void runningInteractionShowsTheTimeSoFar() throws Exception {
         java.time.Instant started = java.time.Instant.now().minusSeconds(90);
-        org.remus.giteabot.aiusage.InteractionRow row = new org.remus.giteabot.aiusage.InteractionRow(103L, 42L, 3, 1,
+        org.remus.giteabot.aiusage.model.InteractionRow row = new org.remus.giteabot.aiusage.model.InteractionRow(103L, 42L, 3, 1,
                 "claude", RunStatus.RUNNING, started, null, null, 0, 0, 0, 0, null);
         when(queryService.interactionDetails(103L)).thenReturn(Optional.of(
                 new InteractionDetails(row, null, details().run(), 3, null, List.of())));
@@ -213,13 +252,13 @@ class WorkflowRunControllerTest {
         run.setRepoName("repo");
         run.setTriggerKind(TriggerKind.PULL_REQUEST);
         run.setTriggerNumber(7L);
-        org.remus.giteabot.aiusage.AiToolCall call = new org.remus.giteabot.aiusage.AiToolCall();
+        org.remus.giteabot.aiusage.entity.AiToolCall call = new org.remus.giteabot.aiusage.entity.AiToolCall();
         call.setSequence(1);
         call.setSource("github");
         call.setToolName("get_file_contents");
         call.setDurationMs(300);
         call.setErrorMessage("<script>404</script>");
-        org.remus.giteabot.aiusage.InteractionRow row = new org.remus.giteabot.aiusage.InteractionRow(101L, 42L, 1, 2,
+        org.remus.giteabot.aiusage.model.InteractionRow row = new org.remus.giteabot.aiusage.model.InteractionRow(101L, 42L, 1, 2,
                 "claude", RunStatus.SUCCEEDED, STARTED, 2_000L, "TOOL_USE", 100, 10, 50, 0, null);
         return new InteractionDetails(row, null, run, 2, "https://git/owner/repo/pulls/7", List.of(call));
     }
@@ -295,10 +334,19 @@ class WorkflowRunControllerTest {
         counts.put(RunStatus.SUCCEEDED, (long) runs.size());
         counts.put(RunStatus.ERROR, 0L);
         counts.put(RunStatus.RUNNING, 0L);
+        counts.put(RunStatus.QUEUED, 0L);
         when(queryService.countByState(any())).thenReturn(counts);
         when(queryService.filterOptions()).thenReturn(new FilterOptions(List.of("owner/repo"),
                 List.of("agentic-review"), List.of(new BotOption(1L, "Default Bot"))));
         when(queryService.rawPayloadsEnabled()).thenReturn(rawPayloads);
+    }
+
+    private static WorkflowRun run(long id, RunStatus state) {
+        WorkflowRun run = new WorkflowRun();
+        run.setId(id);
+        run.setWorkflowType("review");
+        run.setState(state);
+        return run;
     }
 
     private static RunView reviewRun() {

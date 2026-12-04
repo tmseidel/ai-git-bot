@@ -5,11 +5,11 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.agent.session.AgentSession;
 import org.remus.giteabot.agent.session.AgentSessionRepository;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
-import org.remus.giteabot.audit.AuditEventType;
 import org.remus.giteabot.audit.PrAuditEventRepository;
+import org.remus.giteabot.audit.model.AuditEventType;
 
 import java.time.Instant;
 import java.util.List;

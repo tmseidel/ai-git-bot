@@ -2,9 +2,11 @@ package org.remus.giteabot.prworkflow.e2e.agents;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -18,7 +20,7 @@ import java.util.Optional;
  * get-issue}) requires the heavier {@code AgentToolRouter} integration and
  * is tracked separately as a follow-up.
  *
- * <p>The planner runs through the dedicated {@link E2eAgentRunner} (not the
+ * <p>The planner runs through the dedicated {@link WorkflowAgentRunner} (not the
  * coding-agent {@code AgentLoop}) — see that class's Javadoc for the
  * rationale. The runner is configured with an empty descriptor list so the
  * loop short-circuits after the first text-only turn.</p>
@@ -52,19 +54,18 @@ public class TestPlannerAgent {
             log.warn("TestPlannerAgent.plan called with null AiClient — skipping");
             return Optional.empty();
         }
-        E2eAgentRunner runner = new E2eAgentRunner(
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(
                 aiClient,
-                toolExecutor,
-                /* toolContext = */ null,
+                (name, args) -> toolExecutor.execute(name, args, null),
                 /* surface = */ null,
                 /* toolDescriptors = */ List.of(),
                 E2ePromptLibrary.plannerSystemPromptOrDefault(systemPrompt, framework),
                 DEFAULT_MAX_ROUNDS,
                 DEFAULT_MAX_TOKENS,
-                120_000,
+                WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS,
                 "test-planner");
 
-        E2eAgentRunner.Result result = runner.run(renderUserMessage(framework, input));
+        WorkflowAgentRunner.Result result = runner.run(renderUserMessage(framework, input));
         if (result.budgetExhausted() && result.lastAssistantText().isBlank()) {
             log.warn("TestPlannerAgent: budget exhausted with no assistant text");
             return Optional.empty();
@@ -112,15 +113,11 @@ public class TestPlannerAgent {
         }
         sb.append("\n## Unified diff (truncated if very large)\n");
         sb.append("```diff\n");
-        sb.append(truncate(input.diff(), 40_000));
+        sb.append(TextSupport.truncate(input.diff(), 40_000, "\n[…diff truncated…]"));
         if (!input.diff().endsWith("\n")) sb.append('\n');
         sb.append("```\n");
         sb.append("\nProduce the JSON plan now.");
         return sb.toString();
-    }
-
-    private static String truncate(String s, int max) {
-        return s.length() <= max ? s : s.substring(0, max) + "\n[…diff truncated…]";
     }
 }
 

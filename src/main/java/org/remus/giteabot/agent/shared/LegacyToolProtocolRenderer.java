@@ -1,6 +1,7 @@
 package org.remus.giteabot.agent.shared;
 
 import org.remus.giteabot.agent.tools.ToolCatalog;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 
 import java.util.List;
 import java.util.Set;
@@ -16,7 +17,7 @@ import java.util.Set;
  * call, and tools added to the catalog had to be re-listed manually.</p>
  *
  * <p>Tool descriptions and {@code args} usage examples come from
- * {@link ToolCatalog#describeFor(ToolCatalog.Role, String)} and
+ * {@link ToolCatalog#describeFor(ToolRole, String)} and
  * {@link ToolCatalog#legacyUsageExample(String)} — this renderer keeps no
  * per-tool metadata of its own.</p>
  */
@@ -59,7 +60,7 @@ public final class LegacyToolProtocolRenderer {
         if (!fileTools.isEmpty()) {
             sb.append("## File Tools (silent — results go back to you only, not posted publicly)\n")
               .append("Use these tools in `runTools` to create, modify, or delete files in the workspace:\n");
-            appendBullets(sb, catalog, ToolCatalog.Role.CODING, fileTools);
+            appendBullets(sb, catalog, ToolRole.CODING, fileTools);
             if (fileTools.contains("patch-file")) {
                 sb.append("\n### patch-file rules — read carefully\n")
                   .append("`patch-file` performs a literal string replacement — no fuzzy matching, no regex.\n\n")
@@ -86,7 +87,7 @@ public final class LegacyToolProtocolRenderer {
         if (!contextTools.isEmpty()) {
             sb.append("## Repository Exploration Tools (silent)\n")
               .append("Use in `requestTools` or `runTools` to gather context before or during implementation:\n");
-            appendBullets(sb, catalog, ToolCatalog.Role.CODING, contextTools);
+            appendBullets(sb, catalog, ToolRole.CODING, contextTools);
             sb.append("\n");
         }
 
@@ -96,7 +97,7 @@ public final class LegacyToolProtocolRenderer {
               .append("After making file changes, include validation tools in the **same `runTools` array**.\n")
               .append("Choose the tool arguments that best validate your changes ")
               .append("(for example `compile`, `test`, `verify`, `build`).\n");
-            appendBullets(sb, catalog, ToolCatalog.Role.CODING, validationTools);
+            appendBullets(sb, catalog, ToolRole.CODING, validationTools);
             sb.append("\n");
         }
 
@@ -155,7 +156,7 @@ public final class LegacyToolProtocolRenderer {
     /**
      * Renders the E2E-agent legacy protocol. Used by the PR-workflow agents
      * (planner/author/runner) that operate on the sandboxed PR test
-     * workspace and dispatch {@link ToolCatalog.Role#PR_WORKFLOW} tools only.
+     * workspace and dispatch {@link ToolRole#PR_WORKFLOW} tools only.
      *
      * <p>Unlike the coding/writer agents there is no validation/file/context
      * split — every E2E tool is of kind {@code PR_WORKFLOW}. The whitelist
@@ -187,7 +188,7 @@ public final class LegacyToolProtocolRenderer {
         if (!tools.isEmpty()) {
             sb.append("## Available Tools\n")
               .append("Use these in `runTools`:\n");
-            appendBullets(sb, catalog, ToolCatalog.Role.PR_WORKFLOW, tools);
+            appendBullets(sb, catalog, ToolRole.PR_WORKFLOW, tools);
             sb.append("\n");
         }
 
@@ -288,9 +289,12 @@ public final class LegacyToolProtocolRenderer {
         sb.append("- Text replies are not published. The application renders the review comment "
                 + "from the recorded findings and assessment.\n");
         sb.append("- Never fabricate tool results in your text — wait for the bot's actual response.\n");
-        sb.append("- The fields accept Markdown. Make the assessment `summary` a real judgement of the "
-                + "change (what it does, how sound it is, its main risks), and show a code fix as a "
-                + "short fenced block with a language tag in `recommendation`.\n");
+        sb.append("- The fields accept Markdown. Length, depth, tone and which problems are worth "
+                + "reporting follow the review instructions at the top of this prompt; where they say "
+                + "nothing, keep the review concise. A code fix in `recommendation` goes in a fenced "
+                + "block with a language tag.\n");
+        sb.append("- `reviewedAreas` and `limitations` are optional, except that an `INCONCLUSIVE` "
+                + "assessment requires `limitations`.\n");
         return sb.toString();
     }
 
@@ -313,7 +317,7 @@ public final class LegacyToolProtocolRenderer {
     }
 
     private void appendBullets(StringBuilder sb, ToolCatalog catalog,
-                               ToolCatalog.Role role, List<String> names) {
+                               ToolRole role, List<String> names) {
         for (String name : names) {
             String description = catalog.describeFor(role, name).orElse("");
             sb.append("- **`").append(name).append("`**");

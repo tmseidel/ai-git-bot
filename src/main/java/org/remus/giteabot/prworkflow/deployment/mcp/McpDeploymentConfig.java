@@ -1,11 +1,10 @@
 package org.remus.giteabot.prworkflow.deployment.mcp;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.remus.giteabot.util.JsonNodes;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -88,12 +87,12 @@ public record McpDeploymentConfig(
             throw new IllegalArgumentException("MCP deployment target config is missing numeric '" + FIELD_MCP_CONFIG_ID + "'");
         }
         Long mcpConfigurationId = idNode.asLong();
-        String deployTool = textOrNull(node, FIELD_DEPLOY_TOOL);
+        String deployTool = JsonNodes.textOrNull(node, FIELD_DEPLOY_TOOL);
         if (deployTool == null || deployTool.isBlank()) {
             throw new IllegalArgumentException("MCP deployment target config is missing '" + FIELD_DEPLOY_TOOL + "'");
         }
-        String statusTool   = textOrNull(node, FIELD_STATUS_TOOL);
-        String teardownTool = textOrNull(node, FIELD_TEARDOWN_TOOL);
+        String statusTool   = JsonNodes.textOrNull(node, FIELD_STATUS_TOOL);
+        String teardownTool = JsonNodes.textOrNull(node, FIELD_TEARDOWN_TOOL);
 
         Map<String, Object> argsTemplate = Map.of();
         JsonNode argsNode = node.get(FIELD_ARGS_TEMPLATE);
@@ -104,8 +103,8 @@ public record McpDeploymentConfig(
             argsTemplate = objectMapper.convertValue(argsNode, Map.class);
             if (argsTemplate == null) argsTemplate = Map.of();
         }
-        return new McpDeploymentConfig(mcpConfigurationId, deployTool, statusTool, teardownTool,
-                Collections.unmodifiableMap(new LinkedHashMap<>(argsTemplate)));
+        // The canonical constructor takes the immutable copy.
+        return new McpDeploymentConfig(mcpConfigurationId, deployTool, statusTool, teardownTool, argsTemplate);
     }
 
     /**
@@ -134,10 +133,5 @@ public record McpDeploymentConfig(
         } catch (Exception e) {
             return "{}";
         }
-    }
-
-    private static String textOrNull(JsonNode node, String field) {
-        JsonNode v = node.get(field);
-        return (v == null || v.isNull()) ? null : v.asText();
     }
 }

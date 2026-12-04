@@ -3,8 +3,8 @@ package org.remus.giteabot.issueworkflow.triage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.AiClientFactory;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.codeexecution.PythonExecutionService;
 import org.remus.giteabot.agent.issueimpl.AiResponseParser;
 import org.remus.giteabot.agent.loop.AgentBudget;
@@ -12,17 +12,18 @@ import org.remus.giteabot.agent.loop.AgentLoop;
 import org.remus.giteabot.agent.loop.AgentRunContext;
 import org.remus.giteabot.agent.loop.LoopOutcome;
 import org.remus.giteabot.agent.loop.ToolingMode;
-import org.remus.giteabot.agent.session.AgentSession;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.shared.BranchRefs;
 import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
+import org.remus.giteabot.agent.tools.model.ToolRole;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.agent.writerimpl.WriterPromptBuilder;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
@@ -51,7 +52,7 @@ import java.util.Set;
  * decision, so the loop runs on a transient {@link AgentSession} (never
  * persisted) and the workspace is cleaned up afterwards. Context gathering is
  * read-only — the {@link TriageAgentStrategy} advertises the
- * {@link ToolCatalog.Role#WRITER} tool surface through
+ * {@link ToolRole#WRITER} tool surface through
  * {@link AgentToolRouter.Mode#WRITER}, which never reaches a file-mutation,
  * build/validation or git-write tool. The only writes are the issue comment
  * and the final assignment.</p>

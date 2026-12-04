@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow.i18n;
 
 import org.remus.giteabot.prworkflow.WorkflowParamName;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 
 /**
  * Compile-time-safe identifiers for the {@link I18nCoverageWorkflow} parameter

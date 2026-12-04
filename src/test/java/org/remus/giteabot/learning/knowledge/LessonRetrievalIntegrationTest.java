@@ -1,16 +1,16 @@
 package org.remus.giteabot.learning.knowledge;
 
 import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.database.PreparedStatementCounter;
 import org.remus.giteabot.learning.context.LearningContextProvider;
 import org.remus.giteabot.learning.context.LessonBundle;
 import org.remus.giteabot.learning.context.LessonSelectionRequest;
 import org.remus.giteabot.learning.feedback.FeedbackService;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningMode;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettings;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLessonRevision;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,9 +52,11 @@ class LessonRetrievalIntegrationTest {
     private String repo;
     private String feedback;
     private String lesson;
+    private PreparedStatementCounter statements;
 
     @BeforeEach
     void setUp() {
+        statements = new PreparedStatementCounter(entityManagerFactory);
         fixtures = new LessonFixtures(reviewService, feedbackService);
         repo = newRepository();
         String firstReview = fixtures.finalizedReview(repo);
@@ -182,8 +184,8 @@ class LessonRetrievalIntegrationTest {
     @Test
     void readingActiveLessonsAndTheirStandingTakesAFixedNumberOfQueries() {
         LessonBundle.SelectedLesson supplied = provider.select(relevant()).lessons().getFirst();
-        long listingWithOne = statements(() -> lessons.activeLessons(scope(repo), 100));
-        long standingWithOne = statements(() -> lessons.standing(scope(repo),
+        long listingWithOne = statements.count(() -> lessons.activeLessons(scope(repo), 100));
+        long standingWithOne = statements.count(() -> lessons.standing(scope(repo),
                 Map.of(supplied.lessonId(), supplied.revisionId())));
 
         // Five more active lessons, each with its own evidence and two revisions, two of them
@@ -198,9 +200,9 @@ class LessonRetrievalIntegrationTest {
         }
         assertThat(lessons.activeLessons(scope(repo), 100)).hasSize(6);
 
-        assertThat(statements(() -> lessons.activeLessons(scope(repo), 100)))
+        assertThat(statements.count(() -> lessons.activeLessons(scope(repo), 100)))
                 .as("listing queries").isEqualTo(listingWithOne);
-        assertThat(statements(() -> lessons.standing(scope(repo),
+        assertThat(statements.count(() -> lessons.standing(scope(repo),
                 Map.of(supplied.lessonId(), supplied.revisionId()))))
                 .as("standing queries").isEqualTo(standingWithOne);
     }
@@ -229,18 +231,6 @@ class LessonRetrievalIntegrationTest {
 
         assertThat(lessons.standing(scope(repo), Map.of(supplied.lessonId(), supplied.revisionId()))
                 .get(supplied.lessonId()).problems()).isEqualTo(expected);
-    }
-
-    private long statements(Runnable read) {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        statistics.clear();
-        try {
-            read.run();
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(false);
-        }
     }
 
     @Test

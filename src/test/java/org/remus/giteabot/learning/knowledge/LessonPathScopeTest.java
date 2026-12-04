@@ -30,8 +30,24 @@ class LessonPathScopeTest {
     }
 
     @Test
+    void aLeadingSlashAnchorsAtTheRootAndBracesSurviveTheSplit() {
+        assertThat(LessonPathScope.parse("/pom.xml, src/**/*.{java,kt}"))
+                .containsExactly("/pom.xml", "src/**/*.{java,kt}");
+    }
+
+    @Test
+    void coversMatchesThePatternsAndAnEmptyScopeCoversEverything() {
+        assertThat(LessonPathScope.covers(List.of("src/**")).test("src/A.java")).isTrue();
+        assertThat(LessonPathScope.covers(List.of("src/**")).test("doc/A.md")).isFalse();
+        assertThat(LessonPathScope.covers(List.of()).test("anything")).isTrue();
+        assertThat(LessonPathScope.covers(List.of("src/**")).test(null)).isFalse();
+        // a stored pattern that no longer validates matches nothing instead of failing the review
+        assertThat(LessonPathScope.covers(List.of("[broken")).test("x")).isFalse();
+    }
+
+    @Test
     void patternsThatLeaveTheRepositoryOrCannotMatchAreRefused() {
-        for (String bad : List.of("../x", "src/../../x", "/abs/**", "C:/x", "src\\x", "[a-", "")) {
+        for (String bad : List.of("../x", "src/../../x", "//abs/**", "/../x", "C:/x", "src\\x", "[a-", "a{b", "")) {
             assertThatThrownBy(() -> LessonPathScope.parse(bad))
                     .as(bad).isInstanceOf(LessonRejectedException.class);
         }

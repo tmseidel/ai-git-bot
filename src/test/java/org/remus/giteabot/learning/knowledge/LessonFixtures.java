@@ -1,18 +1,18 @@
 package org.remus.giteabot.learning.knowledge;
 
-import org.remus.giteabot.learning.feedback.FeedbackScope;
 import org.remus.giteabot.learning.feedback.FeedbackService;
-import org.remus.giteabot.learning.feedback.FeedbackSource;
-import org.remus.giteabot.learning.feedback.FeedbackTarget;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
-import org.remus.giteabot.review.structured.AssessmentDraft;
-import org.remus.giteabot.review.structured.FindingDraft;
-import org.remus.giteabot.review.structured.LocationDraft;
-import org.remus.giteabot.review.structured.ReviewConclusion;
-import org.remus.giteabot.review.structured.ReviewDraftRequest;
-import org.remus.giteabot.review.structured.ReviewSeverity;
-import org.remus.giteabot.review.structured.ReviewSide;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.review.structured.model.AssessmentDraft;
+import org.remus.giteabot.review.structured.model.FindingDraft;
+import org.remus.giteabot.review.structured.model.LocationDraft;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewDraftRequest;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewSide;
 
 import java.util.List;
 import java.util.UUID;

@@ -1,5 +1,8 @@
 package org.remus.giteabot.workflowrun;
 
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.model.BotOption;
+import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -8,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 
 public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
@@ -26,9 +30,12 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
     List<String> findWorkflowTypes();
 
     /** The bots that have runs (filter options). */
-    @Query("select distinct new org.remus.giteabot.workflowrun.BotOption(r.botId, r.botName) from WorkflowRun r "
+    @Query("select distinct new org.remus.giteabot.workflowrun.model.BotOption(r.botId, r.botName) from WorkflowRun r "
             + "where r.botId is not null order by r.botName")
     List<BotOption> findBots();
+
+    /** How many runs are in {@code state}. */
+    long countByState(RunStatus state);
 
 
     /** Ends a run. */
@@ -39,17 +46,25 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
     void finish(@Param("id") Long id, @Param("state") RunStatus state, @Param("endedAt") Instant endedAt,
                 @Param("errorMessage") String errorMessage, @Param("roundLimitReached") boolean roundLimitReached);
 
-    /** Marks every run that is still running as failed (startup recovery). */
+    /** A queued run got its AI integration's slot: it is running from {@code startedAt} on. */
     @Modifying
     @Transactional
-    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.RunStatus.ERROR, "
-            + "r.endedAt = :endedAt, r.errorMessage = :message "
-            + "where r.state = org.remus.giteabot.workflowrun.RunStatus.RUNNING")
-    int failAllRunning(@Param("endedAt") Instant endedAt, @Param("message") String message);
+    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.model.RunStatus.RUNNING, "
+            + "r.startedAt = :startedAt "
+            + "where r.id = :id and r.state = org.remus.giteabot.workflowrun.model.RunStatus.QUEUED")
+    void admit(@Param("id") Long id, @Param("startedAt") Instant startedAt);
 
-    /** Deletes every run that is not running. Their interactions and tool calls must be deleted first. */
+    /** Marks every run in one of {@code states} as failed (startup recovery: {@link RunStatus#ACTIVE}). */
     @Modifying
     @Transactional
-    @Query("delete from WorkflowRun r where r.state <> org.remus.giteabot.workflowrun.RunStatus.RUNNING")
-    void deleteAllFinished();
+    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.model.RunStatus.ERROR, "
+            + "r.endedAt = :endedAt, r.errorMessage = :message where r.state in :states")
+    int failAllIn(@Param("states") Collection<RunStatus> states, @Param("endedAt") Instant endedAt,
+                  @Param("message") String message);
+
+    /** Deletes every run in one of {@code states}. Their interactions and tool calls must be deleted first. */
+    @Modifying
+    @Transactional
+    @Query("delete from WorkflowRun r where r.state in :states")
+    void deleteAllIn(@Param("states") Collection<RunStatus> states);
 }

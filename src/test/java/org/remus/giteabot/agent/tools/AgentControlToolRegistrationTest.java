@@ -1,10 +1,13 @@
 package org.remus.giteabot.agent.tools;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.agent.tools.model.ToolDisplayBucket;
+import org.remus.giteabot.agent.tools.model.ToolKind;
+import org.remus.giteabot.agent.tools.model.ToolRole;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.TestMessageSources;
 import org.remus.giteabot.systemsettings.BuiltinToolRegistry;
-import org.springframework.context.support.ResourceBundleMessageSource;
 
 import java.util.List;
 import java.util.Set;
@@ -33,12 +36,12 @@ class AgentControlToolRegistrationTest {
     @Test
     void catalog_isSilentAndBucketsTheNewKind() {
         assertThat(catalog.isSilent(TOOL)).isTrue();
-        assertThat(catalog.bucketOf(TOOL)).isEqualTo(ToolCatalog.DisplayBucket.CONTEXT);
+        assertThat(catalog.bucketOf(TOOL)).isEqualTo(ToolDisplayBucket.CONTEXT);
     }
 
     @Test
     void nativeDescriptors_areAdvertisedOnTheSurfacesThatDispatchIt() {
-        for (ToolCatalog.Role role : List.of(ToolCatalog.Role.CODING, ToolCatalog.Role.WRITER, ToolCatalog.Role.REVIEW, ToolCatalog.Role.PR_WORKFLOW)) {
+        for (ToolRole role : List.of(ToolRole.CODING, ToolRole.WRITER, ToolRole.REVIEW, ToolRole.PR_WORKFLOW)) {
             assertThat(catalog.nativeDescriptors(role, null, Set.of(TOOL)))
                     .as(role.name())
                     .extracting(ToolDescriptor::name)
@@ -48,14 +51,14 @@ class AgentControlToolRegistrationTest {
 
     @Test
     void nativeDescriptors_leaveItOutWhenTheBotHasNotWhitelistedIt() {
-        assertThat(catalog.nativeDescriptors(ToolCatalog.Role.CODING, null, Set.of("cat")))
+        assertThat(catalog.nativeDescriptors(ToolRole.CODING, null, Set.of("cat")))
                 .extracting(ToolDescriptor::name)
                 .doesNotContain(TOOL);
     }
 
     @Test
     void registry_surfacesItInTheAdminToolListWithABundleDescription() {
-        BuiltinToolRegistry.BuiltinTool tool = new BuiltinToolRegistry(catalog, messageSource())
+        BuiltinToolRegistry.BuiltinTool tool = new BuiltinToolRegistry(catalog, TestMessageSources.messages())
                 .builtinTools().stream()
                 .filter(candidate -> TOOL.equals(candidate.name()))
                 .findFirst()
@@ -68,14 +71,7 @@ class AgentControlToolRegistrationTest {
         // "differs from the native text" is what proves tool.execute-code.description exists.
         assertThat(tool.description())
                 .isNotBlank()
-                .isNotEqualTo(catalog.describeFor(ToolCatalog.Role.CODING, TOOL).orElseThrow());
+                .isNotEqualTo(catalog.describeFor(ToolRole.CODING, TOOL).orElseThrow());
     }
 
-    /** Real bundle, so a missing {@code tool.execute-code.description} key is detected. */
-    private static ResourceBundleMessageSource messageSource() {
-        ResourceBundleMessageSource source = new ResourceBundleMessageSource();
-        source.setBasename("messages");
-        source.setDefaultEncoding("UTF-8");
-        return source;
-    }
 }

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProviderRetryCommentNotifierTest {
@@ -33,14 +34,14 @@ class ProviderRetryCommentNotifierTest {
         return new ProviderRetryNotifier.Event(attempt, 5, Duration.ofSeconds(20), next,
                 List.of(Duration.ofSeconds(10), Duration.ofSeconds(20),
                         Duration.ofSeconds(40), Duration.ofSeconds(60)),
-                new IllegalStateException("503 Service Unavailable: high demand"));
+                new IllegalStateException("503 Service Unavailable: high demand"), false);
     }
 
     private static ProviderRetryNotifier.Event exhaustedEvent() {
         return new ProviderRetryNotifier.Event(5, 5, null, null,
                 List.of(Duration.ofSeconds(10), Duration.ofSeconds(20),
                         Duration.ofSeconds(40), Duration.ofSeconds(60)),
-                new IllegalStateException("503 Service Unavailable: high demand"));
+                new IllegalStateException("503 Service Unavailable: high demand"), false);
     }
 
     @Test
@@ -61,6 +62,23 @@ class ProviderRetryCommentNotifierTest {
     }
 
     @Test
+    void scheduledNoticeAfterRetryAfter_namesTheProviderRequestInsteadOfTheBackoffPlan() {
+        install("agentic-review");
+
+        notifier.retryScheduled(new ProviderRetryNotifier.Event(1, 5, Duration.ofSeconds(4),
+                Instant.now().plusSeconds(4),
+                List.of(Duration.ofSeconds(4), Duration.ofSeconds(20),
+                        Duration.ofSeconds(40), Duration.ofSeconds(60)),
+                new IllegalStateException("OpenRouter request failed (HTTP 429)"), true));
+
+        String comment = posted.getFirst();
+        assertTrue(comment.contains("Wait requested by the provider (`Retry-After`)"), comment);
+        assertTrue(comment.contains("(in 4s)"), comment);
+        assertFalse(comment.contains("Backoff between attempts"), comment);
+        assertFalse(comment.contains("20s → 40s"), comment);
+    }
+
+    @Test
     void scheduledNoticeReportsTheScheduledDelayNotAFreshClockReading() {
         install("agentic-review");
         // nextAttemptAt was taken when the retry was scheduled; a notice posted seconds
@@ -69,7 +87,7 @@ class ProviderRetryCommentNotifierTest {
 
         notifier.retryScheduled(new ProviderRetryNotifier.Event(1, 5, Duration.ofSeconds(20), next,
                 List.of(Duration.ofSeconds(20)),
-                new IllegalStateException("503 Service Unavailable: high demand")));
+                new IllegalStateException("503 Service Unavailable: high demand"), false));
 
         assertEquals(1, posted.size());
         assertTrue(posted.getFirst().contains("(in 20s)"), posted.getFirst());

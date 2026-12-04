@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow.e2e.runner;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

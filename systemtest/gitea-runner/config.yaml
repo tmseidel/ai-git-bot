@@ -25,8 +25,11 @@ runner:
   fetch_timeout: 5s
   fetch_interval: 2s
 
+# Cache server for actions/cache (e.g. the Trivy DB and ~/.m2 of the cve-scan job). Jobs run on
+# gitea-net like this runner, so they reach it at the runner's detected address.
 cache:
-  enabled: false
+  enabled: true
+  dir: /data/actcache
 
 container:
   # Attach every spawned job container to the same Compose network as

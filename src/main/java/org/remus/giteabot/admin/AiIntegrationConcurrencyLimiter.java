@@ -1,6 +1,9 @@
 package org.remus.giteabot.admin;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +23,12 @@ import java.util.function.Supplier;
  * jobs queue instead of being dropped or failing. Different integrations use
  * different permit pools and never block each other.</p>
  *
- * <p>Because the affected work is dispatched on virtual threads (the
+ * <p>A job that has to wait is reported to the {@link AiUsageService}: its workflow run is stored as
+ * {@code QUEUED} while it waits and becomes {@code RUNNING} once it gets its slot, so the backlog
+ * behind the limit is visible on the workflow runs page. A job that gets a slot right away is not
+ * reported. Both reports are made outside the gate's lock.</p>
+ *
+ * <p>Because the affected work runs on virtual threads by default (the
  * {@code @Async} webhook entrypoints in {@code BotWebhookService}), waiting on a
  * slot costs one cheap thread, not a platform-thread-pool slot.</p>
  *
@@ -43,11 +51,12 @@ import java.util.function.Supplier;
  *     integration, so the map is bounded by the number of integrations.</li>
  * </ul>
  */
-@Slf4j
 @Component
+@RequiredArgsConstructor
 public class AiIntegrationConcurrencyLimiter {
 
     private final ConcurrentMap<Long, Gate> gates = new ConcurrentHashMap<>();
+    private final AiUsageService aiUsageService;
 
     /**
      * Runs {@code action} while holding one concurrency slot for
@@ -65,7 +74,11 @@ public class AiIntegrationConcurrencyLimiter {
         if (gate == null) {
             return action.get();
         }
-        gate.acquire();
+        if (!gate.tryAcquire()) {
+            aiUsageService.runQueued();
+            gate.acquire();
+            aiUsageService.runAdmitted();
+        }
         try {
             return action.get();
         } finally {
@@ -125,6 +138,20 @@ public class AiIntegrationConcurrencyLimiter {
                     // A raised (or lifted) cap may admit waiters right away.
                     slotReleased.signalAll();
                 }
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        /** Takes a slot if one is free right now; never waits. */
+        boolean tryAcquire() {
+            lock.lock();
+            try {
+                if (limit > 0 && inFlight >= limit) {
+                    return false;
+                }
+                inFlight++;
+                return true;
             } finally {
                 lock.unlock();
             }

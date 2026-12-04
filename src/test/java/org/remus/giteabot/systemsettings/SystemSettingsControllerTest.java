@@ -1,7 +1,10 @@
 package org.remus.giteabot.systemsettings;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.config.TestMessageSources;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.springframework.ui.ConcurrentModel;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
@@ -25,15 +28,8 @@ class SystemSettingsControllerTest {
         return new SystemSettingsController(systemPromptService, mcpConfigurationService,
                 mcpToolSelectionService, botToolConfigurationService, botToolSelectionService,
                 mock(WorkflowConfigurationService.class),
-                mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class), messageSource());
-    }
-
-    private static org.springframework.context.MessageSource messageSource() {
-        org.springframework.context.support.ResourceBundleMessageSource ms =
-                new org.springframework.context.support.ResourceBundleMessageSource();
-        ms.setBasename("messages");
-        ms.setDefaultEncoding("UTF-8");
-        return ms;
+                mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
+                TestMessageSources.messages());
     }
 
     @Test

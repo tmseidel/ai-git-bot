@@ -25,6 +25,8 @@ public class ReviewUiFilterForm {
     public static final int DEFAULT_PAGE_SIZE = 20;
     /** Most rows one page shows, whatever the request asks for. */
     public static final int MAX_PAGE_SIZE = 100;
+    /** Highest page number accepted, so the row offset ({@code page × size}) always fits an int. */
+    public static final int MAX_PAGE = 100_000;
 
     private Long bot;
     /** {@code owner/repo}. */
@@ -65,8 +67,9 @@ public class ReviewUiFilterForm {
         return lessonState == null || lessonState.isBlank() ? ALL : lessonState;
     }
 
+    /** 0-based page: the requested page, at least the first and at most {@link #MAX_PAGE}. */
     public int pageIndex() {
-        return Math.max(0, page - 1);
+        return Math.clamp(page - 1, 0, MAX_PAGE - 1);
     }
 
     /** Rows per page: the requested number, at most {@link #MAX_PAGE_SIZE}. */

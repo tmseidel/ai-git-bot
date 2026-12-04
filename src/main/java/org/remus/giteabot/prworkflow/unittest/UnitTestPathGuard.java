@@ -1,5 +1,7 @@
 package org.remus.giteabot.prworkflow.unittest;
 
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
+
 import java.util.Locale;
 
 /**

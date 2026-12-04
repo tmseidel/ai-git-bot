@@ -8,8 +8,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.validation.TestGit;
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.springframework.util.unit.DataSize;
 
@@ -113,7 +114,7 @@ class FileTransferServiceTest {
         });
         server.start();
         port = server.getAddress().getPort();
-        git("init", "-q");
+        TestGit.run(repo, "init", "-q");
     }
 
     @AfterEach
@@ -448,13 +449,6 @@ class FileTransferServiceTest {
 
     private String url(String path) {
         return "https://" + HOST + ":" + port + path;
-    }
-
-    private void git(String... args) throws Exception {
-        String[] command = Stream.concat(Stream.of("git"), Stream.of(args)).toArray(String[]::new);
-        Process process = new ProcessBuilder(command).directory(repo.toFile()).redirectErrorStream(true).start();
-        process.getInputStream().transferTo(OutputStream.nullOutputStream());
-        assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
     }
 
     private static void respond(HttpExchange exchange, int status, byte[] body, boolean fixedLength) throws IOException {

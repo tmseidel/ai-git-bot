@@ -1,6 +1,5 @@
 package org.remus.giteabot.admin;
 
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -15,6 +14,9 @@ import java.sql.Statement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.remus.giteabot.database.H2Migrations.migrateTo;
+import static org.remus.giteabot.database.H2Migrations.queryLong;
+import static org.remus.giteabot.database.H2Migrations.queryString;
 
 /**
  * Migration test for V59 (bot username moves to {@code git_integrations.username}):
@@ -27,7 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class BotUsernameOnGitIntegrationMigrationTest {
 
-    private static final String LOCATIONS = "filesystem:src/main/resources/db/migration/h2";
     private static final String PLACEHOLDER = "please-fill-git-username";
 
     @ParameterizedTest
@@ -55,7 +56,7 @@ class BotUsernameOnGitIntegrationMigrationTest {
                 insertGitIntegration(s, "bitbucket-empty", "", "BITBUCKET");
                 insertGitIntegration(s, "bitbucket-email", "bot@example.com", "BITBUCKET");
             }
-            long aiId = q1(c, "SELECT id FROM ai_integrations WHERE name='ai'");
+            long aiId = queryLong(c, "SELECT id FROM ai_integrations WHERE name='ai'");
             insertBot(c, "bot", "ai_bot", aiId, gitId(c, "with-bot"));
             insertBot(c, "bitbucket-bot", "unrelated", aiId, gitId(c, "with-username"));
             insertBot(c, "empty-bot", "empty_bot", aiId, gitId(c, "empty-username"));
@@ -122,16 +123,6 @@ class BotUsernameOnGitIntegrationMigrationTest {
         }
     }
 
-    private static void migrateTo(String url, String target) {
-        var configuration = Flyway.configure()
-                .dataSource(url, "sa", "")
-                .locations(LOCATIONS);
-        if (target != null) {
-            configuration = configuration.target(target);
-        }
-        configuration.load().migrate();
-    }
-
     private static void insertGitIntegration(Statement s, String name, String username) throws Exception {
         insertGitIntegration(s, name, username, "GITEA");
     }
@@ -146,10 +137,11 @@ class BotUsernameOnGitIntegrationMigrationTest {
 
     private static void insertBot(Connection c, String name, String username, long aiId, long gitId)
             throws Exception {
-        long promptId = q1(c, "SELECT id FROM system_prompts WHERE default_entry=TRUE");
-        long toolCfgId = q1(c, "SELECT id FROM bot_tool_configurations WHERE default_entry=TRUE");
-        long prCfgId = q1(c, "SELECT id FROM workflow_configurations WHERE kind='PR' AND default_entry=TRUE");
-        long issueCfgId = q1(c, "SELECT id FROM workflow_configurations WHERE kind='ISSUE' AND default_entry=TRUE");
+        long promptId = queryLong(c, "SELECT id FROM system_prompts WHERE default_entry=TRUE");
+        long toolCfgId = queryLong(c, "SELECT id FROM bot_tool_configurations WHERE default_entry=TRUE");
+        long prCfgId = queryLong(c, "SELECT id FROM workflow_configurations WHERE kind='PR' AND default_entry=TRUE");
+        long issueCfgId = queryLong(c,
+                "SELECT id FROM workflow_configurations WHERE kind='ISSUE' AND default_entry=TRUE");
         try (Statement s = c.createStatement()) {
             s.execute("INSERT INTO bots (name, username, system_prompt_id, bot_tool_configuration_id,"
                     + " workflow_configuration_id, issue_workflow_configuration_id, enabled,"
@@ -162,11 +154,11 @@ class BotUsernameOnGitIntegrationMigrationTest {
     }
 
     private static long gitId(Connection c, String name) throws Exception {
-        return q1(c, "SELECT id FROM git_integrations WHERE name='" + name + "'");
+        return queryLong(c, "SELECT id FROM git_integrations WHERE name='" + name + "'");
     }
 
     private static String username(Connection c, String integrationName) throws Exception {
-        return qs(c, "SELECT username FROM git_integrations WHERE name='" + integrationName + "'");
+        return queryString(c, "SELECT username FROM git_integrations WHERE name='" + integrationName + "'");
     }
 
     private static boolean columnExists(Connection c, String table, String column) throws Exception {
@@ -183,24 +175,6 @@ class BotUsernameOnGitIntegrationMigrationTest {
                 "SELECT is_nullable FROM INFORMATION_SCHEMA.COLUMNS"
                         + " WHERE TABLE_NAME = '" + table + "' AND COLUMN_NAME = '" + column + "'")) {
             assertTrue(rs.next(), table + "." + column + " must exist");
-            return rs.getString(1);
-        }
-    }
-
-    private static long q1(Connection c, String sql) throws Exception {
-        try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(sql)) {
-            if (!rs.next()) {
-                throw new IllegalStateException("no row: " + sql);
-            }
-            return rs.getLong(1);
-        }
-    }
-
-    private static String qs(Connection c, String sql) throws Exception {
-        try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery(sql)) {
-            if (!rs.next()) {
-                throw new IllegalStateException("no row: " + sql);
-            }
             return rs.getString(1);
         }
     }

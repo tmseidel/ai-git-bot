@@ -2,7 +2,9 @@ package org.remus.giteabot.learning.knowledge;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.learning.feedback.FeedbackService;
-import org.remus.giteabot.learning.feedback.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
+import org.remus.giteabot.learning.knowledge.model.LessonEventType;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

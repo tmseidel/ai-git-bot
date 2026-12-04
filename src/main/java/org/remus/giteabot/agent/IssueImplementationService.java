@@ -13,8 +13,8 @@ import org.remus.giteabot.agent.loop.AgentRunContext;
 import org.remus.giteabot.agent.loop.LoopOutcome;
 import org.remus.giteabot.agent.loop.ToolingMode;
 import org.remus.giteabot.agent.model.ImplementationPlan;
-import org.remus.giteabot.agent.session.AgentSession;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.shared.BranchRefs;
 import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.shared.McpTools;
@@ -22,11 +22,11 @@ import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.shared.ToolFailures;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.ToolResult;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.tools.model.ToolResult;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.PromptService;
@@ -37,7 +37,7 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
-import org.remus.giteabot.systemsettings.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 
 import java.util.List;
 import java.util.Map;
@@ -131,9 +131,9 @@ public class IssueImplementationService {
         log.info("Starting implementation for issue #{} '{}' in {}", issueNumber, issueTitle, repoFullName);
 
         // Check if there's already a session for this issue
-        Optional<AgentSession> existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber);
-        if (existingSession.isPresent()) {
-            if (existingSession.get().getSessionType() != AgentSession.AgentSessionType.CODING) {
+        AgentSession existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber).orElse(null);
+        if (existingSession != null) {
+            if (existingSession.getSessionType() != AgentSession.AgentSessionType.CODING) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
                         "🤖 **AI Agent**: A technical-writer session already exists for this issue. "
                                 + "Please clone the issue if you want the coding agent to implement it separately.");
@@ -173,11 +173,12 @@ public class IssueImplementationService {
                 implementIssue(workspace, session, payload, issueCommentsContext, baseBranch);
             }
         } catch (Exception e) {
-            log.error("Failed to implement issue #{} in {}: {}", issueNumber, repoFullName, e.getMessage(), e);
+            log.error("Failed to implement issue #{} in {}: {}", issueNumber, repoFullName, e.getMessage());
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
                     "AI Agent",
                     "Please try again or mention me again with more details.", e);
+            throw e;
         }
     }
 
@@ -407,7 +408,7 @@ public class IssueImplementationService {
                 applyFollowUp(workspace, session, payload, defaultBranch, workingBranch);
             }
         } catch (Exception e) {
-            log.error("Failed to handle comment on issue #{}: {}", issueNumber, e.getMessage(), e);
+            log.error("Failed to handle comment on issue #{}: {}", issueNumber, e.getMessage());
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
                     "AI Agent",
                     "Please try again or mention me again with more details.", e);
@@ -416,6 +417,7 @@ public class IssueImplementationService {
                         session.getPrNumber() != null ? AgentSession.AgentSessionStatus.PR_CREATED
                                                       : AgentSession.AgentSessionStatus.FAILED);
             }
+            throw e;
         }
     }
 

@@ -38,7 +38,7 @@
         <div class="row g-3 small">
             <div class="col-6 col-md-3">
                 <div class="text-secondary" th:text="#{workflowRuns.details.started}">Started</div>
-                <div class="fs-6"><time th:datetime="${row.startedAt}" data-format="datetime" th:text="${row.startedAt}">2026-01-01T10:00:00Z</time></div>
+                <div class="fs-6"><time th:replace="~{fragments/time :: instant(${row.startedAt}, 'datetime')}"></time></div>
             </div>
             <div class="col-6 col-md-3">
                 <div class="text-secondary" th:text="${failed} ? #{workflowRuns.details.failedAfter} : #{workflowRuns.details.duration}">Duration</div>
@@ -46,7 +46,7 @@
                     <span th:data-duration-ms="${details.durationMs(now)}" th:text="|${details.durationMs(now)} ms|">8 s</span>
                     <span th:if="${running}" class="text-secondary small" th:text="#{workflowRuns.round.soFar}">so far</span>
                     <span th:unless="${running}" class="text-secondary small">(<span th:text="${#strings.substringBefore(ended, '§')}">ended </span><time
-                            th:datetime="${details.endedAt()}" data-format="time" th:text="${details.endedAt()}">10:00:08</time><span
+                            th:replace="~{fragments/time :: instant(${details.endedAt()}, 'time')}"></time><span
                             th:text="${#strings.substringAfter(ended, '§')}"></span>)</span>
                 </div>
                 <th:block th:unless="${failed || running}">

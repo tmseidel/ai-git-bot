@@ -1,5 +1,9 @@
 package org.remus.giteabot.ai;
 
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.util.Throwables;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientResponseException;

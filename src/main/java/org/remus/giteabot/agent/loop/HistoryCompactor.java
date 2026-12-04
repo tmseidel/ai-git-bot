@@ -1,8 +1,8 @@
 package org.remus.giteabot.agent.loop;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.ai.AiMessage;
-import org.remus.giteabot.ai.ToolCall;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ToolCall;
 
 import java.util.ArrayList;
 import java.util.List;

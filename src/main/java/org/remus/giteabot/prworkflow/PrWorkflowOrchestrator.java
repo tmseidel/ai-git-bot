@@ -3,20 +3,27 @@ package org.remus.giteabot.prworkflow;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.AiIntegrationConcurrencyLimiter;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.loop.AgentRunContext;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.ai.AuditRun;
-import org.remus.giteabot.audit.ActorType;
-import org.remus.giteabot.audit.AuditEventType;
-import org.remus.giteabot.audit.PrAuditEvent;
 import org.remus.giteabot.audit.PrAuditEventService;
-import org.remus.giteabot.eventhook.EventHookEventType;
-import org.remus.giteabot.eventhook.EventHookPublisher;
+import org.remus.giteabot.audit.entity.PrAuditEvent;
+import org.remus.giteabot.audit.model.ActorType;
+import org.remus.giteabot.audit.model.AuditEventType;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.eventhook.EventHookPublisher;
+import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowStep;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
 import org.remus.giteabot.workflowrun.WorkflowRunTriggers;
 import org.springframework.stereotype.Service;
@@ -77,6 +84,25 @@ public class PrWorkflowOrchestrator {
         return workflowSelectionService.enabledWorkflowKeys(bot.getWorkflowConfiguration().getId());
     }
 
+    /**
+     * Whether {@code workflowKey} is among the {@link #enabledWorkflowKeys enabled PR workflows} of
+     * {@code bot}. A failing lookup counts as disabled, so a slash command falls through to the
+     * regular comment handling instead of failing the webhook.
+     */
+    public static boolean isWorkflowEnabled(Bot bot, String workflowKey,
+                                            WorkflowSelectionService workflowSelectionService) {
+        if (bot == null || workflowKey == null) {
+            return false;
+        }
+        try {
+            return enabledWorkflowKeys(bot, workflowSelectionService).contains(workflowKey);
+        } catch (RuntimeException e) {
+            log.debug("[Bot '{}'] enabled-check for workflow '{}' failed: {}",
+                    bot.getName(), workflowKey, e.getMessage());
+            return false;
+        }
+    }
+
     public PrWorkflowRun run(Bot bot, WebhookPayload payload, String workflowKey) {
         return run(bot, payload, workflowKey, Map.of());
     }
@@ -95,18 +121,33 @@ public class PrWorkflowOrchestrator {
                     + "owner=" + owner + ", repo=" + repoName + ", pr=" + prNumber + ")");
         }
 
-        // The integration's slot is taken *before* the run row exists: a job queued
-        // behind the limit must not be reported as RUNNING (UI, audit log, outgoing
-        // webhooks), must not have the waiting time counted into its duration, and —
-        // having no run row yet — cannot be started after the operator cancelled it.
-        return concurrencyLimiter.withPermit(bot.getAiIntegration(),
-                () -> runWithPermit(bot, payload, workflow, hints, owner, repoName, prNumber));
+        // The workflow run (see AiAuditContext) is opened before the integration's slot is taken, so
+        // a job waiting behind the limit shows as QUEUED; the PR run row, its audit events and
+        // webhooks only start once the slot is granted.
+        AuditRun auditRun = AiAuditContext.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
+        try {
+            if (!workflow.holdsAiPermitForWholeRun()) {
+                // The workflow takes the slot itself around its AI phase (see PrWorkflow).
+                return runWithPermit(bot, payload, workflow, hints, owner, repoName, prNumber, auditRun);
+            }
+            return concurrencyLimiter.withPermit(bot.getAiIntegration(),
+                    () -> runWithPermit(bot, payload, workflow, hints, owner, repoName, prNumber, auditRun));
+        } catch (WorkflowCancelledException cancelled) {
+            // Interrupted while waiting for the slot (shutdown): the job never started.
+            auditRun.fail("Cancelled: " + cancelled.getMessage());
+            throw cancelled;
+        } finally {
+            auditRun.close();
+        }
     }
 
-    /** The run itself, executed while holding the AI integration's slot. */
+    /**
+     * The run itself, executed while holding the AI integration's slot — unless the workflow
+     * {@linkplain PrWorkflow#holdsAiPermitForWholeRun() takes the slot itself}.
+     */
     private PrWorkflowRun runWithPermit(Bot bot, WebhookPayload payload, PrWorkflow workflow,
                                         Map<String, String> hints, String owner, String repoName,
-                                        Long prNumber) {
+                                        Long prNumber, AuditRun auditRun) {
         PrWorkflowRun run = lockManager.withLock(bot.getId(), owner, repoName, prNumber, workflow.key(),
                 () -> runService.start(bot.getId(), owner, repoName, prNumber, workflow.key()));
         log.debug("[Workflow '{}'] Started run id={}", workflow.key(), run.getId());
@@ -155,8 +196,6 @@ public class PrWorkflowOrchestrator {
                 hints == null ? Map.of() : hints,
                 toolCallConsumer);
 
-        // Collects the AI interactions of this invocation as one workflow run (see AiAuditContext).
-        AuditRun auditRun = AiAuditContext.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
         try {
             retryNotices.installForPullRequest(bot, workflow.key(), owner, repoName, prNumber);
             WorkflowResult result = workflow.run(context);
@@ -268,7 +307,6 @@ public class PrWorkflowOrchestrator {
             throw e;
         } finally {
             AiRetryContext.clear();
-            auditRun.close();
         }
     }
 
@@ -287,7 +325,6 @@ public class PrWorkflowOrchestrator {
         return switch (status) {
             case SUCCESS, SKIPPED -> PrWorkflowRunStatus.SUCCESS;
             case FAILED -> PrWorkflowRunStatus.FAILED;
-            case WAITING_DEPLOY -> PrWorkflowRunStatus.WAITING_DEPLOY;
         };
     }
 

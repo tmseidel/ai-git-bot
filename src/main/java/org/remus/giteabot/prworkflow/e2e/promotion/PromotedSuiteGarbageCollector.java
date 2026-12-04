@@ -1,10 +1,10 @@
 package org.remus.giteabot.prworkflow.e2e.promotion;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
-import org.remus.giteabot.prworkflow.e2e.PrTestSuite;
 import org.remus.giteabot.prworkflow.e2e.PrTestSuiteRepository;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;

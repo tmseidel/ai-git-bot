@@ -1,39 +1,38 @@
 package org.remus.giteabot.reviewui;
 
 import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
-import org.remus.giteabot.learning.feedback.FeedbackEventType;
-import org.remus.giteabot.learning.feedback.FeedbackScope;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.database.PreparedStatementCounter;
 import org.remus.giteabot.learning.feedback.FeedbackService;
-import org.remus.giteabot.learning.feedback.FeedbackSource;
-import org.remus.giteabot.learning.feedback.FeedbackState;
-import org.remus.giteabot.learning.feedback.FeedbackTarget;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
-import org.remus.giteabot.learning.feedback.WorkflowFeedbackEvent;
 import org.remus.giteabot.learning.feedback.WorkflowFeedbackEventRepository;
 import org.remus.giteabot.learning.feedback.WorkflowFeedbackRepository;
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedbackEvent;
+import org.remus.giteabot.learning.feedback.model.FeedbackEventType;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonRepository;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
-import org.remus.giteabot.learning.knowledge.LearningEvent;
 import org.remus.giteabot.learning.knowledge.LearningEventRepository;
-import org.remus.giteabot.learning.knowledge.LessonEventType;
-import org.remus.giteabot.learning.knowledge.LessonState;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningMode;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettings;
+import org.remus.giteabot.learning.knowledge.entity.LearningEvent;
+import org.remus.giteabot.learning.knowledge.model.LessonEventType;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettingsResolver;
-import org.remus.giteabot.review.structured.AssessmentDraft;
-import org.remus.giteabot.review.structured.FindingDraft;
-import org.remus.giteabot.review.structured.LocationDraft;
-import org.remus.giteabot.review.structured.ReviewConclusion;
-import org.remus.giteabot.review.structured.ReviewDraftRequest;
-import org.remus.giteabot.review.structured.ReviewSeverity;
-import org.remus.giteabot.review.structured.ReviewSide;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.review.structured.model.AssessmentDraft;
+import org.remus.giteabot.review.structured.model.FindingDraft;
+import org.remus.giteabot.review.structured.model.LocationDraft;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewDraftRequest;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewSide;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -50,6 +49,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.when;
@@ -96,9 +96,11 @@ class ReviewUiIntegrationTest {
     private String review;
     private String feedback;
     private AgentReviewLearningSettings settings = curated();
+    private PreparedStatementCounter statements;
 
     @BeforeEach
     void setUp() {
+        statements = new PreparedStatementCounter(entityManagerFactory);
         Bot bot = new Bot();
         bot.setId(BOT);
         bot.setName("review-bot");
@@ -141,6 +143,32 @@ class ReviewUiIntegrationTest {
                 .andExpect(content().string(containsString("Inspect the security filter chain first.")))
                 .andExpect(content().string(containsString("admin:alice")));
         mockMvc.perform(get("/reviews/O99999999").with(user("alice"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void timestampsAreRenderedAsInstantsForTheBrowserToShowInItsTimeZone() throws Exception {
+        String project = OWNER + "/" + repo;
+        String lesson = propose("Inspect the security filter chain first.", "src/**");
+        String instant = "(?s).*<time[^>]* datetime=\"\\d{4}-\\d{2}-\\d{2}T[^\"]*Z\" data-format=\"%s\">.*";
+        for (String page : new String[]{"/reviews?project=" + project, "/reviews/" + review,
+                "/reviews/feedback?project=" + project, "/reviews/lessons/" + lesson}) {
+            mockMvc.perform(get(page).with(user("alice")))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(matchesPattern(String.format(instant, "datetime"))))
+                    .andExpect(content().string(containsString("/js/locale-format.js")));
+        }
+        mockMvc.perform(get("/reviews/lessons/" + lesson).with(user("alice")))
+                .andExpect(content().string(matchesPattern(String.format(instant, "date"))));
+    }
+
+    @Test
+    void aPageFarPastTheLastShowsAnEmptyPageInsteadOfAnError() throws Exception {
+        propose("Inspect the security filter chain first.", "src/**");
+        for (String page : List.of("/reviews", "/reviews/feedback", "/reviews/lessons")) {
+            mockMvc.perform(get(page).param("page", String.valueOf(Integer.MAX_VALUE)).param("size", "100")
+                            .with(user("alice")))
+                    .andExpect(status().isOk());
+        }
     }
 
     @Test
@@ -273,19 +301,19 @@ class ReviewUiIntegrationTest {
     }
 
     @Test
-    void listingsTakeAFixedNumberOfQueriesWhateverTheNumberOfRows() throws Exception {
+    void listingsTakeAFixedNumberOfQueriesWhateverTheNumberOfRows() {
         ReviewUiFilterForm filter = new ReviewUiFilterForm();
         filter.setProject(OWNER + "/" + repo);
-        long reviewsWithOne = statements(() -> queryService.reviews(filter));
-        long feedbackWithOne = statements(() -> queryService.feedback(filter));
+        long reviewsWithOne = statements.count(() -> queryService.reviews(filter));
+        long feedbackWithOne = statements.count(() -> queryService.feedback(filter));
         for (long pr = 50; pr < 54; pr++) {
             String more = finalizedReview(pr);
             feedbackService.submit(scope(pr), comment(pr), FeedbackTarget.finding(more, 1),
                     FeedbackVerdict.USEFUL, "Right.", "alex");
         }
         assertThat(queryService.reviews(filter).rows()).hasSize(5);
-        assertThat(statements(() -> queryService.reviews(filter))).as("reviews").isEqualTo(reviewsWithOne);
-        assertThat(statements(() -> queryService.feedback(filter))).as("feedback").isEqualTo(feedbackWithOne);
+        assertThat(statements.count(() -> queryService.reviews(filter))).as("reviews").isEqualTo(reviewsWithOne);
+        assertThat(statements.count(() -> queryService.feedback(filter))).as("feedback").isEqualTo(feedbackWithOne);
     }
 
     @Test
@@ -339,18 +367,6 @@ class ReviewUiIntegrationTest {
     private List<LearningEvent> events(String lesson) {
         return learningEventRepository.findByLessonIdOrderByIdAsc(
                 lessonRepository.findByReference(lesson).orElseThrow().getId());
-    }
-
-    private long statements(Runnable read) {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        statistics.clear();
-        try {
-            read.run();
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(false);
-        }
     }
 
     private static AgentReviewLearningSettings curated() {

@@ -4,7 +4,7 @@
 # therefore architecture independent, so there is no point in running Maven
 # under QEMU emulation when cross-building the linux/arm64 image. On a native
 # arm64 builder $BUILDPLATFORM already *is* linux/arm64, so nothing changes.
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-alpine AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine AS build
 
 WORKDIR /app
 
@@ -28,7 +28,7 @@ RUN mvn clean package -DskipTests -o
 # This stage is built for the *target* platform. Both linux/amd64 and
 # linux/arm64 are supported; see the k6 step below for the only toolchain
 # component that needs an architecture-specific install path.
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:25-jre-noble
 
 # Provided automatically by BuildKit ("amd64" / "arm64"), but has to be
 # re-declared inside the stage to be consumable by RUN instructions.
@@ -47,7 +47,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # ---------------------------------------------------------------------------
 # Base utilities + AI-agent build toolchain
-# (Java/Maven, Python, Go, C/C++, Ruby — Node.js, .NET, k6 and Rust are
+# (Java/Maven, Python, Go, C/C++, Ruby — Node.js, .NET, k6, Rust and ripgrep are
 # installed below from upstream channels to get current versions and avoid
 # the patchy Ubuntu repos.)
 # ---------------------------------------------------------------------------
@@ -139,6 +139,29 @@ RUN set -eux; \
 # ---------------------------------------------------------------------------
 RUN pip3 install --no-cache-dir pytest requests && \
     pytest --version
+
+# ---------------------------------------------------------------------------
+# ripgrep used by the searchtool (as known under the tool names: ripgrep, rg, grep)
+#
+# The official release tarball for the build architecture, pinned by the
+# SHA-256 published next to it on the GitHub release. When bumping
+# RIPGREP_VERSION, update both checksums from the release's .sha256 files,
+# and the same version and x86_64 checksum in .github/workflows/ci.yml.
+# ---------------------------------------------------------------------------
+ARG RIPGREP_VERSION=16.0.0
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+      amd64) rg_arch="x86_64";  rg_sha256="165451eaf35f977c0bd6cff1fb93e4fcce0ebd87e90a4b5e976507baf50f4a03" ;; \
+      arm64) rg_arch="aarch64"; rg_sha256="0b0bddcfaf42be1f3c56bf929d70defd1a2d96f2577aecbd7029a3734ddb4740" ;; \
+      *) echo "Unsupported TARGETARCH '${TARGETARCH}' — cannot install ripgrep." >&2; exit 1 ;; \
+    esac; \
+    rg_dir="ripgrep-${RIPGREP_VERSION}-${rg_arch}-unknown-linux-gnu"; \
+    curl -fsSL -o /tmp/ripgrep.tar.gz \
+        "https://github.com/BurntSushi/ripgrep/releases/download/${RIPGREP_VERSION}/${rg_dir}.tar.gz"; \
+    echo "${rg_sha256}  /tmp/ripgrep.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/ripgrep.tar.gz -C /usr/bin --strip-components=1 "${rg_dir}/rg"; \
+    rm /tmp/ripgrep.tar.gz; \
+    rg --version
 
 # ---------------------------------------------------------------------------
 # App user — UID/GID 1000 are conventional but some base images (Ubuntu 23.04+,

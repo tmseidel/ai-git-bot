@@ -5,19 +5,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.config.ReviewChunkingProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
-import org.remus.giteabot.prworkflow.WorkflowResult;
-import org.remus.giteabot.prworkflow.WorkflowResultStatus;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.repository.PostReviewAction;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.review.CodeReviewService;
+import org.remus.giteabot.repository.model.PostReviewAction;
 
 import java.util.Map;
 
@@ -32,12 +31,13 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.event.WebhookPayloads.pullRequestPayload;
 
 /**
  * Verifies that {@link ReviewWorkflow} preserves the legacy behaviour of
  * {@code BotWebhookService#reviewPullRequest(Bot, WebhookPayload)} byte-for-byte:
  * delegate to {@link CodeReviewService}, then forward the
- * {@link org.remus.giteabot.admin.GitIntegration#getPostReviewAction()} if and
+ * {@link org.remus.giteabot.admin.entity.GitIntegration#getPostReviewAction()} if and
  * only if a review was actually posted.
  */
 @ExtendWith(MockitoExtension.class)
@@ -75,7 +75,7 @@ class ReviewWorkflowTest {
     @Test
     void successWhenCodeReviewServicePostedReview() {
         Bot bot = botWith(PostReviewAction.NONE);
-        WebhookPayload payload = payloadFor("acme", "web", 7L);
+        WebhookPayload payload = pullRequestPayload("acme", "web", 7L);
         when(codeReviewService.reviewPullRequest(eq(payload), eq(null))).thenReturn(true);
 
         WorkflowResult result = workflow.run(ctx(bot, payload));
@@ -87,7 +87,7 @@ class ReviewWorkflowTest {
     @Test
     void skippedWhenCodeReviewServiceReportedNoReview() {
         Bot bot = botWith(PostReviewAction.APPROVE);
-        WebhookPayload payload = payloadFor("acme", "web", 8L);
+        WebhookPayload payload = pullRequestPayload("acme", "web", 8L);
         when(codeReviewService.reviewPullRequest(eq(payload), eq(null))).thenReturn(false);
 
         WorkflowResult result = workflow.run(ctx(bot, payload));
@@ -97,9 +97,23 @@ class ReviewWorkflowTest {
     }
 
     @Test
+    void reviewFailureIsExposedInsteadOfBeingReportedAsSkipped() {
+        Bot bot = botWith(PostReviewAction.APPROVE);
+        WebhookPayload payload = pullRequestPayload("acme", "web", 9L);
+        IllegalStateException aiFailure = new IllegalStateException("All 1 chunk(s) failed during review");
+        when(codeReviewService.reviewPullRequest(payload, null)).thenThrow(aiFailure);
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> workflow.run(ctx(bot, payload)));
+
+        assertEquals(aiFailure, thrown);
+        verify(repoClient, never()).postReviewAction(any(), any(), anyLong(), any());
+    }
+
+    @Test
     void botCommandFailureIsExposedInsteadOfReturningSuccess() {
         Bot bot = botWith(PostReviewAction.NONE);
-        WebhookPayload payload = payloadFor("acme", "web", 10L);
+        WebhookPayload payload = pullRequestPayload("acme", "web", 10L);
         IllegalStateException writeFailure = new IllegalStateException("comment write failed");
         doThrow(writeFailure).when(codeReviewService).handleBotCommand(payload, null);
         PrWorkflowContext context = new PrWorkflowContext(
@@ -129,7 +143,7 @@ class ReviewWorkflowTest {
     @Test
     void abortsBeforeInvokingCodeReviewWhenRunSuperseded() {
         Bot bot = botWith(PostReviewAction.APPROVE);
-        WebhookPayload payload = payloadFor("acme", "web", 9L);
+        WebhookPayload payload = pullRequestPayload("acme", "web", 9L);
 
         assertThrows(WorkflowCancelledException.class,
                 () -> workflow.run(cancelledCtx(bot, payload)));
@@ -143,23 +157,9 @@ class ReviewWorkflowTest {
         Bot bot = new Bot();
         bot.setId(1L);
         bot.setName("ai_bot");
-        org.remus.giteabot.admin.GitIntegration git = new org.remus.giteabot.admin.GitIntegration();
+        org.remus.giteabot.admin.entity.GitIntegration git = new org.remus.giteabot.admin.entity.GitIntegration();
         git.setPostReviewAction(action);
         bot.setGitIntegration(git);
         return bot;
-    }
-
-    private static WebhookPayload payloadFor(String owner, String repo, long prNumber) {
-        WebhookPayload payload = new WebhookPayload();
-        WebhookPayload.Repository repository = new WebhookPayload.Repository();
-        WebhookPayload.Owner user = new WebhookPayload.Owner();
-        user.setLogin(owner);
-        repository.setOwner(user);
-        repository.setName(repo);
-        payload.setRepository(repository);
-        WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
-        pr.setNumber(prNumber);
-        payload.setPullRequest(pr);
-        return payload;
     }
 }

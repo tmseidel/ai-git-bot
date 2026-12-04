@@ -11,13 +11,21 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"/>
     <link rel="icon" type="image/png" th:href="@{/images/favicon.png}"/>
     <script th:src="@{/js/theme-init.js}"></script>
+    <style>
+        /* Labels never wrap. Below xl the menu collapses; between xl and xxl the entries (in every locale) fit only without the brand text and with tighter links. */
+        .navbar .navbar-nav .nav-link, .navbar form .btn { white-space: nowrap; }
+        @media (min-width: 1200px) and (max-width: 1399.98px) {
+            .navbar-brand span { display: none; }
+            .navbar-expand-xl .navbar-nav .nav-link { padding-left: .35rem; padding-right: .35rem; font-size: .9375rem; }
+        }
+    </style>
     <th:block th:if="${extraHead != null}">
         <th:block th:replace="${extraHead}"></th:block>
     </th:block>
 </head>
 <body>
 
-    <nav class="navbar navbar-expand-lg border-bottom shadow-sm mb-4" 
+    <nav class="navbar navbar-expand-xl border-bottom shadow-sm mb-4" 
          style="background-color: light-dark(#212529, #1a1d20); border-color: light-dark(#dee2e6, #343a40) !important;"
          data-bs-theme="dark">
         <div class="container">
@@ -64,29 +72,40 @@
                             <i class="bi bi-git"></i> <span th:text="#{nav.gitIntegrations}">Git Integrations</span>
                         </a>
                     </li>
-                    <li class="nav-item">
-                        <a class="nav-link" th:href="@{/reviews}"
-                           th:classappend="${activeNav == 'reviews'} ? 'active'"
-                           data-tour="reviews" th:data-tour-title="#{tour.reviews.title}"
-                           th:data-tour-text="#{tour.reviews.text}">
-                            <i class="bi bi-clipboard-check"></i> <span th:text="#{nav.reviews}">Reviews</span>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button" id="navAnalysis"
+                           data-bs-toggle="dropdown" aria-expanded="false"
+                           th:classappend="${activeNav == 'reviews' or activeNav == 'reviewQuality' or activeNav == 'security' or activeNav == 'workflowRuns'} ? 'active'"
+                           data-tour="analysis" th:data-tour-title="#{tour.analysis.title}"
+                           th:data-tour-text="#{tour.analysis.text}">
+                            <i class="bi bi-clipboard-data"></i> <span th:text="#{nav.analysis}">Analysis/Reports</span>
                         </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" th:href="@{/review-quality}"
-                           th:classappend="${activeNav == 'reviewQuality'} ? 'active'"
-                           data-tour="reviewQuality" th:data-tour-title="#{tour.reviewQuality.title}"
-                           th:data-tour-text="#{tour.reviewQuality.text}">
-                            <i class="bi bi-bar-chart-line"></i> <span th:text="#{nav.reviewQuality}">Review quality</span>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" th:href="@{/workflow-runs}"
-                           th:classappend="${activeNav == 'workflowRuns'} ? 'active'"
-                           data-tour="workflowRuns" th:data-tour-title="#{tour.workflowRuns.title}"
-                           th:data-tour-text="#{tour.workflowRuns.text}">
-                            <i class="bi bi-graph-up"></i> <span th:text="#{nav.workflowRuns}">Workflow runs</span>
-                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="navAnalysis">
+                            <li>
+                                <a class="dropdown-item" th:href="@{/reviews}"
+                                   th:classappend="${activeNav == 'reviews'} ? 'active'">
+                                    <i class="bi bi-clipboard-check"></i> <span th:text="#{nav.reviews}">Reviews</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" th:href="@{/review-quality}"
+                                   th:classappend="${activeNav == 'reviewQuality'} ? 'active'">
+                                    <i class="bi bi-bar-chart-line"></i> <span th:text="#{nav.reviewQuality}">Review quality</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" th:href="@{/security}"
+                                   th:classappend="${activeNav == 'security'} ? 'active'">
+                                    <i class="bi bi-shield-check"></i> <span th:text="#{nav.security}">Security</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" th:href="@{/workflow-runs}"
+                                   th:classappend="${activeNav == 'workflowRuns'} ? 'active'">
+                                    <i class="bi bi-graph-up"></i> <span th:text="#{nav.workflowRuns}">Workflow runs</span>
+                                </a>
+                            </li>
+                        </ul>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" th:href="@{/system-settings}"
@@ -147,6 +166,10 @@
             <i class="bi bi-exclamation-triangle"></i> <span th:text="${error}"></span>
             <button type="button" class="btn-close" data-bs-dismiss="alert" th:aria-label="#{button.close}"></button>
         </div>
+        <div th:if="${warning}" class="alert alert-warning alert-dismissible fade show" role="alert">
+            <i class="bi bi-exclamation-triangle"></i> <span th:text="${warning}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" th:aria-label="#{button.close}"></button>
+        </div>
 
         <div th:replace="${content}">
         </div>
@@ -160,6 +183,7 @@
         window.giteabotTourDismiss = /*[[#{tour.dismiss}]]*/ 'Dismiss';
     </script>
     <script th:src="@{/js/balloon-help.js}"></script>
+    <script th:src="@{/js/locale-format.js}"></script>
 
     <th:block th:if="${extraScripts != null}">
         <th:block th:replace="${extraScripts}"></th:block>

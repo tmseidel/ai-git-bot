@@ -1,9 +1,9 @@
 package org.remus.giteabot.review.structured;
 
+import org.remus.giteabot.review.structured.entity.ReviewToolOperation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -28,10 +28,9 @@ public class ReviewToolOperationService {
     @Transactional
     public String run(long reviewId, String operationId, String tool, String argumentHash,
                       Supplier<String> operation) {
-        Optional<ReviewToolOperation> existing =
-                repository.findByReviewIdAndOperationId(reviewId, operationId);
-        if (existing.isPresent()) {
-            ReviewToolOperation recorded = existing.get();
+        ReviewToolOperation recorded =
+                repository.findByReviewIdAndOperationId(reviewId, operationId).orElse(null);
+        if (recorded != null) {
             if (!recorded.getTool().equals(tool)
                     || !recorded.getArgumentHash().equals(argumentHash)) {
                 throw new ReviewToolException(ReviewToolException.Code.OPERATION_CONFLICT,

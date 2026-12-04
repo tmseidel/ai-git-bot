@@ -1,0 +1,12 @@
+-- ---------------------------------------------------------------------------------------------
+-- cve-impact workflow (#619, R4): formal decision
+--
+-- With formalDecision = request-changes-on-affected the workflow submits its comment as a review
+-- that requests changes when a finding at or above decisionMinSeverity is affected by the change,
+-- and approves only to lift such a request once a later commit no longer has one. formal_decision
+-- records the review action posted for a scan (REQUEST_CHANGES or APPROVE); NULL: none was posted.
+-- The next run reads the latest one of the pull request to decide whether a request is pending.
+--
+-- Nothing is backfilled. Identical for H2 and PostgreSQL. Idempotent: the statement can be re-applied.
+-- ---------------------------------------------------------------------------------------------
+ALTER TABLE security_scans ADD COLUMN IF NOT EXISTS formal_decision VARCHAR(16);

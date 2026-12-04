@@ -1,21 +1,23 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.codeexecution.PythonExecutionService;
 import org.remus.giteabot.agent.loop.AgentRunContext;
 import org.remus.giteabot.agent.session.AgentSessionService;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.config.AgentConfigProperties;
-import org.remus.giteabot.event.BotIdentity;
+import org.remus.giteabot.config.ReviewCommentProperties;
+import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.mcp.McpOrchestrationService;
-import org.remus.giteabot.config.ReviewCommentProperties;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewContext;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.review.structured.ReviewLinkStyle;
@@ -24,6 +26,7 @@ import org.remus.giteabot.review.structured.ReviewLookupToolExecutor;
 import org.remus.giteabot.review.structured.ReviewSnapshotService;
 import org.remus.giteabot.review.structured.ReviewSubmissionToolExecutor;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.util.TextSupport;
 
 import java.util.function.Consumer;
 
@@ -131,12 +134,13 @@ public class AgentReviewService {
                 case FINALIZED -> publish(owner, repo, prNumber, result,
                         enableFormalDecision, severityThresholds, learningSettings);
             };
-            if (result.guidance() != null && result.guidance().revokedReason().isPresent()) {
+            if (result.guidance() != null) {
                 // Suppressed right before publication: the run ends cancelled, like one revoked
                 // between rounds. The finalized review stays stored.
-                throw new GuidanceRevokedException("Agentic review " + result.reference()
-                        + " was not published: " + result.guidance().revokedReason().get(),
-                        result.guidance().revokedReason().get());
+                result.guidance().revokedReason().ifPresent(reason -> {
+                    throw new GuidanceRevokedException("Agentic review " + result.reference()
+                            + " was not published: " + reason, reason);
+                });
             }
             return reviewResult;
         } catch (WorkflowCancelledException e) {
@@ -274,7 +278,8 @@ public class AgentReviewService {
                     e.reason());
             postNotice(owner, repo, prNumber, "Clarification",
                     "This question was not answered because the repository guidance given to the "
-                            + "answer changed while it ran (" + abbreviate(e.reason(), 300) + "). "
+                            + "answer changed while it ran ("
+                                    + TextSupport.abbreviate(TextSupport.nullToEmpty(e.reason()), 300) + "). "
                             + "Ask again to get an answer based on the current lessons.");
             throw e;
         } catch (WorkflowCancelledException e) {
@@ -327,19 +332,12 @@ public class AgentReviewService {
                 ```
 
                 _Check the bot logs for the full stack trace._
-                """, stage, userMessage, abbreviate(reason, 1500));
+                """, stage, userMessage, TextSupport.abbreviate(TextSupport.nullToEmpty(reason), 1500));
         try {
             repositoryClient.postPullRequestComment(owner, repo, prNumber, body);
         } catch (RuntimeException postError) {
             log.warn("Failed to post error comment on PR #{} in {}/{}: {}",
                     prNumber, owner, repo, postError.getMessage());
         }
-    }
-
-    private static String abbreviate(String s, int max) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 }

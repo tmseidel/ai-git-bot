@@ -1,9 +1,8 @@
 package org.remus.giteabot.prworkflow.e2e.workspace;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.remus.giteabot.util.ProcessSupport;
-import org.remus.giteabot.util.WorkspacePaths;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -85,15 +84,6 @@ public class PrTestWorkspaceManager {
         Files.createDirectories(workspace);
         scaffold(workspace, framework);
         return workspace;
-    }
-
-    /**
-     * Resolves a caller-supplied relative path inside the given workspace,
-     * rejecting any value that would escape the workspace root (absolute
-     * paths, {@code ..} traversal, symlink trickery).
-     */
-    public Path resolveInsideWorkspace(Path workspace, String relativePath) {
-        return WorkspacePaths.resolveInsideWorkspace(workspace, relativePath);
     }
 
     /**

@@ -2,13 +2,15 @@ package org.remus.giteabot.admin;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderMetadata;
 import org.remus.giteabot.ai.AiProviderRegistry;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
+import org.remus.giteabot.util.TextSupport;
 import org.remus.giteabot.util.Throwables;
-import org.remus.giteabot.ai.ToolDescriptor;
 import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientResponseException;
@@ -171,7 +173,7 @@ public class AiConnectionTestService {
         try {
             ChatTurn turn = client.chatWithTools(List.of(), CONNECTION_PROMPT, List.of(),
                     SYSTEM_PROMPT, null, null);
-            String reply = abbreviate(turn.assistantText());
+            String reply = clip(turn.assistantText(), MAX_REPLY_CHARS);
             if (reply.isBlank()) {
                 // The provider answered, so the connection works, but the model
                 // produced no text - typically a reasoning model whose budget ran out.
@@ -299,7 +301,7 @@ public class AiConnectionTestService {
                 // Not JSON after all; show it as text.
             }
         }
-        return abbreviate(message, MAX_DETAIL_CHARS);
+        return clip(message, MAX_DETAIL_CHARS);
     }
 
     private static String firstString(JsonNode... candidates) {
@@ -311,25 +313,18 @@ public class AiConnectionTestService {
         return null;
     }
 
+    /** Stripped and cut to {@code maxChars}, "" for {@code null}: the shape every detail line takes. */
+    private static String clip(String text, int maxChars) {
+        return TextSupport.abbreviate(TextSupport.nullToEmpty(text).strip(), maxChars);
+    }
+
     private static Step skippedToolStep() {
         return Step.of(TOOL_CALLING, Status.SKIPPED, "aiTest.tools.skippedAfterFailure");
     }
 
     private static String safeMessage(Throwable error) {
         String message = error.getMessage();
-        return abbreviate(message == null || message.isBlank() ? error.getClass().getSimpleName() : message);
-    }
-
-    private static String abbreviate(String text) {
-        return abbreviate(text, MAX_REPLY_CHARS);
-    }
-
-    private static String abbreviate(String text, int maxChars) {
-        if (text == null) {
-            return "";
-        }
-        String trimmed = text.strip();
-        return trimmed.length() <= maxChars ? trimmed : trimmed.substring(0, maxChars) + "…";
+        return clip(message == null || message.isBlank() ? error.getClass().getSimpleName() : message, MAX_REPLY_CHARS);
     }
 
     /** A form value that prevents building a client at all. */

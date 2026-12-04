@@ -2,10 +2,10 @@ package org.remus.giteabot.prworkflow.unittest.tools;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.remus.giteabot.prworkflow.unittest.UnitTestCase;
 import org.remus.giteabot.prworkflow.unittest.UnitTestCaseRepository;
-import org.remus.giteabot.prworkflow.unittest.UnitTestFramework;
-import org.remus.giteabot.prworkflow.unittest.UnitTestSuite;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestCase;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestSuite;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

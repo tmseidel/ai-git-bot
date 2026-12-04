@@ -1,6 +1,7 @@
 package org.remus.giteabot.reviewquality;
 
 import lombok.RequiredArgsConstructor;
+import org.remus.giteabot.reviewquality.entity.ReviewQualitySettings;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

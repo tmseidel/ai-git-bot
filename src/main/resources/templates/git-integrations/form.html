@@ -61,8 +61,8 @@
                                     onchange="updateSshFields()">
                                 <option th:each="transportType : ${transportTypes}"
                                         th:value="${transportType}"
-                                        th:disabled="${transportType == T(org.remus.giteabot.repository.GitTransport).SSH && !sshEncryptionEnabled && integration.transport != T(org.remus.giteabot.repository.GitTransport).SSH}"
-                                        th:text="${transportType == T(org.remus.giteabot.repository.GitTransport).HTTP ? #messages.msg('gitTransport.http') : #messages.msg('gitTransport.ssh')}">
+                                        th:disabled="${transportType == T(org.remus.giteabot.repository.model.GitTransport).SSH && !sshEncryptionEnabled && integration.transport != T(org.remus.giteabot.repository.model.GitTransport).SSH}"
+                                        th:text="${transportType == T(org.remus.giteabot.repository.model.GitTransport).HTTP ? #messages.msg('gitTransport.http') : #messages.msg('gitTransport.ssh')}">
                                 </option>
                             </select>
                             <div class="form-text" th:text="#{help.git.transport}">
@@ -74,12 +74,12 @@
                             </div>
                         </div>
 
-                        <div class="col-12" th:if="${integration.providerType == T(org.remus.giteabot.repository.RepositoryType).GITEA}">
+                        <div class="col-12" th:if="${integration.providerType == T(org.remus.giteabot.repository.model.RepositoryType).GITEA}">
                             <div class="alert alert-info" th:text="#{help.git.sshAutomaticSetup}">
                                 Save the URL and API token first. Automatic setup uses the saved configuration.
                             </div>
                             <a class="btn btn-outline-primary mb-3"
-                               th:if="${integration.id != null && sshEncryptionEnabled && integration.token != null && !integration.token.isBlank() && integration.transport != T(org.remus.giteabot.repository.GitTransport).SSH}"
+                               th:if="${integration.id != null && sshEncryptionEnabled && integration.token != null && !integration.token.isBlank() && integration.transport != T(org.remus.giteabot.repository.model.GitTransport).SSH}"
                                th:href="@{/git-integrations/{id}/ssh/setup(id=${integration.id})}"
                                th:text="#{button.setupSshAutomatically}">Set up SSH automatically</a>
                             <div class="form-text mb-3" th:if="${integration.hasManagedSshKeyTracking()}"
@@ -168,7 +168,7 @@
                             <select class="form-select" id="postReviewAction" th:field="*{postReviewAction}">
                                 <option th:each="action : ${postReviewActions}"
                                         th:value="${action}"
-                                        th:text="${action == T(org.remus.giteabot.repository.PostReviewAction).NONE ? #messages.msg('postReviewAction.none') : (action == T(org.remus.giteabot.repository.PostReviewAction).APPROVE ? #messages.msg('postReviewAction.approve') : #messages.msg('postReviewAction.requestChanges'))}">
+                                        th:text="${action == T(org.remus.giteabot.repository.model.PostReviewAction).NONE ? #messages.msg('postReviewAction.none') : (action == T(org.remus.giteabot.repository.model.PostReviewAction).APPROVE ? #messages.msg('postReviewAction.approve') : #messages.msg('postReviewAction.requestChanges'))}">
                                 </option>
                             </select>
                             <div class="form-text" th:text="#{help.git.postReviewAction}">

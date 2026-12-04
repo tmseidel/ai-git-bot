@@ -1,12 +1,13 @@
 package org.remus.giteabot.workflowrun;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
-import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
-import org.remus.giteabot.ai.TriggerKind;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.repository.RepositoryPlatform;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
 
 import java.util.List;
 import java.util.Optional;

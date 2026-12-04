@@ -2,17 +2,21 @@ package org.remus.giteabot.prworkflow.e2e;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
-import org.remus.giteabot.prworkflow.PrWorkflowRunStatus;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.deployment.DeploymentStrategy;
 import org.remus.giteabot.prworkflow.deployment.DeploymentStrategyRegistry;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.PrTestCaseStatus;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.prworkflow.e2e.promotion.SuitePromotionService;
 import org.remus.giteabot.prworkflow.e2e.workspace.PrTestWorkspaceManager;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 

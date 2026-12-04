@@ -2,8 +2,9 @@ package org.remus.giteabot.systemsettings;
 
 import lombok.RequiredArgsConstructor;
 
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,8 +77,10 @@ public class SystemPromptService {
             throw new IllegalArgumentException("A system prompt with this name already exists");
         }
         if (systemPrompt.isDefaultEntry()) {
-            Optional<SystemPrompt> existingDefault = systemPromptRepository.findByDefaultEntryTrue();
-            if (existingDefault.isPresent() && !Objects.equals(existingDefault.get().getId(), systemPrompt.getId())) {
+            boolean otherDefault = systemPromptRepository.findByDefaultEntryTrue()
+                    .filter(existingDefault -> !Objects.equals(existingDefault.getId(), systemPrompt.getId()))
+                    .isPresent();
+            if (otherDefault) {
                 throw new IllegalArgumentException("Only one default system prompt is allowed");
             }
         }

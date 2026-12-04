@@ -2,8 +2,22 @@ package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.ToolCallAudit;
+import org.remus.giteabot.review.structured.model.AssessmentDraft;
+import org.remus.giteabot.review.structured.model.DraftSnapshot;
+import org.remus.giteabot.review.structured.model.FinalizedReview;
+import org.remus.giteabot.review.structured.model.FindingDraft;
+import org.remus.giteabot.review.structured.model.FindingHandle;
+import org.remus.giteabot.review.structured.model.LocationDraft;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewDraftHandle;
+import org.remus.giteabot.review.structured.model.ReviewInvocation;
+import org.remus.giteabot.review.structured.model.ReviewScope;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewSide;
+import org.remus.giteabot.review.structured.model.ReviewToolCall;
+import org.remus.giteabot.util.Digests;
 import org.remus.giteabot.util.UrlRedaction;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -468,7 +482,7 @@ public class ReviewSubmissionToolExecutor {
             out.append(']');
             return;
         }
-        out.append(node.toString());
+        out.append(node);
     }
 
     private static ToolResult success(String payload) {

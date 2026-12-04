@@ -2,22 +2,27 @@ package org.remus.giteabot.reviewquality;
 
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.config.ReviewQualityProperties;
-import org.remus.giteabot.reviewquality.ReviewQualityFacts.PrKey;
-import org.remus.giteabot.reviewquality.ReviewQualityFilterForm.Window;
 import org.remus.giteabot.reviewquality.ReviewQualityLoader.ActiveLesson;
 import org.remus.giteabot.reviewquality.ReviewQualityLoader.Scope;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.AccuracyView;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.AuthorsView;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.CostView;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.OverviewView;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.PrsView;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.RepositoriesView;
-import org.remus.giteabot.reviewquality.ReviewQualityViews.TopicsView;
+import org.remus.giteabot.reviewquality.entity.ReviewQualitySettings;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.PrKey;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFilterForm;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFilterForm.Window;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.AccuracyView;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.AuthorsView;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.CostView;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.OverviewView;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.PrsView;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.RepositoriesView;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews.TopicsView;
 import org.remus.giteabot.reviewui.ReviewUiViews.BotOption;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -26,8 +31,9 @@ import java.util.Locale;
 
 /**
  * The tabs of the Review quality page. Each tab reads the facts of its period (and the comparison
- * period) once through {@link ReviewQualityLoader} and aggregates them with
- * {@link ReviewQualityCalculator}; only the selected tab is computed.
+ * period) once through {@link ReviewQualityLoader}, indexes them in {@link ReviewQualityFigures} and
+ * aggregates them with that tab's calculator ({@link OverviewTab}, {@link CostTab}, ...); only the
+ * selected tab is computed.
  */
 @Service
 @RequiredArgsConstructor
@@ -55,34 +61,35 @@ public class ReviewQualityService {
 
     @Transactional(readOnly = true)
     public OverviewView overview(ReviewQualityFilterForm filter, Locale locale) {
-        return calculator(filter, locale, null).overview();
+        return new OverviewTab(figures(filter, locale, null)).view();
     }
 
     @Transactional(readOnly = true)
     public PrsView prs(ReviewQualityFilterForm filter, Locale locale) {
-        return calculator(filter, locale, null).prs(filter.pageIndex(), filter.effectiveSize(),
+        return new PullRequestsTab(figures(filter, locale, null)).view(filter.pageIndex(), filter.effectiveSize(),
                 ReviewQualityService::reviewsQuery);
     }
 
     @Transactional(readOnly = true)
     public RepositoriesView repositories(ReviewQualityFilterForm filter, Locale locale) {
-        return calculator(filter, locale, null).repositories(filter.pageIndex(), filter.effectiveSize(),
-                project -> "project=" + ReviewQualityCalculator.encode(project));
+        return new RepositoriesTab(figures(filter, locale, null)).view(filter.pageIndex(), filter.effectiveSize(),
+                project -> "project=" + encode(project));
     }
 
     @Transactional(readOnly = true)
     public AuthorsView authors(ReviewQualityFilterForm filter, Locale locale) {
         int minPrs = properties.effectiveAuthorMinPrs();
         if (!properties.isAuthorMetrics()) {
-            return new ReviewQualityCalculator(emptyInputs(filter), texts(locale), locale)
-                    .authors(false, minPrs, filter.pageIndex(), filter.effectiveSize());
+            return new AuthorsTab(new ReviewQualityFigures(emptyInputs(filter), texts(locale), locale))
+                    .view(false, minPrs, filter.pageIndex(), filter.effectiveSize());
         }
-        return calculator(filter, locale, null).authors(true, minPrs, filter.pageIndex(), filter.effectiveSize());
+        return new AuthorsTab(figures(filter, locale, null)).view(true, minPrs, filter.pageIndex(),
+                filter.effectiveSize());
     }
 
     @Transactional(readOnly = true)
     public TopicsView topics(ReviewQualityFilterForm filter, Locale locale) {
-        return calculator(filter, locale, null).topics(filter.effectiveDepth(), filter.pageIndex(),
+        return new TopicsTab(figures(filter, locale, null)).view(filter.effectiveDepth(), filter.pageIndex(),
                 filter.effectiveSize());
     }
 
@@ -91,16 +98,16 @@ public class ReviewQualityService {
         List<ActiveLesson> lessons = loader.activeLessons(Scope.of(filter));
         Instant floor = clock.instant().minus(MAX_LESSON_LOOKBACK_DAYS, ChronoUnit.DAYS);
         Instant earliest = lessons.stream().map(ActiveLesson::activatedAt)
-                .map(at -> at.minus(ReviewQualityCalculator.LESSON_WINDOW_DAYS, ChronoUnit.DAYS))
+                .map(at -> at.minus(AccuracyTab.LESSON_WINDOW_DAYS, ChronoUnit.DAYS))
                 .filter(at -> at.isAfter(floor)).min(Instant::compareTo).orElse(null);
-        return calculator(filter, locale, earliest).accuracy(lessons, filter.pageIndex(), filter.effectiveSize(),
-                category -> "category=" + ReviewQualityCalculator.encode(category) + "&uncited=true"
+        return new AccuracyTab(figures(filter, locale, earliest)).view(lessons, filter.pageIndex(),
+                filter.effectiveSize(), category -> "category=" + encode(category) + "&uncited=true"
                         + scopeQuery(filter));
     }
 
     @Transactional(readOnly = true)
     public CostView cost(ReviewQualityFilterForm filter, Locale locale) {
-        return calculator(filter, locale, null).cost();
+        return new CostTab(figures(filter, locale, null)).view();
     }
 
     public int minSample() {
@@ -114,7 +121,7 @@ public class ReviewQualityService {
 
     // ------------------------------------------------------------------ helpers
 
-    private ReviewQualityCalculator calculator(ReviewQualityFilterForm filter, Locale locale, Instant alsoSince) {
+    private ReviewQualityFigures figures(ReviewQualityFilterForm filter, Locale locale, Instant alsoSince) {
         Instant now = clock.instant();
         Window window = filter.window(now);
         Window comparison = filter.comparison(window);
@@ -122,16 +129,16 @@ public class ReviewQualityService {
         if (alsoSince != null && alsoSince.isBefore(since)) {
             since = alsoSince;
         }
-        ReviewQualityCalculator.Inputs inputs = new ReviewQualityCalculator.Inputs(
+        ReviewQualityFigures.Inputs inputs = new ReviewQualityFigures.Inputs(
                 loader.load(Scope.of(filter), since), window, comparison, filter.severities(), filter.monthly(),
                 properties.effectiveMinSample(), settingsService.current(), now);
-        return new ReviewQualityCalculator(inputs, texts(locale), locale);
+        return new ReviewQualityFigures(inputs, texts(locale), locale);
     }
 
-    private ReviewQualityCalculator.Inputs emptyInputs(ReviewQualityFilterForm filter) {
+    private ReviewQualityFigures.Inputs emptyInputs(ReviewQualityFilterForm filter) {
         Instant now = clock.instant();
         Window window = filter.window(now);
-        return new ReviewQualityCalculator.Inputs(new ReviewQualityFacts.Dataset(List.of(), java.util.Map.of(),
+        return new ReviewQualityFigures.Inputs(new ReviewQualityFacts.Dataset(List.of(), java.util.Map.of(),
                 List.of(), List.of(), java.util.Map.of(), List.of(), java.util.Map.of(),
                 loaderSince()), window, null, filter.severities(), filter.monthly(), properties.effectiveMinSample(),
                 settingsService.current(), now);
@@ -141,13 +148,13 @@ public class ReviewQualityService {
         return new ReviewQualityFacts.DataSince(null, null, null, null, null);
     }
 
-    private ReviewQualityCalculator.Texts texts(Locale locale) {
+    private ReviewQualityFigures.Texts texts(Locale locale) {
         return (key, args) -> messageSource.getMessage(key, args, key, locale);
     }
 
     /** The Reviews page filtered to one pull request. */
     static String reviewsQuery(PrKey key) {
-        return "project=" + ReviewQualityCalculator.encode(key.project()) + "&number=" + key.number()
+        return "project=" + encode(key.project()) + "&number=" + key.number()
                 + "&bot=" + key.botId();
     }
 
@@ -157,8 +164,12 @@ public class ReviewQualityService {
             query.append("&bot=").append(filter.getBot());
         }
         if (filter.getProject() != null && !filter.getProject().isBlank()) {
-            query.append("&project=").append(ReviewQualityCalculator.encode(filter.getProject().trim()));
+            query.append("&project=").append(encode(filter.getProject().trim()));
         }
         return query.toString();
+    }
+
+    static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 }

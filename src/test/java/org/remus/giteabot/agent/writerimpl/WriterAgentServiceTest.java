@@ -7,18 +7,18 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotService;
-import org.remus.giteabot.agent.session.AgentSession;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -34,9 +34,12 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -98,7 +101,7 @@ class WriterAgentServiceTest {
                     .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
             when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
                     .thenReturn(new ChatTurn(READY_ANSWER, List.of(), StopReason.OTHER, 0L, 0L));
-            when(repositoryClient.createIssue(eq(OWNER), eq(REPO), anyString(), anyString())).thenReturn(99L);
+            lenient().when(repositoryClient.createIssue(eq(OWNER), eq(REPO), anyString(), anyString())).thenReturn(99L);
         }
 
         @Test
@@ -177,6 +180,25 @@ class WriterAgentServiceTest {
 
             assertThat(prompt).doesNotContain("## Discussion").contains("## Originating issue");
             verify(repositoryClient).createIssue(eq(OWNER), eq(REPO), anyString(), anyString());
+        }
+
+        @Test
+        void anAiFailureIsReportedOnTheIssueAndFailsTheRun() {
+            when(repositoryClient.getIssueComments(OWNER, REPO, ISSUE)).thenReturn(List.of());
+            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
+            WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
+                    promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
+                    new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
+                    null, null, null, null, 200_000, null, whitelist(""));
+
+            assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
+                    .hasMessage("OpenRouter request failed (HTTP 429)");
+
+            verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE),
+                    contains("OpenRouter request failed (HTTP 429)"));
+            verify(sessionService).setStatus(any(), eq(AgentSession.AgentSessionStatus.FAILED));
+            verify(repositoryClient, never()).createIssue(any(), any(), any(), any());
         }
 
         /** Runs an assignment and returns the user message sent to the AI client. */
@@ -312,6 +334,21 @@ class WriterAgentServiceTest {
             verifyNoInteractions(aiClient);
         }
 
+        @Test
+        void anAiFailureIsReportedOnTheIssueAndFailsTheRun() {
+            when(repositoryClient.getAuthenticatedUser(any())).thenReturn(BOT);
+            stubFollowUpRun();
+            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
+
+            assertThatThrownBy(() -> runFollowUp(whitelist(""), 1, "alice", "We use Maven."))
+                    .hasMessage("OpenRouter request failed (HTTP 429)");
+
+            verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE),
+                    contains("OpenRouter request failed (HTTP 429)"));
+            verify(sessionService).setStatus(session, AgentSession.AgentSessionStatus.IN_PROGRESS);
+        }
+
         private void stubFollowUpRun() {
             when(sessionService.claimSessionForUpdate(OWNER, REPO, ISSUE, AgentSession.AgentSessionType.WRITER))
                     .thenReturn(Optional.of(session));
@@ -320,7 +357,7 @@ class WriterAgentServiceTest {
                     .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
             when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
                     .thenReturn(new ChatTurn(READY_ANSWER, List.of(), StopReason.OTHER, 0L, 0L));
-            when(repositoryClient.createIssue(eq(OWNER), eq(REPO), anyString(), anyString())).thenReturn(100L);
+            lenient().when(repositoryClient.createIssue(eq(OWNER), eq(REPO), anyString(), anyString())).thenReturn(100L);
         }
 
         /** Delivers a comment and returns the user message sent to the AI client, if any. */

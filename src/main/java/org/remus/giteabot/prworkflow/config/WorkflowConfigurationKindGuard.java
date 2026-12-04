@@ -1,5 +1,7 @@
 package org.remus.giteabot.prworkflow.config;
 
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**

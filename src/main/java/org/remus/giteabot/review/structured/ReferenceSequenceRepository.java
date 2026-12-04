@@ -1,6 +1,7 @@
 package org.remus.giteabot.review.structured;
 
 import jakarta.persistence.LockModeType;
+import org.remus.giteabot.review.structured.entity.ReferenceSequence;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;

@@ -1,6 +1,6 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 
 import java.util.List;
 

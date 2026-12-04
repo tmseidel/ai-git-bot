@@ -12,8 +12,8 @@ package org.remus.giteabot.prworkflow.e2e.runner;
  *
  * <p>Implementations are responsible for:</p>
  * <ul>
- *     <li>Producing zero or more {@link org.remus.giteabot.prworkflow.e2e.PrTestCase}
- *         rows on the provided {@link org.remus.giteabot.prworkflow.e2e.PrTestSuite}
+ *     <li>Producing zero or more {@link org.remus.giteabot.prworkflow.e2e.entity.PrTestCase}
+ *         rows on the provided {@link org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite}
  *         and persisting them.</li>
  *     <li>Executing the cases against the request's {@code previewUrl} and
  *         updating each case's {@code lastStatus} / {@code lastLog} /
@@ -32,7 +32,7 @@ public interface TestSuiteRunner {
      * The framework this runner handles. The workflow picks the first
      * registered runner whose {@code framework()} matches the request.
      */
-    org.remus.giteabot.prworkflow.e2e.E2eTestFramework framework();
+    org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework framework();
 
     TestSuiteOutcome run(TestSuiteRequest request);
 }

@@ -1,6 +1,5 @@
 package org.remus.giteabot.admin;
 
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
@@ -11,6 +10,7 @@ import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.remus.giteabot.database.H2Migrations.migrateTo;
 
 class GitIntegrationTokenLengthMigrationTest {
 
@@ -51,14 +51,5 @@ class GitIntegrationTokenLengthMigrationTest {
                 assertThrows(SQLException.class, update::executeUpdate);
             }
         }
-    }
-
-    private static void migrateTo(String url, String target) {
-        Flyway.configure()
-                .dataSource(url, "sa", "")
-                .locations("filesystem:src/main/resources/db/migration/h2")
-                .target(target)
-                .load()
-                .migrate();
     }
 }

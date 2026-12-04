@@ -5,9 +5,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AuditRun;
+import org.remus.giteabot.ai.RecordedToolCalls;
+import org.remus.giteabot.review.structured.entity.ReviewFinding;
+import org.remus.giteabot.review.structured.entity.ReviewRecord;
+import org.remus.giteabot.review.structured.entity.ReviewToolOperation;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewInvocation;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewSide;
+import org.remus.giteabot.review.structured.model.ReviewState;
+import org.remus.giteabot.review.structured.model.ReviewToolCall;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -80,11 +91,11 @@ class ReviewSubmissionToolExecutorTest {
         assertEquals(1, receipt.get("draftRevision").asInt());
         assertEquals(1, receipt.get("activeFindingCount").asInt());
 
-        ReviewFinding stored = review.getFindings().get(0);
+        ReviewFinding stored = review.getFindings().getFirst();
         assertEquals("src/SettingsController.java", stored.getLocations().get(0).getPath());
-        assertEquals(ReviewSide.HEAD, stored.getLocations().get(0).getSide());
-        assertEquals(42, stored.getLocations().get(0).getStartLine());
-        assertEquals(49, stored.getLocations().get(0).getEndLine());
+        assertEquals(ReviewSide.HEAD, stored.getLocations().getFirst().getSide());
+        assertEquals(42, stored.getLocations().getFirst().getStartLine());
+        assertEquals(49, stored.getLocations().getFirst().getEndLine());
     }
 
     @Test
@@ -139,7 +150,7 @@ class ReviewSubmissionToolExecutorTest {
         assertEquals("O1234-F1", json(result).get("reference").asString());
         assertEquals(2, json(result).get("revision").asInt());
         assertEquals(1, json(result).get("activeFindingCount").asInt());
-        assertEquals(ReviewSeverity.LOW, review.getFindings().get(0).getSeverity());
+        assertEquals(ReviewSeverity.LOW, review.getFindings().getFirst().getSeverity());
     }
 
     @Test
@@ -204,7 +215,7 @@ class ReviewSubmissionToolExecutorTest {
         assertTrue(removed.success());
         assertEquals("O1234-F1", json(removed).get("reference").asString());
         assertEquals(0, json(removed).get("activeFindingCount").asInt());
-        assertTrue(review.getFindings().get(0).isWithdrawn());
+        assertTrue(review.getFindings().getFirst().isWithdrawn());
     }
 
     @Test
@@ -507,28 +518,9 @@ class ReviewSubmissionToolExecutorTest {
 
     // ------------------------------------------------------------------ audit log
 
-    /** Collects the tool calls reported to an open, persisted audit run. */
-    private static List<AuditRun.ToolCallRecord> recordToolCalls() {
-        List<AuditRun.ToolCallRecord> records = new java.util.ArrayList<>();
-        AuditRun run = AiAuditContext.openRun("agentic-review", null);
-        run.attach(1L, new AuditRun.Sink() {
-            @Override
-            public void runFinished(AuditRun finished) {
-            }
-
-            @Override
-            public void toolCallFinished(AuditRun current, AuditRun.ToolCallRecord record) {
-                records.add(record);
-            }
-        });
-        run.beginAttempt();
-        run.setInteractionId(10L);
-        return records;
-    }
-
     @Test
     void callsAreRecordedAsToolCallsOfTheCurrentInteraction() {
-        List<AuditRun.ToolCallRecord> records = recordToolCalls();
+        List<AuditRun.ToolCallRecord> records = RecordedToolCalls.openRun("agentic-review");
         try {
             executor.execute(invocation(), call(ReviewSubmissionToolExecutor.UPSERT_FINDING,
                     findingArgs("op-1", "settings-auth")));
@@ -538,8 +530,8 @@ class ReviewSubmissionToolExecutorTest {
         }
 
         assertEquals(2, records.size());
-        assertEquals(ReviewSubmissionToolExecutor.UPSERT_FINDING, records.get(0).toolName());
-        assertEquals("built-in", records.get(0).source());
+        assertEquals(ReviewSubmissionToolExecutor.UPSERT_FINDING, records.getFirst().toolName());
+        assertEquals("built-in", records.getFirst().source());
         assertTrue(records.get(0).success());
         assertTrue(records.get(0).arguments().contains("settings-auth"));
         assertFalse(records.get(1).success());
@@ -549,7 +541,7 @@ class ReviewSubmissionToolExecutorTest {
     @Test
     void callsOfARejectedBatchAreRecordedAsFailed() {
         completeDraft();
-        List<AuditRun.ToolCallRecord> records = recordToolCalls();
+        List<AuditRun.ToolCallRecord> records = RecordedToolCalls.openRun("agentic-review");
         try {
             executor.executeBatch(invocation(), List.of(
                     call(ReviewSubmissionToolExecutor.UPSERT_FINDING, findingArgs("op-9", "late")),

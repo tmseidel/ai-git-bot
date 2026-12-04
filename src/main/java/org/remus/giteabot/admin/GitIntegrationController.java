@@ -2,9 +2,11 @@ package org.remus.giteabot.admin;
 
 import jakarta.persistence.OptimisticLockException;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.repository.GitTransport;
-import org.remus.giteabot.repository.PostReviewAction;
-import org.remus.giteabot.repository.RepositoryType;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.admin.model.GitConnectionTestResult;
+import org.remus.giteabot.repository.model.GitTransport;
+import org.remus.giteabot.repository.model.PostReviewAction;
+import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.springframework.http.MediaType;
 import org.springframework.dao.OptimisticLockingFailureException;

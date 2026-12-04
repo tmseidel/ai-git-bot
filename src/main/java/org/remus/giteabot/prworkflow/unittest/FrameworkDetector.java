@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.unittest;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;

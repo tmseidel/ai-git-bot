@@ -1,5 +1,7 @@
 package org.remus.giteabot.audit;
 
+import org.remus.giteabot.audit.entity.PrAuditEvent;
+import org.remus.giteabot.audit.model.AuditEventType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,11 +16,6 @@ import java.util.List;
 public interface PrAuditEventRepository extends JpaRepository<PrAuditEvent, Long> {
 
     List<PrAuditEvent> findByRunIdOrderByIdAsc(Long runId);
-
-    List<PrAuditEvent> findByBotIdAndRepoOwnerAndRepoNameAndPrNumberOrderByIdAsc(
-            Long botId, String repoOwner, String repoName, Long prNumber);
-
-    List<PrAuditEvent> findByBotIdOrderByIdAsc(Long botId);
 
     /** Returns the most recent event for a run (for previous-hash lookup). */
     PrAuditEvent findTopByRunIdOrderByIdDesc(Long runId);

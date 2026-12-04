@@ -1,38 +1,40 @@
 package org.remus.giteabot.reviewquality;
 
 import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
-import org.remus.giteabot.admin.GitIntegration;
-import org.remus.giteabot.ai.TokenPrices;
-import org.remus.giteabot.aiusage.AiInteraction;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.ai.model.TokenPrices;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
+import org.remus.giteabot.aiusage.entity.AiInteraction;
+import org.remus.giteabot.database.PreparedStatementCounter;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.learning.feedback.FeedbackScope;
 import org.remus.giteabot.learning.feedback.FeedbackService;
-import org.remus.giteabot.learning.feedback.FeedbackSource;
-import org.remus.giteabot.learning.feedback.FeedbackTarget;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
-import org.remus.giteabot.review.structured.AssessmentDraft;
-import org.remus.giteabot.review.structured.FindingDraft;
-import org.remus.giteabot.review.structured.LocationDraft;
-import org.remus.giteabot.review.structured.ReviewConclusion;
-import org.remus.giteabot.review.structured.ReviewDraftHandle;
-import org.remus.giteabot.review.structured.ReviewDraftRequest;
-import org.remus.giteabot.review.structured.ReviewFinding;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.review.structured.ReviewRecordRepository;
-import org.remus.giteabot.review.structured.ReviewSeverity;
-import org.remus.giteabot.review.structured.ReviewSide;
-import org.remus.giteabot.review.structured.ReviewState;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
-import org.remus.giteabot.workflowrun.RunStatus;
-import org.remus.giteabot.workflowrun.WorkflowRun;
+import org.remus.giteabot.review.structured.entity.ReviewFinding;
+import org.remus.giteabot.review.structured.model.AssessmentDraft;
+import org.remus.giteabot.review.structured.model.FindingDraft;
+import org.remus.giteabot.review.structured.model.LocationDraft;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewDraftHandle;
+import org.remus.giteabot.review.structured.model.ReviewDraftRequest;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewSide;
+import org.remus.giteabot.review.structured.model.ReviewState;
+import org.remus.giteabot.reviewquality.entity.ReviewQualitySettings;
+import org.remus.giteabot.reviewquality.model.ReviewQualityFilterForm;
+import org.remus.giteabot.reviewquality.model.ReviewQualityViews;
 import org.remus.giteabot.workflowrun.WorkflowRunRepository;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -52,9 +54,11 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.event.WebhookPayloads.pullRequestPayload;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -98,9 +102,11 @@ class ReviewQualityIntegrationTest {
 
     private Bot bot;
     private String repo;
+    private PreparedStatementCounter statements;
 
     @BeforeEach
     void setUp() {
+        statements = new PreparedStatementCounter(entityManagerFactory);
         GitIntegration integration = new GitIntegration();
         integration.setId(INTEGRATION);
         bot = new Bot();
@@ -204,6 +210,9 @@ class ReviewQualityIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(content().string(containsString("reviewQualityCharts")));
         }
+        mockMvc.perform(get("/review-quality").param("project", project).with(user("admin")))
+                .andExpect(content().string(matchesPattern("(?s).*is recorded for reviews since </span><time datetime=\"[^\"]+Z\" "
+                        + "data-format=\"date\">\\d{4}-\\d{2}-\\d{2}</time><span>\\.</span>.*")));
         mockMvc.perform(get("/review-quality/repositories").param("project", project).with(user("admin")))
                 .andExpect(content().string(containsString(project)));
         mockMvc.perform(get("/review-quality/accuracy").param("project", project).with(user("admin")))
@@ -219,6 +228,17 @@ class ReviewQualityIntegrationTest {
                         .with(user("admin")))
                 .andExpect(content().string(not(containsString("Covered by the filter."))));
         assertThat(reviewId).isPositive();
+    }
+
+    @Test
+    void aPageFarPastTheLastShowsAnEmptyPageInsteadOfAnError() throws Exception {
+        review(8, "alex", finding("a", ReviewSeverity.MEDIUM, "security", "Missing check", "src/main/java/A.java", 1));
+        String project = OWNER + "/" + repo;
+        for (String tab : List.of("", "/prs", "/repositories", "/authors", "/topics", "/accuracy", "/cost")) {
+            mockMvc.perform(get("/review-quality" + tab).param("project", project)
+                            .param("page", String.valueOf(Integer.MAX_VALUE)).param("size", "100").with(user("admin")))
+                    .andExpect(status().isOk());
+        }
     }
 
     @Test
@@ -248,16 +268,16 @@ class ReviewQualityIntegrationTest {
     void eachTabTakesAFixedNumberOfQueriesWhateverTheNumberOfReviews() {
         review(20, "alex", finding("a", ReviewSeverity.BLOCKER, "security", "Missing check", "src/A.java", 1));
         ReviewQualityFilterForm filter = filter();
-        long overview = statements(() -> qualityService.overview(filter, Locale.ENGLISH));
-        long prs = statements(() -> qualityService.prs(filter, Locale.ENGLISH));
-        long cost = statements(() -> qualityService.cost(filter, Locale.ENGLISH));
+        long overview = statements.count(() -> qualityService.overview(filter, Locale.ENGLISH));
+        long prs = statements.count(() -> qualityService.prs(filter, Locale.ENGLISH));
+        long cost = statements.count(() -> qualityService.cost(filter, Locale.ENGLISH));
         for (long pr = 21; pr < 26; pr++) {
             review(pr, "kim", finding("a", ReviewSeverity.MEDIUM, "testing", "No test", "src/T.java", 1));
             review(pr, "kim", finding("b", ReviewSeverity.LOW, "style", "Naming", "src/T.java", 9));
         }
-        assertThat(statements(() -> qualityService.overview(filter, Locale.ENGLISH))).isEqualTo(overview);
-        assertThat(statements(() -> qualityService.prs(filter, Locale.ENGLISH))).isEqualTo(prs);
-        assertThat(statements(() -> qualityService.cost(filter, Locale.ENGLISH))).isEqualTo(cost);
+        assertThat(statements.count(() -> qualityService.overview(filter, Locale.ENGLISH))).isEqualTo(overview);
+        assertThat(statements.count(() -> qualityService.prs(filter, Locale.ENGLISH))).isEqualTo(prs);
+        assertThat(statements.count(() -> qualityService.cost(filter, Locale.ENGLISH))).isEqualTo(cost);
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -331,35 +351,14 @@ class ReviewQualityIntegrationTest {
     }
 
     private WebhookPayload payload(long pr, boolean merged) {
-        WebhookPayload payload = new WebhookPayload();
-        WebhookPayload.Repository repository = new WebhookPayload.Repository();
-        repository.setName(repo);
-        WebhookPayload.Owner owner = new WebhookPayload.Owner();
-        owner.setLogin(OWNER);
-        repository.setOwner(owner);
-        payload.setRepository(repository);
-        WebhookPayload.PullRequest pullRequest = new WebhookPayload.PullRequest();
-        pullRequest.setNumber(pr);
-        pullRequest.setMerged(merged);
-        payload.setPullRequest(pullRequest);
+        WebhookPayload payload = pullRequestPayload(OWNER, repo, pr);
+        payload.getPullRequest().setMerged(merged);
         return payload;
     }
 
     private FeedbackSource comment(long pr) {
         return new FeedbackSource(INTEGRATION, BOT, OWNER, repo, "repo-1", FeedbackSource.SubjectKind.PR, pr,
                 "PR_COMMENT", "c" + COMMENTS.getAndIncrement());
-    }
-
-    private long statements(Runnable read) {
-        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        statistics.clear();
-        try {
-            read.run();
-            return statistics.getPrepareStatementCount();
-        } finally {
-            statistics.setStatisticsEnabled(false);
-        }
     }
 
     private static ReviewQualityViews.Kpi kpi(List<ReviewQualityViews.Kpi> kpis, String label) {

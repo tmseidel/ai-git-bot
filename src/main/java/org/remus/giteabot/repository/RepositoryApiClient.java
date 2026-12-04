@@ -1,6 +1,7 @@
 package org.remus.giteabot.repository;
 
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
 import org.remus.giteabot.repository.model.PullRequestHead;
@@ -9,6 +10,8 @@ import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.Review;
 import org.remus.giteabot.repository.model.ReviewComment;
+import org.remus.giteabot.repository.model.WorkflowDispatchRequest;
+import org.remus.giteabot.repository.model.WorkflowRunStatus;
 
 import java.util.List;
 import java.util.Map;
@@ -17,16 +20,16 @@ import java.util.Optional;
 /**
  * Provider-agnostic interface for the REST API of a repository provider (pull requests,
  * reviews, comments, branches, files). Implementations exist for Gitea
- * ({@link org.remus.giteabot.gitea.GiteaApiClient}), GitHub
- * ({@link org.remus.giteabot.github.GitHubApiClient}), GitLab
- * ({@link org.remus.giteabot.gitlab.GitLabApiClient}), Bitbucket Cloud
- * ({@link org.remus.giteabot.bitbucket.BitbucketApiClient}) and Azure DevOps
- * ({@link org.remus.giteabot.azuredevops.AzureDevopsApiClient}).
+ * ({@link org.remus.giteabot.repository.gitea.GiteaApiClient}), GitHub
+ * ({@link org.remus.giteabot.repository.github.GitHubApiClient}), GitLab
+ * ({@link org.remus.giteabot.repository.gitlab.GitLabApiClient}), Bitbucket Cloud
+ * ({@link org.remus.giteabot.repository.bitbucket.BitbucketApiClient}) and Azure DevOps
+ * ({@link org.remus.giteabot.repository.azuredevops.AzureDevopsApiClient}).
  * <p>
  * A client only talks to the API; it holds no Git credentials. Everything else about reaching
  * an integration — URLs, Git remotes, transport and credentials, provider naming conventions —
  * belongs to its {@link RepositoryPlatform}, whose {@linkplain RepositoryPlatform#getClient()
- * client} this is. Both are built per {@link org.remus.giteabot.admin.GitIntegration} by
+ * client} this is. Both are built per {@link org.remus.giteabot.admin.entity.GitIntegration} by
  * {@link org.remus.giteabot.admin.RepositoryPlatformFactory}.
  */
 public interface RepositoryApiClient {
@@ -93,11 +96,22 @@ public interface RepositoryApiClient {
 
     /** Returns the positive integral ID from a comment response, or {@code null} if unavailable. */
     static CommentId.NumericCommentId commentId(Map<?, ?> response) {
-        Object id = response == null ? null : response.get("id");
-        if ((id instanceof Integer || id instanceof Long) && ((Number) id).longValue() > 0) {
-            return CommentId.NumericCommentId.of(((Number) id).longValue());
-        }
-        return null;
+        Long id = positiveIntegral(response == null ? null : response.get("id"));
+        return id == null ? null : CommentId.NumericCommentId.of(id);
+    }
+
+    /**
+     * Returns {@code value} as a positive number when a JSON response decoded it as an
+     * {@link Integer} or {@link Long}; {@code null} for anything else (absent, fractional,
+     * textual, zero or negative).
+     */
+    static Long positiveIntegral(Object value) {
+        long number = switch (value) {
+            case Integer i -> i;
+            case Long l -> l;
+            case null, default -> 0L;
+        };
+        return number > 0 ? number : null;
     }
 
     /**

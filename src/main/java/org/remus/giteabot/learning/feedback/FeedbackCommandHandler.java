@@ -2,16 +2,19 @@ package org.remus.giteabot.learning.feedback;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
-import org.remus.giteabot.event.BotIdentity;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettings;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettingsResolver;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.repository.DeliveryFailures;
-import org.remus.giteabot.repository.PullRequestCommentKind;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;

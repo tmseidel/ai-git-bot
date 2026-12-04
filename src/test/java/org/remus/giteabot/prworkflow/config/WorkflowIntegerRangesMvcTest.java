@@ -9,12 +9,14 @@ import org.remus.giteabot.admin.AdminUserRepository;
 import org.remus.giteabot.admin.SecurityConfig;
 import org.remus.giteabot.issueworkflow.IssueWorkflowRegistry;
 import org.remus.giteabot.prworkflow.PrWorkflow;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.PrWorkflowRegistry;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
-import org.remus.giteabot.prworkflow.WorkflowResult;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
@@ -43,7 +45,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.remus.giteabot.prworkflow.WorkflowParamField.ParamType.INTEGER;
+import static org.remus.giteabot.prworkflow.model.WorkflowParamField.ParamType.INTEGER;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -66,6 +68,8 @@ class WorkflowIntegerRangesMvcTest {
     @MockitoBean private WorkflowConfigurationRepository configurationRepository;
     @MockitoBean private WorkflowSelectionRepository selectionRepository;
     @MockitoBean private AdminUserRepository adminUserRepository;
+    @MockitoBean private DeploymentTargetService deploymentTargetService;
+    @MockitoBean private DeploymentTargetRepository deploymentTargetRepository;
 
     private WorkflowSelection existing;
 

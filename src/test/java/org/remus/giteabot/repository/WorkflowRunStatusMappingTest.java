@@ -1,9 +1,10 @@
 package org.remus.giteabot.repository;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.bitbucket.BitbucketApiClient;
-import org.remus.giteabot.github.GitHubApiClient;
-import org.remus.giteabot.gitlab.GitLabApiClient;
+import org.remus.giteabot.repository.bitbucket.BitbucketApiClient;
+import org.remus.giteabot.repository.github.GitHubApiClient;
+import org.remus.giteabot.repository.gitlab.GitLabApiClient;
+import org.remus.giteabot.repository.model.WorkflowRunStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

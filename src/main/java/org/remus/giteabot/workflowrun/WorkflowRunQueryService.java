@@ -3,12 +3,20 @@ package org.remus.giteabot.workflowrun;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
-import org.remus.giteabot.aiusage.AiToolCall;
 import org.remus.giteabot.aiusage.AiToolCallRepository;
-import org.remus.giteabot.aiusage.AiUsageRawPayload;
-import org.remus.giteabot.aiusage.InteractionRow;
-import org.remus.giteabot.aiusage.ToolTotals;
+import org.remus.giteabot.aiusage.entity.AiToolCall;
+import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
+import org.remus.giteabot.aiusage.model.InteractionRow;
+import org.remus.giteabot.aiusage.model.ToolTotals;
 import org.remus.giteabot.config.AiUsageProperties;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.model.AttemptView;
+import org.remus.giteabot.workflowrun.model.FilterOptions;
+import org.remus.giteabot.workflowrun.model.InteractionDetails;
+import org.remus.giteabot.workflowrun.model.RunExport;
+import org.remus.giteabot.workflowrun.model.RunStatus;
+import org.remus.giteabot.workflowrun.model.RunView;
+import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -81,6 +89,12 @@ public class WorkflowRunQueryService {
         List<WorkflowRun> runs = runRepository.findBy(WorkflowRunSpecifications.matching(WorkflowRunFilter.none()),
                 query -> query.sortBy(NEWEST_FIRST).limit(count).all());
         return views(runs, Map.of());
+    }
+
+    /** How many runs succeeded (the dashboard's GitHub star notice). */
+    @Transactional(readOnly = true)
+    public long countSucceededRuns() {
+        return runRepository.countByState(RunStatus.SUCCEEDED);
     }
 
     /** The runs with their attempts (in round and attempt order) and the totals summed from them. */

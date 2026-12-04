@@ -1,24 +1,26 @@
 package org.remus.giteabot.mcp;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
+import io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizationException;
 import io.modelcontextprotocol.spec.McpClientTransport;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.ProtocolVersions;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.EncryptionService;
-import org.remus.giteabot.agent.validation.ToolResult;
-import org.remus.giteabot.util.Throwables;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.ApplicationVersion;
 import org.remus.giteabot.secret.KeyResolveException;
 import org.remus.giteabot.secret.SecretTemplate;
-import org.remus.giteabot.systemsettings.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.util.JsonMappers;
+import org.remus.giteabot.util.Throwables;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -34,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 @Slf4j
 @Service
@@ -63,12 +66,15 @@ public class McpOrchestrationService {
 
     private static final String CLIENT_NAME = "ai-git-bot";
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMappers.lenient();
     private final Map<CacheKey, McpToolCatalog> toolCache = new ConcurrentHashMap<>();
     private final McpServerDiscovery serverDiscovery;
     private final EncryptionService encryptionService;
     /** Reported to MCP servers as {@code clientInfo.version}. */
     private final ApplicationVersion applicationVersion;
+    private final McpOAuthTokenProvider oauthTokenProvider;
+    /** Timeout of MCP requests and of the initialize handshake; not final so a test can shorten it. */
+    Duration requestTimeout = REQUEST_TIMEOUT;
 
     /** The MCP configuration JSON is stored encrypted - decrypt before parsing. */
     private String decryptedJson(McpConfiguration configuration) {
@@ -105,11 +111,19 @@ public class McpOrchestrationService {
         if (server == null) {
             return new ToolResult(false, -1, "", "MCP server '" + toolDefinition.serverName() + "' is not configured");
         }
+        return withTokenRetry(retryOnRejection ->
+                callTool(server, toolDefinition, args, qualifiedToolName, retryOnRejection));
+    }
+
+    private ToolResult callTool(McpServerDefinition server, McpToolDefinition toolDefinition, List<String> args,
+                                String qualifiedToolName, boolean retryOnRejection) {
         Exception lastException = null;
         String diagnostic = null;
         for (McpConnectionAttempt attempt : connectionAttempts(server)) {
-            try (McpSyncClient client = createClient(server, attempt)) {
+            AttemptProgress progress = new AttemptProgress();
+            try (McpSyncClient client = createClient(server, attempt, progress)) {
                 client.initialize();
+                progress.initialized = true;
                 Map<String, Object> arguments = parseArguments(args);
                 McpSchema.CallToolResult result = client.callTool(
                         new McpSchema.CallToolRequest(toolDefinition.name(), arguments));
@@ -117,6 +131,13 @@ public class McpOrchestrationService {
                 String output = formatToolResult(result);
                 return new ToolResult(!isError, isError ? 1 : 0, truncateOutput(output), isError ? output : "");
             } catch (Exception e) {
+                McpOAuthException oauthFailure = Throwables.findCause(e, McpOAuthException.class);
+                if (oauthFailure != null) {
+                    log.warn("MCP tool '{}' failed on server '{}': {}", qualifiedToolName, server.name(),
+                            oauthFailure.getMessage());
+                    return new ToolResult(false, -1, "", "MCP tool failed: " + oauthFailure.getMessage());
+                }
+                rethrowIfTokenRejected(server, e, retryOnRejection, progress);
                 lastException = e;
                 if (diagnostic == null && isBadRequestTransportFailure(e)) {
                     diagnostic = diagnoseInitializeFailure(server, attempt);
@@ -151,11 +172,17 @@ public class McpOrchestrationService {
     }
 
     private List<McpToolDefinition> fetchServerTools(McpServerDefinition server) {
+        return withTokenRetry(retryOnRejection -> fetchServerTools(server, retryOnRejection));
+    }
+
+    private List<McpToolDefinition> fetchServerTools(McpServerDefinition server, boolean retryOnRejection) {
         List<String> failures = new ArrayList<>();
         String diagnostic = null;
         for (McpConnectionAttempt attempt : connectionAttempts(server)) {
-            try (McpSyncClient client = createClient(server, attempt)) {
+            AttemptProgress progress = new AttemptProgress();
+            try (McpSyncClient client = createClient(server, attempt, progress)) {
                 client.initialize();
+                progress.initialized = true;
                 McpSchema.ListToolsResult result = client.listTools();
                 if (result == null || result.tools() == null) {
                     return List.of();
@@ -166,6 +193,12 @@ public class McpOrchestrationService {
                         .map(tool -> toDefinition(serverName, tool))
                         .toList();
             } catch (Exception e) {
+                McpOAuthException oauthFailure = Throwables.findCause(e, McpOAuthException.class);
+                if (oauthFailure != null) {
+                    log.warn("MCP server discovery failed for '{}': {}", server.name(), oauthFailure.getMessage());
+                    return List.of();
+                }
+                rethrowIfTokenRejected(server, e, retryOnRejection, progress);
                 String failure = attempt.describe() + " -> " + e.getClass().getSimpleName() + ": " + e.getMessage();
                 if (diagnostic == null && isBadRequestTransportFailure(e)) {
                     diagnostic = diagnoseInitializeFailure(server, attempt);
@@ -198,17 +231,19 @@ public class McpOrchestrationService {
                 "mcp:" + serverName + ":" + tool.name());
     }
 
-    private McpSyncClient createClient(McpServerDefinition server, McpConnectionAttempt attempt) {
-        McpClientTransport transport = createTransport(server, attempt);
+    private McpSyncClient createClient(McpServerDefinition server, McpConnectionAttempt attempt,
+                                       AttemptProgress progress) {
+        McpClientTransport transport = createTransport(server, attempt, progress);
         return McpClient.sync(transport)
-                .requestTimeout(REQUEST_TIMEOUT)
+                .requestTimeout(requestTimeout)
                 .loggingConsumer(notification -> log.debug(notification.data()))
-                .initializationTimeout(REQUEST_TIMEOUT)
+                .initializationTimeout(requestTimeout)
                 .clientInfo(new McpSchema.Implementation(CLIENT_NAME, applicationVersion.get()))
                 .build();
     }
 
-    private McpClientTransport createTransport(McpServerDefinition server, McpConnectionAttempt attempt) {
+    private McpClientTransport createTransport(McpServerDefinition server, McpConnectionAttempt attempt,
+                                               AttemptProgress progress) {
         HttpClient.Builder clientBuilder = HttpClient.newBuilder()
                 .connectTimeout(REQUEST_TIMEOUT);
         if (attempt.httpVersion() != null) {
@@ -221,15 +256,68 @@ public class McpOrchestrationService {
             return HttpClientSseClientTransport.builder(endpoint.baseUri())
                     .sseEndpoint(endpoint.endpoint())
                     .clientBuilder(clientBuilder)
-                    .httpRequestCustomizer((request, method, uri, body, context) -> applyHeaders(request, server))
+                    .httpRequestCustomizer((request, method, uri, body, context) ->
+                            applyHeaders(request, server, progress))
                     .build();
         }
         return HttpClientStreamableHttpTransport.builder(endpoint.baseUri())
                 .endpoint(endpoint.endpoint())
                 .clientBuilder(clientBuilder)
                 .supportedProtocolVersions(attempt.protocolVersions())
-                .httpRequestCustomizer((request, method, uri, body, context) -> applyHeaders(request, server))
+                .httpRequestCustomizer((request, method, uri, body, context) ->
+                        applyHeaders(request, server, progress))
                 .build();
+    }
+
+    /**
+     * Runs one pass over the connection attempts. If an OAuth server rejects the cached token, the pass
+     * throws {@link TokenRejectedException} after dropping it, and a second pass - which must not retry
+     * again - runs with a fresh token.
+     */
+    private <T> T withTokenRetry(Function<Boolean, T> pass) {
+        try {
+            return pass.apply(true);
+        } catch (TokenRejectedException e) {
+            return pass.apply(false);
+        }
+    }
+
+    /**
+     * @throws TokenRejectedException if the server rejected the OAuth token, which was dropped, and the pass
+     *                                should run again
+     */
+    private void rethrowIfTokenRejected(McpServerDefinition server, Exception e, boolean retryOnRejection,
+                                        AttemptProgress progress) {
+        if (retryOnRejection && invalidateRejectedToken(server, e, progress)) {
+            throw new TokenRejectedException();
+        }
+    }
+
+    /**
+     * When an OAuth-authenticated server rejects the request, drops the token the attempt used (unless another
+     * thread has replaced it already) so the next pass requests a new one. The streamable-HTTP transport
+     * reports a 401/403 as a dedicated exception. The SSE transport of the MCP SDK (1.1.2) reports it as a
+     * generic error without the status code, so for an SSE server a failure of the {@code initialize}
+     * handshake counts as a possible rejection. A later failure does not: the tool call may have run
+     * already, and a retry would run it again.
+     *
+     * @return whether the token was dropped and the pass should run again
+     */
+    boolean invalidateRejectedToken(McpServerDefinition server, Exception e, AttemptProgress progress) {
+        // set only when an OAuth token was put on a request, which excludes a server without oauth and one
+        // that configures its own Authorization header
+        String usedToken = progress.oauthToken;
+        if (usedToken == null) {
+            return false;
+        }
+        boolean rejected = Throwables.hasCause(e, McpHttpClientTransportAuthorizationException.class::isInstance)
+                || (resolveTransportEndpoint(server).sse() && !progress.initialized);
+        if (!rejected) {
+            return false;
+        }
+        log.info("MCP server '{}' rejected the OAuth access token; requesting a new one", server.name());
+        oauthTokenProvider.invalidate(server.oauth(), usedToken);
+        return true;
     }
 
     private boolean isBadRequestTransportFailure(Exception e) {
@@ -262,7 +350,8 @@ public class McpOrchestrationService {
                     .header("Accept", "application/json, text/event-stream")
                     .header("MCP-Protocol-Version", protocolVersion)
                     .POST(HttpRequest.BodyPublishers.ofString(body));
-            applyHeaders(request, server);
+            // a probe: whether it carries a rejected token is of no interest, so its progress is discarded
+            applyHeaders(request, server, new AttemptProgress());
             HttpResponse<String> response = clientBuilder.build().send(request.build(), HttpResponse.BodyHandlers.ofString());
             String wwwAuthenticate = response.headers().firstValue("www-authenticate").orElse("");
             String responseBody = response.body() == null ? "" : response.body().strip();
@@ -385,18 +474,31 @@ public class McpOrchestrationService {
         return normalized;
     }
 
-    void applyHeaders(java.net.http.HttpRequest.Builder request, McpServerDefinition server) {
+    /** Records the OAuth token the request carries in {@code progress}, so a rejection drops exactly that token. */
+    void applyHeaders(HttpRequest.Builder request, McpServerDefinition server,
+                              AttemptProgress progress) {
         if (server.headers() != null) {
             server.headers().forEach((name, value) -> setHeader(request, name, expose(value)));
         }
         if (!hasConfiguredHeader(server, "user-agent")) {
             request.header("User-Agent", "ai-git-bot/1.4.0-SNAPSHOT");
         }
-        String authorizationToken = expose(server.authorizationToken());
-        if (authorizationToken != null && !authorizationToken.isBlank()
-                && !hasConfiguredHeader(server, "authorization")) {
-            setHeader(request, "Authorization", formatAuthorizationHeader(authorizationToken));
+        String authorization = hasConfiguredHeader(server, "authorization") ? null : authorizationValue(server, progress);
+        if (authorization != null) {
+            setHeader(request, "Authorization", authorization);
         }
+    }
+
+    /** The OAuth access token, else the static authorization token, formatted as a header value; null if none. */
+    private String authorizationValue(McpServerDefinition server, AttemptProgress progress) {
+        if (server.oauth() != null) {
+            String token = oauthTokenProvider.accessToken(server.oauth());
+            progress.oauthToken = token;
+            return "Bearer " + token;
+        }
+        String authorizationToken = expose(server.authorizationToken());
+        return authorizationToken == null || authorizationToken.isBlank()
+                ? null : formatAuthorizationHeader(authorizationToken);
     }
 
     /**
@@ -512,6 +614,21 @@ public class McpOrchestrationService {
         static CacheKey from(McpConfiguration configuration) {
             return new CacheKey(configuration.getId(), configuration.getUpdatedAt(),
                     Objects.hashCode(configuration.getJsonContent()));
+        }
+    }
+
+    /** What one connection attempt did, as far as a token rejection is concerned. */
+    static final class AttemptProgress {
+        /** The OAuth access token the attempt's requests carried; null until the first one was built. */
+        volatile String oauthToken;
+        /** Whether the {@code initialize} handshake has completed. */
+        volatile boolean initialized;
+    }
+
+    /** Control flow of {@link #withTokenRetry}: carries no stack trace. */
+    private static final class TokenRejectedException extends RuntimeException {
+        TokenRejectedException() {
+            super(null, null, false, false);
         }
     }
 

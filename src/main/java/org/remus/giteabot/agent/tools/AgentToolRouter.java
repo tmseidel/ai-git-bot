@@ -7,15 +7,18 @@ import org.remus.giteabot.agent.codeexecution.PythonExecutionService;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.agent.shared.McpTools;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolCallContext;
+import org.remus.giteabot.agent.tools.model.ToolKind;
+import org.remus.giteabot.agent.tools.model.ToolRole;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.ToolCallAudit;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
+import org.remus.giteabot.mcp.McpToolDefinition;
 import org.remus.giteabot.prworkflow.agentreview.DiffSummary;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.systemsettings.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.remus.giteabot.util.UrlRedaction;
 import tools.jackson.databind.JsonNode;
 
@@ -119,17 +122,15 @@ public class AgentToolRouter {
 
     /** Where the audit log says {@code tool} comes from: its MCP server, or built-in. */
     private String toolSource(String tool) {
-        var mcpTool = mcpToolCatalog.find(tool);
-        if (mcpTool.isPresent()) {
-            return mcpTool.get().serverName();
-        }
-        // A prefix check only: asking the MCP service would touch it for calls that are refused.
-        return McpTools.looksLikeMcpTool(tool) ? "mcp" : ToolCallAudit.BUILT_IN;
+        return mcpToolCatalog.find(tool)
+                .map(McpToolDefinition::serverName)
+                // A prefix check only: asking the MCP service would touch it for calls that are refused.
+                .orElseGet(() -> McpTools.looksLikeMcpTool(tool) ? "mcp" : ToolCallAudit.BUILT_IN);
     }
 
     /** The tool's own name; for an MCP tool without the server qualifier. */
     private String auditedToolName(String tool) {
-        return mcpToolCatalog.find(tool).map(definition -> definition.name()).orElse(tool);
+        return mcpToolCatalog.find(tool).map(McpToolDefinition::name).orElse(tool);
     }
 
     private static String argumentsJson(ToolCallContext context) {
@@ -305,11 +306,11 @@ public class AgentToolRouter {
      * read-only surface ({@link ToolCatalog#reviewToolNames}), so advertising it the mutating coding
      * surface it would refuse only makes the model ask for what it cannot have.
      */
-    private static ToolCatalog.Role role(Mode mode) {
+    private static ToolRole role(Mode mode) {
         return switch (mode) {
-            case CODING -> ToolCatalog.Role.CODING;
-            case WRITER -> ToolCatalog.Role.WRITER;
-            case REVIEW -> ToolCatalog.Role.REVIEW;
+            case CODING -> ToolRole.CODING;
+            case WRITER -> ToolRole.WRITER;
+            case REVIEW -> ToolRole.REVIEW;
         };
     }
 

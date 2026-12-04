@@ -46,3 +46,6 @@ data/
 
 #e2e test output
 tests/e2e/node_modules/
+
+# Generated cheat-sheet PDF (build with doc/cheatsheet/build-pdf.sh)
+doc/cheatsheet/*.pdf

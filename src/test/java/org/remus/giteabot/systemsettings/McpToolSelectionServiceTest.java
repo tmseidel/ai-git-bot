@@ -8,6 +8,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolDefinition;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpSelectedTool;
+import org.remus.giteabot.systemsettings.model.McpToolSelectionRow;
 
 import java.util.List;
 import java.util.Map;

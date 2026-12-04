@@ -1,5 +1,7 @@
 package org.remus.giteabot.ai;
 
+import org.remus.giteabot.ai.model.AiProviderType;
+import org.remus.giteabot.ai.model.ModelFlavor;
 import org.springframework.stereotype.Service;
 
 import java.util.EnumMap;

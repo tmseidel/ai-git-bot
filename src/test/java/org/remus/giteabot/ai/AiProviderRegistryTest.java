@@ -1,11 +1,11 @@
 package org.remus.giteabot.ai;
 
-import lombok.NonNull;
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.ai.google.GoogleAiProviderMetadata;
+import org.remus.giteabot.ai.model.AiProviderType;
+import org.remus.giteabot.ai.model.ModelFlavor;
 import org.remus.giteabot.ai.ollama.OllamaProviderMetadata;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.client.RestClient;
 
 import java.util.List;
 
@@ -15,20 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AiProviderRegistryTest {
 
-    private static ObjectProvider<RestClient.Builder> builderProvider() {
-        return new ObjectProvider<>() {
-            @Override
-            public @NonNull RestClient.Builder getObject() {
-                return RestClient.builder();
-            }
-        };
-    }
-
     @Test
     void providerTypesFollowEnumOrderRegardlessOfRegistrationOrder() {
         AiProviderRegistry registry = new AiProviderRegistry(List.of(
-                new OllamaProviderMetadata(builderProvider()),
-                new GoogleAiProviderMetadata(builderProvider())
+                new OllamaProviderMetadata(TestRestClientBuilders.fresh()),
+                new GoogleAiProviderMetadata(TestRestClientBuilders.fresh())
         ));
 
         assertEquals(List.of(AiProviderType.GOOGLE, AiProviderType.OLLAMA), registry.getProviderTypes());
@@ -39,8 +30,8 @@ class AiProviderRegistryTest {
     @Test
     void googleMetadataExposesApiKeyRequirement() {
         AiProviderRegistry registry = new AiProviderRegistry(List.of(
-                new GoogleAiProviderMetadata(builderProvider()),
-                new OllamaProviderMetadata(builderProvider())
+                new GoogleAiProviderMetadata(TestRestClientBuilders.fresh()),
+                new OllamaProviderMetadata(TestRestClientBuilders.fresh())
         ));
 
         assertTrue(registry.getApiKeyRequirements().get(AiProviderType.GOOGLE));
@@ -54,7 +45,7 @@ class AiProviderRegistryTest {
     @Test
     void registryExposesProviderFlavors_forOpenAi() {
         AiProviderRegistry registry = new AiProviderRegistry(List.of(
-                new org.remus.giteabot.ai.openai.OpenAiProviderMetadata(builderProvider(),
+                new org.remus.giteabot.ai.openai.OpenAiProviderMetadata(TestRestClientBuilders.fresh(),
                         new org.remus.giteabot.config.OpenAiProperties())
         ));
 

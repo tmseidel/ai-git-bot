@@ -1,16 +1,18 @@
 package org.remus.giteabot.prworkflow.i18n;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.prworkflow.PrWorkflow;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
 import org.remus.giteabot.prworkflow.WorkflowParamName;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
-import org.remus.giteabot.prworkflow.WorkflowResult;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.util.GlobSet;
+import org.remus.giteabot.util.Globs;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -144,10 +146,11 @@ public class I18nCoverageWorkflow implements PrWorkflow {
                 ? Map.of()
                 : selectionService.resolveParams(bot.getWorkflowConfiguration().getId(), KEY);
 
-        List<String> includePatterns = I18nPathGuard.parsePatterns(
-                strParam(params, I18nCoverageParam.INCLUDED_FILE_PATTERNS, DEFAULT_INCLUDED_FILE_PATTERNS));
+        GlobSet includeGlobs = GlobSet.ofValid(Globs.splitList(
+                strParam(params, I18nCoverageParam.INCLUDED_FILE_PATTERNS, DEFAULT_INCLUDED_FILE_PATTERNS)),
+                problem -> log.warn("i18n-coverage: ignoring included file pattern. {}", problem));
         String baselineLocale = strParam(params, I18nCoverageParam.BASELINE_LOCALE, DEFAULT_BASELINE_LOCALE);
-        int maxToolRounds = clamp(intParam(params, I18nCoverageParam.MAX_TOOL_ROUNDS, DEFAULT_MAX_TOOL_ROUNDS),
+        int maxToolRounds = Math.clamp(I18nCoverageParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS),
                 1, ABSOLUTE_MAX_TOOL_ROUNDS);
         SuiteLifecycleMode lifecycle = resolveLifecycle(params);
         String guidance = context.hint(PrWorkflowContext.HINT_I18N_COVERAGE_GUIDANCE);
@@ -155,7 +158,7 @@ public class I18nCoverageWorkflow implements PrWorkflow {
         context.requireActive("before running i18n-coverage workflow");
 
         I18nCoverageService.Request request = new I18nCoverageService.Request(
-                context, includePatterns, baselineLocale, maxToolRounds, lifecycle, guidance);
+                context, includeGlobs, baselineLocale, maxToolRounds, lifecycle, guidance);
         I18nCoverageService.Result result = serviceFactory.create(bot).run(request);
 
         return switch (result.status()) {
@@ -186,24 +189,5 @@ public class I18nCoverageWorkflow implements PrWorkflow {
     private String strParam(Map<String, Object> params, WorkflowParamName name, String fallback) {
         Object raw = params.get(name.key());
         return (raw instanceof String s && !s.isBlank()) ? s : fallback;
-    }
-
-    private int intParam(Map<String, Object> params, WorkflowParamName name, int fallback) {
-        Object raw = params.get(name.key());
-        if (raw instanceof Number n) {
-            return n.intValue();
-        }
-        if (raw == null) {
-            return fallback;
-        }
-        try {
-            return Integer.parseInt(raw.toString().trim());
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
-    }
-
-    private int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
     }
 }

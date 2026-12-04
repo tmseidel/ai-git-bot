@@ -1,6 +1,6 @@
 package org.remus.giteabot.agent.shared;
 
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 
 /**
  * Centralised description of {@link ToolResult} failures so that error messages

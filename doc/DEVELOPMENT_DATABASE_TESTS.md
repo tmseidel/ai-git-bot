@@ -8,7 +8,7 @@ It checks Flyway validation and migration replay, validates all current JPA
 entities with Hibernate (`validate`, never schema generation), and proves a real
 JPA commit/reload/rollback. No application context, SSH setup or provider calls run.
 
-JPA validation derives naming defaults from the pinned Spring Boot 4.0.5
+JPA validation derives naming defaults from Spring Boot's
 `HibernateProperties`: `PhysicalNamingStrategySnakeCaseImpl` (the same physical
 strategy previously set explicitly) and `SpringImplicitNamingStrategy`. The
 fixture intentionally auto-detects and asserts the dialect of each actual engine:
@@ -18,7 +18,7 @@ not apply the base H2 dialect to PostgreSQL or load application profiles, extern
 `spring.jpa.*` overrides or customizers. This is a fresh-schema mapping and
 transaction contract, not a full production application-startup check.
 
-## Local checks (Linux, Java 21+, Maven 3.9+)
+## Local checks (Linux, Java 25+, Maven 3.9+)
 
 ```bash
 mvn --batch-mode '-Dtest=org.remus.giteabot.database.*ContractTest' clean verify

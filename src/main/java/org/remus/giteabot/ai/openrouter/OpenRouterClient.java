@@ -1,10 +1,10 @@
 package org.remus.giteabot.ai.openrouter;
 
 import org.remus.giteabot.ai.AbstractAiClient;
-import org.remus.giteabot.ai.AiMessage;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -115,7 +115,7 @@ public final class OpenRouterClient extends AbstractAiClient {
 
     private RestClientException completionError(OpenRouterResponse.Error error) {
         if (error != null && error.httpStatus() >= 400 && error.httpStatus() < 600) {
-            return sanitizeError(httpError(HttpStatusCode.valueOf(error.httpStatus()), error.message()));
+            return sanitizeError(httpError(HttpStatusCode.valueOf(error.httpStatus()), error.message(), HttpHeaders.EMPTY));
         }
         return new RestClientException("OpenRouter returned a completion error");
     }
@@ -133,16 +133,30 @@ public final class OpenRouterClient extends AbstractAiClient {
             } else if (isProviderUnavailableError(error)) {
                 category = "provider overloaded";
             }
-            return httpError(http.getStatusCode(), category);
+            return httpError(http.getStatusCode(), category, retryAfterOnly(http.getResponseHeaders()));
         }
         return new RestClientException("OpenRouter request failed");
     }
 
-    private RestClientResponseException httpError(HttpStatusCode status, String description) {
+    private RestClientResponseException httpError(HttpStatusCode status, String description, HttpHeaders headers) {
         byte[] body = description == null ? new byte[0] : description.getBytes(StandardCharsets.UTF_8);
         String message = "OpenRouter request failed (HTTP " + status.value() + ")";
         return status.is4xxClientError()
-                ? HttpClientErrorException.create(message, status, "", HttpHeaders.EMPTY, body, StandardCharsets.UTF_8)
-                : HttpServerErrorException.create(message, status, "", HttpHeaders.EMPTY, body, StandardCharsets.UTF_8);
+                ? HttpClientErrorException.create(message, status, "", headers, body, StandardCharsets.UTF_8)
+                : HttpServerErrorException.create(message, status, "", headers, body, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * The one response header a sanitized error keeps: {@code Retry-After} tells
+     * {@link org.remus.giteabot.ai.RetryAiClient} when to try again and carries no account data.
+     */
+    private static HttpHeaders retryAfterOnly(HttpHeaders headers) {
+        String retryAfter = headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER);
+        if (retryAfter == null) {
+            return HttpHeaders.EMPTY;
+        }
+        HttpHeaders kept = new HttpHeaders();
+        kept.set(HttpHeaders.RETRY_AFTER, retryAfter);
+        return kept;
     }
 }

@@ -1,15 +1,16 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrWorkflow;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
-import org.remus.giteabot.prworkflow.WorkflowResult;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -129,7 +130,7 @@ public class AgentReviewWorkflow implements PrWorkflow {
         }
 
         Map<String, Object> params = resolveParams(bot);
-        int maxToolRounds = intParam(params, AgentReviewParam.MAX_TOOL_ROUNDS, DEFAULT_MAX_TOOL_ROUNDS);
+        int maxToolRounds = AgentReviewParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS);
         boolean enableProgressComments = boolParam(params, AgentReviewParam.ENABLE_PROGRESS_COMMENTS, false);
         boolean enableFormalDecision = boolParam(params, AgentReviewParam.ENABLE_FORMAL_REVIEW_DECISION, false);
         AgentReviewService.SeverityThresholds thresholds = new AgentReviewService.SeverityThresholds(
@@ -163,7 +164,7 @@ public class AgentReviewWorkflow implements PrWorkflow {
         context.requireActive("before running agentic clarification");
 
         Map<String, Object> params = resolveParams(bot);
-        int maxToolRounds = intParam(params, AgentReviewParam.MAX_TOOL_ROUNDS, DEFAULT_MAX_TOOL_ROUNDS);
+        int maxToolRounds = AgentReviewParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS);
 
         AgentReviewService.ReviewResult answered = serviceFactory.create(bot)
                 .answerClarification(context.payload(), userQuestion, maxToolRounds,
@@ -183,14 +184,6 @@ public class AgentReviewWorkflow implements PrWorkflow {
     private Map<String, Object> resolveParams(Bot bot) {
         if (bot.getWorkflowConfiguration() == null) return Map.of();
         return selectionService.resolveParams(bot.getWorkflowConfiguration().getId(), KEY);
-    }
-
-    private int intParam(Map<String, Object> params, AgentReviewParam name, int fallback) {
-        Object raw = params.get(name.key());
-        if (raw instanceof Number n) return n.intValue();
-        if (raw == null) return fallback;
-        try { return Integer.parseInt(raw.toString().trim()); }
-        catch (NumberFormatException e) { return fallback; }
     }
 
     private Integer integerParam(Map<String, Object> params, AgentReviewParam name) {

@@ -1,23 +1,21 @@
 package org.remus.giteabot.prworkflow.e2e;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.PrWorkflow;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
-import org.remus.giteabot.prworkflow.WorkflowResult;
-import org.remus.giteabot.prworkflow.config.DeploymentTarget;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.deployment.DeploymentOrchestrator;
-import org.remus.giteabot.prworkflow.deployment.DeploymentResult;
-import org.remus.giteabot.prworkflow.deployment.DeploymentStatus;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.prworkflow.e2e.promotion.SuitePromotionService;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcome;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcomeStatus;
@@ -25,6 +23,12 @@ import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRequest;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRunner;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRunnerRegistry;
 import org.remus.giteabot.prworkflow.e2e.workspace.PrTestWorkspaceManager;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -197,8 +201,8 @@ public class E2ETestWorkflow implements PrWorkflow {
                 ? Map.of()
                 : selectionService.resolveParams(bot.getWorkflowConfiguration().getId(), KEY);
         E2eTestFramework framework = resolveFramework(params);
-        int maxRetries = clamp(intParam(params, E2eTestParam.MAX_RETRIES, DEFAULT_MAX_RETRIES), 0, 5);
-        int maxTestCases = clamp(intParam(params, E2eTestParam.MAX_TEST_CASES, DEFAULT_MAX_TEST_CASES),
+        int maxRetries = Math.clamp(E2eTestParam.MAX_RETRIES.readInt(params, DEFAULT_MAX_RETRIES), 0, 5);
+        int maxTestCases = Math.clamp(E2eTestParam.MAX_TEST_CASES.readInt(params, DEFAULT_MAX_TEST_CASES),
                 1, ABSOLUTE_MAX_TEST_CASES);
         SuiteLifecycleMode lifecycleMode = resolveLifecycle(params);
 
@@ -335,8 +339,8 @@ public class E2ETestWorkflow implements PrWorkflow {
         // pass-rate threshold is met. PROMOTE_ON_MERGE waits for the parent
         // PR to merge (handled by E2eTestPrCloseHandler), which also honours
         // the same threshold.
-        int promotionThreshold = clamp(
-                intParam(params, E2eTestParam.PROMOTION_THRESHOLD_PERCENT, DEFAULT_PROMOTION_THRESHOLD_PERCENT),
+        int promotionThreshold = Math.clamp(
+                E2eTestParam.PROMOTION_THRESHOLD_PERCENT.readInt(params, DEFAULT_PROMOTION_THRESHOLD_PERCENT),
                 0, 100);
         SuitePromotionService.Outcome promotion = null;
         if (meetsPromotionThreshold(outcome, promotionThreshold)
@@ -502,36 +506,6 @@ public class E2ETestWorkflow implements PrWorkflow {
                     KEY, raw);
             return SuiteLifecycleMode.EPHEMERAL;
         }
-    }
-
-    /**
-     * Compile-time-safe overload of {@link #intParam(Map, String, int)} that
-     * accepts a {@link org.remus.giteabot.prworkflow.WorkflowParamName} enum
-     * value so callers cannot mistype the key.
-     */
-    private int intParam(Map<String, Object> params,
-                         org.remus.giteabot.prworkflow.WorkflowParamName name,
-                         int fallback) {
-        return intParam(params, name.key(), fallback);
-    }
-
-    private int intParam(Map<String, Object> params, String key, int fallback) {
-        Object raw = params.get(key);
-        if (raw == null) {
-            return fallback;
-        }
-        if (raw instanceof Number n) {
-            return n.intValue();
-        }
-        try {
-            return Integer.parseInt(raw.toString().trim());
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
-    }
-
-    private int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
     }
 
     private String headSha(WebhookPayload payload) {

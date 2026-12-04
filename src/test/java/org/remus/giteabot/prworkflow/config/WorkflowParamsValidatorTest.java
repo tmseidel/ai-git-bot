@@ -4,9 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
 import org.remus.giteabot.prworkflow.WorkflowParamName;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
 
 import java.util.List;
 import java.util.Map;
@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.remus.giteabot.prworkflow.WorkflowParamField.ParamType.INTEGER;
-import static org.remus.giteabot.prworkflow.WorkflowParamField.ParamType.STRING;
+import static org.remus.giteabot.prworkflow.model.WorkflowParamField.ParamType.INTEGER;
+import static org.remus.giteabot.prworkflow.model.WorkflowParamField.ParamType.STRING;
 
 class WorkflowParamsValidatorTest {
 

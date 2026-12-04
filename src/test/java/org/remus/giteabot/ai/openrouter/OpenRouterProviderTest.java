@@ -1,14 +1,14 @@
 package org.remus.giteabot.ai.openrouter;
 
-import org.remus.giteabot.ai.AiProviderType;
+import org.remus.giteabot.ai.model.AiProviderType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.admin.AiClientFactory;
-import org.remus.giteabot.admin.AiIntegration;
 import org.remus.giteabot.admin.AiIntegrationService;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.agent.issueimpl.AiResponseParser;
 import org.remus.giteabot.agent.loop.AgentBudget;
 import org.remus.giteabot.agent.loop.AgentLoop;
@@ -17,23 +17,23 @@ import org.remus.giteabot.agent.loop.AgentStrategy;
 import org.remus.giteabot.agent.loop.LoopOutcome;
 import org.remus.giteabot.agent.loop.StepDecision;
 import org.remus.giteabot.agent.loop.ToolingMode;
-import org.remus.giteabot.agent.session.AgentSession;
 import org.remus.giteabot.agent.session.AgentSessionRepository;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
+import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AbstractAiClient;
 import org.remus.giteabot.ai.AiAuditRecorder;
-import org.remus.giteabot.ai.AiMessage;
 import org.remus.giteabot.ai.AiProviderRegistry;
-import org.remus.giteabot.ai.ChatTurn;
 import org.remus.giteabot.ai.ProviderRetryNotifier;
 import org.remus.giteabot.ai.RetryAiClient;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.ai.openai.OpenAiClient;
 import org.remus.giteabot.ai.openai.OpenAiFlavor;
-import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.AiRetryProperties;
@@ -41,6 +41,7 @@ import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.ApplicationName;
 import org.remus.giteabot.prworkflow.agentreview.ReviewAgentStrategy;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -59,6 +60,7 @@ import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
@@ -468,10 +470,39 @@ class OpenRouterProviderTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {429, 503})
+    void sanitizedProviderErrorsKeepOnlyTheRetryAfterHeader(int status) {
+        RestClient.Builder http = RestClient.builder();
+        try (var context = providerContext(http)) {
+            var server = MockRestServiceServer.bindTo(http).build();
+            HttpHeaders headers = new HttpHeaders();
+            headers.set(HttpHeaders.RETRY_AFTER, "5");
+            headers.set("X-Account", "private-account-id");
+            server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions"))
+                    .andRespond(withStatus(HttpStatusCode.valueOf(status)).headers(headers)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"error\":{\"code\":429,\"message\":\"private-reasoning-and-key\"}}"));
+            AiIntegration integration = new AiIntegration();
+            integration.setModel("author/test-model");
+            var provider = context.getBean(OpenRouterProviderMetadata.class);
+            var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
+
+            assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+                    .isInstanceOfSatisfying(RestClientResponseException.class, response -> {
+                        assertThat(response.getResponseBodyAsString()).doesNotContain("private-reasoning-and-key");
+                        assertThat(response.getResponseHeaders().toSingleValueMap())
+                                .containsExactly(Map.entry(HttpHeaders.RETRY_AFTER, "5"));
+                    });
+            server.verify();
+        }
+    }
+
     private AnnotationConfigApplicationContext providerContext(RestClient.Builder http) {
         var context = new AnnotationConfigApplicationContext();
         context.registerBean(RestClient.Builder.class, () -> http);
         context.registerBean(HttpClientSettings.class, HttpClientSettings::defaults);
+        context.registerBean(ClientHttpRequestFactoryBuilder.class, () -> ClientHttpRequestFactoryBuilder.detect());
         context.registerBean(ApplicationName.class, OpenRouterProviderTest::applicationName);
         context.register(AiProviderRegistry.class);
         context.scan("org.remus.giteabot.ai.openrouter");

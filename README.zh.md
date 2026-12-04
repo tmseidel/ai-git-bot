@@ -11,6 +11,7 @@
 > **面向 Git 仓库的自托管 AI 工作流自动化平台。**
 
 - 🔍 审查拉取请求
+- 🛡️ 针对已知漏洞（CVE）检查每次拉取请求变更
 - 🧪 生成测试
 - ✏️ 改进 issue
 - 🧭 分类并分派新 issue
@@ -243,6 +244,7 @@ Bot 直接在线程中回答，并保持对话上下文。
 | **[全栈 QA](doc/PR_WORKFLOWS_E2E.md)** | PR 打开 | 在预览环境中执行的 Playwright 套件 |
 | **[README 同步](doc/PR_WORKFLOWS_README_SYNC.md)** | PR 打开或命令触发 | 文档随代码变更同步更新 |
 | **[i18n 覆盖](doc/PR_WORKFLOWS_I18N_COVERAGE.md)** | PR 打开或命令触发 | 在各语言文件间起草缺失的翻译 |
+| **[CVE 影响](doc/PR_WORKFLOWS_CVE_IMPACT.md)** | PR 打开或更新，或 `@bot cve-impact` | CI 扫描 PR 的 head 提交（Trivy、Grype、osv-scanner）；AI 判断变更使哪些漏洞可达或得到缓解；可选的请求更改；安全仪表板 |
 | **[PR 重新审查](doc/PR_WORKFLOWS_REVIEW.md)** | 强制推送或审查请求 | 更新的分析 |
 | **[工作流自动化](doc/PR_WORKFLOWS.md)** | Git 事件 | 工程杂务自动化 |
 | **[Prometheus 指标](doc/DEPLOYMENT.md#metrics-prometheus)** | 内置 `/actuator/prometheus` 端点 | 审查、发现、AI 用量、错误和工具调用的运营指标 |
@@ -319,6 +321,21 @@ AI-Git-Bot 帮助团队自动化代码周围的工作。
 - 内联评论
 - 建议改进
 - 后续讨论
+
+---
+
+### 🛡️ CVE 影响
+
+了解拉取请求是否使你的软件受到已知漏洞（CVE）的影响，或修复了某个漏洞。
+
+拉取请求每次变更时，Bot 会：
+
+1. 让你的 CI 扫描 head 提交（Trivy、Grype、osv-scanner 等）并导入报告
+2. 让 AI 将变更的代码与发现进行比对
+3. 发布一条评论，列出受影响和已缓解的发现及证据
+4. 可选地请求更改，并在修复后撤销该请求
+
+**安全**页面按分支显示数字随时间的变化。
 
 ---
 

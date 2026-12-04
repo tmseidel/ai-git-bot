@@ -1,7 +1,7 @@
 package org.remus.giteabot.prworkflow.e2e.runner;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 
 import java.util.List;
 

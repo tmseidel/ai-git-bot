@@ -7,10 +7,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.ai.AiAuditRecorder;
-import org.remus.giteabot.ai.AiProviderType;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.ai.model.AiProviderType;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.HttpClientErrorException;
@@ -62,7 +62,7 @@ class OpenAiClientTest {
         OpenAiClient client = new OpenAiClient(restClient, "gpt-6.1-sol", 1024, true, OpenAiFlavor.STANDARD, null);
         AiAuditRecorder recorder = mock(AiAuditRecorder.class);
         client.setAuditRecorder(recorder);
-        org.remus.giteabot.ai.ToolDescriptor tool = new org.remus.giteabot.ai.ToolDescriptor(
+        org.remus.giteabot.ai.model.ToolDescriptor tool = new org.remus.giteabot.ai.model.ToolDescriptor(
                 "search", "Search the codebase.", AgentJackson.mapper().createObjectNode());
 
         ChatTurn turn = client.chatWithTools(List.of(), "review this PR", List.of(tool),
@@ -270,8 +270,8 @@ class OpenAiClientTest {
         when(responseSpec.body(OpenAiResponse.class)).thenReturn(okResponse);
 
         OpenAiClient client = new OpenAiClient(restClient, "gpt-6-luna", 1024, true, OpenAiFlavor.NO_REASONING, Collections.emptyMap());
-        org.remus.giteabot.ai.ToolDescriptor tool =
-                new org.remus.giteabot.ai.ToolDescriptor("search", "Search the codebase.",
+        org.remus.giteabot.ai.model.ToolDescriptor tool =
+                new org.remus.giteabot.ai.model.ToolDescriptor("search", "Search the codebase.",
                         new tools.jackson.databind.ObjectMapper().createObjectNode());
 
         ChatTurn turn = client.chatWithTools(java.util.List.of(), "review this PR",
@@ -365,7 +365,7 @@ class OpenAiClientTest {
 
     @Test
     void modelFlavorsExposeStandardFirst_withProviderType() {
-        java.util.List<org.remus.giteabot.ai.ModelFlavor> flavors =
+        java.util.List<org.remus.giteabot.ai.model.ModelFlavor> flavors =
                 OpenAiFlavor.modelFlavors(org.remus.giteabot.ai.openai.OpenAiProviderMetadata.PROVIDER_TYPE);
         assertEquals(2, flavors.size());
         assertEquals("standard", flavors.get(0).id());

@@ -5,6 +5,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
@@ -46,24 +48,10 @@ class WorkspaceServiceTest {
     }
     @Test
     void prepareWorkspace_fallsBackToPrHeadRef_whenBranchCloneFails() throws Exception {
-        // Create a local bare repo with a main branch and a refs/pull/42/head ref
-        Path remoteDir = tempDir.resolve("remote");
-        Files.createDirectories(remoteDir);
-        runGit(remoteDir, "init", "--bare");
-
-        Path localRepo = tempDir.resolve("local");
-        Files.createDirectories(localRepo);
-        runGit(localRepo, "init");
-        runGit(localRepo, "config", "user.email", "test@test.com");
-        runGit(localRepo, "config", "user.name", "Test");
-        runGit(localRepo, "branch", "-M", "main");
-        runGit(localRepo, "remote", "add", "origin", remoteDir.toAbsolutePath().toString());
-        Files.writeString(localRepo.resolve("README.md"), "pr content");
-        runGit(localRepo, "add", "README.md");
-        runGit(localRepo, "commit", "-m", "pr commit");
-        runGit(localRepo, "push", "-u", "origin", "main");
+        // Create a bare repo with a main branch and a refs/pull/42/head ref
+        Path remoteDir = createBareRepository("pr", "pr content");
         // Push the same commit as a simulated PR head ref
-        runGit(localRepo, "push", "origin", "main:refs/pull/42/head");
+        pushMainAs("pr", "refs/pull/42/head");
 
         // Now clone with a branch that does NOT exist in the remote, but prNumber=42
         // The --branch clone will fail, triggering the PR ref fallback
@@ -75,7 +63,7 @@ class WorkspaceServiceTest {
         assertThat(result.workspace().path()).isNotNull();
 
         // Verify the fallback created a real local branch, not detached HEAD
-        assertThat(runGitCapture(result.workspace().path(), "rev-parse", "--abbrev-ref", "HEAD"))
+        assertThat(TestGit.output(result.workspace().path(), "rev-parse", "--abbrev-ref", "HEAD"))
                 .isEqualTo("nonexistent-branch");
 
         String content = Files.readString(result.workspace().path().resolve("README.md"));
@@ -91,22 +79,8 @@ class WorkspaceServiceTest {
     void prepareWorkspace_fetchesTheProvidersPullRequestHeadRef() throws Exception {
         // GitLab publishes the head commit under refs/merge-requests/<n>/head, so the
         // fallback must ask the client for the ref instead of hardcoding refs/pull/.
-        Path remoteDir = tempDir.resolve("remote-gitlab");
-        Files.createDirectories(remoteDir);
-        runGit(remoteDir, "init", "--bare");
-
-        Path localRepo = tempDir.resolve("local-gitlab");
-        Files.createDirectories(localRepo);
-        runGit(localRepo, "init");
-        runGit(localRepo, "config", "user.email", "test@test.com");
-        runGit(localRepo, "config", "user.name", "Test");
-        runGit(localRepo, "branch", "-M", "main");
-        runGit(localRepo, "remote", "add", "origin", remoteDir.toAbsolutePath().toString());
-        Files.writeString(localRepo.resolve("README.md"), "merge request content");
-        runGit(localRepo, "add", "README.md");
-        runGit(localRepo, "commit", "-m", "mr commit");
-        runGit(localRepo, "push", "-u", "origin", "main");
-        runGit(localRepo, "push", "origin", "main:refs/merge-requests/77/head");
+        Path remoteDir = createBareRepository("gitlab", "merge request content");
+        pushMainAs("gitlab", "refs/merge-requests/77/head");
 
         RepositoryApiClient client = repositoryClient(remoteDir.toAbsolutePath().toString());
         when(client.getPullRequestHeadRef(77L)).thenReturn("refs/merge-requests/77/head");
@@ -130,22 +104,8 @@ class WorkspaceServiceTest {
         Path workspaceBaseDir = tempDir.resolve("sandbox-workspaces");
         workspaceService = new WorkspaceService(workspaceBaseDir.toString(), CLONE_TIMEOUT_SECONDS);
 
-        Path remoteDir = tempDir.resolve("remote");
-        Files.createDirectories(remoteDir);
-        runGit(remoteDir, "init", "--bare");
-
-        Path localRepo = tempDir.resolve("local");
-        Files.createDirectories(localRepo);
-        runGit(localRepo, "init");
-        runGit(localRepo, "config", "user.email", "test@test.com");
-        runGit(localRepo, "config", "user.name", "Test");
-        runGit(localRepo, "branch", "-M", "main");
-        runGit(localRepo, "remote", "add", "origin", remoteDir.toAbsolutePath().toString());
-        Files.writeString(localRepo.resolve("README.md"), "pr content");
-        runGit(localRepo, "add", "README.md");
-        runGit(localRepo, "commit", "-m", "pr commit");
-        runGit(localRepo, "push", "-u", "origin", "main");
-        runGit(localRepo, "push", "origin", "main:refs/pull/42/head");
+        Path remoteDir = createBareRepository("pr", "pr content");
+        pushMainAs("pr", "refs/pull/42/head");
 
         WorkspaceResult result = workspaceService.prepareWorkspace(
                 platform(remoteDir.toAbsolutePath().toString()),
@@ -179,16 +139,16 @@ class WorkspaceServiceTest {
         createBareRepository("target", "target content");
         Path forkRemote = createBareRepository("fork", "fork main content");
         Path forkSource = tempDir.resolve("fork-source");
-        runGit(forkSource, "checkout", "-b", headBranch);
+        TestGit.run(forkSource, "checkout", "-b", headBranch);
         Files.writeString(forkSource.resolve("README.md"), "fork pr content");
-        runGit(forkSource, "add", "README.md");
-        runGit(forkSource, "commit", "-m", "fork pr commit");
-        runGit(forkSource, "push", "origin", headBranch);
+        TestGit.run(forkSource, "add", "README.md");
+        TestGit.run(forkSource, "commit", "-m", "fork pr commit");
+        TestGit.run(forkSource, "push", "origin", headBranch);
 
         when(repositoryClient.requiresAuthoritativePullRequestHead()).thenReturn(true);
         when(repositoryClient.getPullRequestHead("base", "project", 769L, headBranch))
                 .thenReturn(new PullRequestHead("contributor", "project", headBranch,
-                        runGitCapture(forkRemote, "rev-parse", "refs/heads/" + headBranch)));
+                        TestGit.output(forkRemote, "rev-parse", "refs/heads/" + headBranch)));
         when(platform.getRepositoryRemote("contributor", "project"))
                 .thenReturn(forkRemote.toString());
         when(platform.getCredentials())
@@ -199,7 +159,7 @@ class WorkspaceServiceTest {
                 PullRequestWorkspaceMode.READ_ONLY);
 
         assertThat(result.success()).isTrue();
-        assertThat(runGitCapture(result.workspace().path(), "rev-parse", "--abbrev-ref", "HEAD"))
+        assertThat(TestGit.output(result.workspace().path(), "rev-parse", "--abbrev-ref", "HEAD"))
                 .isEqualTo(headBranch);
         assertThat(Files.readString(result.workspace().path().resolve("README.md")))
                 .isEqualTo("fork pr content");
@@ -214,7 +174,7 @@ class WorkspaceServiceTest {
         // The contributor deleted the branch but the PR is still open: the target
         // repository's refs/pull/<n>/head still carries the reviewed commit.
         Path targetRemote = createBareRepository("target", "pr head content");
-        runGit(targetRemote, "update-ref", "refs/pull/9/head", "refs/heads/main");
+        TestGit.run(targetRemote, "update-ref", "refs/pull/9/head", "refs/heads/main");
         Path forkRemote = createBareRepository("fork", "fork main content");
 
         when(repositoryClient.requiresAuthoritativePullRequestHead()).thenReturn(true);
@@ -232,7 +192,7 @@ class WorkspaceServiceTest {
                 PullRequestWorkspaceMode.READ_ONLY);
 
         assertThat(result.success()).isTrue();
-        assertThat(runGitCapture(result.workspace().path(), "rev-parse", "--abbrev-ref", "HEAD"))
+        assertThat(TestGit.output(result.workspace().path(), "rev-parse", "--abbrev-ref", "HEAD"))
                 .isEqualTo("deleted-branch");
         assertThat(Files.readString(result.workspace().path().resolve("README.md")))
                 .isEqualTo("pr head content");
@@ -242,7 +202,7 @@ class WorkspaceServiceTest {
     @Test
     void preparePullRequestWorkspace_fallsBackToTargetPrRefWhenHeadLookupFails() throws Exception {
         Path targetRemote = createBareRepository("target", "pr head content");
-        runGit(targetRemote, "update-ref", "refs/pull/11/head", "refs/heads/main");
+        TestGit.run(targetRemote, "update-ref", "refs/pull/11/head", "refs/heads/main");
 
         when(repositoryClient.requiresAuthoritativePullRequestHead()).thenReturn(true);
         when(repositoryClient.getPullRequestHead("base", "project", 11L, "stale-branch"))
@@ -288,8 +248,8 @@ class WorkspaceServiceTest {
     void preparePullRequestWorkspace_pushBackPushesToTheForkBranch() throws Exception {
         Path targetRemote = createBareRepository("target", "target content");
         Path forkRemote = createBareRepository("fork", "fork content");
-        String targetBefore = runGitCapture(targetRemote, "rev-parse", "refs/heads/main");
-        String forkBefore = runGitCapture(forkRemote, "rev-parse", "refs/heads/main");
+        String targetBefore = TestGit.output(targetRemote, "rev-parse", "refs/heads/main");
+        String forkBefore = TestGit.output(forkRemote, "rev-parse", "refs/heads/main");
 
         when(repositoryClient.requiresAuthoritativePullRequestHead()).thenReturn(true);
         when(repositoryClient.getPullRequestHead("base", "project", 7L, "main"))
@@ -308,8 +268,8 @@ class WorkspaceServiceTest {
         Files.writeString(result.workspace().path().resolve("README.md"), "bot update");
         assertThat(result.workspace().commitAndPush("main", "docs: update", false)).isTrue();
 
-        assertThat(runGitCapture(targetRemote, "rev-parse", "refs/heads/main")).isEqualTo(targetBefore);
-        assertThat(runGitCapture(forkRemote, "rev-parse", "refs/heads/main")).isNotEqualTo(forkBefore);
+        assertThat(TestGit.output(targetRemote, "rev-parse", "refs/heads/main")).isEqualTo(targetBefore);
+        assertThat(TestGit.output(forkRemote, "rev-parse", "refs/heads/main")).isNotEqualTo(forkBefore);
         verify(platform, never()).getRepositoryRemote("base", "project");
         result.workspace().close();
     }
@@ -336,7 +296,7 @@ class WorkspaceServiceTest {
         // repository's PR ref is a valid read-only substitute, but pushing from it
         // would land in the wrong repository.
         Path targetRemote = createBareRepository("target", "pr head content");
-        runGit(targetRemote, "update-ref", "refs/pull/9/head", "refs/heads/main");
+        TestGit.run(targetRemote, "update-ref", "refs/pull/9/head", "refs/heads/main");
         Path forkRemote = createBareRepository("fork", "fork main content");
 
         when(repositoryClient.requiresAuthoritativePullRequestHead()).thenReturn(true);
@@ -359,7 +319,7 @@ class WorkspaceServiceTest {
     @Test
     void preparePullRequestWorkspace_pushBackNonAuthoritativeProviderKeepsPrRefFallback() throws Exception {
         Path remoteDir = createBareRepository("provider-target", "pr content");
-        runGit(remoteDir, "update-ref", "refs/pull/42/head", "refs/heads/main");
+        TestGit.run(remoteDir, "update-ref", "refs/pull/42/head", "refs/heads/main");
         when(repositoryClient.requiresAuthoritativePullRequestHead()).thenReturn(false);
         when(platform.getRepositoryRemote("base", "project")).thenReturn(remoteDir.toString());
         when(platform.getCredentials())
@@ -370,7 +330,7 @@ class WorkspaceServiceTest {
                 PullRequestWorkspaceMode.PUSH_BACK);
 
         assertThat(result.success()).isTrue();
-        assertThat(runGitCapture(result.workspace().path(), "rev-parse", "--abbrev-ref", "HEAD"))
+        assertThat(TestGit.output(result.workspace().path(), "rev-parse", "--abbrev-ref", "HEAD"))
                 .isEqualTo("missing-branch");
         result.workspace().close();
     }
@@ -449,22 +409,27 @@ class WorkspaceServiceTest {
         }
     }
 
-    private Path createBareRepository(String name, String content) throws IOException, InterruptedException {
+    private Path createBareRepository(String name, String content) throws IOException {
         Path bare = tempDir.resolve(name + "-remote");
         Files.createDirectories(bare);
-        runGit(bare, "init", "--bare");
+        TestGit.run(bare, "init", "--bare");
         Path source = tempDir.resolve(name + "-source");
         Files.createDirectories(source);
-        runGit(source, "init");
-        runGit(source, "config", "user.email", "test@example.com");
-        runGit(source, "config", "user.name", "Test User");
-        runGit(source, "branch", "-M", "main");
+        TestGit.run(source, "init");
+        TestGit.run(source, "config", "user.email", "test@example.com");
+        TestGit.run(source, "config", "user.name", "Test User");
+        TestGit.run(source, "branch", "-M", "main");
         Files.writeString(source.resolve("README.md"), content);
-        runGit(source, "add", "README.md");
-        runGit(source, "commit", "-m", "initial");
-        runGit(source, "remote", "add", "origin", bare.toString());
-        runGit(source, "push", "origin", "main");
+        TestGit.run(source, "add", "README.md");
+        TestGit.run(source, "commit", "-m", "initial");
+        TestGit.run(source, "remote", "add", "origin", bare.toString());
+        TestGit.run(source, "push", "origin", "main");
         return bare;
+    }
+
+    /** Publishes the main commit of a {@link #createBareRepository} fixture under {@code ref} as well. */
+    private void pushMainAs(String name, String ref) throws IOException {
+        TestGit.run(tempDir.resolve(name + "-source"), "push", "origin", "main:" + ref);
     }
 
     private RepositoryPlatform platform(String remote) {
@@ -477,31 +442,6 @@ class WorkspaceServiceTest {
         when(platform.getCredentials())
                 .thenReturn(new HttpCredentials(null, "dummy-token"));
         return repositoryClient;
-    }
-
-    private String runGitCapture(Path dir, String... args) throws IOException, InterruptedException {
-        String[] command = new String[args.length + 1];
-        command[0] = "git";
-        System.arraycopy(args, 0, command, 1, args.length);
-        Process process = new ProcessBuilder(command)
-                .directory(dir.toFile())
-                .redirectErrorStream(true)
-                .start();
-        String output = new String(process.getInputStream().readAllBytes());
-        process.waitFor();
-        return output.trim();
-    }
-
-    private void runGit(Path dir, String... args) throws IOException, InterruptedException {
-        String[] command = new String[args.length + 1];
-        command[0] = "git";
-        System.arraycopy(args, 0, command, 1, args.length);
-        Process process = new ProcessBuilder(command)
-                .directory(dir.toFile())
-                .redirectErrorStream(true)
-                .start();
-        int exitCode = process.waitFor();
-        assertThat(exitCode).isZero();
     }
 
     private static final class FailOnceCleanupWorkspaceService extends WorkspaceService {

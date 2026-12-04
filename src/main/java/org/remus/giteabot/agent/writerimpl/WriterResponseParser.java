@@ -14,6 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -68,12 +69,12 @@ public class WriterResponseParser {
             AiWriterResponse response = objectMapper.readValue(json, AiWriterResponse.class);
             return WriterPlan.builder()
                     .qualityAssessment(response.getQualityAssessment())
-                    .clarifyingQuestions(nullToEmpty(response.getClarifyingQuestions()))
+                    .clarifyingQuestions(Objects.requireNonNullElse(response.getClarifyingQuestions(), List.of()))
                     .revisedIssueDraft(response.getRevisedIssueDraft())
-                    .assumptions(nullToEmpty(response.getAssumptions()))
-                    .openQuestions(nullToEmpty(response.getOpenQuestions()))
+                    .assumptions(Objects.requireNonNullElse(response.getAssumptions(), List.of()))
+                    .openQuestions(Objects.requireNonNullElse(response.getOpenQuestions(), List.of()))
                     .readyToCreate(response.isReadyToCreate())
-                    .requestFiles(nullToEmpty(response.getRequestFiles()))
+                    .requestFiles(Objects.requireNonNullElse(response.getRequestFiles(), List.of()))
                     .requestTools(toToolRequests(response.getRequestTools()))
                     .build();
         } catch (JacksonException e) {
@@ -158,10 +159,6 @@ public class WriterResponseParser {
             return false;
         }
         return true;
-    }
-
-    private List<String> nullToEmpty(List<String> values) {
-        return values != null ? values : List.of();
     }
 
     private List<ImplementationPlan.ToolRequest> toToolRequests(List<AiToolRequest> requests) {

@@ -1,36 +1,40 @@
 package org.remus.giteabot.admin;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.session.AgentSession;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.event.BotIdentity;
-import org.remus.giteabot.event.WebhookEventKind;
+import org.remus.giteabot.event.model.BotIdentity;
+import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.issueworkflow.IssueWorkflowOrchestrator;
 import org.remus.giteabot.learning.feedback.FeedbackCommandHandler;
 import org.remus.giteabot.learning.knowledge.LearningCommandHandler;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
-import org.remus.giteabot.prworkflow.PrWorkflowRunStatus;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewSlashCommandHandler;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewWorkflow;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.e2e.E2ETestWorkflow;
 import org.remus.giteabot.prworkflow.e2e.E2eTestPrCloseHandler;
 import org.remus.giteabot.prworkflow.e2e.E2eTestSlashCommandHandler;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.cveimpact.CveImpactSlashCommandHandler;
 import org.remus.giteabot.prworkflow.i18n.I18nCoverageSlashCommandHandler;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.remus.giteabot.prworkflow.readmesync.ReadmeSyncSlashCommandHandler;
+import org.remus.giteabot.prworkflow.review.CodeReviewService;
 import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
 import org.remus.giteabot.prworkflow.unittest.UnitTestSlashCommandHandler;
 import org.remus.giteabot.prworkflow.unittest.UnitTestWorkflow;
-import org.remus.giteabot.repository.PullRequestCommentKind;
 import org.remus.giteabot.repository.Reactions;
 import org.remus.giteabot.repository.RepositoryPlatform;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.remus.giteabot.repository.model.RepositoryUser;
-import org.remus.giteabot.review.CodeReviewService;
 import org.remus.giteabot.reviewquality.PrOutcomeService;
 import org.remus.giteabot.util.BotMention;
 import org.remus.giteabot.util.BranchFilter;
@@ -94,6 +98,7 @@ public class BotWebhookService {
     private final AgentReviewSlashCommandHandler agentReviewSlashCommandHandler;
     private final ReadmeSyncSlashCommandHandler readmeSyncSlashCommandHandler;
     private final I18nCoverageSlashCommandHandler i18nCoverageSlashCommandHandler;
+    private final CveImpactSlashCommandHandler cveImpactSlashCommandHandler;
     private final FeedbackCommandHandler feedbackCommandHandler;
     private final LearningCommandHandler learningCommandHandler;
     private final WorkflowSelectionService workflowSelectionService;
@@ -110,6 +115,7 @@ public class BotWebhookService {
                              AgentReviewSlashCommandHandler agentReviewSlashCommandHandler,
                              ReadmeSyncSlashCommandHandler readmeSyncSlashCommandHandler,
                              I18nCoverageSlashCommandHandler i18nCoverageSlashCommandHandler,
+                             CveImpactSlashCommandHandler cveImpactSlashCommandHandler,
                              FeedbackCommandHandler feedbackCommandHandler,
                              LearningCommandHandler learningCommandHandler,
                              WorkflowSelectionService workflowSelectionService,
@@ -125,6 +131,7 @@ public class BotWebhookService {
         this.agentReviewSlashCommandHandler = agentReviewSlashCommandHandler;
         this.readmeSyncSlashCommandHandler = readmeSyncSlashCommandHandler;
         this.i18nCoverageSlashCommandHandler = i18nCoverageSlashCommandHandler;
+        this.cveImpactSlashCommandHandler = cveImpactSlashCommandHandler;
         this.feedbackCommandHandler = feedbackCommandHandler;
         this.learningCommandHandler = learningCommandHandler;
         this.workflowSelectionService = workflowSelectionService;
@@ -232,8 +239,12 @@ public class BotWebhookService {
     }
 
     /**
-     * Returns {@code true} when the incoming PR's branch/ref is allowed to start a
-     * PR workflow under the bot's configured {@code branchFilter}.
+     * Returns {@code true} when the incoming PR's branches are allowed to start a
+     * PR workflow under the bot's configured {@code branchFilter} (target branch)
+     * and {@code sourceBranchFilter} (source branch). Both filters must admit the PR.
+     *
+     * <p>The source filter is matched against the PR's <em>head</em> ref (the branch the PR
+     * comes from — e.g. {@code feature/x}).
      *
      * <p>The ref is taken from the PR's <em>base</em> (the target branch the PR
      * merges into — e.g. {@code releases/1.2} in a git-flow setup), falling back
@@ -243,12 +254,29 @@ public class BotWebhookService {
      */
     private boolean prWorkflowAllowedForBranch(Bot bot, WebhookPayload payload) {
         String branch = prBranchForFilter(payload);
-        if (BranchFilter.matches(bot.getBranchFilter(), branch)) {
-            return true;
+        if (!BranchFilter.matches(bot.getBranchFilter(), branch)) {
+            log.info("Ignoring PR workflow for bot '{}': branch '{}' does not match branch filter '{}'",
+                    bot.getName(), branch, bot.getBranchFilter());
+            return false;
         }
-        log.info("Ignoring PR workflow for bot '{}': branch '{}' does not match branch filter '{}'",
-                bot.getName(), branch, bot.getBranchFilter());
-        return false;
+        String sourceBranch = prSourceBranchForFilter(payload);
+        if (!BranchFilter.matches(bot.getSourceBranchFilter(), sourceBranch)) {
+            log.info("Ignoring PR workflow for bot '{}': source branch '{}' does not match source branch filter '{}'",
+                    bot.getName(), sourceBranch, bot.getSourceBranchFilter());
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Resolves the branch/ref the source branch filter is matched against: the PR head
+     * (source branch), or {@code null} when the payload carries none.
+     */
+    private String prSourceBranchForFilter(WebhookPayload payload) {
+        if (payload.getPullRequest() == null || payload.getPullRequest().getHead() == null) {
+            return null;
+        }
+        return payload.getPullRequest().getHead().getRef();
     }
 
     /**
@@ -327,55 +355,63 @@ public class BotWebhookService {
         }
         Long prNumber = payload.getPullRequest().getNumber();
 
-        Optional<AgentSession> agentSession = findAgentSession(bot, payload);
-        if (agentSession.isPresent()) {
-            // The PR was created by the bot's issue workflow (an agent session
-            // exists): the comment continues that same flow, so it routes
-            // through the configured issue-workflow resolution exactly like a
-            // comment on the original issue would.
-            log.debug("[Bot '{}'] Agent session found for PR #{}, routing to issue workflow", bot.getName(), prNumber);
-            try {
-                issueWorkflowOrchestrator.runComment(bot, payloadFromSession(bot, payload, agentSession.get()));
-            } catch (Exception e) {
-                log.error("[Bot '{}'] Failed to handle PR comment via issue workflow: {}", bot.getName(), e.getMessage(), e);
-                botService.recordError(bot, e.getMessage());
-            }
-        } else {
-            if (hasNoEnabledPrWorkflows(bot)) {
-                log.debug("[Bot '{}'] No PR workflows enabled, ignoring pull request comment", bot.getName());
+        findAgentSession(bot, payload).ifPresentOrElse(
+                session -> continueIssueWorkflow(bot, payload, session, prNumber),
+                () -> handleReviewComment(bot, payload, prNumber));
+    }
+
+    private void continueIssueWorkflow(Bot bot, WebhookPayload payload, AgentSession session, Long prNumber) {
+        // The PR was created by the bot's issue workflow (an agent session
+        // exists): the comment continues that same flow, so it routes
+        // through the configured issue-workflow resolution exactly like a
+        // comment on the original issue would.
+        log.debug("[Bot '{}'] Agent session found for PR #{}, routing to issue workflow", bot.getName(), prNumber);
+        try {
+            issueWorkflowOrchestrator.runComment(bot, payloadFromSession(bot, payload, session));
+        } catch (Exception e) {
+            log.error("[Bot '{}'] Failed to handle PR comment via issue workflow: {}", bot.getName(), e.getMessage(), e);
+            botService.recordError(bot, e.getMessage());
+        }
+    }
+
+    private void handleReviewComment(Bot bot, WebhookPayload payload, Long prNumber) {
+        if (hasNoEnabledPrWorkflows(bot)) {
+            log.debug("[Bot '{}'] No PR workflows enabled, ignoring pull request comment", bot.getName());
+            return;
+        }
+        log.debug("[Bot '{}'] No agent session for PR #{}, routing to code-review handler",
+                bot.getName(), prNumber);
+        try {
+            if (e2eTestSlashCommandHandler.tryHandle(bot, payload)) {
                 return;
             }
-            log.debug("[Bot '{}'] No agent session for PR #{}, routing to code-review handler",
-                    bot.getName(), prNumber);
-            try {
-                if (e2eTestSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (unitTestSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (agentReviewSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (readmeSyncSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (i18nCoverageSlashCommandHandler.tryHandle(bot, payload)) {
-                    return;
-                }
-                if (isWorkflowEnabled(bot, ReviewWorkflow.KEY)) {
-                    // Route through the PrWorkflow orchestrator for uniform lifecycle management.
-                    var hints = Map.of(ReviewWorkflow.HINT_REVIEW_ACTION, ReviewWorkflow.ACTION_BOT_COMMAND);
-                    prWorkflowOrchestrator.run(bot, payload, ReviewWorkflow.KEY, hints);
-                    return;
-                }
-                log.info("[Bot '{}'] Comment mentions bot but no slash command matched and review workflow is not enabled — replying with unrecognised-command notice",
-                        bot.getName());
-                postUnrecognisedCommandComment(bot, payload);
-            } catch (Exception e) {
-                log.error("[Bot '{}'] Failed to handle PR comment via review handler: {}", bot.getName(), e.getMessage(), e);
-                botService.recordError(bot, e.getMessage());
+            if (unitTestSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
             }
+            if (readmeSyncSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
+            }
+            if (i18nCoverageSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
+            }
+            if (cveImpactSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
+            }
+            if (agentReviewSlashCommandHandler.tryHandle(bot, payload)) {
+                return;
+            }
+            if (PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReviewWorkflow.KEY, workflowSelectionService)) {
+                // Route through the PrWorkflow orchestrator for uniform lifecycle management.
+                var hints = Map.of(ReviewWorkflow.HINT_REVIEW_ACTION, ReviewWorkflow.ACTION_BOT_COMMAND);
+                prWorkflowOrchestrator.run(bot, payload, ReviewWorkflow.KEY, hints);
+                return;
+            }
+            log.info("[Bot '{}'] Comment mentions bot but no slash command matched and review workflow is not enabled — replying with unrecognised-command notice",
+                    bot.getName());
+            postUnrecognisedCommandComment(bot, payload);
+        } catch (Exception e) {
+            log.error("[Bot '{}'] Failed to handle PR comment via review handler: {}", bot.getName(), e.getMessage(), e);
+            botService.recordError(bot, e.getMessage());
         }
     }
 
@@ -445,8 +481,10 @@ public class BotWebhookService {
         if (!isCallerAllowed(bot, payload)) {
             return;
         }
-        boolean agenticEnabled = isWorkflowEnabled(bot, AgentReviewWorkflow.KEY);
-        boolean reviewEnabled  = isWorkflowEnabled(bot, ReviewWorkflow.KEY);
+        boolean agenticEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, AgentReviewWorkflow.KEY, workflowSelectionService);
+        boolean reviewEnabled  = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, ReviewWorkflow.KEY, workflowSelectionService);
         if (!agenticEnabled && !reviewEnabled) {
             log.debug("[Bot '{}'] Neither review nor agentic-review enabled — ignoring inline review comment", bot.getName());
             return;
@@ -476,8 +514,10 @@ public class BotWebhookService {
         if (!isCallerAllowed(bot, payload)) {
             return;
         }
-        boolean agenticEnabled = isWorkflowEnabled(bot, AgentReviewWorkflow.KEY);
-        boolean reviewEnabled  = isWorkflowEnabled(bot, ReviewWorkflow.KEY);
+        boolean agenticEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, AgentReviewWorkflow.KEY, workflowSelectionService);
+        boolean reviewEnabled  = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, ReviewWorkflow.KEY, workflowSelectionService);
         if (!agenticEnabled && !reviewEnabled) {
             log.debug("[Bot '{}'] Neither review nor agentic-review enabled — ignoring submitted review", bot.getName());
             return;
@@ -516,7 +556,7 @@ public class BotWebhookService {
      */
     public void handlePrClosed(Bot bot, WebhookPayload payload) {
         try {
-            if (isWorkflowEnabled(bot, ReviewWorkflow.KEY)) {
+            if (PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReviewWorkflow.KEY, workflowSelectionService)) {
                 var hints = Map.of(ReviewWorkflow.HINT_REVIEW_ACTION, ReviewWorkflow.ACTION_PR_CLOSED);
                 prWorkflowOrchestrator.run(bot, payload, ReviewWorkflow.KEY, hints);
             }
@@ -634,35 +674,8 @@ public class BotWebhookService {
     }
 
     /**
-     * Checks whether a given workflow key is enabled on the bot's
-     * {@link org.remus.giteabot.prworkflow.config.WorkflowConfiguration}.
-     *
-     * <p>Bots without a workflow configuration fall back to the legacy
-     * default (only {@link ReviewWorkflow} is implicitly enabled), matching
-     * the behaviour of {@link PrWorkflowOrchestrator#runAll(Bot, WebhookPayload)}.</p>
-     */
-    boolean isWorkflowEnabled(Bot bot, String workflowKey) {
-        if (bot == null || workflowKey == null) {
-            return false;
-        }
-        if (bot.getWorkflowConfiguration() == null) {
-            // Legacy: bots without an explicit configuration only run the review workflow.
-            return ReviewWorkflow.KEY.equals(workflowKey);
-        }
-        try {
-            return workflowSelectionService
-                    .enabledWorkflowKeys(bot.getWorkflowConfiguration().getId())
-                    .contains(workflowKey);
-        } catch (RuntimeException e) {
-            log.debug("[Bot '{}'] enabled-check for workflow '{}' failed: {}",
-                    bot.getName(), workflowKey, e.getMessage());
-            return false;
-        }
-    }
-
-    /**
      * Returns {@code true} when the bot has an explicit PR
-     * {@link org.remus.giteabot.prworkflow.config.WorkflowConfiguration}
+     * {@link org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration}
      * that enables <em>no</em> workflows at all. Such bots ignore PR comment
      * / command events silently — this preserves the historic "writer bot
      * never reacts on PRs" behavior in configuration terms (migrated writer
@@ -749,8 +762,10 @@ public class BotWebhookService {
         sb.append("🤖 Sorry, I did not understand that command.\n\n");
         sb.append("This bot is not configured to run code reviews, so I can only respond ");
         sb.append("to the slash commands listed below. Anything else will be ignored.\n\n");
-        boolean e2eEnabled = isWorkflowEnabled(bot, E2ETestWorkflow.KEY);
-        boolean unitEnabled = isWorkflowEnabled(bot, UnitTestWorkflow.KEY);
+        boolean e2eEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, E2ETestWorkflow.KEY, workflowSelectionService);
+        boolean unitEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
+                bot, UnitTestWorkflow.KEY, workflowSelectionService);
         if (e2eEnabled || unitEnabled) {
             sb.append("Available commands:\n");
             if (e2eEnabled) {

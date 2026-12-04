@@ -1,7 +1,7 @@
 package org.remus.giteabot.learning.feedback;
 
-import org.remus.giteabot.repository.PullRequestCommentKind;
 import org.remus.giteabot.repository.RepositoryPlatform;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
 
 /**
  * Browser links from feedback overviews back to the pull request and the comment that submitted

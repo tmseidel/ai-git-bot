@@ -2,13 +2,13 @@ package org.remus.giteabot.webhook;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotWebhookService;
-import org.remus.giteabot.event.WebhookEvent;
-import org.remus.giteabot.event.WebhookEventKind;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.WebhookTranslator;
+import org.remus.giteabot.event.model.WebhookEvent;
+import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.repository.PullRequestCommentKind;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 

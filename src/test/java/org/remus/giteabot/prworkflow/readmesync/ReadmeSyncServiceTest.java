@@ -1,23 +1,26 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.PullRequestWorkspaceMode;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.WorkflowToolSurfaceFactory;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.PullRequestDetails;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +34,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -67,9 +73,9 @@ class ReadmeSyncServiceTest {
     }
 
     private ReadmeSyncService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
-        return new ReadmeSyncService.Request(ctx, List.of("README.md"), 12, mode, null);
+        return new ReadmeSyncService.Request(ctx, GlobSet.of(List.of("README.md")), 12, mode, null);
     }
 
     /** issue_comment-style payload: repo + PR number present, but no head ref. */
@@ -194,5 +200,37 @@ class ReadmeSyncServiceTest {
 
         assertThat(result.status()).isEqualTo(ReadmeSyncService.Result.Status.FAILED);
         assertThat(result.summary()).contains("follow-up PR creation failed");
+    }
+
+    /**
+     * Regression for #633: an AI call that fails (after the provider retries) must fail the
+     * workflow with a failure comment, not end it as "No documentation changes needed".
+     */
+    @Test
+    void aiFailure_failsTheWorkflowInsteadOfReportingNoChanges(@TempDir Path workspace) throws Exception {
+        Files.writeString(workspace.resolve("README.md"), "before");
+        WebhookPayload payload = payloadWithoutHeadRef();
+        WebhookPayload.Head head = new WebhookPayload.Head();
+        head.setRef("feature/docs");
+        payload.getPullRequest().setHead(head);
+        when(workspaceService.preparePullRequestWorkspace(platform, "acme", "my-repo", "feature/docs", 42L,
+                PullRequestWorkspaceMode.PUSH_BACK)).thenReturn(WorkspaceResult.success(managedWorkspace));
+        when(managedWorkspace.path()).thenReturn(workspace);
+        AiClient failingAi = mock(AiClient.class);
+        when(failingAi.chat(anyList(), anyString(), anyString(), any(), anyInt()))
+                .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
+        ReadmeSyncService realAgentService = new ReadmeSyncService(platform, failingAi, new SystemPrompt(),
+                workspaceService, new ReadmeSyncAgent(new ToolCatalog(new AgentConfigProperties()),
+                        mock(ReadmeSyncToolExecutor.class)),
+                mock(WorkflowToolSurfaceFactory.class));
+
+        ReadmeSyncService.Result result = realAgentService.run(request(payload, SuiteLifecycleMode.COMMIT_TO_PR));
+
+        assertThat(result.status()).isEqualTo(ReadmeSyncService.Result.Status.FAILED);
+        assertThat(result.summary()).isEqualTo("OpenRouter request failed (HTTP 429)");
+        verify(repoClient).postPullRequestComment(eq("acme"), eq("my-repo"), eq(42L),
+                contains("unexpected error: OpenRouter request failed (HTTP 429)"));
+        verify(repoClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
+        verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean(), any(Runnable.class));
     }
 }

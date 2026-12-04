@@ -1,6 +1,6 @@
 package org.remus.giteabot.ai.openrouter;
 
-import org.remus.giteabot.ai.AiProviderType;
+import org.remus.giteabot.ai.model.AiProviderType;
 import com.sun.net.httpserver.HttpServer;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,21 +11,24 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.AiIntegration;
 import org.remus.giteabot.admin.AiIntegrationConcurrencyLimiter;
 import org.remus.giteabot.admin.AiIntegrationRepository;
 import org.remus.giteabot.admin.AiIntegrationService;
 import org.remus.giteabot.admin.EncryptionService;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiProviderRegistry;
 import org.remus.giteabot.config.ApplicationName;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.ClientHttpRequestFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -59,8 +62,8 @@ class OpenRouterConfigurationTest {
         RestClient.Builder http = RestClient.builder();
         when(builders.getObject()).thenReturn(http);
         service = new AiIntegrationService(repository, encryption,
-                new AiProviderRegistry(List.of(new OpenRouterProviderMetadata(builders, HttpClientSettings.defaults(),
-                        applicationName()))),
+                new AiProviderRegistry(List.of(new OpenRouterProviderMetadata(builders, ClientHttpRequestFactoryBuilder.detect(),
+                        HttpClientSettings.defaults(), applicationName()))),
                 concurrencyLimiter);
         server = MockRestServiceServer.bindTo(http).build();
     }
@@ -85,6 +88,22 @@ class OpenRouterConfigurationTest {
         assertThat(saved.getApiKey()).isEqualTo("encrypted-key");
         verify(encryption).encrypt("test-key");
         server.verify();
+    }
+
+    /**
+     * OpenRouter builds its own request factory (it must not follow redirects), but from the
+     * application's builder, so it gets the configured connection pool like every other client.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void buildsItsRequestFactoryFromTheApplicationsBuilder() {
+        ClientHttpRequestFactoryBuilder<ClientHttpRequestFactory> applicationBuilder =
+                mock(ClientHttpRequestFactoryBuilder.class);
+        when(applicationBuilder.build(any(HttpClientSettings.class))).thenReturn(new SimpleClientHttpRequestFactory());
+
+        new OpenRouterProviderMetadata(builders, applicationBuilder, HttpClientSettings.defaults(), applicationName());
+
+        verify(applicationBuilder).build(any(HttpClientSettings.class));
     }
 
     @Test
@@ -308,7 +327,7 @@ class OpenRouterConfigurationTest {
         try {
             ObjectProvider<RestClient.Builder> builders = mock(ObjectProvider.class);
             when(builders.getObject()).thenReturn(RestClient.builder());
-            var provider = new OpenRouterProviderMetadata(builders,
+            var provider = new OpenRouterProviderMetadata(builders, ClientHttpRequestFactoryBuilder.detect(),
                     HttpClientSettings.defaults().withRedirects(HttpRedirects.FOLLOW), applicationName());
             var client = provider.buildRestClient(integration(), "test-key");
 

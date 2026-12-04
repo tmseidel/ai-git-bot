@@ -2,7 +2,9 @@ package org.remus.giteabot.prworkflow.i18n;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.ai.ToolCallAudit;
+import org.remus.giteabot.prworkflow.WorkflowToolArguments;
 import org.remus.giteabot.util.UrlRedaction;
+import org.remus.giteabot.util.WorkspacePaths;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -66,15 +68,15 @@ public class I18nToolExecutor {
     }
 
     String i18nWrite(Map<String, Object> args, I18nCoverageToolContext ctx) {
-        String path = requireString(args, "path");
-        String content = requireString(args, "content");
+        String path = WorkflowToolArguments.requireString(args, "path");
+        String content = WorkflowToolArguments.requireString(args, "content");
         String normalized = path.replace('\\', '/');
 
-        if (!I18nPathGuard.isAllowedI18nPath(ctx.includePatterns(), normalized)) {
+        if (!I18nPathGuard.isAllowedI18nPath(ctx.includeGlobs(), normalized)) {
             return scopeRejection(normalized, ctx);
         }
 
-        Path target = resolveInsideWorkspace(ctx.workspace(), normalized);
+        Path target = WorkspacePaths.resolveInsideWorkspace(ctx.workspace(), normalized);
         boolean existed = Files.exists(target);
         try {
             if (target.getParent() != null) {
@@ -95,14 +97,14 @@ public class I18nToolExecutor {
     }
 
     String i18nDelete(Map<String, Object> args, I18nCoverageToolContext ctx) {
-        String path = requireString(args, "path");
+        String path = WorkflowToolArguments.requireString(args, "path");
         String normalized = path.replace('\\', '/');
 
-        if (!I18nPathGuard.isAllowedI18nPath(ctx.includePatterns(), normalized)) {
+        if (!I18nPathGuard.isAllowedI18nPath(ctx.includeGlobs(), normalized)) {
             return scopeRejection(normalized, ctx);
         }
 
-        Path target = resolveInsideWorkspace(ctx.workspace(), normalized);
+        Path target = WorkspacePaths.resolveInsideWorkspace(ctx.workspace(), normalized);
         if (!Files.exists(target)) {
             return "ERROR: cannot delete '" + normalized + "' — no such file in the checkout";
         }
@@ -118,28 +120,7 @@ public class I18nToolExecutor {
     private static String scopeRejection(String path, I18nCoverageToolContext ctx) {
         return "ERROR: path '" + path + "' is outside the configured i18n scope. "
                 + "This workflow may only create/update/delete locale files (*.properties / *.json) "
-                + "matching the configured include patterns " + ctx.includePatterns()
+                + "matching the configured include patterns " + ctx.includeGlobs()
                 + " — production code and other files are off-limits.";
-    }
-
-    /**
-     * Resolves a caller-supplied relative path inside the checkout, rejecting
-     * any value that would escape it (absolute paths, {@code ..} traversal,
-     * symlink trickery). Mirrors {@code ReadmeSyncToolExecutor.resolveInsideWorkspace}.
-     */
-    static Path resolveInsideWorkspace(Path workspace, String relativePath) {
-        return org.remus.giteabot.util.WorkspacePaths.resolveInsideWorkspace(workspace, relativePath);
-    }
-
-    private static String requireString(Map<String, Object> args, String key) {
-        Object raw = args.get(key);
-        if (raw == null) {
-            throw new IllegalArgumentException("Missing required argument '" + key + "'");
-        }
-        String value = raw.toString();
-        if (value.isEmpty()) {
-            throw new IllegalArgumentException("Required argument '" + key + "' must not be empty");
-        }
-        return value;
     }
 }

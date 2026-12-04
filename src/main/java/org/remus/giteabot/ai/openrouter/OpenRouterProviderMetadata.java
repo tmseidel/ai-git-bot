@@ -1,9 +1,9 @@
 package org.remus.giteabot.ai.openrouter;
 
-import org.remus.giteabot.admin.AiIntegration;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderMetadata;
-import org.remus.giteabot.ai.AiProviderType;
+import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.config.ApplicationName;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
@@ -32,9 +32,10 @@ public class OpenRouterProviderMetadata implements AiProviderMetadata {
     private final ApplicationName applicationName;
 
     /** Retains configured timeouts/TLS settings, but never redirects a credential to another host. */
-    public OpenRouterProviderMetadata(ObjectProvider<RestClient.Builder> builders, HttpClientSettings settings,
-                                      ApplicationName applicationName) {
-        this.restClientBuilder = builders.getObject().requestFactory(ClientHttpRequestFactoryBuilder.detect()
+    public OpenRouterProviderMetadata(ObjectProvider<RestClient.Builder> builders,
+                                      ClientHttpRequestFactoryBuilder<?> requestFactoryBuilder,
+                                      HttpClientSettings settings, ApplicationName applicationName) {
+        this.restClientBuilder = builders.getObject().requestFactory(requestFactoryBuilder
                 .build(settings.withRedirects(HttpRedirects.DONT_FOLLOW)));
         this.applicationName = applicationName;
     }

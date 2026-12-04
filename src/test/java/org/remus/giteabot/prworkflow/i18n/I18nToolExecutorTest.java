@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.i18n;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,7 +19,7 @@ class I18nToolExecutorTest {
     private final I18nToolExecutor executor = new I18nToolExecutor();
 
     private I18nCoverageToolContext ctx(Path workspace) {
-        return new I18nCoverageToolContext(workspace, List.of("i18n/*.properties", "i18n/*.json"));
+        return new I18nCoverageToolContext(workspace, GlobSet.of(List.of("i18n/*.properties", "i18n/*.json")));
     }
 
     @Test

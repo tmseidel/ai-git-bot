@@ -1,5 +1,10 @@
 package org.remus.giteabot.prworkflow.e2e;
 
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.PrTestCaseStatus;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.prworkflow.e2e.promotion.SuitePromotionService;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcome;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcomeStatus;

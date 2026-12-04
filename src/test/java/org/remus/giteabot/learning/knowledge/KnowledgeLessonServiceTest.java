@@ -2,12 +2,15 @@ package org.remus.giteabot.learning.knowledge;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.learning.feedback.FeedbackAcknowledgement;
-import org.remus.giteabot.learning.feedback.FeedbackScope;
 import org.remus.giteabot.learning.feedback.FeedbackService;
-import org.remus.giteabot.learning.feedback.FeedbackSource;
-import org.remus.giteabot.learning.feedback.FeedbackTarget;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
+import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+import org.remus.giteabot.learning.knowledge.model.LessonActivationProvenance;
+import org.remus.giteabot.learning.knowledge.model.LessonEventType;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -353,23 +356,6 @@ class KnowledgeLessonServiceTest {
         assertThat(validation.conflicts()).singleElement().asString()
                 .contains(second + "@1").contains(output + "-F1");
         assertThat(validation.eligibleForAutomaticMerge()).isFalse();
-    }
-
-    @Test
-    void aStaleLessonLeavesUseAndMustBeRevised() {
-        String lesson = propose();
-        lessons.activate(scope(repo), comment(repo), lesson, 1, "alex");
-        Long id = show(lesson).summary().id();
-
-        lessons.markStale(id, "src/Foo.java changed", "system");
-
-        assertThat(show(lesson).summary().state()).isEqualTo(LessonState.STALE);
-        assertThatThrownBy(() -> lessons.activate(scope(repo), comment(repo), lesson, 1, "alex"))
-                .isInstanceOfSatisfying(LessonRejectedException.class,
-                        rejected -> assertThat(rejected.getCode()).isEqualTo("stale"));
-        lessons.revise(scope(repo), comment(repo), lesson, null, "Current wording.", "alex");
-        lessons.activate(scope(repo), comment(repo), lesson, 2, "alex");
-        assertThat(show(lesson).summary().state()).isEqualTo(LessonState.ACTIVE);
     }
 
     @Test

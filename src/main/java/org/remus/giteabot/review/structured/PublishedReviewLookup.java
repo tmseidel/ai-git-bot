@@ -1,6 +1,14 @@
 package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
+import org.remus.giteabot.review.structured.entity.ReviewAssessment;
+import org.remus.giteabot.review.structured.entity.ReviewFinding;
+import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
+import org.remus.giteabot.review.structured.entity.ReviewRecord;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewState;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,14 +69,14 @@ public class PublishedReviewLookup {
                 break;
             }
             out.append("\nReview ").append(review.output().getReference())
-                    .append(" \u00B7 ").append(conclusionOf(review)).append(" \u00B7 ")
+                    .append(" · ").append(conclusionOf(review)).append(" · ")
                     .append(countsOf(review)).append('\n');
             List<ReviewFinding> findings = review.activeFindings();
             for (ReviewFinding finding : findings.subList(0, Math.min(MAX_LISTED_FINDINGS,
                     findings.size()))) {
                 out.append("  - ").append(findingReference(review, finding)).append(" \u00B7 ")
-                        .append(finding.getSeverity()).append(" \u00B7 ")
-                        .append(oneLine(finding.getTitle())).append('\n');
+                        .append(finding.getSeverity()).append(" · ")
+                        .append(TextSupport.collapseWhitespace(finding.getTitle())).append('\n');
             }
             if (findings.size() > MAX_LISTED_FINDINGS) {
                 out.append("  - … ").append(findings.size() - MAX_LISTED_FINDINGS)
@@ -142,14 +150,11 @@ public class PublishedReviewLookup {
                     out.append("\nMore findings match; narrow the query.\n");
                     return bound(out);
                 }
-                out.append("- ").append(findingReference(review, finding)).append(" \u00B7 ")
-                        .append(finding.getSeverity()).append(" \u00B7 ")
-                        .append(oneLine(finding.getTitle())).append('\n');
-                String location = finding.getLocations().stream().findFirst()
-                        .map(PublishedReviewLookup::describeLocation).orElse(null);
-                if (location != null) {
-                    out.append("  at ").append(location).append('\n');
-                }
+                out.append("- ").append(findingReference(review, finding)).append(" · ")
+                        .append(finding.getSeverity()).append(" · ")
+                        .append(TextSupport.collapseWhitespace(finding.getTitle())).append('\n');
+                finding.getLocations().stream().findFirst()
+                        .map(PublishedReviewLookup::describeLocation).ifPresent(location -> out.append("  at ").append(location).append('\n'));
                 hits++;
             }
         }
@@ -187,8 +192,8 @@ public class PublishedReviewLookup {
 
     private String reviewBlock(Published published, boolean withFindings) {
         StringBuilder out = new StringBuilder();
-        out.append("Review ").append(published.output().getReference()).append(" \u00B7 ")
-                .append(conclusionOf(published)).append(" \u00B7 ").append(countsOf(published))
+        out.append("Review ").append(published.output().getReference()).append(" · ")
+                .append(conclusionOf(published)).append(" · ").append(countsOf(published))
                 .append('\n');
         out.append(assessmentBlock(published));
         if (withFindings) {
@@ -211,15 +216,15 @@ public class PublishedReviewLookup {
             return "Assessment " + published.output().getReference() + "-A: not recorded.\n";
         }
         StringBuilder out = new StringBuilder();
-        out.append("Assessment ").append(published.output().getReference()).append("-A \u00B7 ")
+        out.append("Assessment ").append(published.output().getReference()).append("-A · ")
                 .append(assessment.getConclusion()).append('\n');
-        out.append("Summary: ").append(truncate(oneLine(assessment.getSummary()))).append('\n');
+        out.append("Summary: ").append(field(assessment.getSummary())).append('\n');
         if (assessment.getReviewedAreas() != null && !assessment.getReviewedAreas().isBlank()) {
-            out.append("Reviewed: ").append(truncate(oneLine(assessment.getReviewedAreas())))
+            out.append("Reviewed: ").append(field(assessment.getReviewedAreas()))
                     .append('\n');
         }
         if (assessment.getLimitations() != null && !assessment.getLimitations().isBlank()) {
-            out.append("Not verified: ").append(truncate(oneLine(assessment.getLimitations())))
+            out.append("Not verified: ").append(field(assessment.getLimitations()))
                     .append('\n');
         }
         return out.toString();
@@ -227,20 +232,20 @@ public class PublishedReviewLookup {
 
     private String findingBlock(Published published, ReviewFinding finding, boolean detailed) {
         StringBuilder out = new StringBuilder();
-        out.append(findingReference(published, finding)).append(" \u00B7 ")
-                .append(finding.getSeverity()).append(" \u00B7 ")
-                .append(oneLine(finding.getTitle())).append('\n');
+        out.append(findingReference(published, finding)).append(" · ")
+                .append(finding.getSeverity()).append(" · ")
+                .append(TextSupport.collapseWhitespace(finding.getTitle())).append('\n');
         if (detailed) {
-            out.append("Why: ").append(truncate(oneLine(finding.getExplanation()))).append('\n');
-            out.append("Impact: ").append(truncate(oneLine(finding.getImpact()))).append('\n');
-            out.append("Recommendation: ").append(truncate(oneLine(finding.getRecommendation())))
+            out.append("Why: ").append(field(finding.getExplanation())).append('\n');
+            out.append("Impact: ").append(field(finding.getImpact())).append('\n');
+            out.append("Recommendation: ").append(field(finding.getRecommendation()))
                     .append('\n');
             for (ReviewFindingLocation location : finding.getLocations()) {
-                out.append("At: ").append(describeLocation(location)).append(" \u00B7 ")
-                        .append(truncate(oneLine(location.getDescription()))).append('\n');
+                out.append("At: ").append(describeLocation(location)).append(" · ")
+                        .append(field(location.getDescription())).append('\n');
             }
         } else {
-            out.append("  ").append(truncate(oneLine(finding.getExplanation()))).append('\n');
+            out.append("  ").append(field(finding.getExplanation())).append('\n');
         }
         return out.toString();
     }
@@ -284,21 +289,18 @@ public class PublishedReviewLookup {
         return text.append(" (").append(location.getSide()).append(')').toString();
     }
 
-    private static String oneLine(String value) {
-        return value == null ? "" : value.replaceAll("\\s+", " ").strip();
-    }
-
-    private static String truncate(String value) {
-        return value.length() <= MAX_FIELD_CHARS ? value
-                : value.substring(0, MAX_FIELD_CHARS) + "\u2026";
+    /** A free-text field on one line, cut to {@link #MAX_FIELD_CHARS}. */
+    private static String field(String value) {
+        return TextSupport.abbreviate(TextSupport.collapseWhitespace(value), MAX_FIELD_CHARS);
     }
 
     private static String bound(StringBuilder out) {
-        if (out.length() <= MAX_TEXT_CHARS) {
-            return out.toString().stripTrailing();
+        String text = out.toString();
+        if (text.length() <= MAX_TEXT_CHARS) {
+            return text.stripTrailing();
         }
-        return out.substring(0, MAX_TEXT_CHARS) + "\n… (result truncated; ask for a narrower "
-                + "reference or query)";
+        return TextSupport.truncate(text, MAX_TEXT_CHARS,
+                "\n… (result truncated; ask for a narrower reference or query)");
     }
 
     /** Parsed form of a user-supplied reference: {@code O12}, {@code O12-F3}, {@code O12-A}. */

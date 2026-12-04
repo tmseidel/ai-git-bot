@@ -4,12 +4,13 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -180,11 +181,11 @@ public class BotService {
     @Transactional(readOnly = true)
     public Set<String> getAllowedUsernames(Bot bot) {
         if (bot == null) {
-            return Collections.emptySet();
+            return Set.of();
         }
         String raw = bot.getUserWhitelist();
         if (raw == null || raw.isBlank()) {
-            return Collections.emptySet();
+            return Set.of();
         }
         Set<String> out = new LinkedHashSet<>();
         for (String token : raw.split("[,\\r\\n]+")) {

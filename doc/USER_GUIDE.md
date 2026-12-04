@@ -37,6 +37,8 @@ The dashboard (`/dashboard`) provides an overview of all your bots and key stati
 
 **Recent workflow runs** lists the 5 most recently started runs with their state and warnings, workflow type, bot, trigger, start and duration. Each row opens the run expanded on the [Workflow runs page](#workflow-runs); **View all** opens the full list.
 
+While fewer than 10 workflow runs have succeeded, a small balloon above **Recent workflow runs** asks for a star on the project's GitHub page. Each browser shows it once: a cookie (`giteabot_star_notice`) is set as soon as it appears. It waits until the first-visit tour has been closed.
+
 The bot table shows each bot's name, status, integrations, and recent activity.
 
 Use the theme toggle in the navbar to cycle between **auto**, **dark**, and **light**. The preference is stored in your browser.
@@ -197,9 +199,9 @@ Every AI integration has a **Parallel worker limit** that controls how many of i
 - **0** (default) — unlimited parallel execution. Jobs start immediately, exactly as before.
 - **1–20** — at most that many jobs run concurrently for the integration. Once the limit is reached, further jobs are **not dropped**: they stay queued and start as soon as a running job finishes.
 
-The value is validated when the integration is saved — the form and the server both accept only `0`–20. A job that is waiting for a free slot is not reported as running: its run row is created once the slot becomes available.
+The value is validated when the integration is saved — the form and the server both accept only `0`–20. A job that is waiting for a free slot is not reported as running: it appears as **Queued** on the [Workflow runs page](#workflow-runs) until it gets a slot. Its pull request run, audit events and outgoing webhooks start only once the slot becomes available.
 
-The limit is applied per AI integration, so a busy integration never holds back jobs that use a different one, and every bot's jobs are bounded by the limit of the AI integration it is configured with. It is intended for self-hosted or resource-constrained providers (for example a local vLLM or llama.cpp backend) that become unstable or slow when several reviews run against them at once. The counter lives in the running application, so in a multi-instance deployment the limit applies per instance rather than globally.
+The limit is applied per AI integration, so a busy integration never holds back jobs that use a different one, and every bot's jobs are bounded by the limit of the AI integration it is configured with. It is intended for self-hosted or resource-constrained providers (for example a local vLLM or llama.cpp backend) that become unstable or slow when several reviews run against them at once, and for rate-limited providers: with `0`, every triggered job calls the provider at once, so a burst of reviews is likely to fail with HTTP 429. The counter lives in the running application, so in a multi-instance deployment the limit applies per instance rather than globally.
 
 ### Editing an AI Integration
 
@@ -330,7 +332,8 @@ Bots are the core entities that connect an AI provider with a Git provider. Navi
    - **Deployment Target** *(optional)*: Select the per-PR preview environment used by workflows that need a live deployment, such as **Full-stack QA** / E2E tests.
    - **Run workflow when PR is opened** *(optional)*: When enabled, the bot executes its configured PR workflows whenever a pull request is created or opened — even if the bot is not assigned as a reviewer. Disabled by default. Useful for mandatory-review bots that must run on every PR. See [PR Workflows → Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for details.
    - **Run workflow when PR head is updated** *(optional)*: When enabled, the bot runs its configured PR workflows again whenever new commits are pushed to a pull request. Title edits, label changes and reviewer votes do not count. Disabled by default. Works on all Git providers; see [PR Workflows → Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for how each provider reports pushes.
-   - **Branch Filter** *(optional)*: A comma-separated list of glob patterns that restricts PR workflows to specific target branches/refs. When a PR's target (base) branch does not match the list, the workflow is **not** started and no PR comment is posted — only an ignore entry is logged. **Blank or `*` ⇒ all branches and tags are allowed** (the historical default). Patterns follow [gobwas/glob](https://pkg.go.dev/github.com/gobwas/glob#Compile) syntax: `*` (any run, including `/`), `?` (single character), `[abc]` / `[a-z]` (character classes), and `{a,b}` (alternation). Use a `refs/heads/` or `refs/tags/` prefix to match full ref names (e.g. `refs/heads/develop`). Useful for branch-based workflows (e.g. git-flow) that should only run on specific target branches — e.g. `releases/*` allows only PRs into a release branch. See [PR Workflows → Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for details.
+   - **Target Branch Filter** *(optional)*: A comma-separated list of glob patterns that restricts PR workflows to specific target branches/refs. When a PR's target (base) branch does not match the list, the workflow is **not** started and no PR comment is posted — only an ignore entry is logged. **Blank or `*` ⇒ all branches and tags are allowed** (the historical default). Patterns follow [gobwas/glob](https://pkg.go.dev/github.com/gobwas/glob#Compile) syntax: `*` (any run, including `/`), `?` (single character), `[abc]` / `[a-z]` (character classes), and `{a,b}` (alternation). Use a `refs/heads/` or `refs/tags/` prefix to match full ref names (e.g. `refs/heads/develop`). Useful for branch-based workflows (e.g. git-flow) that should only run on specific target branches — e.g. `releases/*` allows only PRs into a release branch. See [PR Workflows → Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for details.
+   - **Source Branch Filter** *(optional)*: Same as **Target Branch Filter**, but matched against the PR's source (head) branch. When a PR's source branch does not match the list, the workflow is **not** started. **Blank or `*` ⇒ all branches are allowed.** Useful to run workflows only for PRs from certain branches — e.g. `feature/*,bugfix/*` ignores PRs from `renovate/*` dependency-update branches. A PR must match both filters. See [PR Workflows → Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for details.
    - **AI Integration**: Select an AI integration from the dropdown
    - **Git Integration**: Select a Git integration from the dropdown
    - **User Whitelist** *(optional)*: Restrict AI-spending interactions to a set of Git usernames. This is recommended for public repositories: without a whitelist, anyone who mentions the bot in a pull request conversation comment can trigger it. See [PR Workflows → Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for who may trigger the bot from which kind of comment.
@@ -339,13 +342,15 @@ Bots are the core entities that connect an AI provider with a Git provider. Navi
 
 ## Workflow runs
 
-The Workflow runs page (`/workflow-runs`) shows what the bot did with the AI: one entry per triggered workflow (a review, a Writer Agent run, …), each with its AI interactions (rounds) and the tool calls the model requested.
+The Workflow runs page (`/workflow-runs`, menu **Analysis/Reports**) shows what the bot did with the AI: one entry per triggered workflow (a review, a Writer Agent run, …), each with its AI interactions (rounds) and the tool calls the model requested.
 
 ### Run list
 
-Each run shows its **state** (Succeeded, Error or Running), its **workflow type**, the **bot**, what **triggered** it (the repository and a link to the pull request or issue in the Git provider), when it **started**, its **duration**, the number of **rounds**, its **tool calls** (with the number that failed) and its **tokens in / out**. Runs are sorted by start, newest first; click **Started** to reverse the order. **Rows per page** and the page links work as elsewhere in the app.
+Each run shows its **state** (Succeeded, Error, Running or Queued), its **workflow type**, the **bot**, what **triggered** it (the repository and a link to the pull request or issue in the Git provider), when it **started**, its **duration**, the number of **rounds**, its **tool calls** (with the number that failed) and its **tokens in / out**. Runs are sorted by start, newest first; click **Started** to reverse the order. **Rows per page** and the page links work as elsewhere in the app.
 
 <img src="screenshots/workflow-runs/run-list.png" alt="Workflow runs — filters and a run expanded to its rounds" width="700"/>
+
+A run is **Queued** while it waits for a free slot of its AI integration's [parallel worker limit](#parallel-worker-limit). It has no rounds and no duration yet; once it gets a slot it becomes Running, and its details show how long it was **queued for**. That time is not part of the run's duration. Runs that get a slot right away never show as Queued.
 
 Two warnings are shown next to the state:
 
@@ -378,15 +383,15 @@ Raw payload capture is **disabled by default** because the payloads can be large
 
 ### Export and clearing
 
-**Export as JSON** downloads the runs matching the current filters, each with its AI interactions and tool calls (without raw payloads). **Clear all** (a confirmation dialog is shown) removes every finished run with its interactions and tool calls; runs that are still running are kept.
+**Export as JSON** downloads the runs matching the current filters, each with its AI interactions and tool calls (without raw payloads). **Clear all** (a confirmation dialog is shown) removes every finished run with its interactions and tool calls; runs that are still queued or running are kept.
 
 Runs recorded before this page existed (from the former usage and error logs) appear as runs of type **Legacy**, one per pull request or issue. Such a run can cover several workflows.
 
 ## Reviews
 
-The Reviews page (`/reviews`) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
+The Reviews page (`/reviews`, menu **Analysis/Reports**) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
 
-The page has three tabs. Each tab has a **Bot** and a **Repository** filter. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs).
+The page has three tabs. Each tab has a **Bot** and a **Repository** filter. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs). Times are shown in your browser's time zone.
 
 ### Reviews tab
 
@@ -463,7 +468,7 @@ The page offers the same actions as the Git commands, and they change state exac
 
 ## Review quality
 
-The Review quality page (`/review-quality`) answers four questions about the [agentic reviews](PR_WORKFLOWS_AGENTIC_REVIEW.md) of a period: what they find, whether it gets fixed, whether the reviewers of the pull requests agree with it, and what it costs. It reads the same records as the [Reviews page](#reviews) and only reports; nothing on it changes a review, a finding or a lesson. Normal (non-agentic) reviews keep no structured record and are not counted.
+The Review quality page (`/review-quality`, menu **Analysis/Reports**) answers four questions about the [agentic reviews](PR_WORKFLOWS_AGENTIC_REVIEW.md) of a period: what they find, whether it gets fixed, whether the reviewers of the pull requests agree with it, and what it costs. It reads the same records as the [Reviews page](#reviews) and only reports; nothing on it changes a review, a finding or a lesson. Normal (non-agentic) reviews keep no structured record and are not counted.
 
 Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Compare with** (the previous period of the same length, or nothing), **Severity** (all findings, blocker + medium, or blockers only) and **Bucket** (week or month) for the charts. The filters are part of the page's address, so a view can be bookmarked or shared, and switching tabs keeps them. Tables page with **Rows per page** and page links, as on the [Workflow runs page](#workflow-runs). **Metric definitions** opens the counting rules next to the figures, and hovering a figure shows how it is computed.
 
@@ -474,7 +479,7 @@ Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 da
 - **Feedback** counts the record in effect per reviewer and target; superseded and retracted feedback is history.
 - **Precision** = useful ÷ (useful + incorrect + irrelevant), from feedback on findings. *Needs improvement* is feedback, but neither right nor wrong.
 - **Small samples show "–".** A rate computed from fewer than `REVIEW_QUALITY_MIN_SAMPLE` items (default 10) shows "–" instead of a percentage; hovering it still shows the counts.
-- **Dates are in UTC**; weeks start on Monday.
+- **Periods and chart buckets are in UTC**; weeks start on Monday. Individual dates and times are shown in your browser's time zone.
 
 ### Tabs
 
@@ -513,6 +518,41 @@ Figures per pull-request author are off by default. An administrator can enable 
 ### Data recorded from now on
 
 Some figures need data that older versions did not record: the author, title and diff size of a reviewed pull request, the link from a review to its workflow run, whether a pull request was merged or closed, and the finding matching above. There is no backfill. Where a figure depends on such data, a note under the tab shows since when it is recorded.
+
+## Security
+
+The Security page (`/security`, menu **Analysis/Reports**) shows the known vulnerabilities in the pull-request commits the [cve-impact workflow](PR_WORKFLOWS_CVE_IMPACT.md) had scanned, and how the AI judged each change against them. It only reports; nothing on it changes a scan or a verdict.
+
+The figures are **absolute per commit, grouped by branch**: the workflow scans a pull request's head commit on every change, so a branch is a pull request's head branch, and its figure is that of its latest scanned commit. There is no "introduced" or "fixed" bookkeeping: a later commit simply has more or fewer findings than the one before.
+
+Every tab shares one filter bar: **Bot**, **Repository**, **Branch**, **Pull requests** (open only, or closed too), **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Min. severity**, **Ecosystem** and **Search** (vulnerability ID, alias or package). The filters are part of the page's address and survive paging and tab switches. **Counting rules** opens the rules next to the figures.
+
+### Counting rules
+
+- **Only pull-request head commits are scanned.** Each uploaded report is one scan of one commit.
+- **A commit counts with its latest scan.** A later scan of the same commit can find more, because the scanner's vulnerability database grows; the Commits tab still lists every scan and marks the earlier ones as *rescanned*.
+- **A branch counts with its latest scanned commit in the period.** *vs. previous commit* compares its total with the commit scanned before it.
+- **Open pull requests only, by default.** A branch counts while the pull request of its latest scan is open, and a verdict while its pull request is open. **Closed too** adds merged and closed ones. Whether a pull request was merged or closed comes from the same record as on the [Review quality page](#review-quality); a pull request without one counts as open.
+- **A finding** is one vulnerability in one package at one location. Severity, ecosystem and search filter the findings; a branch without matching findings shows zeros.
+- **Verdicts** are the AI's judgement in each cve-impact run, counted in the period of the run. *Not affected* and candidates over the AI limit are counted, not listed.
+- **Dates are in UTC**; weeks start on Monday.
+
+### Tabs
+
+| Tab | What it shows |
+|---|---|
+| **Overview** | The findings in the branches' latest commits by severity and as distinct vulnerabilities, the commits scanned, and the verdicts of the period (affected, mitigated, needs review). A chart of each branch's findings per scanned commit over time (the eight branches with the most scanned commits); filtered to one branch, the chart shows its commits stacked by severity. The verdicts per week, and the five critical and high vulnerabilities found in the most branches. |
+| **Branches** | One row per repository and head branch: the pull request and its state, the latest scanned commit (✓ when the report named the requested commit), its findings by severity, the change against the commit scanned before, the number of scanned commits and the last scan with its scanner. The branch opens its scans on the Commits tab. |
+| **Commits** | Every uploaded report, newest first: repository, branch, commit, pull request, findings by severity, the run's verdicts (affected / mitigated / needs review), scanner, *partial* when the report exceeded the finding limit, a link to the run on the Workflow runs page, and the reference of the stored output (`O1234`) the PR comment names. |
+| **Vulnerabilities** | Every vulnerability in the branches' latest commits, one row per location: ID and aliases, severity, package and version, the fixed versions, the manifest (linked to the file at the scanned commit where the provider allows it), the branches that have it, and the affected / mitigated verdicts it received. The ID opens its detail page. |
+
+The detail page of a vulnerability (`/security/vulnerabilities/{id}`) shows its catalogue data and references, the branches whose latest commit has it (with how many of their scanned commits had it), every verdict on it with the reasoning and the evidence, and the scans that found it.
+
+<img src="screenshots/security/overview.png" alt="Security — findings in the branches' latest commits, verdicts and findings per branch over time" width="700"/>
+
+<img src="screenshots/security/branches.png" alt="Security — one row per head branch with its latest scanned commit" width="700"/>
+
+<img src="screenshots/security/detail.png" alt="Security — a vulnerability with the branches that have it, the AI verdicts and the scans that found it" width="700"/>
 
 ## Workflow Configurations
 
@@ -980,7 +1020,8 @@ Providers occasionally refuse a request because they are overloaded — Google a
 * **Exponential backoff with jitter.** Defaults: `10s → 20s → 40s → 60s` (±20%) for 5 attempts in total, i.e. roughly two minutes before giving up. A single wait is capped at `AI_RETRY_MAX_DELAY`.
 * **The affected PR or issue is told.** As soon as the first wait starts, the bot posts a comment naming the next attempt ("Next attempt **2 of 5** at 2026-09-18 11:14:21 UTC"). At most one such comment is posted per `AI_RETRY_NOTICE_COOLDOWN` (default 5 minutes) and run, so a long outage never floods the conversation.
 * **Giving up is reported too.** When the attempt budget is exhausted, a second comment states how many attempts ran, the backoff used, the last provider error, and that the next retry only happens when the workflow is triggered again (push an update or mention the bot).
-* **Only provider overloads are retried.** Overload wording in a response body counts only on HTTP `5xx` (`overloaded`, `high demand`, `over capacity`, `temporarily unavailable`, or Google's `"status": "UNAVAILABLE"`); a `4xx` is never retried, even when its body mentions availability — at that status the wording describes the request, the model or the account rather than the provider's capacity. A bare `unavailable` is not overload wording either, on any status. Rate limits (HTTP `429` / `RESOURCE_EXHAUSTED`), authentication failures and prompt-too-long errors are not retried — a quota refusal needs operator attention, and the other two are handled elsewhere (history compaction, error reporting). Transient network failures (read timeouts, connection resets) already have their own single retry inside the agent loop.
+* **`Retry-After` is honoured.** When a failed response (any HTTP `4xx` or `5xx` — typically a rate limit, HTTP `429`) carries a `Retry-After` header, the call is retried after the time it names instead of the backoff plan: never earlier — the jitter only lengthens the wait — so throttled calls do not all return at once. The header is read in seconds (the form all AI providers use), and the wait is capped at `AI_RETRY_MAX_DELAY`, because some providers announce waits of hours. The notices list the waits actually used.
+* **Otherwise only provider overloads are retried.** Overload wording in a response body counts only on HTTP `5xx` (`overloaded`, `high demand`, `over capacity`, `temporarily unavailable`, or Google's `"status": "UNAVAILABLE"`); a `4xx` is never retried, even when its body mentions availability — at that status the wording describes the request, the model or the account rather than the provider's capacity. A bare `unavailable` is not overload wording either, on any status. Rate limits without a `Retry-After` header (HTTP `429` / `RESOURCE_EXHAUSTED`), authentication failures and prompt-too-long errors are not retried — a quota refusal needs operator attention, and the other two are handled elsewhere (history compaction, error reporting). Transient network failures (read timeouts, connection resets) already have their own single retry inside the agent loop.
 * **Where it applies.** Every AI interaction goes through the same client, so PR reviews, agentic reviews, follow-up clarifications, unit-test generation, README sync, i18n coverage, issue coding/writer/triage and E2E test authoring all benefit without per-workflow configuration.
 
 | Variable | Default | Description |
@@ -989,6 +1030,14 @@ Providers occasionally refuse a request because they are overloaded — Google a
 | `AI_RETRY_MAX_ATTEMPTS` | `5` | Total attempts per AI call, including the first one |
 | `AI_RETRY_INITIAL_DELAY` | `10s` | Wait before the second attempt |
 | `AI_RETRY_MULTIPLIER` | `2.0` | Factor applied to the wait after each further failure |
-| `AI_RETRY_MAX_DELAY` | `60s` | Upper bound for a single wait |
+| `AI_RETRY_MAX_DELAY` | `60s` | Upper bound for a single wait, including one requested by a `Retry-After` header |
 | `AI_RETRY_JITTER` | `0.2` | Relative random spread per wait (`0.2` = ±20%) |
 | `AI_RETRY_NOTICE_COOLDOWN` | `5m` | Minimum gap between two "retry scheduled" comments in one run |
+
+### Concurrency (Virtual Threads)
+
+Webhook events (reviews, comments, issue workflows), scheduled jobs and HTTP requests run on Java virtual threads. Every event starts right away instead of waiting for one of a fixed number of worker threads, so a burst of pull requests no longer queues reviews behind each other. A workflow spends most of its time waiting for the AI provider or the git host, and a waiting virtual thread does not occupy an operating-system thread.
+
+Because events are no longer queued behind a thread pool, the AI provider sees as many parallel requests as there are running workflows. To stay within a provider's rate limits, cap them per AI integration with the [Parallel worker limit](#parallel-worker-limit); jobs waiting for a free slot only hold a virtual thread.
+
+Set [`VIRTUAL_THREADS_ENABLED`](DEPLOYMENT.md#concurrency-optional) to `false` to fall back to Spring Boot's thread pools.

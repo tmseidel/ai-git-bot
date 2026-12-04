@@ -1,15 +1,16 @@
 package org.remus.giteabot.prworkflow.unittest;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.prworkflow.PrWorkflow;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
-import org.remus.giteabot.prworkflow.WorkflowResult;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -134,8 +135,8 @@ public class UnitTestWorkflow implements PrWorkflow {
                 : selectionService.resolveParams(bot.getWorkflowConfiguration().getId(), KEY);
 
         UnitTestFramework framework = resolveFramework(params);
-        int maxRetries = clamp(intParam(params, UnitTestParam.MAX_RETRIES, DEFAULT_MAX_RETRIES), 0, 5);
-        int maxTestCases = clamp(intParam(params, UnitTestParam.MAX_TEST_CASES, DEFAULT_MAX_TEST_CASES),
+        int maxRetries = Math.clamp(UnitTestParam.MAX_RETRIES.readInt(params, DEFAULT_MAX_RETRIES), 0, 5);
+        int maxTestCases = Math.clamp(UnitTestParam.MAX_TEST_CASES.readInt(params, DEFAULT_MAX_TEST_CASES),
                 1, ABSOLUTE_MAX_TEST_CASES);
         SuiteLifecycleMode lifecycle = resolveLifecycle(params);
 
@@ -179,26 +180,6 @@ public class UnitTestWorkflow implements PrWorkflow {
         } catch (IllegalArgumentException e) {
             return DEFAULT_LIFECYCLE;
         }
-    }
-
-    private int intParam(Map<String, Object> params,
-                         org.remus.giteabot.prworkflow.WorkflowParamName name, int fallback) {
-        Object raw = params.get(name.key());
-        if (raw instanceof Number n) {
-            return n.intValue();
-        }
-        if (raw == null) {
-            return fallback;
-        }
-        try {
-            return Integer.parseInt(raw.toString().trim());
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
-    }
-
-    private int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
     }
 }
 

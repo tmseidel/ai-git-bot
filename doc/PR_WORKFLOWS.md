@@ -21,6 +21,7 @@ need to understand the bot's internals to use any of them.
 | Generate and run end-to-end browser tests against a live preview | **[Full-Stack QA](PR_WORKFLOWS_E2E.md)** | `e2e-test` | Opt-in |
 | Keep the README and docs in sync with the code | **[README Sync](PR_WORKFLOWS_README_SYNC.md)** | `readme-sync` | Opt-in |
 | Keep translations in sync across locale files | **[i18n Coverage](PR_WORKFLOWS_I18N_COVERAGE.md)** | `i18n-coverage` | Opt-in |
+| See whether a PR's changes affect or mitigate known vulnerabilities | **[CVE Impact](PR_WORKFLOWS_CVE_IMPACT.md)** | `cve-impact` | Opt-in |
 
 Every workflow posts its result as a comment on the pull request. Only
 **PR Review** is on by default; the rest are opt-in per bot.
@@ -72,7 +73,8 @@ request:
 | Bot is assigned to the PR | Always on | Runs when a developer assigns the bot to an existing PR (Gitea, GitHub, GitLab). Opening a PR with the bot already as assignee does not count; use **Run workflow when PR is opened** or request it as reviewer. |
 | **Run workflow when PR is opened** | Off | Runs on every new or reopened PR, no reviewer request needed. |
 | **Run workflow when PR head is updated** | Off | Runs configured workflows whenever new commits are pushed to the PR branch. Title and description edits, label changes and reviewer votes do not count. |
-| **Branch Filter** | Blank (all refs allowed) | Restricts triggering to PRs whose target (base) branch matches the comma-separated glob list — e.g. `releases/*` runs workflows only on PRs into a release branch. A non-matching PR is ignored — no workflow, no PR comment — and the skip is logged at `INFO`. |
+| **Target Branch Filter** | Blank (all refs allowed) | Restricts triggering to PRs whose target (base) branch matches the comma-separated glob list — e.g. `releases/*` runs workflows only on PRs into a release branch. A non-matching PR is ignored — no workflow, no PR comment — and the skip is logged at `INFO`. |
+| **Source Branch Filter** | Blank (all branches allowed) | Same as **Target Branch Filter**, but matched against the PR's source (head) branch — e.g. `feature/*,bugfix/*` runs workflows only on PRs from feature or bugfix branches. A PR must pass both filters. |
 
 Opening a PR with the bot as reviewer, or assigning the bot and requesting it as reviewer
 in one go, makes most providers send several events at once (opened, review requested,
@@ -83,7 +85,7 @@ comment always runs.
 Turn on **Run workflow when PR is opened** if you want a workflow to run for
 every PR unconditionally.
 
-**Branch Filter** *(optional)* is an allow-list, not a toggle: when it is
+**Target Branch Filter** *(optional)* is an allow-list, not a toggle: when it is
 **blank or `*`, every branch and tag is allowed** and triggering behaves exactly
 as before. To restrict workflows to specific branches, enter a comma-separated
 list of [gobwas/glob](https://pkg.go.dev/github.com/gobwas/glob#Compile)
@@ -97,6 +99,14 @@ branches: the filter is matched against the PR's target (base) branch, falling
 back to the source (head) branch only when no base ref is present. The filter only
 affects whether a PR workflow *starts*; it does not change the workflow's
 behaviour once it runs, and it does not affect issue/agent workflows.
+
+**Source Branch Filter** *(optional)* works exactly like **Target Branch Filter** —
+same syntax, blank or `*` allows everything — but is matched against the PR's
+source (head) branch. Use it to run workflows only for PRs from certain
+branches, e.g. `feature/*,bugfix/*,hotfix/*`; PRs from other branches (such as
+`renovate/*` dependency updates) are then ignored. It is an allow-list, so
+exclude branches by listing the ones to keep. When both filters are set, a PR
+must match both.
 
 #### Triggers per Git provider
 
@@ -163,6 +173,7 @@ Some workflows also respond to a comment command on the PR:
 | `@bot regenerate-tests [feedback]` / `@bot rerun-tests` | Full-Stack QA |
 | `@bot regenerate-readme [instruction]` | README Sync |
 | `@bot regenerate-i18n [instruction]` | i18n Coverage |
+| `@bot cve-impact` | CVE Impact |
 
 The exact commands are documented on each workflow's own page.
 
@@ -205,6 +216,8 @@ documentation workflows are opt-in. Bots with no explicit configuration inherit
 - [Unit Tests](PR_WORKFLOWS_UNIT_TEST.md) — generate and run unit tests.
 - [Full-Stack QA](PR_WORKFLOWS_E2E.md) — generate and run E2E browser tests.
 - [README Sync](PR_WORKFLOWS_README_SYNC.md) — keep documentation current.
+- [CVE Impact](PR_WORKFLOWS_CVE_IMPACT.md) — check the changed code against
+  the current vulnerability list of a CI scan.
 
 ---
 

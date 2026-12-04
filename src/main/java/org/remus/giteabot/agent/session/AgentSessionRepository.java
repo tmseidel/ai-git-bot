@@ -1,6 +1,7 @@
 package org.remus.giteabot.agent.session;
 
 import jakarta.persistence.LockModeType;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;

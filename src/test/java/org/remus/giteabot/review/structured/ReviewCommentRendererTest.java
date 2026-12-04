@@ -2,6 +2,10 @@ package org.remus.giteabot.review.structured;
 
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.config.ReviewCommentProperties;
+import org.remus.giteabot.review.structured.model.FinalizedReview;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewSide;
 
 import java.util.List;
 
@@ -99,7 +103,30 @@ class ReviewCommentRendererTest {
 
         assertFalse(rendered.contains("Agentic Review by"));
         assertFalse(rendered.stripTrailing().endsWith("---"));
-        assertTrue(rendered.stripTrailing().endsWith("**Not verified**\n\nnot specified"));
+        assertTrue(rendered.stripTrailing().endsWith("No findings were reported in this change."));
+    }
+
+    @Test
+    void leavesOutTheCoverageSectionWhenNothingWasRecorded() {
+        String rendered = renderer.render(review(ReviewConclusion.NO_FINDINGS, "Fine.", null, " ",
+                List.of()));
+
+        assertFalse(rendered.contains("Coverage and limitations"));
+        assertFalse(rendered.contains("**Reviewed**"));
+        assertFalse(rendered.contains("**Not verified**"));
+        assertFalse(rendered.contains("not specified"));
+        assertTrue(rendered.contains("No findings were reported in this change.\n\n---\n\n*Agentic review by"),
+                "exactly one rule separates the findings from the footer");
+    }
+
+    @Test
+    void rendersOnlyTheCoverageFieldsThatWereRecorded() {
+        String rendered = renderer.render(review(ReviewConclusion.NO_FINDINGS, "Fine.",
+                "settings controller.", null, List.of()));
+
+        assertTrue(rendered.contains("## 🧭 Coverage and limitations\n\n**Reviewed**\n\nsettings controller.\n"));
+        assertFalse(rendered.contains("**Not verified**"));
+        assertFalse(rendered.contains("not specified"));
     }
 
     @Test
@@ -261,7 +288,7 @@ class ReviewCommentRendererTest {
                 Overall sound.
 
                 ```java
-                int x = 1;""", null, null,
+                int x = 1;""", "The renderer.", null,
                 List.of(new FinalizedReview.Finding("O1234-F1", ReviewSeverity.LOW, "style", "Title",
                         "Explanation.", "Impact.", "```\nunclosed", List.of())));
 
@@ -330,13 +357,13 @@ class ReviewCommentRendererTest {
     }
 
     @Test
-    void missingAssessmentFieldsAreNamedInsteadOfLeftBlank() {
+    void aMissingSummaryIsNamedWhileOptionalCoverageFieldsAreLeftOut() {
         FinalizedReview review = review(ReviewConclusion.NO_FINDINGS, null, null, null, List.of());
 
         String rendered = renderer.render(review);
 
         assertTrue(rendered.contains("## 📝 Assessment · O1234-A\n\nnot specified"));
-        assertTrue(rendered.contains("**Reviewed**\n\nnot specified"));
+        assertFalse(rendered.contains("**Reviewed**"));
     }
 
     private static FinalizedReview review(ReviewConclusion conclusion, String summary,

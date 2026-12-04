@@ -8,8 +8,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.repository.GitTransport;
-import org.remus.giteabot.repository.RepositoryType;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.repository.model.GitTransport;
+import org.remus.giteabot.repository.model.RepositoryType;
 
 import java.util.Optional;
 

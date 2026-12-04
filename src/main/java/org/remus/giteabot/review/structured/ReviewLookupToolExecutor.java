@@ -2,11 +2,13 @@ package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.ToolCallAudit;
+import org.remus.giteabot.review.structured.model.ReviewLookupInvocation;
+import org.remus.giteabot.review.structured.model.ReviewToolCall;
+import org.remus.giteabot.util.JsonNodes;
 import org.remus.giteabot.util.UrlRedaction;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 
 /**
  * Serves {@code review-lookup}: read-only access to the reviews this bot published on the run's pull
@@ -48,8 +50,8 @@ public class ReviewLookupToolExecutor {
         if (invocation.isCancelled()) {
             return failed("The run was cancelled; no further lookups are served");
         }
-        String reference = text(call.arguments(), "reference");
-        String query = text(call.arguments(), "query");
+        String reference = JsonNodes.strippedTextOrNull(call.arguments(), "reference");
+        String query = JsonNodes.strippedTextOrNull(call.arguments(), "query");
         try {
             String result;
             if (reference != null) {
@@ -73,17 +75,5 @@ public class ReviewLookupToolExecutor {
 
     private static ToolResult failed(String message) {
         return new ToolResult(false, -1, "", message);
-    }
-
-    private static String text(JsonNode arguments, String field) {
-        if (arguments == null) {
-            return null;
-        }
-        JsonNode node = arguments.get(field);
-        if (node == null || node.isNull()) {
-            return null;
-        }
-        String value = node.asString("").trim();
-        return value.isEmpty() ? null : value;
     }
 }

@@ -11,23 +11,24 @@ import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.shared.ToolFailures;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
-import org.remus.giteabot.agent.tools.ToolCallContext;
 import org.remus.giteabot.agent.tools.ToolArguments;
+import org.remus.giteabot.agent.tools.model.ToolCallContext;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.tools.ToolKind;
-import org.remus.giteabot.agent.validation.ToolResult;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolCall;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.agent.tools.model.ToolKind;
+import org.remus.giteabot.agent.tools.model.ToolRole;
+import org.remus.giteabot.agent.tools.model.ToolResult;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolCall;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.mcp.McpToolCatalog;
-import org.remus.giteabot.review.structured.DraftSnapshot;
-import org.remus.giteabot.review.structured.ReviewInvocation;
-import org.remus.giteabot.review.structured.ReviewLookupInvocation;
 import org.remus.giteabot.review.structured.ReviewLookupToolExecutor;
 import org.remus.giteabot.review.structured.ReviewSubmissionToolExecutor;
-import org.remus.giteabot.review.structured.ReviewToolCall;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.review.structured.model.DraftSnapshot;
+import org.remus.giteabot.review.structured.model.ReviewInvocation;
+import org.remus.giteabot.review.structured.model.ReviewLookupInvocation;
+import org.remus.giteabot.review.structured.model.ReviewToolCall;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.databind.ObjectMapper;
@@ -245,7 +246,7 @@ public final class ReviewAgentStrategy implements AgentStrategy {
     @Override
     public List<ToolDescriptor> toolDescriptors() {
         List<ToolDescriptor> exploration =
-                catalog.nativeDescriptors(ToolCatalog.Role.REVIEW, mcpToolCatalog, allowedBuiltinTools);
+                catalog.nativeDescriptors(ToolRole.REVIEW, mcpToolCatalog, allowedBuiltinTools);
         List<ToolDescriptor> combined = new ArrayList<>(exploration);
         if (lookup != null) {
             combined.addAll(catalog.reviewContextDescriptors());

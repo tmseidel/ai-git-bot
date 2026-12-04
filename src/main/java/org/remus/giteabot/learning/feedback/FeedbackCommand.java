@@ -1,5 +1,8 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+
 /**
  * A parsed {@code @bot feedback …} command.
  *

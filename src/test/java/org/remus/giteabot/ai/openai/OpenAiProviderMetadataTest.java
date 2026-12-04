@@ -1,11 +1,10 @@
 package org.remus.giteabot.ai.openai;
 
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.admin.AiIntegration;
+import org.remus.giteabot.TestRestClientBuilders;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.OpenAiProperties;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -54,13 +53,8 @@ class OpenAiProviderMetadataTest {
                                      MockRestServiceServer[] serverHolder) {
         RestClient.Builder http = RestClient.builder();
         serverHolder[0] = MockRestServiceServer.bindTo(http).build();
-        ObjectProvider<RestClient.Builder> builders = new ObjectProvider<>() {
-            @Override
-            public RestClient.@NonNull Builder getObject() {
-                return http;
-            }
-        };
-        OpenAiProviderMetadata provider = new OpenAiProviderMetadata(builders, parsedProperties(kwargs));
+        OpenAiProviderMetadata provider =
+                new OpenAiProviderMetadata(TestRestClientBuilders.of(http), parsedProperties(kwargs));
         AiIntegration integration = integration();
         return provider.createClient(provider.buildRestClient(integration, "local"), integration);
     }
@@ -95,15 +89,10 @@ class OpenAiProviderMetadataTest {
     @Test
     void flavorsStayProviderShaped_onlyStandardAndNoReasoning() {
         OpenAiProperties properties = new OpenAiProperties();
-        OpenAiProviderMetadata provider = new OpenAiProviderMetadata(new ObjectProvider<>() {
-            @Override
-            public RestClient.@NonNull Builder getObject() {
-                return RestClient.builder();
-            }
-        }, properties);
+        OpenAiProviderMetadata provider = new OpenAiProviderMetadata(TestRestClientBuilders.fresh(), properties);
 
         assertEquals(List.of("standard", "no_reasoning"),
-                provider.getFlavors().stream().map(org.remus.giteabot.ai.ModelFlavor::id).toList());
+                provider.getFlavors().stream().map(org.remus.giteabot.ai.model.ModelFlavor::id).toList());
         assertInstanceOf(OpenAiClient.class,
                 provider.createClient(RestClient.builder().build(), integration()));
     }

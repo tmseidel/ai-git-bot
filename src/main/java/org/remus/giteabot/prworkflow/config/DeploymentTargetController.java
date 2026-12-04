@@ -1,7 +1,8 @@
 package org.remus.giteabot.prworkflow.config;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.prworkflow.deployment.DeploymentStrategyType;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -13,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+
+import java.util.List;
 
 /**
  * CRUD UI for {@link DeploymentTarget} rows. Mirrors the structure of the
@@ -83,6 +86,10 @@ public class DeploymentTargetController {
             redirectAttributes.addFlashAttribute("success",
                     messageSource.getMessage("flash.deploymentTargetSaved",
                             new Object[]{saved.getName()}, LocaleContextHolder.getLocale()));
+            List<String> warnings = service.configWarnings(saved);
+            if (!warnings.isEmpty()) {
+                redirectAttributes.addFlashAttribute("warning", String.join(" ", warnings));
+            }
             return "redirect:/system-settings/deployment-targets";
         } catch (Exception e) {
             log.error("Failed to save deployment target", e);

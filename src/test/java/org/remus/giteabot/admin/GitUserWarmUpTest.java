@@ -5,6 +5,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.repository.RepositoryPlatform;
 
 import java.util.List;

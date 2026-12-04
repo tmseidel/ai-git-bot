@@ -1,19 +1,16 @@
 package org.remus.giteabot.prworkflow.unittest.agents;
 
-import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.loop.ToolingMode;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
+import org.remus.giteabot.prworkflow.WorkflowAgentSetup;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
-import org.remus.giteabot.prworkflow.e2e.agents.NarratedToolCallParser;
 import org.remus.giteabot.prworkflow.unittest.tools.UnitTestToolContext;
 import org.remus.giteabot.prworkflow.unittest.tools.UnitTestToolExecutor;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -21,12 +18,10 @@ import java.util.Set;
  * and the changed production files, it writes focused unit tests directly into
  * the repository checkout via the {@code unit-test-write} tool.
  *
- * <p>Mirrors {@code TestAuthorAgent} (the E2E author) — including the
- * "narrated tool call" recovery for models that describe their tool calls as
- * plain text instead of emitting native {@code tool_use} blocks — but operates
- * on the real checkout and persists {@code UnitTestCase} rows.</p>
+ * <p>Runs on the shared {@link WorkflowAgentRunner}, including its recovery of
+ * tool calls the model narrated as text instead of emitting them; unlike the
+ * E2E author it works on the real checkout and persists {@code UnitTestCase} rows.</p>
  */
-@Slf4j
 @Component
 public class UnitTestAuthorAgent {
 
@@ -38,12 +33,10 @@ public class UnitTestAuthorAgent {
 
     private final ToolCatalog toolCatalog;
     private final UnitTestToolExecutor toolExecutor;
-    private final SystemPromptAssembler promptAssembler;
 
     public UnitTestAuthorAgent(ToolCatalog toolCatalog, UnitTestToolExecutor toolExecutor) {
         this.toolCatalog = toolCatalog;
         this.toolExecutor = toolExecutor;
-        this.promptAssembler = new SystemPromptAssembler();
     }
 
     /**
@@ -77,47 +70,16 @@ public class UnitTestAuthorAgent {
         if (aiClient == null) {
             return new Result(0, "AI client unavailable", true);
         }
-        List<ToolDescriptor> descriptors = surface != null
-                ? surface.advertised()
-                : toolCatalog.nativeDescriptors(ToolCatalog.Role.PR_WORKFLOW, null, WORKFLOW_TOOLS);
-        Set<String> callable = surface != null ? surface.callable() : WORKFLOW_TOOLS;
-
-        ToolingMode mode = ToolingMode.resolve(ToolingMode.NATIVE,
-                aiClient.supportsNativeTools(), !descriptors.isEmpty());
-        String systemPromptText = promptAssembler.assemble(
+        WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 UnitTestPromptLibrary.authorSystemPromptOrDefault(systemPrompt, toolContext.framework()),
-                toolCatalog, callable, surface == null ? null : surface.mcpCatalog(), mode,
                 SystemPromptAssembler.PromptKind.UNIT_TEST_AUTHOR_AGENT);
-
         int maxRounds = Math.max(BASELINE_ROUNDS, Math.min(maxTestCases, 12) + 2);
-        UnitTestAgentRunner runner = new UnitTestAgentRunner(
-                aiClient, toolExecutor, toolContext, surface, descriptors,
-                systemPromptText, maxRounds, DEFAULT_MAX_TOKENS, "unit-test-author");
+        WorkflowAgentRunner runner = setup.runner(aiClient,
+                (name, args) -> toolExecutor.execute(name, args, toolContext), surface,
+                maxRounds, DEFAULT_MAX_TOKENS, "unit-test-author");
 
-        UnitTestAgentRunner.Result raw = runner.run(userMessage);
-        int writes = (int) raw.writeCount();
-
-        // Recovery for the "narrated tool call" failure mode (see TestAuthorAgent).
-        if (writes == 0) {
-            int recovered = 0;
-            for (NarratedToolCallParser.Call call : NarratedToolCallParser.parse(raw.lastAssistantText())) {
-                if (!"unit-test-write".equalsIgnoreCase(call.name())) {
-                    continue;
-                }
-                String result = toolExecutor.execute(call.name(), call.args(), toolContext);
-                if (result != null && result.startsWith("OK")) {
-                    recovered++;
-                } else {
-                    log.warn("UnitTestAuthorAgent: recovered narrated `unit-test-write` for path={} failed: {}",
-                            call.args().get("path"), result);
-                }
-            }
-            if (recovered > 0) {
-                log.warn("UnitTestAuthorAgent: recovered {} narrated `unit-test-write` call(s) from"
-                        + " assistant text after native tool_use produced 0 calls", recovered);
-                writes = recovered;
-            }
-        }
+        WorkflowAgentRunner.Result raw = runner.run(userMessage);
+        int writes = runner.successesWithNarratedRecovery(raw, WORKFLOW_TOOLS);
 
         boolean exhausted = raw.budgetExhausted() && writes == 0;
         return new Result(writes, raw.lastAssistantText(), exhausted);

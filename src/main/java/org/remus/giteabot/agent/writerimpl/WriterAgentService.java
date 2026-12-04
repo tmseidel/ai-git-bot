@@ -7,27 +7,27 @@ import org.remus.giteabot.agent.loop.AgentBudget;
 import org.remus.giteabot.agent.loop.AgentLoop;
 import org.remus.giteabot.agent.loop.AgentRunContext;
 import org.remus.giteabot.agent.loop.ToolingMode;
-import org.remus.giteabot.agent.session.AgentSession;
 import org.remus.giteabot.agent.session.AgentSessionService;
+import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.shared.BranchRefs;
 import org.remus.giteabot.agent.shared.BranchSwitcher;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.PromptService;
-import org.remus.giteabot.event.BotIdentity;
+import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.systemsettings.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Instant;
@@ -130,9 +130,9 @@ public class WriterAgentService {
             return;
         }
 
-        Optional<AgentSession> existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber);
-        if (existingSession.isPresent()) {
-            if (existingSession.get().getSessionType() != AgentSession.AgentSessionType.WRITER) {
+        AgentSession existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber).orElse(null);
+        if (existingSession != null) {
+            if (existingSession.getSessionType() != AgentSession.AgentSessionType.WRITER) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
                         "🤖 **AI Technical Writer**: A coding-agent session already exists for this issue. "
                                 + "Please clone the issue if you want the writer agent to draft a separate improved issue.");
@@ -176,9 +176,10 @@ public class WriterAgentService {
             log.info("Writer session was created concurrently for issue #{} in {}/{}", issueNumber, owner, repo);
         } catch (Exception e) {
             log.error("Writer failed while handling assignment for issue #{} in {}/{}: {}",
-                    issueNumber, owner, repo, e.getMessage(), e);
+                    issueNumber, owner, repo, e.getMessage());
             handleWriterFailure(session, owner, repo, issueNumber,
                     AgentSession.AgentSessionStatus.FAILED, e);
+            throw e;
         }
     }
 
@@ -245,9 +246,10 @@ public class WriterAgentService {
             }
         } catch (Exception e) {
             log.error("Writer failed while handling follow-up for issue #{} in {}/{}: {}",
-                    issueNumber, owner, repo, e.getMessage(), e);
+                    issueNumber, owner, repo, e.getMessage());
             handleWriterFailure(session, owner, repo, issueNumber,
                     AgentSession.AgentSessionStatus.IN_PROGRESS, e);
+            throw e;
         }
     }
 

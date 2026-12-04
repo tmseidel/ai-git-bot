@@ -2,7 +2,9 @@ package org.remus.giteabot.prworkflow.readmesync;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.ai.ToolCallAudit;
+import org.remus.giteabot.prworkflow.WorkflowToolArguments;
 import org.remus.giteabot.util.UrlRedaction;
+import org.remus.giteabot.util.WorkspacePaths;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -68,15 +70,15 @@ public class ReadmeSyncToolExecutor {
     }
 
     String docWrite(Map<String, Object> args, ReadmeSyncToolContext ctx) {
-        String path = requireString(args, "path");
-        String content = requireString(args, "content");
+        String path = WorkflowToolArguments.requireString(args, "path");
+        String content = WorkflowToolArguments.requireString(args, "content");
         String normalized = path.replace('\\', '/');
 
-        if (!DocPathGuard.isAllowedDocPath(ctx.includePatterns(), normalized)) {
+        if (!DocPathGuard.isAllowedDocPath(ctx.includeGlobs(), normalized)) {
             return scopeRejection(normalized, ctx);
         }
 
-        Path target = resolveInsideWorkspace(ctx.workspace(), normalized);
+        Path target = WorkspacePaths.resolveInsideWorkspace(ctx.workspace(), normalized);
         boolean existed = Files.exists(target);
         try {
             if (target.getParent() != null) {
@@ -97,14 +99,14 @@ public class ReadmeSyncToolExecutor {
     }
 
     String docDelete(Map<String, Object> args, ReadmeSyncToolContext ctx) {
-        String path = requireString(args, "path");
+        String path = WorkflowToolArguments.requireString(args, "path");
         String normalized = path.replace('\\', '/');
 
-        if (!DocPathGuard.isAllowedDocPath(ctx.includePatterns(), normalized)) {
+        if (!DocPathGuard.isAllowedDocPath(ctx.includeGlobs(), normalized)) {
             return scopeRejection(normalized, ctx);
         }
 
-        Path target = resolveInsideWorkspace(ctx.workspace(), normalized);
+        Path target = WorkspacePaths.resolveInsideWorkspace(ctx.workspace(), normalized);
         if (!Files.exists(target)) {
             return "ERROR: cannot delete '" + normalized + "' — no such file in the checkout";
         }
@@ -120,28 +122,7 @@ public class ReadmeSyncToolExecutor {
     private static String scopeRejection(String path, ReadmeSyncToolContext ctx) {
         return "ERROR: path '" + path + "' is outside the configured documentation scope. "
                 + "This workflow may only create/update/delete Markdown files matching the "
-                + "configured include patterns " + ctx.includePatterns()
+                + "configured include patterns " + ctx.includeGlobs()
                 + " — production code and non-Markdown files are off-limits.";
-    }
-
-    /**
-     * Resolves a caller-supplied relative path inside the checkout, rejecting
-     * any value that would escape it (absolute paths, {@code ..} traversal,
-     * symlink trickery). Mirrors {@code UnitTestToolExecutor.resolveInsideWorkspace}.
-     */
-    static Path resolveInsideWorkspace(Path workspace, String relativePath) {
-        return org.remus.giteabot.util.WorkspacePaths.resolveInsideWorkspace(workspace, relativePath);
-    }
-
-    private static String requireString(Map<String, Object> args, String key) {
-        Object raw = args.get(key);
-        if (raw == null) {
-            throw new IllegalArgumentException("Missing required argument '" + key + "'");
-        }
-        String value = raw.toString();
-        if (value.isEmpty()) {
-            throw new IllegalArgumentException("Required argument '" + key + "' must not be empty");
-        }
-        return value;
     }
 }

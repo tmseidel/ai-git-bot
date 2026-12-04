@@ -3,8 +3,8 @@ package org.remus.giteabot.agent.codeexecution;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.remus.giteabot.agent.validation.ToolResult;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.agent.tools.model.ToolResult;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.remus.giteabot.agent.codeexecution.PythonTestSupport.ok;
+import static org.remus.giteabot.agent.codeexecution.PythonTestSupport.returns;
 
 /**
  * The control channel: the protocol, the budget, and the fact that it holds no policy of its own —
@@ -39,14 +41,6 @@ class PythonToolBridgeTest {
                 .map(name -> new ToolDescriptor(name, "Description of " + name + ". More sentences.",
                         JSON.createObjectNode().put("type", "object")))
                 .toList();
-    }
-
-    private static ToolResult ok(String output) {
-        return new ToolResult(true, 0, output, "");
-    }
-
-    private static PythonToolExecutor returns(ToolResult result) {
-        return (tool, arguments) -> result;
     }
 
     private static PythonToolBridge bridge(List<ToolDescriptor> available, PythonToolExecutor executor,

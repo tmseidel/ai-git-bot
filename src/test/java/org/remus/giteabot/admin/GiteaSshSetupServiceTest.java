@@ -6,10 +6,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.gitea.GiteaApiClient;
-import org.remus.giteabot.repository.GitTransport;
-import org.remus.giteabot.repository.RepositoryType;
-import org.remus.giteabot.repository.SshEndpoint;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.repository.gitea.GiteaApiClient;
+import org.remus.giteabot.repository.model.GitTransport;
+import org.remus.giteabot.repository.model.RepositoryType;
+import org.remus.giteabot.repository.model.SshEndpoint;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 

@@ -1,44 +1,43 @@
 package org.remus.giteabot.admin.configexchange;
 
-import org.remus.giteabot.admin.AdminUser;
 import org.remus.giteabot.admin.AdminUserRepository;
-import org.remus.giteabot.admin.AiIntegration;
 import org.remus.giteabot.admin.AiIntegrationRepository;
 import org.remus.giteabot.admin.AiIntegrationService;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.BotService;
-import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.admin.GitIntegrationRepository;
 import org.remus.giteabot.admin.GitIntegrationService;
-import org.remus.giteabot.eventhook.EventHookEndpoint;
+import org.remus.giteabot.admin.entity.AdminUser;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.eventhook.EventHookEndpointRepository;
 import org.remus.giteabot.eventhook.EventHookEndpointService;
+import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
 import org.remus.giteabot.issueworkflow.IssueWorkflowRegistry;
 import org.remus.giteabot.prworkflow.PrWorkflowRegistry;
 import org.remus.giteabot.prworkflow.WorkflowDescriptor;
-import org.remus.giteabot.prworkflow.config.DeploymentTarget;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetRepository;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
-import org.remus.giteabot.prworkflow.config.WorkflowConfigurationKind;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationRepository;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
-import org.remus.giteabot.prworkflow.config.WorkflowSelection;
-import org.remus.giteabot.systemsettings.BotToolConfiguration;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
+import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
 import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
 import org.remus.giteabot.systemsettings.BotToolConfigurationService;
-import org.remus.giteabot.systemsettings.McpConfiguration;
 import org.remus.giteabot.systemsettings.McpConfigurationRepository;
 import org.remus.giteabot.systemsettings.McpConfigurationService;
-import org.remus.giteabot.systemsettings.SystemPrompt;
 import org.remus.giteabot.systemsettings.SystemPromptRepository;
 import org.remus.giteabot.systemsettings.SystemPromptService;
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -229,7 +228,7 @@ public class ConfigExchangeRegistry {
                 null));
 
         this.tables = List.copyOf(declared);
-        this.lookups = buildLookups(declared);
+        this.lookups = Map.copyOf(buildLookups(declared));
     }
 
     /** Tables in import order. */
@@ -239,7 +238,7 @@ public class ConfigExchangeRegistry {
 
     /** Name lookup per entity type, used to resolve {@code @ManyToOne} references. */
     public Map<Class<?>, Function<String, Optional<Object>>> lookups() {
-        return Collections.unmodifiableMap(lookups);
+        return lookups;
     }
 
     @SuppressWarnings("unchecked")

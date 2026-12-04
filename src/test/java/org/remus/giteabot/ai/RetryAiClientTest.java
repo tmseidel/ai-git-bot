@@ -2,6 +2,10 @@ package org.remus.giteabot.ai;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -17,6 +21,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -170,6 +175,7 @@ class RetryAiClientTest {
         assertEquals(1, notifier.scheduled.getFirst().attempt());
         assertEquals(5, notifier.scheduled.getFirst().maxAttempts());
         assertEquals(Duration.ofSeconds(10), notifier.scheduled.getFirst().delay());
+        assertFalse(notifier.scheduled.getFirst().providerRequestedDelay());
         assertTrue(notifier.exhausted.isEmpty());
     }
 
@@ -233,8 +239,115 @@ class RetryAiClientTest {
         assertTrue(notifier.scheduled.isEmpty());
     }
 
+    private static HttpHeaders retryAfter(String value) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, value);
+        return headers;
+    }
+
+    private static HttpClientErrorException clientError(HttpStatus status, HttpHeaders headers) {
+        return HttpClientErrorException.create(status, status.getReasonPhrase(), headers,
+                "{}".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+    }
+
     @Test
-    void chat_doesNotRetryRateLimits() {
+    void chat_retriesARateLimitWithRetryAfter_noEarlierThanTheHeaderSays() {
+        ScriptedAiClient delegate = new ScriptedAiClient("answer",
+                clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("5")));
+        RecordingNotifier notifier = new RecordingNotifier();
+
+        String result = clientFor(delegate, properties(), notifier).chat(List.of(), "hi", null, null);
+
+        assertEquals("answer", result);
+        assertEquals(2, delegate.calls);
+        assertEquals(List.of(5_000L), sleeps);
+        assertEquals(1, notifier.scheduled.size());
+        assertEquals(Duration.ofSeconds(5), notifier.scheduled.getFirst().plannedDelays().getFirst());
+        assertTrue(notifier.scheduled.getFirst().providerRequestedDelay());
+    }
+
+    @Test
+    void chat_retryAfterOnAProviderOverload_replacesTheBackoff() {
+        HttpServerErrorException overloaded = HttpServerErrorException.create(HttpStatus.SERVICE_UNAVAILABLE,
+                "Service Unavailable", retryAfter("3"),
+                highDemand().getResponseBodyAsByteArray(), StandardCharsets.UTF_8);
+        ScriptedAiClient delegate = new ScriptedAiClient("answer", overloaded);
+
+        clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", null, null);
+
+        // The backoff plan would have waited 10s.
+        assertEquals(List.of(3_000L), sleeps);
+    }
+
+    @Test
+    void chat_jittersARetryAfterOnlyUpwards() {
+        AiRetryProperties jittered = properties();
+        jittered.setJitter(0.5);
+        for (int i = 0; i < 20; i++) {
+            ScriptedAiClient delegate = new ScriptedAiClient("answer",
+                    clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("10")));
+            new RetryAiClient(delegate, jittered, new RecordingNotifier(), audit, sleeps::add, new Random(i))
+                    .chat(List.of(), "hi", null, null);
+        }
+
+        assertEquals(20, sleeps.size());
+        assertTrue(sleeps.stream().allMatch(slept -> slept >= 10_000 && slept <= 15_000), sleeps.toString());
+        assertTrue(sleeps.stream().anyMatch(slept -> slept > 10_000), "no spread at all: " + sleeps);
+    }
+
+    @Test
+    void chat_retriesAnyClientErrorThatCarriesRetryAfter() {
+        ScriptedAiClient delegate = new ScriptedAiClient("answer",
+                clientError(HttpStatus.BAD_REQUEST, retryAfter("1")));
+
+        String result = clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", null, null);
+
+        assertEquals("answer", result);
+        assertEquals(2, delegate.calls);
+    }
+
+    @Test
+    void chat_clampsALongRetryAfterToTheMaximumDelay() {
+        ScriptedAiClient delegate = new ScriptedAiClient("answer",
+                clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("7200")));
+
+        clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", null, null);
+
+        assertEquals(List.of(60_000L), sleeps);
+    }
+
+    @Test
+    void chat_ignoresAnUnreadableRetryAfter() {
+        ScriptedAiClient delegate = new ScriptedAiClient("never",
+                clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("soon")));
+
+        assertThrows(HttpClientErrorException.class,
+                () -> clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", null, null));
+
+        assertEquals(1, delegate.calls);
+        assertTrue(sleeps.isEmpty());
+    }
+
+    @Test
+    void chat_exhaustedNoticeReportsTheWaitsThatWereUsed() {
+        AiRetryProperties threeAttempts = properties();
+        threeAttempts.setMaxAttempts(3);
+        ScriptedAiClient delegate = new ScriptedAiClient("never",
+                clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("2")),
+                clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("4")),
+                clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("6")));
+        RecordingNotifier notifier = new RecordingNotifier();
+
+        assertThrows(HttpClientErrorException.class, () -> new RetryAiClient(delegate, threeAttempts, notifier,
+                audit, sleeps::add, new Random(42)).chat(List.of(), "hi", null, null));
+
+        assertEquals(3, delegate.calls);
+        assertEquals(List.of(Duration.ofSeconds(2), Duration.ofSeconds(4)),
+                notifier.exhausted.getFirst().plannedDelays());
+    }
+
+    @Test
+    void chat_doesNotRetryRateLimitsWithoutRetryAfter() {
         ScriptedAiClient delegate = new ScriptedAiClient("never",
                 HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests",
                         HttpHeaders.EMPTY,

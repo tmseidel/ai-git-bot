@@ -1,5 +1,8 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.ai.AiAuditContext;
+import org.remus.giteabot.ai.AuditRun;
+import org.remus.giteabot.aiusage.AiUsageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -7,16 +10,24 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.ArgumentCaptor;
-import org.remus.giteabot.admin.AiIntegration;
 import org.remus.giteabot.admin.AiIntegrationConcurrencyLimiter;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.audit.PrAuditEventService;
-import org.remus.giteabot.eventhook.EventHookEventType;
-import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.eventhook.EventHookPublisher;
+import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
+import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +35,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,6 +51,8 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.admin.TestBots.withIntegrations;
+import static org.remus.giteabot.event.WebhookPayloads.pullRequestPayload;
 
 @ExtendWith(MockitoExtension.class)
 class PrWorkflowOrchestratorTest {
@@ -47,6 +62,7 @@ class PrWorkflowOrchestratorTest {
     @Mock private PrAuditEventService auditService;
     @Mock private EventHookPublisher eventHookPublisher;
     @Mock private WorkflowRetryNotices retryNotices;
+    @Mock private AiUsageService aiUsageService;
 
     private final PrWorkflowRunLockManager lockManager = new PrWorkflowRunLockManager();
 
@@ -64,7 +80,7 @@ class PrWorkflowOrchestratorTest {
         PrWorkflowRegistry registry = new PrWorkflowRegistry(List.of(workflows));
         return new PrWorkflowOrchestrator(registry, runService, metrics, lockManager,
                 org.mockito.Mockito.mock(WorkflowSelectionService.class), auditService,
-                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter());
+                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter(aiUsageService));
     }
 
     /** Makes the mocked notice component install a real notice, as production does. */
@@ -73,20 +89,6 @@ class PrWorkflowOrchestratorTest {
             AiRetryContext.install(new AiRetryContext.Notice("test-wf", body -> { }));
             return null;
         }).when(retryNotices).installForPullRequest(any(), any(), any(), any(), any());
-    }
-
-    private static WebhookPayload payloadFor(String owner, String repo, long prNumber) {
-        WebhookPayload payload = new WebhookPayload();
-        WebhookPayload.Repository repository = new WebhookPayload.Repository();
-        WebhookPayload.Owner user = new WebhookPayload.Owner();
-        user.setLogin(owner);
-        repository.setOwner(user);
-        repository.setName(repo);
-        payload.setRepository(repository);
-        WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
-        pr.setNumber(prNumber);
-        payload.setPullRequest(pr);
-        return payload;
     }
 
     private PrWorkflow successWorkflow() {
@@ -142,7 +144,7 @@ class PrWorkflowOrchestratorTest {
         withIntegrations(bot);
         bot.setId(1L);
 
-        PrWorkflowRun result = orchestrator.run(bot, payloadFor("o", "r", 1), "test-wf");
+        PrWorkflowRun result = orchestrator.run(bot, pullRequestPayload("o", "r", 1), "test-wf");
 
         assertEquals(PrWorkflowRunStatus.SUCCESS, result.getStatus());
         verify(runService).complete(eq(1L), eq(PrWorkflowRunStatus.SUCCESS), eq("done"));
@@ -160,7 +162,7 @@ class PrWorkflowOrchestratorTest {
         withIntegrations(bot);
         bot.setId(1L);
 
-        PrWorkflowRun result = orchestrator.run(bot, payloadFor("o", "r", 2), "test-wf");
+        PrWorkflowRun result = orchestrator.run(bot, pullRequestPayload("o", "r", 2), "test-wf");
 
         assertEquals(PrWorkflowRunStatus.SUCCESS, result.getStatus());
     }
@@ -178,7 +180,7 @@ class PrWorkflowOrchestratorTest {
         bot.setId(1L);
 
         assertThrows(IllegalStateException.class, () ->
-                orchestrator.run(bot, payloadFor("o", "r", 3), "test-wf"));
+                orchestrator.run(bot, pullRequestPayload("o", "r", 3), "test-wf"));
 
         assertNull(AiRetryContext.notice(), "retry-notice context must not leak into the next task");
     }
@@ -206,7 +208,7 @@ class PrWorkflowOrchestratorTest {
         withIntegrations(bot);
         bot.setId(1L);
 
-        orchestrator.run(bot, payloadFor("o", "r", 7), "test-wf");
+        orchestrator.run(bot, pullRequestPayload("o", "r", 7), "test-wf");
 
         verify(retryNotices).installForPullRequest(bot, "test-wf", "o", "r", 7L);
         assertNotNull(duringRun.get(), "the notice must be installed before the workflow runs");
@@ -228,7 +230,7 @@ class PrWorkflowOrchestratorTest {
         bot.setId(1L);
 
         assertThrows(IllegalStateException.class, () ->
-                orchestrator.run(bot, payloadFor("o", "r", 11), "test-wf"));
+                orchestrator.run(bot, pullRequestPayload("o", "r", 11), "test-wf"));
 
         assertNull(AiRetryContext.notice(), "retry-notice context must not leak into the next task");
     }
@@ -240,7 +242,7 @@ class PrWorkflowOrchestratorTest {
         withIntegrations(bot);
         bot.setId(1L);
         assertThrows(IllegalArgumentException.class, () ->
-                orchestrator.run(bot, payloadFor("o", "r", 1), "nonexistent"));
+                orchestrator.run(bot, pullRequestPayload("o", "r", 1), "nonexistent"));
     }
 
     @Test
@@ -275,14 +277,14 @@ class PrWorkflowOrchestratorTest {
         Bot bot = new Bot();
         withIntegrations(bot);
         bot.setId(1L);
-        Thread t1 = new Thread(() -> orchestrator.run(bot, payloadFor("o", "r", 5), "test-wf"));
+        Thread t1 = new Thread(() -> orchestrator.run(bot, pullRequestPayload("o", "r", 5), "test-wf"));
         t1.start();
         Thread.sleep(20);
         when(runService.start(anyLong(), any(), any(), anyLong(), any()))
                 .thenReturn(runWithId(5L));
         when(runService.complete(anyLong(), any(), any()))
                 .thenReturn(runWithIdAndStatus(5L, PrWorkflowRunStatus.SUCCESS));
-        PrWorkflowRun result2 = orchestrator.run(bot, payloadFor("o", "r", 5), "test-wf");
+        PrWorkflowRun result2 = orchestrator.run(bot, pullRequestPayload("o", "r", 5), "test-wf");
         t1.join();
         assertNotNull(firstRunId.get());
         assertEquals(PrWorkflowRunStatus.SUCCESS, result2.getStatus());
@@ -300,7 +302,7 @@ class PrWorkflowOrchestratorTest {
         Bot bot = new Bot();
         withIntegrations(bot);
         bot.setId(1L);
-        PrWorkflowRun result = orchestrator.run(bot, payloadFor("o", "r", 6), "test-wf");
+        PrWorkflowRun result = orchestrator.run(bot, pullRequestPayload("o", "r", 6), "test-wf");
 
         assertEquals(PrWorkflowRunStatus.CANCELLED, result.getStatus());
     }
@@ -316,7 +318,7 @@ class PrWorkflowOrchestratorTest {
         Bot bot = new Bot();
         withIntegrations(bot);
         bot.setId(1L);
-        PrWorkflowRun result = orchestrator.run(bot, payloadFor("o", "r", 7), "test-wf");
+        PrWorkflowRun result = orchestrator.run(bot, pullRequestPayload("o", "r", 7), "test-wf");
 
         assertEquals(PrWorkflowRunStatus.CANCELLED, result.getStatus());
     }
@@ -334,18 +336,18 @@ class PrWorkflowOrchestratorTest {
         bot.setId(1L);
         bot.setName("test-bot");
 
-        orchestrator.run(bot, payloadFor("o", "r", 8), "test-wf");
+        orchestrator.run(bot, pullRequestPayload("o", "r", 8), "test-wf");
 
-        ArgumentCaptor<org.remus.giteabot.audit.PrAuditEvent> captor =
-                ArgumentCaptor.forClass(org.remus.giteabot.audit.PrAuditEvent.class);
+        ArgumentCaptor<org.remus.giteabot.audit.entity.PrAuditEvent> captor =
+                ArgumentCaptor.forClass(org.remus.giteabot.audit.entity.PrAuditEvent.class);
         verify(auditService, org.mockito.Mockito.atLeast(2)).record(captor.capture());
         var emitted = captor.getAllValues().stream()
-                .filter(e -> e.getEventType() == org.remus.giteabot.audit.AuditEventType.REVIEW_COMPLETED
-                        || e.getEventType() == org.remus.giteabot.audit.AuditEventType.FINDING_POSTED)
+                .filter(e -> e.getEventType() == org.remus.giteabot.audit.model.AuditEventType.REVIEW_COMPLETED
+                        || e.getEventType() == org.remus.giteabot.audit.model.AuditEventType.FINDING_POSTED)
                 .toList();
         assertEquals(2, emitted.size());
-        assertEquals(org.remus.giteabot.audit.AuditEventType.REVIEW_COMPLETED, emitted.get(0).getEventType());
-        assertEquals(org.remus.giteabot.audit.AuditEventType.FINDING_POSTED, emitted.get(1).getEventType());
+        assertEquals(org.remus.giteabot.audit.model.AuditEventType.REVIEW_COMPLETED, emitted.get(0).getEventType());
+        assertEquals(org.remus.giteabot.audit.model.AuditEventType.FINDING_POSTED, emitted.get(1).getEventType());
     }
 
     @Test
@@ -361,7 +363,7 @@ class PrWorkflowOrchestratorTest {
         bot.setId(1L);
         bot.setName("test-bot");
 
-        orchestrator.run(bot, payloadFor("o", "r", 9), "test-wf");
+        orchestrator.run(bot, pullRequestPayload("o", "r", 9), "test-wf");
 
         verify(eventHookPublisher).publish(eq(EventHookEventType.PR_WORKFLOW_STARTED), eq(bot),
                 eq("o"), eq("r"), eq(9L), org.mockito.ArgumentMatchers.isNull(),
@@ -389,7 +391,7 @@ class PrWorkflowOrchestratorTest {
         bot.setName("test-bot");
 
         assertThrows(RuntimeException.class,
-                () -> orchestrator.run(bot, payloadFor("o", "r", 10), "test-wf"));
+                () -> orchestrator.run(bot, pullRequestPayload("o", "r", 10), "test-wf"));
 
         verify(eventHookPublisher).publish(eq(EventHookEventType.PR_WORKFLOW_FAILED), eq(bot),
                 eq("o"), eq("r"), eq(10L), org.mockito.ArgumentMatchers.isNull(),
@@ -429,8 +431,8 @@ class PrWorkflowOrchestratorTest {
         integration.setParallelWorkerLimit(1);
         bot.setAiIntegration(integration);
 
-        Thread first = new Thread(() -> orchestrator.run(bot, payloadFor("o", "r", 1), "test-wf"));
-        Thread second = new Thread(() -> orchestrator.run(bot, payloadFor("o", "r", 2), "test-wf"));
+        Thread first = new Thread(() -> orchestrator.run(bot, pullRequestPayload("o", "r", 1), "test-wf"));
+        Thread second = new Thread(() -> orchestrator.run(bot, pullRequestPayload("o", "r", 2), "test-wf"));
         first.start();
         second.start();
         first.join(5000);
@@ -469,16 +471,28 @@ class PrWorkflowOrchestratorTest {
         integration.setParallelWorkerLimit(1);
         bot.setAiIntegration(integration);
 
-        Thread first = new Thread(() -> orchestrator.run(bot, payloadFor("o", "r", 1), "test-wf"));
+        Thread first = new Thread(() -> orchestrator.run(bot, pullRequestPayload("o", "r", 1), "test-wf"));
         first.start();
         assertTrue(inside.await(5, TimeUnit.SECONDS), "the first run must reach the workflow");
 
+        // The second job reports itself as queued with its workflow run already open, so the
+        // workflow runs page shows it as QUEUED while it waits.
+        AtomicReference<String> queuedRunType = new AtomicReference<>();
+        doAnswer(invocation -> {
+            AuditRun open = AiAuditContext.currentRun();
+            queuedRunType.set(open != null ? open.getWorkflowType() : null);
+            return null;
+        }).when(aiUsageService).runQueued();
+
         Thread second = new Thread(() -> orchestrator.run(bot, payloadFor("o", "r", 2), "test-wf"));
         second.start();
-        // While the second job waits for a slot there must be no run row (and with
+        // While the second job waits for a slot there must be no PR run row (and with
         // it no RUNNING status, STARTED audit event or started webhook).
+        verify(aiUsageService, timeout(5000)).runQueued();
         Thread.sleep(200);
         verify(runService, times(1)).start(anyLong(), any(), any(), anyLong(), any());
+        assertEquals("test-wf", queuedRunType.get());
+        verify(aiUsageService, never()).runAdmitted();
 
         release.countDown();
         first.join(5000);
@@ -486,6 +500,67 @@ class PrWorkflowOrchestratorTest {
         assertFalse(first.isAlive(), "the first run thread must have finished");
         assertFalse(second.isAlive(), "the second run thread must have finished");
         verify(runService, times(2)).start(anyLong(), any(), any(), anyLong(), any());
+        verify(aiUsageService).runAdmitted();
+    }
+
+    /**
+     * A workflow that waits for something other than AI (e.g. {@code cve-impact} waiting for CI)
+     * does not hold the integration's only slot, so another workflow of the bot runs meanwhile.
+     */
+    @Test
+    void aWorkflowThatDoesNotHoldThePermitLeavesTheSlotToOthers() throws Exception {
+        when(runService.start(anyLong(), any(), any(), anyLong(), any()))
+                .thenReturn(runWithId(30L), runWithId(31L));
+        when(runService.complete(anyLong(), any(), any()))
+                .thenReturn(runWithIdAndStatus(30L, PrWorkflowRunStatus.SUCCESS));
+
+        CountDownLatch waiting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        PrWorkflow waitsForCi = new PrWorkflow() {
+            @Override public String key() { return "waits-for-ci"; }
+            @Override public String displayName() { return "Waits"; }
+            @Override public PrWorkflowCategory category() { return PrWorkflowCategory.SECURITY; }
+            @Override public boolean holdsAiPermitForWholeRun() { return false; }
+            @Override public WorkflowResult run(PrWorkflowContext ctx) {
+                waiting.countDown();
+                try { release.await(5, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                return new WorkflowResult(WorkflowResultStatus.SUCCESS, "ok");
+            }
+        };
+        CountDownLatch reviewed = new CountDownLatch(1);
+        PrWorkflow review = new PrWorkflow() {
+            @Override public String key() { return "test-wf"; }
+            @Override public String displayName() { return "Test"; }
+            @Override public PrWorkflowCategory category() { return PrWorkflowCategory.REVIEW; }
+            @Override public WorkflowResult run(PrWorkflowContext ctx) {
+                reviewed.countDown();
+                return new WorkflowResult(WorkflowResultStatus.SUCCESS, "ok");
+            }
+        };
+        PrWorkflowOrchestrator orchestrator = newOrchestrator(waitsForCi, review);
+        Bot bot = new Bot();
+        withIntegrations(bot);
+        bot.setId(1L);
+        AiIntegration integration = new AiIntegration();
+        integration.setId(9L);
+        integration.setParallelWorkerLimit(1);
+        bot.setAiIntegration(integration);
+
+        Thread first = new Thread(() -> orchestrator.run(bot, pullRequestPayload("o", "r", 1), "waits-for-ci"));
+        first.start();
+        assertTrue(waiting.await(5, TimeUnit.SECONDS), "the waiting workflow must be running");
+
+        Thread second = new Thread(() -> orchestrator.run(bot, pullRequestPayload("o", "r", 1), "test-wf"));
+        second.start();
+        assertTrue(reviewed.await(5, TimeUnit.SECONDS),
+                "the second workflow must get the only slot while the first one waits");
+        verify(aiUsageService, never()).runQueued();
+
+        release.countDown();
+        first.join(5000);
+        second.join(5000);
+        assertFalse(first.isAlive(), "the first run thread must have finished");
+        assertFalse(second.isAlive(), "the second run thread must have finished");
     }
 
     private static PrWorkflowRun runWithId(long id) {
@@ -507,13 +582,45 @@ class PrWorkflowOrchestratorTest {
         return run;
     }
 
-    /** A bot always has an AI and a Git integration (not nullable); the audit trigger reads their names. */
-    private static void withIntegrations(Bot bot) {
-        org.remus.giteabot.admin.AiIntegration ai = new org.remus.giteabot.admin.AiIntegration();
-        ai.setName("test-ai");
-        bot.setAiIntegration(ai);
-        org.remus.giteabot.admin.GitIntegration git = new org.remus.giteabot.admin.GitIntegration();
-        git.setName("test-git");
-        bot.setGitIntegration(git);
+    @Test
+    void isWorkflowEnabled_withoutConfiguration_onlyTheReviewWorkflowIsEnabled() {
+        WorkflowSelectionService selection = org.mockito.Mockito.mock(WorkflowSelectionService.class);
+        Bot bot = new Bot();
+
+        assertTrue(PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReviewWorkflow.KEY, selection));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(bot, "unit-test-author", selection));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(null, ReviewWorkflow.KEY, selection));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(bot, null, selection));
     }
+
+    @Test
+    void isWorkflowEnabled_withConfiguration_checksTheEnabledKeysAndTreatsALookupFailureAsDisabled() {
+        WorkflowSelectionService selection = org.mockito.Mockito.mock(WorkflowSelectionService.class);
+        WorkflowConfiguration configuration = new WorkflowConfiguration();
+        configuration.setId(7L);
+        Bot bot = new Bot();
+        bot.setWorkflowConfiguration(configuration);
+        when(selection.enabledWorkflowKeys(7L)).thenReturn(List.of("unit-test-author"));
+
+        assertTrue(PrWorkflowOrchestrator.isWorkflowEnabled(bot, "unit-test-author", selection));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReviewWorkflow.KEY, selection));
+
+        when(selection.enabledWorkflowKeys(7L)).thenThrow(new IllegalStateException("db down"));
+        assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(bot, "unit-test-author", selection));
+    }
+
+    private static WebhookPayload payloadFor(String owner, String repo, long prNumber) {
+        WebhookPayload payload = new WebhookPayload();
+        WebhookPayload.Repository repository = new WebhookPayload.Repository();
+        WebhookPayload.Owner user = new WebhookPayload.Owner();
+        user.setLogin(owner);
+        repository.setOwner(user);
+        repository.setName(repo);
+        payload.setRepository(repository);
+        WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
+        pr.setNumber(prNumber);
+        payload.setPullRequest(pr);
+        return payload;
+    }
+
 }

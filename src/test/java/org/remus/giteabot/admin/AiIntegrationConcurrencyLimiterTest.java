@@ -1,6 +1,9 @@
 package org.remus.giteabot.admin;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 
 import java.util.ArrayList;
@@ -17,10 +20,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class AiIntegrationConcurrencyLimiterTest {
 
-    private final AiIntegrationConcurrencyLimiter limiter = new AiIntegrationConcurrencyLimiter();
+    private final AiUsageService aiUsageService = mock(AiUsageService.class);
+    private final AiIntegrationConcurrencyLimiter limiter = new AiIntegrationConcurrencyLimiter(aiUsageService);
 
     private static AiIntegration integration(long id, int limit) {
         AiIntegration integration = new AiIntegration();
@@ -98,6 +108,41 @@ class AiIntegrationConcurrencyLimiterTest {
         second.join(5000);
         assertFalse(first.isAlive(), "the first job thread must have finished");
         assertFalse(second.isAlive(), "the second job thread must have finished");
+    }
+
+    @Test
+    void aJobThatGetsASlotRightAwayIsNotReportedAsQueued() {
+        limiter.runWithPermit(integration(1L, 1), () -> { });
+
+        verifyNoInteractions(aiUsageService);
+    }
+
+    @Test
+    void aJobThatHasToWaitIsReportedAsQueuedAndThenAdmitted() throws Exception {
+        CountDownLatch firstInside = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        CountDownLatch secondInside = new CountDownLatch(1);
+        Thread first = new Thread(() -> limiter.runWithPermit(integration(1L, 1), () -> {
+            firstInside.countDown();
+            await(releaseFirst);
+        }));
+        first.start();
+        assertTrue(firstInside.await(5, TimeUnit.SECONDS));
+
+        Thread second = new Thread(() -> limiter.runWithPermit(integration(1L, 1), secondInside::countDown));
+        second.start();
+        // The second job is reported as queued before it waits, and not admitted while it waits.
+        verify(aiUsageService, timeout(5000)).runQueued();
+        assertFalse(secondInside.await(200, TimeUnit.MILLISECONDS));
+        verify(aiUsageService, never()).runAdmitted();
+
+        releaseFirst.countDown();
+        assertTrue(secondInside.await(5, TimeUnit.SECONDS));
+        first.join(5000);
+        second.join(5000);
+        InOrder order = inOrder(aiUsageService);
+        order.verify(aiUsageService).runQueued();
+        order.verify(aiUsageService).runAdmitted();
     }
 
     @Test

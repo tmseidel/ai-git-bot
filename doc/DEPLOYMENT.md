@@ -355,14 +355,23 @@ If these columns were added manually, verify the following definitions on `ai_in
 | `openrouter_data_collection` | `VARCHAR(16)` | `'DENY'` |
 | `openrouter_zdr` | `BOOLEAN` | `FALSE` |
 
-### HTTP Client Timeouts (Optional)
+### HTTP Client Timeouts and Connections (Optional)
 
-These timeouts apply to all outbound HTTP clients, including AI providers and Git host APIs:
+These settings apply to all outbound HTTP clients, including AI providers and Git host APIs:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `HTTP_CLIENT_CONNECT_TIMEOUT` | `10s` | Outbound HTTP connection timeout. |
 | `HTTP_CLIENT_READ_TIMEOUT` | `120s` | Outbound HTTP read timeout. |
+| `HTTP_CLIENT_MAX_CONNECTIONS` | `100` | Connections each AI or Git integration may hold open at the same time. Requests beyond that wait for a free connection. Keep it above the AI integrations' [parallel worker limit](USER_GUIDE.md#parallel-worker-limit). |
+
+### Concurrency (Optional)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `VIRTUAL_THREADS_ENABLED` | `true` | Runs webhook events, scheduled jobs and HTTP requests on virtual threads. `false` falls back to Spring Boot's thread pools, where events beyond the async pool's threads wait in a queue. See [Concurrency](USER_GUIDE.md#concurrency-virtual-threads). |
+
+With virtual threads, every webhook event starts its workflow right away. Unless the AI integrations have a [parallel worker limit](USER_GUIDE.md#parallel-worker-limit) (the default `0` means unlimited), nothing caps how many workflows run at the same time, and a burst of events is held back only by the database connection pool (10 connections by default) and the [`HTTP_CLIENT_MAX_CONNECTIONS`](#http-client-timeouts-and-connections-optional) of each integration. A workflow that waits more than 30 seconds for a database connection fails. Set a parallel worker limit on the AI integrations to keep bursts within what the database and the AI provider can take.
 
 ### Audit Retention (Optional)
 
@@ -439,8 +448,8 @@ After upgrade, edit or clone prompt entries in the UI instead of editing bot pro
 
 The Dockerfile uses a **multi-stage build**:
 
-1. **Build stage** (`eclipse-temurin:21-jdk-alpine`): Compiles the application with Maven
-2. **Runtime stage** (`eclipse-temurin:21-jre-noble`): Runs the JAR as a non-root user
+1. **Build stage** (`eclipse-temurin:25-jdk-alpine`): Compiles the application with Maven
+2. **Runtime stage** (`eclipse-temurin:25-jre-noble`): Runs the JAR as a non-root user
 
 Key features:
 - Maven dependency layer caching for fast rebuilds
@@ -584,7 +593,6 @@ Included metrics:
 | `agent.tool_calls_total{provider}` | counter | Individual tool-call invocations per provider |
 | `agent.tool_call.mode_total{mode,provider}` | counter | Tool-call mode distribution |
 | `agent.tool_call.latency_seconds` | timer | Tool-call latencies |
-| `agent.tool_call.parse_failures_total` | counter | Tool-call parse failures |
 | `agent.critic.outcome_total{outcome}` | counter | Critic/reflection outcomes |
 
 Labels are deliberately low-cardinality: `integration`, `provider`, `mode`, and `outcome`. Repository names, PR numbers, session IDs, branch names, and error messages are never used as labels.

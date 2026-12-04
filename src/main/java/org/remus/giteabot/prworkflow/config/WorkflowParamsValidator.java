@@ -1,13 +1,19 @@
 package org.remus.giteabot.prworkflow.config;
 
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -33,10 +39,55 @@ import java.util.stream.Collectors;
  *     <li>Unknown keys (not declared in the schema) are silently dropped — the
  *     UI never submits them, but old rows after a workflow downgrade should
  *     not break.</li>
+ *     <li>{@link WorkflowParamField.ParamType#DEPLOYMENT_TARGET} values must name an existing
+ *     deployment target of the field's strategy type.</li>
  * </ul>
  */
 @Component
 public class WorkflowParamsValidator {
+
+    /** Strategy type of the deployment target with a given name; empty when there is none. */
+    private final Function<String, Optional<DeploymentStrategyType>> targetTypeLookup;
+
+    @Autowired
+    public WorkflowParamsValidator(DeploymentTargetRepository deploymentTargetRepository) {
+        this(name -> deploymentTargetRepository.findByName(name).map(DeploymentTarget::getStrategyType));
+    }
+
+    /** Validator that cannot look deployment targets up and accepts any target name. */
+    public WorkflowParamsValidator() {
+        this((Function<String, Optional<DeploymentStrategyType>>) null);
+    }
+
+    WorkflowParamsValidator(Function<String, Optional<DeploymentStrategyType>> targetTypeLookup) {
+        this.targetTypeLookup = targetTypeLookup;
+    }
+
+    /**
+     * Problems with a {@link WorkflowParamField.ParamType#DEPLOYMENT_TARGET} value: an unknown
+     * target, or one whose strategy type is not {@code required}.
+     *
+     * @param label      field label used in the messages
+     * @param targetName the selected target's name
+     * @param required   the strategy type the target must have; {@code null} for any
+     * @param lookup     strategy type of the target with a given name
+     */
+    public static List<String> deploymentTargetErrors(String label, String targetName, DeploymentStrategyType required,
+                                                      Function<String, Optional<DeploymentStrategyType>> lookup) {
+        if (targetName == null || targetName.isBlank()) {
+            return List.of("Parameter '" + label + "' is required");
+        }
+        Optional<DeploymentStrategyType> type = lookup.apply(targetName.strip());
+        if (type.isEmpty()) {
+            return List.of("Parameter '" + label + "': deployment target '" + targetName.strip()
+                    + "' does not exist");
+        }
+        if (required != null && type.get() != required) {
+            return List.of("Parameter '" + label + "': deployment target '" + targetName.strip()
+                    + "' is of type " + type.get().key() + ", but " + required.key() + " is required");
+        }
+        return List.of();
+    }
 
     /**
      * Validates the given raw form values against the schema and returns a
@@ -143,15 +194,23 @@ public class WorkflowParamsValidator {
                             .map(WorkflowParamField.EnumOption::key)
                             .filter(k -> k.equalsIgnoreCase(text))
                             .findFirst();
-                    if (canonical.isPresent()) {
-                        yield canonical.get();   // persist the canonical casing
+                    if (canonical.isEmpty()) {
+                        errors.add("Parameter '" + field.label() + "' must be one of: "
+                                + opts.stream().map(WorkflowParamField.EnumOption::key)
+                                        .collect(Collectors.joining(", ")));
                     }
-                    errors.add("Parameter '" + field.label() + "' must be one of: "
-                            + opts.stream().map(WorkflowParamField.EnumOption::key)
-                                    .collect(Collectors.joining(", ")));
-                    yield null;
+                    yield canonical.orElse(null);   // persist the canonical casing
                 }
                 yield text;
+            }
+            case DEPLOYMENT_TARGET -> {
+                if (targetTypeLookup == null) {
+                    yield text;
+                }
+                List<String> problems = deploymentTargetErrors(field.label(), text, field.targetStrategyType(),
+                        targetTypeLookup);
+                errors.addAll(problems);
+                yield problems.isEmpty() ? text : null;
             }
             case BOOLEAN -> {
                 if (text.equalsIgnoreCase("true") || text.equals("1") || text.equalsIgnoreCase("on")) {
@@ -189,7 +248,7 @@ public class WorkflowParamsValidator {
             return null;
         }
         return switch (field.type()) {
-            case STRING, TEXT, SECRET, ENUM -> value;
+            case STRING, TEXT, SECRET, ENUM, DEPLOYMENT_TARGET -> value;
             case BOOLEAN -> value.equalsIgnoreCase("true") || value.equals("1") || value.equalsIgnoreCase("on");
             case INTEGER -> {
                 try {

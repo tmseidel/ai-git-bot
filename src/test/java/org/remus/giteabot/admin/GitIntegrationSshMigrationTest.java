@@ -1,6 +1,5 @@
 package org.remus.giteabot.admin;
 
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -10,7 +9,10 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 import java.sql.DriverManager;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.remus.giteabot.database.H2Migrations.migrateTo;
 
 class GitIntegrationSshMigrationTest {
 
@@ -153,8 +155,8 @@ class GitIntegrationSshMigrationTest {
             try (var result = statement.executeQuery("SELECT lock_version, deletion_pending, ssh_cleanup_verified FROM git_integrations")) {
                 result.next();
                 assertEquals(0L, result.getLong(1));
-                assertEquals(false, result.getBoolean(2));
-                assertEquals(false, result.getBoolean(3));
+                assertFalse(result.getBoolean(2));
+                assertFalse(result.getBoolean(3));
             }
             statement.executeUpdate("UPDATE git_integrations SET lock_version = 9, deletion_pending = true, ssh_cleanup_verified = true");
             ScriptUtils.executeSqlScript(connection, resource);
@@ -162,18 +164,9 @@ class GitIntegrationSshMigrationTest {
             try (var result = statement.executeQuery("SELECT lock_version, deletion_pending, ssh_cleanup_verified FROM git_integrations")) {
                 result.next();
                 assertEquals(9L, result.getLong(1));
-                assertEquals(true, result.getBoolean(2));
-                assertEquals(true, result.getBoolean(3));
+                assertTrue(result.getBoolean(2));
+                assertTrue(result.getBoolean(3));
             }
         }
-    }
-
-    private static void migrateTo(String url, String target) {
-        Flyway.configure()
-                .dataSource(url, "sa", "")
-                .locations("filesystem:src/main/resources/db/migration/h2")
-                .target(target)
-                .load()
-                .migrate();
     }
 }

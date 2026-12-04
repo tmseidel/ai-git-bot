@@ -1,12 +1,12 @@
 package org.remus.giteabot.prworkflow.deployment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.PrWorkflowRunService;
-import org.remus.giteabot.prworkflow.PrWorkflowRunStatus;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
+import org.remus.giteabot.util.JsonNodes;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -90,7 +92,7 @@ public class WorkflowCallbackController {
             return ResponseEntity.badRequest().body("Invalid JSON body: " + e.getMessage());
         }
 
-        String statusRaw = textOrNull(payload, "status");
+        String statusRaw = JsonNodes.textOrNull(payload, "status");
         if (statusRaw == null) {
             return ResponseEntity.badRequest().body("Missing 'status'");
         }
@@ -100,8 +102,8 @@ public class WorkflowCallbackController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body("Unknown 'status' value: " + statusRaw);
         }
-        String previewUrl = textOrNull(payload, "previewUrl");
-        String errorMessage = textOrNull(payload, "errorMessage");
+        String previewUrl = JsonNodes.textOrNull(payload, "previewUrl");
+        String errorMessage = JsonNodes.textOrNull(payload, "errorMessage");
 
         if (status == DeploymentStatus.READY) {
             // Persist the state transition WAITING_DEPLOY → RUNNING (and the
@@ -157,11 +159,6 @@ public class WorkflowCallbackController {
 
     private static ResponseEntity<String> unauthorized() {
         return ResponseEntity.status(401).body("Unauthorized");
-    }
-
-    private static String textOrNull(JsonNode node, String field) {
-        JsonNode v = node == null ? null : node.get(field);
-        return (v == null || v.isNull()) ? null : v.asText();
     }
 
     private static boolean constantTimeEquals(String expected, String provided) {

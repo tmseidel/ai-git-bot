@@ -3,13 +3,14 @@ package org.remus.giteabot.prworkflow.i18n;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
+import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
 import java.util.List;
@@ -22,13 +23,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.event.WebhookPayloads.commentPayload;
 
 class I18nCoverageSlashCommandHandlerTest {
 
     private PrWorkflowOrchestrator orchestrator;
     private WorkflowSelectionService selectionService;
-    private RepositoryPlatformFactory repositoryPlatformFactory;
-    private RepositoryApiClient repoClient;
     private I18nCoverageSlashCommandHandler handler;
 
     private Bot bot;
@@ -37,10 +37,11 @@ class I18nCoverageSlashCommandHandlerTest {
     void setUp() {
         orchestrator = mock(PrWorkflowOrchestrator.class);
         selectionService = mock(WorkflowSelectionService.class);
-        repositoryPlatformFactory = mock(RepositoryPlatformFactory.class);
-        repoClient = mock(RepositoryApiClient.class);
+        RepositoryPlatformFactory repositoryPlatformFactory = mock(RepositoryPlatformFactory.class);
+        RepositoryApiClient repoClient = mock(RepositoryApiClient.class);
         when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repoClient);
-        handler = new I18nCoverageSlashCommandHandler(orchestrator, selectionService, repositoryPlatformFactory);
+        handler = new I18nCoverageSlashCommandHandler(orchestrator, selectionService, repositoryPlatformFactory,
+                new CommentAcknowledgement(repositoryPlatformFactory));
 
         WorkflowConfiguration cfg = new WorkflowConfiguration();
         cfg.setId(7L);
@@ -55,7 +56,7 @@ class I18nCoverageSlashCommandHandlerTest {
 
     @Test
     void dispatchesAndForwardsGuidanceText() {
-        WebhookPayload payload = payloadWithComment(
+        WebhookPayload payload = commentPayload(
                 "@ai-bot regenerate-i18n Please use for the french translation the word \"flâner\"");
 
         boolean handled = handler.tryHandle(bot, payload);
@@ -71,7 +72,7 @@ class I18nCoverageSlashCommandHandlerTest {
 
     @Test
     void dispatchesEmptyHintsWhenNoTrailingText() {
-        WebhookPayload payload = payloadWithComment("@ai-bot regenerate-i18n");
+        WebhookPayload payload = commentPayload("@ai-bot regenerate-i18n");
 
         boolean handled = handler.tryHandle(bot, payload);
 
@@ -84,7 +85,7 @@ class I18nCoverageSlashCommandHandlerTest {
 
     @Test
     void ignoresUnrelatedComment() {
-        WebhookPayload payload = payloadWithComment("@ai-bot please review this");
+        WebhookPayload payload = commentPayload("@ai-bot please review this");
 
         boolean handled = handler.tryHandle(bot, payload);
 
@@ -95,19 +96,11 @@ class I18nCoverageSlashCommandHandlerTest {
     @Test
     void ignoresWhenWorkflowNotEnabled() {
         when(selectionService.enabledWorkflowKeys(7L)).thenReturn(List.of("review"));
-        WebhookPayload payload = payloadWithComment("@ai-bot regenerate-i18n add french");
+        WebhookPayload payload = commentPayload("@ai-bot regenerate-i18n add french");
 
         boolean handled = handler.tryHandle(bot, payload);
 
         assertThat(handled).isFalse();
         verify(orchestrator, never()).run(any(), any(), any(), any());
-    }
-
-    private WebhookPayload payloadWithComment(String body) {
-        WebhookPayload payload = new WebhookPayload();
-        WebhookPayload.Comment comment = new WebhookPayload.Comment();
-        comment.setBody(body);
-        payload.setComment(comment);
-        return payload;
     }
 }

@@ -1,30 +1,34 @@
 package org.remus.giteabot.prworkflow.e2e;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowResult;
-import org.remus.giteabot.prworkflow.WorkflowResultStatus;
-import org.remus.giteabot.prworkflow.config.DeploymentTarget;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.deployment.DeploymentOrchestrator;
-import org.remus.giteabot.prworkflow.deployment.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.prworkflow.e2e.runner.NoopTestSuiteRunner;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcome;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRequest;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRunner;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRunnerRegistry;
 import org.remus.giteabot.prworkflow.e2e.workspace.PrTestWorkspaceManager;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
 import java.nio.file.Path;
@@ -40,6 +44,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.remus.giteabot.event.WebhookPayloads.pullRequestPayload;
 
 /**
  * Behavioural tests for {@link E2ETestWorkflow}. Uses Mockito stubs for the
@@ -254,8 +259,8 @@ class E2ETestWorkflowTest {
                 .thenReturn(DeploymentResult.ready("https://x", "{}"));
         when(selectionService.resolveParams(anyLong(), eq(E2ETestWorkflow.KEY)))
                 .thenReturn(Map.of("suiteLifecycle", "offer-as-pr"));
-        org.remus.giteabot.prworkflow.PrWorkflowRun runEntity =
-                new org.remus.giteabot.prworkflow.PrWorkflowRun();
+        org.remus.giteabot.prworkflow.entity.PrWorkflowRun runEntity =
+                new org.remus.giteabot.prworkflow.entity.PrWorkflowRun();
         runEntity.setId(42L);
         when(runRepository.findById(42L)).thenReturn(java.util.Optional.of(runEntity));
         when(suitePromotionService.promote(any(), any(), any(), eq("acme"), eq("web"), eq("feature/x")))
@@ -292,8 +297,8 @@ class E2ETestWorkflowTest {
                 .thenReturn(DeploymentResult.ready("https://x", "{}"));
         when(selectionService.resolveParams(anyLong(), eq(E2ETestWorkflow.KEY)))
                 .thenReturn(Map.of("suiteLifecycle", "offer-as-pr"));
-        org.remus.giteabot.prworkflow.PrWorkflowRun runEntity =
-                new org.remus.giteabot.prworkflow.PrWorkflowRun();
+        org.remus.giteabot.prworkflow.entity.PrWorkflowRun runEntity =
+                new org.remus.giteabot.prworkflow.entity.PrWorkflowRun();
         runEntity.setId(42L);
         when(runRepository.findById(42L)).thenReturn(java.util.Optional.of(runEntity));
         when(suitePromotionService.promote(any(), any(), any(), eq("acme"), eq("web"), eq("feature/x")))
@@ -320,6 +325,76 @@ class E2ETestWorkflowTest {
         verify(suitePromotionService, never()).promote(any(), any(), any(), any(), any(), any());
     }
 
+    /**
+     * Unit tests for the package-private pass-rate helpers on
+     * {@link E2ETestWorkflow} that decide whether a suite qualifies for
+     * promotion. These cover the boundary cases that the higher-level
+     * workflow / close-handler tests would otherwise have to enumerate
+     * with mocks.
+     */
+    @Nested
+    class PromotionThreshold {
+
+        @Test
+        void passedOutcomeAlwaysQualifies() {
+            TestSuiteOutcome passed = TestSuiteOutcome.passed("all good", 10);
+
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(passed, 100)).isTrue();
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(passed, 0)).isTrue();
+        }
+
+        @Test
+        void errorAndSkippedNeverQualify() {
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(
+                    TestSuiteOutcome.error("framework explosion"), 0)).isFalse();
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(
+                    TestSuiteOutcome.skipped("no runner"), 0)).isFalse();
+        }
+
+        @Test
+        void failedOutcomeQualifiesWhenPassRateMeetsThreshold() {
+            // 8/10 = 80% → meets 80, meets 70, fails 90
+            TestSuiteOutcome failed = TestSuiteOutcome.failed("2 failed", 10, 2);
+
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(failed, 80)).isTrue();
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(failed, 70)).isTrue();
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(failed, 90)).isFalse();
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(failed, 100)).isFalse();
+        }
+
+        @Test
+        void failedOutcomeWithZeroAttemptedNeverQualifies() {
+            TestSuiteOutcome failed = TestSuiteOutcome.failed("no cases", 0, 0);
+
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(failed, 0)).isFalse();
+        }
+
+        @Test
+        void passRatePercentRoundsDown() {
+            // 2/3 = 66.66% → floors to 66 so threshold=66 passes, 67 fails
+            assertThat(E2ETestWorkflow.passRatePercent(3, 1)).isEqualTo(66);
+            // 1/3 = 33.33% → 33
+            assertThat(E2ETestWorkflow.passRatePercent(3, 2)).isEqualTo(33);
+            // 10/10 = 100%
+            assertThat(E2ETestWorkflow.passRatePercent(10, 0)).isEqualTo(100);
+            // 0/10 = 0%
+            assertThat(E2ETestWorkflow.passRatePercent(10, 10)).isEqualTo(0);
+            // attempted=0 → 0% (safe default)
+            assertThat(E2ETestWorkflow.passRatePercent(0, 0)).isEqualTo(0);
+        }
+
+        @Test
+        void passRatePercentClampsNegativeFailedToZero() {
+            // Defensive: even if failed > attempted (bad data) we must not return negative.
+            assertThat(E2ETestWorkflow.passRatePercent(5, 10)).isEqualTo(0);
+        }
+
+        @Test
+        void nullOutcomeIsRejected() {
+            assertThat(E2ETestWorkflow.meetsPromotionThreshold(null, 0)).isFalse();
+        }
+    }
+
     private static PrWorkflowContext ctx(Bot bot, WebhookPayload payload) {
         return new PrWorkflowContext(bot, payload, 42L, (n, l) -> { }, () -> false);
     }
@@ -332,24 +407,15 @@ class E2ETestWorkflowTest {
         config.setId(100L);
         bot.setWorkflowConfiguration(config);
         bot.setDeploymentTarget(target);
-        bot.setGitIntegration(new org.remus.giteabot.admin.GitIntegration());
+        bot.setGitIntegration(new org.remus.giteabot.admin.entity.GitIntegration());
         return bot;
     }
 
     private static WebhookPayload payload(String owner, String repo, long prNumber, String headSha) {
-        WebhookPayload payload = new WebhookPayload();
-        WebhookPayload.Repository repository = new WebhookPayload.Repository();
-        WebhookPayload.Owner user = new WebhookPayload.Owner();
-        user.setLogin(owner);
-        repository.setOwner(user);
-        repository.setName(repo);
-        payload.setRepository(repository);
-        WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
-        pr.setNumber(prNumber);
+        WebhookPayload payload = pullRequestPayload(owner, repo, prNumber);
         WebhookPayload.Head head = new WebhookPayload.Head();
         head.setSha(headSha);
-        pr.setHead(head);
-        payload.setPullRequest(pr);
+        payload.getPullRequest().setHead(head);
         return payload;
     }
 

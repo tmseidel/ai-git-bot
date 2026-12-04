@@ -2,29 +2,30 @@ package org.remus.giteabot.prworkflow.e2e.runner;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.admin.AiClientFactory;
-import org.remus.giteabot.admin.Bot;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.WorkflowToolSurfaceFactory;
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
-import org.remus.giteabot.prworkflow.e2e.PrTestCase;
 import org.remus.giteabot.prworkflow.e2e.PrTestCaseRepository;
-import org.remus.giteabot.prworkflow.e2e.PrTestCaseStatus;
-import org.remus.giteabot.prworkflow.e2e.PrTestSuite;
 import org.remus.giteabot.prworkflow.e2e.agents.TestAuthorAgent;
 import org.remus.giteabot.prworkflow.e2e.agents.TestPlan;
 import org.remus.giteabot.prworkflow.e2e.agents.TestPlanParser;
 import org.remus.giteabot.prworkflow.e2e.agents.TestPlannerAgent;
 import org.remus.giteabot.prworkflow.e2e.agents.TestRunnerAgent;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.PrTestCaseStatus;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolContext;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -278,17 +279,12 @@ public class PlaywrightTestSuiteRunner implements TestSuiteRunner {
         if (attempted == 0) {
             return TestSuiteOutcome.error(
                     "rerun: pr-test-run finished but no PrTestCase status was updated — "
-                            + "tool output: " + abbreviate(toolResult, 400));
+                            + "tool output: " + TextSupport.abbreviate(TextSupport.nullToEmpty(toolResult), 400));
         }
         if (failed == 0) {
             return TestSuiteOutcome.passed(attempted + "/" + cases.size() + " passed (rerun)", attempted);
         }
         return TestSuiteOutcome.failed(failed + "/" + attempted + " failed (rerun)", attempted, failed);
-    }
-
-    private static String abbreviate(String s, int max) {
-        if (s == null) return "";
-        return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 
     private static int effectiveRetries(TestPlan plan, int workflowDefault) {        Integer fromPlan = plan.maxRetries();

@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.config;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.prworkflow.PrWorkflow;
 import org.remus.giteabot.prworkflow.PrWorkflowRegistry;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -155,12 +156,13 @@ class WorkflowConfigurationControllerMvcTest {
         mvc.perform(req).andExpect(status().is3xxRedirection());
     }
 
-    private static String sample(org.remus.giteabot.prworkflow.WorkflowParamField field, String tag) {
+    private static String sample(org.remus.giteabot.prworkflow.model.WorkflowParamField field, String tag) {
         return switch (field.type()) {
             case STRING, TEXT, SECRET -> tag + "-" + field.name();
             case BOOLEAN -> Boolean.toString(tag.equals("alpha"));
             case INTEGER -> tag.equals("alpha") ? "1" : "99";
             case ENUM -> field.allowedValues().isEmpty() ? tag : field.allowedValues().get(0).key();
+            case DEPLOYMENT_TARGET -> tag + "-target";
         };
     }
 

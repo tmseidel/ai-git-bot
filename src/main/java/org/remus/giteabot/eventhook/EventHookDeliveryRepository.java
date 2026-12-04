@@ -1,5 +1,6 @@
 package org.remus.giteabot.eventhook;
 
+import org.remus.giteabot.eventhook.entity.EventHookDelivery;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,8 +12,8 @@ import java.util.List;
 
 public interface EventHookDeliveryRepository extends JpaRepository<EventHookDelivery, Long> {
 
-    @Query("SELECT d FROM EventHookDelivery d WHERE d.status = org.remus.giteabot.eventhook.DeliveryStatus.PENDING "
-            + "OR (d.status = org.remus.giteabot.eventhook.DeliveryStatus.RETRYING AND d.nextAttemptAt <= :now) "
+    @Query("SELECT d FROM EventHookDelivery d WHERE d.status = org.remus.giteabot.eventhook.model.DeliveryStatus.PENDING "
+            + "OR (d.status = org.remus.giteabot.eventhook.model.DeliveryStatus.RETRYING AND d.nextAttemptAt <= :now) "
             + "ORDER BY d.id ASC")
     List<EventHookDelivery> findDueDeliveries(@Param("now") Instant now, Pageable pageable);
 
@@ -24,7 +25,7 @@ public interface EventHookDeliveryRepository extends JpaRepository<EventHookDeli
     /** Deletes terminal rows (SUCCESS/FAILED) older than the keep-cutoff. PENDING/RETRYING are never touched. */
     @Modifying
     @Query("DELETE FROM EventHookDelivery d WHERE d.endpointId = :endpointId "
-            + "AND d.status IN (org.remus.giteabot.eventhook.DeliveryStatus.SUCCESS, "
-            + "org.remus.giteabot.eventhook.DeliveryStatus.FAILED) AND d.id < :cutoffId")
+            + "AND d.status IN (org.remus.giteabot.eventhook.model.DeliveryStatus.SUCCESS, "
+            + "org.remus.giteabot.eventhook.model.DeliveryStatus.FAILED) AND d.id < :cutoffId")
     int deleteTerminalBefore(@Param("endpointId") Long endpointId, @Param("cutoffId") Long cutoffId);
 }

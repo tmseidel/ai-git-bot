@@ -1,5 +1,6 @@
 package org.remus.giteabot.session;
 
+import org.remus.giteabot.session.entity.ReviewSession;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

@@ -1,8 +1,8 @@
 package org.remus.giteabot.prworkflow.config;
 
 import org.remus.giteabot.prworkflow.WorkflowDescriptor;
-import org.remus.giteabot.prworkflow.WorkflowParamField;
-import org.remus.giteabot.prworkflow.WorkflowParamsSchema;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
+import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
 import org.springframework.context.MessageSource;
 import org.springframework.context.NoSuchMessageException;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -66,7 +66,8 @@ public class WorkflowTextResolver {
                         resolve(prefix + ".option." + opt.key() + ".description", opt.description())))
                 .toList();
         return new WorkflowParamField(field.name(), label, field.type(), field.required(),
-                field.defaultValue(), description, options, field.minimum(), field.maximum());
+                field.defaultValue(), description, options, field.minimum(), field.maximum(),
+                field.targetStrategyType());
     }
 
     private String resolve(String key, String fallback) {

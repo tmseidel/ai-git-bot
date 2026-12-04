@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.remus.giteabot.repository.SshEndpoint;
+import org.remus.giteabot.repository.model.SshEndpoint;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

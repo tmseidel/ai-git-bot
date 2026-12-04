@@ -62,13 +62,15 @@ public final class LearnedGuidance {
                     bundle.revisionReferences(), e.getMessage());
             return Optional.empty();
         }
-        if (reason != null && reason.isPresent()) {
-            revokedReason = reason.get();
-            log.warn("Learned guidance {} was revoked during the run: {}",
-                    bundle.revisionReferences(), revokedReason);
-            return reason;
+        if (reason.isEmpty()) {
+            return Optional.empty();
         }
-        return Optional.empty();
+        reason.ifPresent(revoked -> {
+            revokedReason = revoked;
+            log.warn("Learned guidance {} was revoked during the run: {}",
+                    bundle.revisionReferences(), revoked);
+        });
+        return reason;
     }
 
     /** The revocation already observed, without checking again. */

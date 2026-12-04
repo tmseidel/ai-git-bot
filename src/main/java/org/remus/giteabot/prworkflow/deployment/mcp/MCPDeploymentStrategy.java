@@ -1,23 +1,25 @@
 package org.remus.giteabot.prworkflow.deployment.mcp;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.ToolResult;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
-import org.remus.giteabot.prworkflow.PrWorkflowRun;
-import org.remus.giteabot.prworkflow.deployment.DeploymentRequest;
-import org.remus.giteabot.prworkflow.deployment.DeploymentResult;
-import org.remus.giteabot.prworkflow.deployment.DeploymentStatus;
 import org.remus.giteabot.prworkflow.deployment.DeploymentStrategy;
-import org.remus.giteabot.prworkflow.deployment.DeploymentStrategyType;
-import org.remus.giteabot.systemsettings.McpConfiguration;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentRequest;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
+import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.systemsettings.McpConfigurationRepository;
 import org.remus.giteabot.systemsettings.McpToolSelectionService;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.util.JsonNodes;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -78,9 +80,9 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
         McpConfiguration configuration = mcpConfig.get();
 
         Set<String> allowed = mcpToolSelectionService.selectedQualifiedToolNameSet(configuration.getId());
-        Optional<String> notWhitelisted = whitelistRejection(allowed, config);
-        if (notWhitelisted.isPresent()) {
-            return DeploymentResult.rejected(notWhitelisted.get());
+        String notWhitelisted = whitelistRejection(allowed, config).orElse(null);
+        if (notWhitelisted != null) {
+            return DeploymentResult.rejected(notWhitelisted);
         }
 
         Map<String, Object> arguments = renderArguments(config, request);
@@ -290,31 +292,24 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
             return Optional.of("MCP tool '" + config.deployTool()
                     + "' is not whitelisted on the configured MCP server");
         }
-        if (config.optionalStatusTool().isPresent()
-                && !allowed.contains(config.statusTool())) {
-            return Optional.of("MCP tool '" + config.statusTool()
-                    + "' (statusTool) is not whitelisted on the configured MCP server");
-        }
-        if (config.optionalTeardownTool().isPresent()
-                && !allowed.contains(config.teardownTool())) {
-            return Optional.of("MCP tool '" + config.teardownTool()
-                    + "' (teardownTool) is not whitelisted on the configured MCP server");
-        }
-        return Optional.empty();
+        return config.optionalStatusTool()
+                .filter(tool -> !allowed.contains(tool))
+                .map(tool -> "MCP tool '" + tool
+                        + "' (statusTool) is not whitelisted on the configured MCP server")
+                .or(() -> config.optionalTeardownTool()
+                        .filter(tool -> !allowed.contains(tool))
+                        .map(tool -> "MCP tool '" + tool
+                                + "' (teardownTool) is not whitelisted on the configured MCP server"));
     }
 
     private static String describeError(ToolResult result) {
         if (result.error() != null && !result.error().isBlank()) {
-            return truncate(result.error());
+            return TextSupport.abbreviate(result.error(), 256);
         }
         if (result.output() != null && !result.output().isBlank()) {
-            return truncate(result.output());
+            return TextSupport.abbreviate(result.output(), 256);
         }
         return "exit=" + result.exitCode();
-    }
-
-    private static String truncate(String s) {
-        return s.length() <= 256 ? s : s.substring(0, 256) + "…";
     }
 
     private static Object firstNonNull(Object a, Object b, Object c) {
@@ -347,9 +342,9 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
             if (!node.isObject()) return null;
             JsonNode idNode = node.get(McpDeploymentConfig.FIELD_MCP_CONFIG_ID);
             if (idNode == null || !idNode.canConvertToLong()) return null;
-            String deployTool   = textOrNull(node, McpDeploymentConfig.FIELD_DEPLOY_TOOL);
-            String statusTool   = textOrNull(node, McpDeploymentConfig.FIELD_STATUS_TOOL);
-            String teardownTool = textOrNull(node, McpDeploymentConfig.FIELD_TEARDOWN_TOOL);
+            String deployTool   = JsonNodes.textOrNull(node, McpDeploymentConfig.FIELD_DEPLOY_TOOL);
+            String statusTool   = JsonNodes.textOrNull(node, McpDeploymentConfig.FIELD_STATUS_TOOL);
+            String teardownTool = JsonNodes.textOrNull(node, McpDeploymentConfig.FIELD_TEARDOWN_TOOL);
             Map<String, Object> remoteHandle = Map.of();
             JsonNode remote = node.get("remote");
             if (remote != null && remote.isObject()) {
@@ -359,11 +354,6 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
         } catch (Exception e) {
             return null;
         }
-    }
-
-    private static String textOrNull(JsonNode node, String field) {
-        JsonNode v = node.get(field);
-        return (v == null || v.isNull()) ? null : v.asText();
     }
 }
 

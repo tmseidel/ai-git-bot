@@ -9,7 +9,7 @@ This file provides a compact, LLM-friendly overview of AI-Git-Bot. It is intende
 - Primary repository: https://github.com/tmseidel/ai-git-bot
 - Docker image: https://hub.docker.com/r/tmseidel/ai-git-bot
 - License: MIT
-- Runtime: Java 21, Spring Boot, PostgreSQL
+- Runtime: Java 25, Spring Boot, PostgreSQL
 - Deployment model: self-hosted web application, commonly deployed via Docker Compose
 
 ## One-sentence summary
@@ -175,19 +175,19 @@ Typical source locations:
 - `src/main/java/org/remus/giteabot/agent/`: agent tools, tool catalog, prompt building, validation, and notification behavior.
 - `src/main/java/org/remus/giteabot/aiusage/`: AI usage and error logging.
 - `src/main/java/org/remus/giteabot/audit/`: tamper-evident workflow audit events.
-- `src/main/java/org/remus/giteabot/azuredevops/`: Azure DevOps webhook/controller/API support.
-- `src/main/java/org/remus/giteabot/bitbucket/`: Bitbucket integration support.
+- `src/main/java/org/remus/giteabot/repository/azuredevops/`: Azure DevOps webhook/controller/API support.
+- `src/main/java/org/remus/giteabot/repository/bitbucket/`: Bitbucket integration support.
 - `src/main/java/org/remus/giteabot/config/`: application configuration and prompt-related services.
 - `src/main/java/org/remus/giteabot/eventhook/`: outgoing webhook endpoints, delivery, retry, and garbage collection.
-- `src/main/java/org/remus/giteabot/gitea/`: Gitea webhook/controller/API support.
-- `src/main/java/org/remus/giteabot/github/`: GitHub webhook/controller/API support.
-- `src/main/java/org/remus/giteabot/gitlab/`: GitLab integration support.
+- `src/main/java/org/remus/giteabot/repository/gitea/`: Gitea webhook/controller/API support.
+- `src/main/java/org/remus/giteabot/repository/github/`: GitHub webhook/controller/API support.
+- `src/main/java/org/remus/giteabot/repository/gitlab/`: GitLab integration support.
 - `src/main/java/org/remus/giteabot/issueworkflow/`: issue-assigned workflow orchestration and coding/writer implementations.
 - `src/main/java/org/remus/giteabot/mcp/`: MCP server discovery, tool catalog, and integration.
 - `src/main/java/org/remus/giteabot/metrics/`: Prometheus metrics registration.
 - `src/main/java/org/remus/giteabot/notification/`: repository-side notifications for workflow runs (provider-overload retry notices, comment acknowledgement).
 - `src/main/java/org/remus/giteabot/prworkflow/`: PR workflow orchestration, registry, runs, and shared configuration.
-- `src/main/java/org/remus/giteabot/prworkflow/review/`: default PR review workflow.
+- `src/main/java/org/remus/giteabot/prworkflow/review/`: default PR review workflow, incl. `CodeReviewService` and PR context enrichment.
 - `src/main/java/org/remus/giteabot/prworkflow/agentreview/`: agentic PR review workflow.
 - `src/main/java/org/remus/giteabot/prworkflow/unittest/`: unit-test-author workflow.
 - `src/main/java/org/remus/giteabot/prworkflow/e2e/`: full-stack QA / E2E workflow.
@@ -195,7 +195,7 @@ Typical source locations:
 - `src/main/java/org/remus/giteabot/prworkflow/i18n/`: i18n coverage workflow.
 - `src/main/java/org/remus/giteabot/prworkflow/deployment/`: deployment strategies (STATIC, WEBHOOK, MCP, CI_ACTION) and callback handling.
 - `src/main/java/org/remus/giteabot/repository/`: repository provider abstraction and metadata.
-- `src/main/java/org/remus/giteabot/review/`: legacy pull-request review orchestration (migrating into prworkflow).
+- `src/main/java/org/remus/giteabot/review/structured/`: structured review results (records, findings, publications) shared by the agentic review, learning and review-quality features.
 - `src/main/java/org/remus/giteabot/session/`: conversation/session persistence.
 - `src/main/java/org/remus/giteabot/systemsettings/`: system settings entities such as MCP configurations.
 - `src/main/java/org/remus/giteabot/util/`: shared utilities.

@@ -1,22 +1,25 @@
 package org.remus.giteabot.prworkflow.i18n;
 
+import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.PullRequestWorkspaceMode;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.WorkflowToolSurfaceFactory;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
-import org.remus.giteabot.systemsettings.SystemPrompt;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +35,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,9 +63,9 @@ class I18nCoverageServiceTest {
     }
 
     private I18nCoverageService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
-        return new I18nCoverageService.Request(ctx, List.of("i18n/*.properties", "i18n/*.json"),
+        return new I18nCoverageService.Request(ctx, GlobSet.of(List.of("i18n/*.properties", "i18n/*.json")),
                 "en", 12, mode, null);
     }
 
@@ -138,10 +143,10 @@ class I18nCoverageServiceTest {
 
     @Test
     void emptyIncludePatterns_skips() {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
                 payloadWithHead("feature/x"), 1L, (n, l) -> { }, () -> false);
         I18nCoverageService.Request req = new I18nCoverageService.Request(
-                ctx, List.of(), "en", 12, SuiteLifecycleMode.COMMIT_TO_PR, null);
+                ctx, GlobSet.of(List.of()), "en", 12, SuiteLifecycleMode.COMMIT_TO_PR, null);
 
         I18nCoverageService.Result result = service.run(req);
 
@@ -212,7 +217,7 @@ class I18nCoverageServiceTest {
                 "greeting=Hallo\nfarewell=Tschuess", StandardCharsets.UTF_8);
 
         I18nCoverageDetector.Report report =
-                I18nCoverageDetector.detect(ws, List.of("i18n/*.properties"), "en");
+                I18nCoverageDetector.detect(ws, GlobSet.of(List.of("i18n/*.properties")), "en");
         assertThat(report.hasGaps()).isTrue();
 
         String kickoff = service.buildKickoffMessage(ws,
@@ -227,5 +232,38 @@ class I18nCoverageServiceTest {
         assertThat(kickoff).contains("new.key=Added");
         // And the missing key is flagged.
         assertThat(kickoff).contains("new.key");
+    }
+
+    /**
+     * Regression for #633: an AI call that fails (after the provider retries) must fail the
+     * workflow with a failure comment, not end it as "No translation changes applied".
+     */
+    @Test
+    void aiFailure_failsTheWorkflowInsteadOfReportingNoChanges(@TempDir Path ws) throws IOException {
+        Files.createDirectories(ws.resolve("i18n"));
+        Files.writeString(ws.resolve("i18n/messages_en.properties"), "a=1\nb=2", StandardCharsets.UTF_8);
+        Files.writeString(ws.resolve("i18n/messages_de.properties"), "a=1", StandardCharsets.UTF_8);
+        when(workspaceService.preparePullRequestWorkspace(
+                eq(platform), anyString(), anyString(), anyString(), anyLong(),
+                eq(PullRequestWorkspaceMode.PUSH_BACK)))
+                .thenReturn(WorkspaceResult.success(managedWorkspace));
+        when(managedWorkspace.path()).thenReturn(ws);
+        AiClient failingAi = mock(AiClient.class);
+        when(failingAi.chat(anyList(), anyString(), anyString(), any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
+        I18nCoverageService realAgentService = new I18nCoverageService(platform, failingAi, new SystemPrompt(),
+                workspaceService, new I18nCoverageAgent(new ToolCatalog(new AgentConfigProperties()),
+                        mock(I18nToolExecutor.class)),
+                mock(WorkflowToolSurfaceFactory.class));
+
+        I18nCoverageService.Result result = realAgentService.run(
+                request(payloadWithHead("feature/x"), SuiteLifecycleMode.COMMIT_TO_PR));
+
+        assertThat(result.status()).isEqualTo(I18nCoverageService.Result.Status.FAILED);
+        assertThat(result.summary()).isEqualTo("OpenRouter request failed (HTTP 429)");
+        verify(repoClient).postPullRequestComment(eq("acme"), eq("my-repo"), eq(42L),
+                contains("unexpected error: OpenRouter request failed (HTTP 429)"));
+        verify(repoClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
+        verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
     }
 }

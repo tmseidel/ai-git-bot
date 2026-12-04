@@ -2,6 +2,9 @@ package org.remus.giteabot.prworkflow.config;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
+import org.remus.giteabot.prworkflow.config.model.WorkflowSelectionRow;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -46,6 +49,7 @@ public class WorkflowConfigurationController {
 
     private final WorkflowConfigurationService configurationService;
     private final WorkflowSelectionService selectionService;
+    private final DeploymentTargetService deploymentTargetService;
     private final MessageSource messageSource;
 
     /**
@@ -120,6 +124,19 @@ public class WorkflowConfigurationController {
         }
     }
 
+    /**
+     * Options of the {@code DEPLOYMENT_TARGET} parameter dropdowns: target names per strategy type
+     * ({@code deploymentTargetNames}) and all names ({@code allDeploymentTargetNames}).
+     */
+    static void addDeploymentTargetOptions(Model model, DeploymentTargetService deploymentTargetService) {
+        var byType = deploymentTargetService.namesByStrategyType();
+        model.addAttribute("deploymentTargetNames", byType);
+        model.addAttribute("allDeploymentTargetNames", byType.values().stream()
+                .flatMap(List::stream)
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList());
+    }
+
     @GetMapping("/{id}/workflows")
     public String workflowSelection(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
         WorkflowConfiguration configuration = WorkflowConfigurationKindGuard.requireExpectedKind(id, EXPECTED_KIND, configurationService, redirectAttributes);
@@ -129,6 +146,7 @@ public class WorkflowConfigurationController {
         List<WorkflowSelectionRow> rows = selectionService.loadAvailableWorkflows(id);
         model.addAttribute("workflowConfiguration", configuration);
         model.addAttribute("workflows", rows);
+        addDeploymentTargetOptions(model, deploymentTargetService);
         model.addAttribute("activeNav", "system-settings");
         addTemplateAttributes(model);
         return "system-settings/workflow-configurations/workflows";

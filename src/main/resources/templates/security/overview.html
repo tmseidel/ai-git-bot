@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(#{nav.security}, ~{::pageContent})}">
+<body>
+<div th:fragment="pageContent" id="securityPage">
+    <style th:replace="~{reviews/fragments :: styles}"></style>
+    <style th:replace="~{review-quality/fragments :: styles}"></style>
+    <style th:replace="~{security/fragments :: styles}"></style>
+    <div th:replace="~{security/fragments :: header('overview')}"></div>
+    <form th:replace="~{security/fragments :: filters('/security')}"></form>
+
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-lg-4">
+            <div class="card kpi h-100" th:title="#{security.kpi.latest.hint}">
+                <div class="card-body py-2">
+                    <div class="label" th:text="#{security.kpi.latest}">Findings in the branches' latest commits</div>
+                    <div class="value" th:text="${view.latest.total}">0</div>
+                    <div class="my-1 d-flex flex-wrap gap-1">
+                        <span class="vsev vsev-CRITICAL" th:text="#{security.kpi.critical(${view.latest.critical})}">0 critical</span>
+                        <span class="vsev vsev-HIGH" th:text="#{security.kpi.high(${view.latest.high})}">0 high</span>
+                        <span class="vsev vsev-MEDIUM" th:text="#{security.kpi.medium(${view.latest.medium})}">0 medium</span>
+                        <span class="vsev vsev-LOW" th:text="#{security.kpi.low(${view.latest.low})}">0 low</span>
+                    </div>
+                    <div class="delta text-secondary"
+                         th:text="#{security.kpi.latest.detail(${view.distinctVulnerabilities}, ${view.branches})}">0 distinct vulnerabilities in 0 branches</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3 col-lg-2">
+            <div class="card kpi h-100" th:title="#{security.kpi.commits.hint}">
+                <div class="card-body py-2">
+                    <div class="label" th:text="#{security.kpi.commits}">Commits scanned</div>
+                    <div class="value" th:text="${view.commits}">0</div>
+                    <div class="delta text-secondary"
+                         th:text="#{security.kpi.commits.detail(${view.scans}, ${view.branches}, ${view.repositories})}">0 scans</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3 col-lg-2">
+            <div class="card kpi h-100" th:title="#{security.kpi.affected.hint}">
+                <div class="card-body py-2">
+                    <div class="label" th:text="#{security.verdict.AFFECTED_BY_CHANGE}">Affected by the change</div>
+                    <div class="value" th:classappend="${view.affected > 0} ? 'text-danger-emphasis'" th:text="${view.affected}">0</div>
+                    <div class="delta text-secondary" th:text="#{security.kpi.verdicts.detail}">AI verdicts in the period</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3 col-lg-2">
+            <div class="card kpi h-100" th:title="#{security.kpi.mitigated.hint}">
+                <div class="card-body py-2">
+                    <div class="label" th:text="#{security.verdict.MITIGATED_BY_CHANGE}">Mitigated by the change</div>
+                    <div class="value" th:classappend="${view.mitigated > 0} ? 'text-success-emphasis'" th:text="${view.mitigated}">0</div>
+                    <div class="delta text-secondary" th:text="#{security.kpi.verdicts.detail}">AI verdicts in the period</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3 col-lg-2">
+            <div class="card kpi h-100" th:title="#{security.kpi.review.hint}">
+                <div class="card-body py-2">
+                    <div class="label" th:text="#{security.verdict.NEEDS_HUMAN}">Needs review</div>
+                    <div class="value" th:text="${view.needsReview}">0</div>
+                    <div class="delta text-secondary"
+                         th:text="#{security.kpi.review.detail(${view.notAffected}, ${view.notAnalysed})}">0 not affected · 0 over the AI limit</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0" th:text="${view.singleBranch} ? #{security.overview.commitChart} : #{security.overview.branchChart}">Findings per branch over time</h5>
+                </div>
+                <div class="card-body">
+                    <div class="chart-box tall"><canvas id="branchChart"></canvas></div>
+                    <div class="src mt-2" th:text="${view.singleBranch} ? #{security.overview.commitChartSource} : #{security.overview.branchChartSource(${maxChartBranches})}">One point per scanned commit.</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><h5 class="mb-0" th:text="#{security.overview.verdictChart}">Verdicts per week</h5></div>
+                <div class="card-body">
+                    <div class="chart-box"><canvas id="verdictChart"></canvas></div>
+                    <div class="src mt-2" th:text="#{security.overview.verdictChartSource}">AI verdicts of the cve-impact runs.</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header"><h5 class="mb-0" th:text="#{security.overview.top}">Most widespread critical and high</h5></div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0 small">
+                        <thead>
+                        <tr>
+                            <th class="ps-3" th:text="#{security.col.vulnerability}">Vulnerability</th>
+                            <th th:text="#{security.col.package}">Package</th>
+                            <th class="num" th:title="#{security.col.branchesHint}" th:text="#{security.col.branches}">Branches</th>
+                            <th class="pe-3" th:text="#{security.col.fixedIn}">Fixed in</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:if="${view.top.isEmpty()}">
+                            <td colspan="4" class="text-center text-secondary py-4" th:text="#{security.overview.topEmpty}">No critical or high vulnerability.</td>
+                        </tr>
+                        <tr th:each="t : ${view.top}">
+                            <td class="ps-3"><a th:href="|@{/security/vulnerabilities/{id}(id=${t.primaryId})}?${filter.scope()}|" th:text="${t.primaryId}">CVE</a>
+                                <span th:replace="~{security/fragments :: severity(${t.severity})}"></span></td>
+                            <td><code class="small" th:text="${t.packageLabel}">pkg</code> <span class="text-secondary" th:text="${t.version}">1.0</span></td>
+                            <td class="num" th:text="${t.branches}">1</td>
+                            <td class="pe-3" th:text="${t.fixedIn != null ? t.fixedIn : '–'}">1.1</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div th:replace="~{security/fragments :: definitions}"></div>
+    <th:block th:replace="~{security/fragments :: scripts}"></th:block>
+</div>
+</body>
+</html>

@@ -1,7 +1,7 @@
 package org.remus.giteabot.mcp;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Map;
 

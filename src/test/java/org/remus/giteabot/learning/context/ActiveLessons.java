@@ -1,11 +1,11 @@
 package org.remus.giteabot.learning.context;
 
-import org.remus.giteabot.learning.feedback.FeedbackState;
-import org.remus.giteabot.learning.feedback.FeedbackTargetType;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
-import org.remus.giteabot.learning.knowledge.LessonActivationProvenance;
-import org.remus.giteabot.learning.knowledge.LessonState;
+import org.remus.giteabot.learning.knowledge.model.LessonActivationProvenance;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 
 import java.time.Instant;
 import java.util.List;

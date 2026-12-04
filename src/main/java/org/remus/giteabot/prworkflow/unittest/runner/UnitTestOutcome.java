@@ -4,9 +4,9 @@ import org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult;
 
 /**
  * Aggregate outcome of one {@link UnitTestRunner} invocation. Per-case details
- * live on the persisted {@link org.remus.giteabot.prworkflow.unittest.UnitTestCase}
+ * live on the persisted {@link org.remus.giteabot.prworkflow.unittest.entity.UnitTestCase}
  * rows; this record is the workflow-level rollup that {@code UnitTestWorkflow}
- * maps onto {@link org.remus.giteabot.prworkflow.WorkflowResult}.
+ * maps onto {@link org.remus.giteabot.prworkflow.model.WorkflowResult}.
  *
  * @param status    overall outcome
  * @param summary   one-line human-readable summary

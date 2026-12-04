@@ -1,6 +1,6 @@
 package org.remus.giteabot.webhook;
 
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.PullRequestStateMap;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.springframework.beans.factory.annotation.Autowired;

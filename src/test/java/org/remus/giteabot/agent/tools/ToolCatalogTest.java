@@ -6,7 +6,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EmptySource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.agent.tools.model.ToolDisplayBucket;
+import org.remus.giteabot.agent.tools.model.ToolKind;
+import org.remus.giteabot.agent.tools.model.ToolRole;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolDefinition;
@@ -64,7 +67,7 @@ class ToolCatalogTest {
         assertThat(catalog.kindOf("execute")).isEqualTo(ToolKind.VALIDATION);
         assertThat(catalog.isValidation("execute")).isTrue();
         assertThat(catalog.isSilent("execute")).isFalse();
-        assertThat(catalog.bucketOf("execute")).isEqualTo(ToolCatalog.DisplayBucket.VALIDATION);
+        assertThat(catalog.bucketOf("execute")).isEqualTo(ToolDisplayBucket.VALIDATION);
     }
 
     @Test
@@ -92,13 +95,13 @@ class ToolCatalogTest {
 
     @Test
     void bucketOfMapsCorrectly() {
-        assertThat(catalog.bucketOf("cat")).isEqualTo(ToolCatalog.DisplayBucket.CONTEXT);
-        assertThat(catalog.bucketOf("mcp:github:list_issues")).isEqualTo(ToolCatalog.DisplayBucket.CONTEXT);
-        assertThat(catalog.bucketOf("get-issue")).isEqualTo(ToolCatalog.DisplayBucket.CONTEXT);
-        assertThat(catalog.bucketOf("write-file")).isEqualTo(ToolCatalog.DisplayBucket.MUTATION);
-        assertThat(catalog.bucketOf("patch-file")).isEqualTo(ToolCatalog.DisplayBucket.MUTATION);
-        assertThat(catalog.bucketOf("mvn")).isEqualTo(ToolCatalog.DisplayBucket.VALIDATION);
-        assertThat(catalog.bucketOf("does-not-exist")).isEqualTo(ToolCatalog.DisplayBucket.VALIDATION);
+        assertThat(catalog.bucketOf("cat")).isEqualTo(ToolDisplayBucket.CONTEXT);
+        assertThat(catalog.bucketOf("mcp:github:list_issues")).isEqualTo(ToolDisplayBucket.CONTEXT);
+        assertThat(catalog.bucketOf("get-issue")).isEqualTo(ToolDisplayBucket.CONTEXT);
+        assertThat(catalog.bucketOf("write-file")).isEqualTo(ToolDisplayBucket.MUTATION);
+        assertThat(catalog.bucketOf("patch-file")).isEqualTo(ToolDisplayBucket.MUTATION);
+        assertThat(catalog.bucketOf("mvn")).isEqualTo(ToolDisplayBucket.VALIDATION);
+        assertThat(catalog.bucketOf("does-not-exist")).isEqualTo(ToolDisplayBucket.VALIDATION);
     }
 
     @Test
@@ -113,9 +116,9 @@ class ToolCatalogTest {
     @ValueSource(strings = {"rg", "find", "cat", "git-log", "git-blame", "tree",
             "ctags-signatures", "ctags-deps", "pr-diff", "get-issue", "search-issues", "execute-code"})
     void readOnlyReviewToolsAreAvailableAcrossCatalogSurfaces(String name) {
-        assertThat(catalog.describeFor(ToolCatalog.Role.REVIEW, name)).isPresent();
+        assertThat(catalog.describeFor(ToolRole.REVIEW, name)).isPresent();
         assertThat(catalog.reviewToolNames(Set.of(name))).containsExactly(name);
-        assertThat(catalog.nativeDescriptors(ToolCatalog.Role.REVIEW, McpToolCatalog.empty(), Set.of(name)))
+        assertThat(catalog.nativeDescriptors(ToolRole.REVIEW, McpToolCatalog.empty(), Set.of(name)))
                 .extracting(ToolDescriptor::name).containsExactly(name);
     }
 
@@ -124,9 +127,9 @@ class ToolCatalogTest {
             "mvn", "npm", "yarn", "python3", "pr-test-write", "pr-test-run", "unit-test-write", "doc-write",
             "doc-delete", "i18n-write", "i18n-delete", "grep", "ripgrep", "does-not-exist"})
     void nonReviewToolsStayUnavailableEvenWhenConfigured(String name) {
-        assertThat(catalog.describeFor(ToolCatalog.Role.REVIEW, name)).isEmpty();
+        assertThat(catalog.describeFor(ToolRole.REVIEW, name)).isEmpty();
         assertThat(catalog.reviewToolNames(Set.of(name))).isEmpty();
-        assertThat(catalog.nativeDescriptors(ToolCatalog.Role.REVIEW, McpToolCatalog.empty(), Set.of(name)))
+        assertThat(catalog.nativeDescriptors(ToolRole.REVIEW, McpToolCatalog.empty(), Set.of(name)))
                 .isEmpty();
     }
 
@@ -138,7 +141,7 @@ class ToolCatalogTest {
                 "srv", "read", "Read", "Read-only lookup", Map.of("type", "object"), "srv.read")));
 
         assertThat(catalog.reviewToolNames(allowed)).isEmpty();
-        assertThat(catalog.nativeDescriptors(ToolCatalog.Role.REVIEW, mcp, allowed))
+        assertThat(catalog.nativeDescriptors(ToolRole.REVIEW, mcp, allowed))
                 .extracting(ToolDescriptor::name).containsExactly("srv.read");
     }
 
@@ -149,13 +152,13 @@ class ToolCatalogTest {
         Set<String> allowed = Set.of("cat", "get-issue", "branch-switcher", "write-file", "mvn", "unknown");
 
         assertThat(catalog.reviewToolNames(allowed)).containsExactlyInAnyOrder("cat", "get-issue");
-        assertThat(catalog.nativeDescriptors(ToolCatalog.Role.REVIEW, mcp, allowed))
+        assertThat(catalog.nativeDescriptors(ToolRole.REVIEW, mcp, allowed))
                 .extracting(ToolDescriptor::name).containsExactlyInAnyOrder("cat", "get-issue", "srv.read");
     }
 
     @Test
     void nativeDescriptors_coding_exposesFullCodingSurface() {
-        List<ToolDescriptor> tools = catalog.nativeDescriptors(ToolCatalog.Role.CODING, McpToolCatalog.empty(), null);
+        List<ToolDescriptor> tools = catalog.nativeDescriptors(ToolRole.CODING, McpToolCatalog.empty(), null);
         Set<String> names = tools.stream().map(ToolDescriptor::name).collect(Collectors.toSet());
         assertThat(names).contains("write-file", "patch-file", "mkdir", "delete-file");
         assertThat(names).contains("branch-switcher", "rg", "find", "cat", "git-log", "git-blame", "tree");
@@ -172,7 +175,7 @@ class ToolCatalogTest {
 
     @Test
     void nativeDescriptors_writer_isReadOnlySurface() {
-        List<ToolDescriptor> tools = catalog.nativeDescriptors(ToolCatalog.Role.WRITER, McpToolCatalog.empty(), null);
+        List<ToolDescriptor> tools = catalog.nativeDescriptors(ToolRole.WRITER, McpToolCatalog.empty(), null);
         Set<String> names = tools.stream().map(ToolDescriptor::name).collect(Collectors.toSet());
         assertThat(names).contains("branch-switcher", "rg", "find", "cat", "git-log", "git-blame", "tree",
                 "get-issue", "search-issues");
@@ -184,7 +187,7 @@ class ToolCatalogTest {
 
     @Test
     void nativeDescriptors_patchFileSchemaHasRequiredTypedProperties() {
-        ToolDescriptor patch = catalog.nativeDescriptors(ToolCatalog.Role.CODING, McpToolCatalog.empty(), null)
+        ToolDescriptor patch = catalog.nativeDescriptors(ToolRole.CODING, McpToolCatalog.empty(), null)
                 .stream().filter(d -> d.name().equals("patch-file")).findFirst().orElseThrow();
         assertThat(patch.jsonSchema().get("properties").get("path").get("type").asString()).isEqualTo("string");
         assertThat(patch.jsonSchema().get("properties").get("search").get("type").asString()).isEqualTo("string");
@@ -196,7 +199,7 @@ class ToolCatalogTest {
 
     @Test
     void nativeDescriptors_varargsToolHasArgsArray() {
-        ToolDescriptor mvn = catalog.nativeDescriptors(ToolCatalog.Role.CODING, McpToolCatalog.empty(), null)
+        ToolDescriptor mvn = catalog.nativeDescriptors(ToolRole.CODING, McpToolCatalog.empty(), null)
                 .stream().filter(d -> d.name().equals("mvn")).findFirst().orElseThrow();
         assertThat(mvn.jsonSchema().get("properties").get("args").get("type").asString()).isEqualTo("array");
         assertThat(mvn.jsonSchema().get("properties").get("args").get("items").get("type").asString())
@@ -205,7 +208,7 @@ class ToolCatalogTest {
 
     @Test
     void nativeDescriptors_executeCarriesPositionalArgsAndAScriptExample() {
-        ToolDescriptor execute = catalog.nativeDescriptors(ToolCatalog.Role.CODING, McpToolCatalog.empty(), null)
+        ToolDescriptor execute = catalog.nativeDescriptors(ToolRole.CODING, McpToolCatalog.empty(), null)
                 .stream().filter(d -> d.name().equals("execute")).findFirst().orElseThrow();
         assertThat(execute.jsonSchema().get("properties").get("args").get("type").asString()).isEqualTo("array");
         assertThat(execute.description())
@@ -219,9 +222,9 @@ class ToolCatalogTest {
                 "fake-server", "do-thing", "Do Thing", "Does a thing",
                 Map.of("type", "object"), "fake-server.do-thing");
         McpToolCatalog mcp = new McpToolCatalog(List.of(mcpDef));
-        Set<String> coding = catalog.nativeDescriptors(ToolCatalog.Role.CODING, mcp, null).stream()
+        Set<String> coding = catalog.nativeDescriptors(ToolRole.CODING, mcp, null).stream()
                 .map(ToolDescriptor::name).collect(Collectors.toSet());
-        Set<String> writer = catalog.nativeDescriptors(ToolCatalog.Role.WRITER, mcp, null).stream()
+        Set<String> writer = catalog.nativeDescriptors(ToolRole.WRITER, mcp, null).stream()
                 .map(ToolDescriptor::name).collect(Collectors.toSet());
         assertThat(coding).contains("fake-server.do-thing");
         assertThat(writer).contains("fake-server.do-thing");
@@ -232,7 +235,7 @@ class ToolCatalogTest {
         AgentConfigProperties cfg = new AgentConfigProperties();
         cfg.getValidation().setAvailableTools(List.of("kubectl"));
         ToolCatalog c2 = new ToolCatalog(cfg);
-        ToolDescriptor kubectl = c2.nativeDescriptors(ToolCatalog.Role.CODING, McpToolCatalog.empty(), null)
+        ToolDescriptor kubectl = c2.nativeDescriptors(ToolRole.CODING, McpToolCatalog.empty(), null)
                 .stream().filter(d -> d.name().equals("kubectl")).findFirst().orElseThrow();
         assertThat(kubectl.description()).contains("kubectl");
     }
@@ -246,7 +249,7 @@ class ToolCatalogTest {
                 Map.of("type", "object"), "fake-server.do-thing");
         McpToolCatalog mcp = new McpToolCatalog(List.of(mcpDef));
         Set<String> allowed = Set.of("cat", "rg", "mvn"); // arbitrary subset
-        List<ToolDescriptor> coding = catalog.nativeDescriptors(ToolCatalog.Role.CODING, mcp, allowed);
+        List<ToolDescriptor> coding = catalog.nativeDescriptors(ToolRole.CODING, mcp, allowed);
         Set<String> names = coding.stream().map(ToolDescriptor::name).collect(Collectors.toSet());
         assertThat(names).contains("cat", "rg", "mvn", "fake-server.do-thing");
         assertThat(names).doesNotContain("write-file", "patch-file", "mkdir", "delete-file",
@@ -259,7 +262,7 @@ class ToolCatalogTest {
                 "srv", "tool", "T", "d", Map.of("type", "object"), "srv.tool");
         McpToolCatalog mcp = new McpToolCatalog(List.of(mcpDef));
         List<ToolDescriptor> coding = catalog.nativeDescriptors(
-                ToolCatalog.Role.CODING, mcp, Set.of());
+                ToolRole.CODING, mcp, Set.of());
         assertThat(coding).extracting(ToolDescriptor::name).containsExactly("srv.tool");
     }
 
@@ -304,8 +307,8 @@ class ToolCatalogTest {
             assertThat(catalog.isSilent(name)).as(name).isTrue();
         }
         // Not a repository capability an operator can grant or revoke: no other role sees them.
-        for (ToolCatalog.Role role : ToolCatalog.Role.values()) {
-            if (role == ToolCatalog.Role.REVIEW_OUTPUT) {
+        for (ToolRole role : ToolRole.values()) {
+            if (role == ToolRole.REVIEW_OUTPUT) {
                 continue;
             }
             assertThat(catalog.builtinToolNames(role)).as(role.name())
@@ -326,20 +329,42 @@ class ToolCatalogTest {
                 .contains("BASE", "HEAD");
     }
 
+    /**
+     * The review tools describe what a field is for; how long it is and which problems are worth
+     * reporting is the operator's role description's call, so no description prescribes either.
+     */
+    @Test
+    void reviewOutputDescriptionsLeaveLengthAndScopeToTheOperatorPrompt() {
+        List<ToolDescriptor> descriptors = catalog.reviewOutputDescriptors();
+        String everything = descriptors.stream()
+                .map(descriptor -> descriptor.description() + descriptor.jsonSchema().toString())
+                .collect(Collectors.joining("\n"));
+        assertThat(everything).doesNotContain("Several paragraphs", "what is done well",
+                "unclear naming", "missing edge-case tests", "stylistic", "show it");
+
+        JsonNode assessment = descriptors.stream()
+                .filter(descriptor -> descriptor.name().equals("review-set-assessment"))
+                .findFirst().orElseThrow().jsonSchema();
+        assertThat(assessment.get("required").toString())
+                .contains("summary", "conclusion")
+                .doesNotContain("reviewedAreas", "limitations");
+    }
+
     @Test
     void builtinToolNamesGroupsTheCatalogByRole() {
-        assertThat(catalog.builtinToolNames(ToolCatalog.Role.CODING))
+        assertThat(catalog.builtinToolNames(ToolRole.CODING))
                 .contains("write-file", "cat", "execute-code", "mvn")
                 // classification-only aliases are never advertised
                 .doesNotContain("ripgrep", "grep", "pr-test-write");
 
-        assertThat(catalog.builtinToolNames(ToolCatalog.Role.PR_WORKFLOW))
+        assertThat(catalog.builtinToolNames(ToolRole.PR_WORKFLOW))
                 .contains("pr-test-write", "pr-test-run", "preview-url", "preview-status",
                         "attach-artifact", "unit-test-write", "doc-write", "doc-delete",
-                        "i18n-write", "i18n-delete")
+                        "i18n-write", "i18n-delete", "cve-impact-candidates", "cve-impact-verdict",
+                        "cve-impact-complete")
                 .doesNotContain("cat", "write-file", "mvn", "get-issue");
 
-        assertThat(catalog.builtinToolNames(ToolCatalog.Role.WRITER))
+        assertThat(catalog.builtinToolNames(ToolRole.WRITER))
                 .contains("cat", "branch-switcher", "get-issue", "search-issues", "execute-code")
                 .doesNotContain("write-file", "mvn", "pr-test-write");
     }
@@ -351,7 +376,7 @@ class ToolCatalogTest {
         assertThat(catalog.kindOf("file-info")).isEqualTo(ToolKind.CONTEXT);
         assertThat(catalog.reviewToolNames(Set.of("download-file", "upload-file", "file-info")))
                 .containsExactly("file-info");
-        assertThat(catalog.builtinToolNames(ToolCatalog.Role.WRITER))
+        assertThat(catalog.builtinToolNames(ToolRole.WRITER))
                 .contains("file-info").doesNotContain("download-file", "upload-file");
     }
 
@@ -380,4 +405,11 @@ class ToolCatalogTest {
         assertThat(configured.missingConfiguration("upload-file"))
                 .contains("agent.file-transfer.upload.allowed-paths");
     }
+
+    @Test
+    void yarnHasADescriptionOfItsOwn() {
+        assertThat(catalog.describeFor(ToolRole.CODING, "yarn"))
+                .hasValueSatisfying(description -> assertThat(description).contains("Yarn"));
+    }
+
 }

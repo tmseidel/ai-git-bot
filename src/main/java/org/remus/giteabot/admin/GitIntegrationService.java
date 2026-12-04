@@ -5,9 +5,11 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.repository.GitTransport;
-import org.remus.giteabot.repository.RepositoryType;
-import org.remus.giteabot.repository.SshEndpoint;
+import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.repository.model.GitTransport;
+import org.remus.giteabot.repository.model.RepositoryType;
+import org.remus.giteabot.repository.model.SshEndpoint;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -73,7 +75,8 @@ public class GitIntegrationService {
 
         if (existing != null && existing.hasManagedSshKeyTracking()
                 && (integration.getTransport() != GitTransport.SSH || clearSshCredentials || clearToken
-                    || !isBlank(integration.getToken()) || !isBlank(integration.getSshPrivateKey())
+                    || !TextSupport.isBlank(integration.getToken())
+                            || !TextSupport.isBlank(integration.getSshPrivateKey())
                     || endpointChanged(existing, integration))) {
             throw new IllegalStateException("Remove the managed SSH key before changing its credentials");
         }
@@ -160,12 +163,13 @@ public class GitIntegrationService {
         }
         applyProviderDefaults(integration);
         // Check persistence constraints before revoking a working remote key.
-        if (isBlank(integration.getName()) || integration.getName().length() > 255
-                || integration.getProviderType() == null || isBlank(integration.getUrl())
+        if (TextSupport.isBlank(integration.getName()) || integration.getName().length() > 255
+                || integration.getProviderType() == null || TextSupport.isBlank(integration.getUrl())
                 || integration.getUrl().length() > 255 || integration.getPostReviewAction() == null) {
             throw new IllegalArgumentException("Invalid Git integration fields");
         }
-        if (!isBlank(integration.getToken()) && encryptionService.encrypt(integration.getToken()).length() > 1000) {
+        if (!TextSupport.isBlank(integration.getToken())
+                && encryptionService.encrypt(integration.getToken()).length() > 1000) {
             throw new IllegalArgumentException("API token exceeds the storage limit");
         }
         GitIntegration existing = integration.getId() == null ? null
@@ -190,7 +194,7 @@ public class GitIntegrationService {
     /** Clears tracking only after Gitea has confirmed remote removal. */
     public GitIntegration finishManagedSshKeyRemoval(Long id, Long expectedVersion) {
         GitIntegration integration = requireVersion(id, expectedVersion);
-        if (integration.getTransport() != GitTransport.HTTP || !isBlank(integration.getSshPrivateKey())) {
+        if (integration.getTransport() != GitTransport.HTTP || !TextSupport.isBlank(integration.getSshPrivateKey())) {
             throw new IllegalStateException("Disable SSH before removing its tracking");
         }
         integration.setSshRemoteKeyId(null);
@@ -243,8 +247,8 @@ public class GitIntegrationService {
             throw new IllegalStateException("Automatic SSH setup requires APP_ENCRYPTION_KEY");
         }
         GitIntegration integration = requireActiveVersion(id, expectedVersion);
-        if (integration.getProviderType() != RepositoryType.GITEA || isBlank(privateKey)
-                || isBlank(knownHosts) || remoteKeyId == null || remoteKeyId <= 0
+        if (integration.getProviderType() != RepositoryType.GITEA || TextSupport.isBlank(privateKey)
+                || TextSupport.isBlank(knownHosts) || remoteKeyId == null || remoteKeyId <= 0
                 || !Objects.equals(ownerId, integration.getSshRemoteKeyOwnerId())
                 || !Objects.equals(title, integration.getSshRemoteKeyTitle())) {
             throw new IllegalArgumentException("Invalid generated SSH configuration");
@@ -300,7 +304,7 @@ public class GitIntegrationService {
     /** Decrypts the stored SSH private key for a Git command. */
     public String decryptSshPrivateKey(GitIntegration integration) {
         String privateKey = integration.getSshPrivateKey();
-        if (isBlank(privateKey)) {
+        if (TextSupport.isBlank(privateKey)) {
             return null;
         }
         return encryptionService.decrypt(privateKey);
@@ -322,10 +326,10 @@ public class GitIntegrationService {
         }
         GitTransport transport = integration.getTransport() == null
                 ? GitTransport.HTTP : integration.getTransport();
-        boolean hasNewPrivateKey = !isBlank(integration.getSshPrivateKey());
-        boolean hasNewKnownHosts = !isBlank(integration.getSshKnownHosts());
+        boolean hasNewPrivateKey = !TextSupport.isBlank(integration.getSshPrivateKey());
+        boolean hasNewKnownHosts = !TextSupport.isBlank(integration.getSshKnownHosts());
         boolean endpointChanged = existing != null && endpointChanged(existing, integration);
-        if (endpointChanged && isBlank(integration.getToken())) {
+        if (endpointChanged && TextSupport.isBlank(integration.getToken())) {
             throw new IllegalArgumentException("A new API token is required when changing the provider or URL");
         }
         if (transport != GitTransport.SSH) {
@@ -344,7 +348,7 @@ public class GitIntegrationService {
                 : clearSshCredentials || existing == null ? null : existing.getSshPrivateKey();
         String knownHosts = hasNewKnownHosts ? integration.getSshKnownHosts()
                 : clearSshCredentials || existing == null ? null : existing.getSshKnownHosts();
-        if (isBlank(privateKey) || isBlank(knownHosts)) {
+        if (TextSupport.isBlank(privateKey) || TextSupport.isBlank(knownHosts)) {
             throw new IllegalArgumentException("SSH private key and known_hosts are required for SSH transport");
         }
         // The SSH clone-URL pin only applies when known_hosts resolves to exactly
@@ -356,15 +360,11 @@ public class GitIntegrationService {
                     "known_hosts must contain the verified keys of exactly one SSH endpoint "
                             + "(paste the host keys from SSH setup)");
         }
-        String token = !isBlank(integration.getToken()) ? integration.getToken()
+        String token = !TextSupport.isBlank(integration.getToken()) ? integration.getToken()
                 : clearToken || existing == null ? null : existing.getToken();
-        if (isBlank(token)) {
+        if (TextSupport.isBlank(token)) {
             throw new IllegalArgumentException("API token is required for SSH transport");
         }
-    }
-
-    private boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 
     /**

@@ -6,6 +6,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowStep;
+import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,7 +16,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -114,15 +116,6 @@ class PrWorkflowRunServiceTest {
     void getByIdThrowsForUnknownRun() {
         when(runRepository.findById(99L)).thenReturn(Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> service.getById(99L));
-    }
-
-    @Test
-    void truncationHelperHandlesNullAndShortValues() {
-        assertNull(PrWorkflowRunService.truncate(null, 10));
-        assertEquals("abc", PrWorkflowRunService.truncate("abc", 10));
-        String trimmed = PrWorkflowRunService.truncate("abcdefghijk", 8);
-        assertEquals(8, trimmed.length());
-        assertTrue(trimmed.endsWith("..."));
     }
 }
 

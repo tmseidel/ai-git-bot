@@ -1,5 +1,7 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
+
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;

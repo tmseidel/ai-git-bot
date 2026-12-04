@@ -6,7 +6,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.eventhook.entity.EventHookDelivery;
+import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
+import org.remus.giteabot.eventhook.model.DeliveryStatus;
+import org.remus.giteabot.eventhook.model.EventHookEventType;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;

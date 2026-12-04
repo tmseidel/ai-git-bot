@@ -30,7 +30,7 @@ class AiRetryContextTest {
     private static ProviderRetryNotifier.Event scheduled(int attempt) {
         return new ProviderRetryNotifier.Event(attempt, 5, Duration.ofSeconds(20),
                 Instant.now().plusSeconds(20), List.of(Duration.ofSeconds(20)),
-                new IllegalStateException("503 Service Unavailable: high demand"));
+                new IllegalStateException("503 Service Unavailable: high demand"), false);
     }
 
     @Test

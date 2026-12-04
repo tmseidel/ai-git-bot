@@ -1,7 +1,6 @@
 package org.remus.giteabot.prworkflow.review;
 
 import org.junit.jupiter.api.Test;
-import org.remus.giteabot.review.CodeReviewService;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;

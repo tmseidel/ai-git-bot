@@ -1,5 +1,6 @@
 package org.remus.giteabot.eventhook;
 
+import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;

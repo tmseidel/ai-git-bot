@@ -1,10 +1,10 @@
 package org.remus.giteabot.prworkflow.e2e.runner;
 
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
-import org.remus.giteabot.prworkflow.e2e.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 
 import java.nio.file.Path;
 
@@ -26,7 +26,7 @@ import java.nio.file.Path;
  * @param maxTestCases   hard upper bound the runner must not exceed
  * @param previousSuite  when non-null, signals a <em>rerun-only</em> mode: the runner should
  *                       skip the Planner + Author phases, restore test files from this suite's
- *                       persisted {@link org.remus.giteabot.prworkflow.e2e.PrTestCase} rows,
+ *                       persisted {@link org.remus.giteabot.prworkflow.e2e.entity.PrTestCase} rows,
  *                       and execute them directly. Set to {@code null} for a full regenerate run.
  */
 public record TestSuiteRequest(

@@ -3,29 +3,24 @@ package org.remus.giteabot.learning.context;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.loop.TokenUsageTracker;
 import org.remus.giteabot.config.LearningProperties;
-import org.remus.giteabot.learning.feedback.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
-import org.remus.giteabot.learning.knowledge.LessonReference;
-import org.remus.giteabot.learning.knowledge.LessonState;
-import org.remus.giteabot.learning.knowledge.LessonUsage;
+import org.remus.giteabot.learning.knowledge.LessonPathScope;
 import org.remus.giteabot.learning.knowledge.LessonUsageRepository;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettings;
-import org.remus.giteabot.review.structured.WorkflowOutput;
+import org.remus.giteabot.learning.knowledge.entity.LessonUsage;
+import org.remus.giteabot.learning.knowledge.model.LessonReference;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.util.Digests;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.FileSystems;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
-import java.nio.file.PathMatcher;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -174,7 +169,7 @@ public class LearningContextProvider {
             return LessonBundle.empty(LessonBundle.Status.NONE, excluded);
         }
         String text = render(blocks);
-        return new LessonBundle(LessonBundle.Status.SELECTED, selected, excluded, text, sha256(text),
+        return new LessonBundle(LessonBundle.Status.SELECTED, selected, excluded, text, Digests.sha256Hex(text),
                 estimate(text));
     }
 
@@ -223,7 +218,7 @@ public class LearningContextProvider {
         }
         return new LessonBundle.SelectedLesson(summary.id(), summary.reference(), revision.number(),
                 candidate.lesson().revisionId(), candidate.lesson().contentHash(), revision.text(),
-                revision.paths(), revision.category(), evidence, bound(reason, MAX_REASON_CHARS));
+                revision.paths(), revision.category(), evidence, TextSupport.truncate(reason, MAX_REASON_CHARS));
     }
 
     static String renderLesson(LessonBundle.SelectedLesson lesson) {
@@ -251,33 +246,10 @@ public class LearningContextProvider {
     }
 
     static List<String> matchingPaths(List<String> patterns, List<String> changedPaths) {
-        if (patterns.isEmpty() || changedPaths.isEmpty()) {
+        if (patterns.isEmpty()) {
             return List.of();
         }
-        List<PathMatcher> matchers = new ArrayList<>();
-        for (String pattern : patterns) {
-            try {
-                matchers.add(FileSystems.getDefault().getPathMatcher("glob:" + pattern));
-            } catch (IllegalArgumentException e) {
-                // Validated on proposal; a pattern that no longer compiles matches nothing.
-                log.debug("Ignoring unusable lesson path pattern '{}': {}", pattern, e.getMessage());
-            }
-        }
-        List<String> matched = new ArrayList<>();
-        for (String changed : changedPaths) {
-            if (changed == null || changed.isBlank()) {
-                continue;
-            }
-            try {
-                Path path = Path.of(changed);
-                if (matchers.stream().anyMatch(matcher -> matcher.matches(path))) {
-                    matched.add(changed);
-                }
-            } catch (InvalidPathException e) {
-                log.debug("Ignoring unusable changed path '{}': {}", changed, e.getMessage());
-            }
-        }
-        return matched;
+        return changedPaths.stream().filter(LessonPathScope.covers(patterns)).toList();
     }
 
     // ------------------------------------------------------------------ usage
@@ -365,18 +337,5 @@ public class LearningContextProvider {
     private static FeedbackScope scopeOf(LessonSelectionRequest request) {
         return new FeedbackScope(request.gitIntegrationId(), request.botId(), request.repoOwner(),
                 request.repoName(), null);
-    }
-
-    private static String sha256(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required but unavailable", e);
-        }
-    }
-
-    private static String bound(String text, int max) {
-        return text.length() <= max ? text : text.substring(0, max);
     }
 }

@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.remus.giteabot.secret.FakeSecretSource;
 import org.remus.giteabot.secret.SecretSourceRegistry;
 import org.remus.giteabot.secret.SecretTemplateParser;
-import org.remus.giteabot.systemsettings.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 
 import java.util.List;
 import java.util.Map;
@@ -34,6 +34,63 @@ class McpConfigurationParserTest {
         assertEquals("url", servers.getFirst().type());
         assertEquals("https://api.githubcopilot.com/mcp/", servers.getFirst().url());
         assertEquals("token", servers.getFirst().authorizationToken().expose());
+        assertNull(servers.getFirst().oauth());
+    }
+
+    @Test
+    void parse_readsTheOAuthBlockAndKeepsCredentialsAsTemplates() {
+        McpOAuthConfig oauth = parser.parse("""
+                [{"name":"api","url":"https://example.test/mcp",
+                  "oauth":{"token_url":"https://idp.test/token","client_id":"${env:MCP_HEADER}",
+                           "client_secret":"${env:MCP_TOKEN}","scope":"mcp.read","audience":"https://api",
+                           "auth_method":"post"}}]
+                """).getFirst().oauth();
+
+        assertEquals("https://idp.test/token", oauth.tokenUrl());
+        assertEquals("header-value", oauth.clientId().expose());
+        assertEquals("s3cret", oauth.clientSecret().expose());
+        assertEquals("${env:MCP_TOKEN}", oauth.clientSecret().raw());
+        assertEquals("mcp.read", oauth.scope());
+        assertEquals("https://api", oauth.audience());
+        assertEquals(McpOAuthConfig.AuthMethod.POST, oauth.authMethod());
+    }
+
+    @Test
+    void parse_defaultsTheOAuthClientAuthenticationToBasic() {
+        McpOAuthConfig oauth = parser.parse("""
+                [{"name":"api","url":"https://example.test/mcp",
+                  "oauth":{"token_url":"https://idp.test/token","client_id":"id","client_secret":"secret"}}]
+                """).getFirst().oauth();
+
+        assertEquals(McpOAuthConfig.AuthMethod.BASIC, oauth.authMethod());
+        assertNull(oauth.scope());
+        assertNull(oauth.audience());
+    }
+
+    @Test
+    void parse_ignoresAnOAuthValueThatIsNotAnObject() {
+        McpServerDefinition shorthand = parser.parse("""
+                [{"name":"api","url":"https://example.test/mcp","authorization_token":"static",
+                  "oauth":"https://idp.test/token"}]
+                """).getFirst();
+        McpServerDefinition explicitNull = parser.parse("""
+                [{"name":"api","url":"https://example.test/mcp","oauth":null}]
+                """).getFirst();
+
+        assertNull(shorthand.oauth());
+        assertEquals("static", shorthand.authorizationToken().expose());
+        assertNull(explicitNull.oauth());
+    }
+
+    @Test
+    void parse_ignoresAnIncompleteOAuthBlock() {
+        McpServerDefinition server = parser.parse("""
+                [{"name":"api","url":"https://example.test/mcp","authorization_token":"static",
+                  "oauth":{"token_url":"https://idp.test/token","client_id":"id"}}]
+                """).getFirst();
+
+        assertNull(server.oauth());
+        assertEquals("static", server.authorizationToken().expose());
     }
 
     @Test

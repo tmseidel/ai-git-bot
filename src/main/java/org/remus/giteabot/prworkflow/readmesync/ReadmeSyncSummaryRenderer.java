@@ -1,7 +1,8 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.repository.ArtifactCommentRenderer;
+import org.remus.giteabot.util.TextSupport;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
@@ -75,7 +76,7 @@ public final class ReadmeSyncSummaryRenderer {
         if (ctx == null || !ctx.touchedAnything()) {
             sb.append("No documentation changes were needed for **PR #").append(prNumber).append("**.");
             if (noChangeExplanation != null && !noChangeExplanation.isBlank()) {
-                sb.append("\n\n> ").append(oneLine(noChangeExplanation));
+                sb.append("\n\n> ").append(TextSupport.collapseWhitespace(noChangeExplanation));
             }
             sb.append('\n');
             return sb.toString();
@@ -124,9 +125,5 @@ public final class ReadmeSyncSummaryRenderer {
             sb.append('`').append(patterns.get(i)).append('`');
         }
         return sb.toString();
-    }
-
-    private static String oneLine(String text) {
-        return text.replaceAll("\\s+", " ").trim();
     }
 }

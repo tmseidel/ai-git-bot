@@ -199,6 +199,7 @@ class SystemPromptAssemblerTest {
                 Map.entry(PromptKind.README_SYNC_AGENT, "### Updating the documentation"),
                 Map.entry(PromptKind.I18N_COVERAGE_AGENT, "### Updating the locale files"),
                 Map.entry(PromptKind.UNIT_TEST_AUTHOR_AGENT, "production code is off-limits"),
+                Map.entry(PromptKind.CVE_IMPACT_AGENT, "### Recording verdicts"),
                 Map.entry(PromptKind.AGENT_REVIEW_AGENT, "## Recording the review"),
                 Map.entry(PromptKind.AGENT_REVIEW_QA, "### Answering a follow-up question"));
 
@@ -268,5 +269,25 @@ class SystemPromptAssemblerTest {
                 PromptKind.WRITER_AGENT);
 
         assertFalse(out.contains("validation is mandatory"));
+    }
+
+    /**
+     * The review's length and depth belong to the operator's role description: the built-in
+     * protocol, in either transport, says so and prescribes neither.
+     */
+    @Test
+    void theReviewProtocolDefersLengthAndDepthToTheOperatorPrompt() {
+        for (ToolingMode mode : ToolingMode.values()) {
+            String out = new SystemPromptAssembler().assemble(CLEAN_BASE, toolCatalog, null,
+                    McpToolCatalog.empty(), mode, PromptKind.AGENT_REVIEW_AGENT);
+
+            assertTrue(out.startsWith(CLEAN_BASE), mode.name());
+            assertTrue(out.contains("Length, depth, tone and which problems are worth reporting "
+                    + "follow the review instructions at the top of this prompt"), mode.name());
+            for (String prescription : List.of("Several paragraphs", "Scale the depth",
+                    "do not reduce", "what is done well", "real judgement", "show it")) {
+                assertFalse(out.contains(prescription), mode + ": " + prescription);
+            }
+        }
     }
 }

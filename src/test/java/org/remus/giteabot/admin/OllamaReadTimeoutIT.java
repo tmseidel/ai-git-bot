@@ -1,6 +1,7 @@
 package org.remus.giteabot.admin;
 
-import org.remus.giteabot.ai.AiProviderType;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.ai.model.AiProviderType;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

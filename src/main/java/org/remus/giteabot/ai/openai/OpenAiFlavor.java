@@ -2,8 +2,8 @@ package org.remus.giteabot.ai.openai;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import org.remus.giteabot.ai.AiProviderType;
-import org.remus.giteabot.ai.ModelFlavor;
+import org.remus.giteabot.ai.model.AiProviderType;
+import org.remus.giteabot.ai.model.ModelFlavor;
 
 import java.util.List;
 import java.util.Locale;
@@ -11,7 +11,7 @@ import java.util.Locale;
 /**
  * Provider-internal behavior for an OpenAI (Chat Completions) model flavor.
  *
- * <p>The persisted {@link org.remus.giteabot.admin.AiIntegration#getModelFlavor()}
+ * <p>The persisted {@link org.remus.giteabot.admin.entity.AiIntegration#getModelFlavor()}
  * id maps onto one of these entries; the provider's
  * {@link OpenAiProviderMetadata#createClient} resolves the id here and hands
  * the behavior to {@link OpenAiClient}. Unknown ids fall back to

@@ -1,5 +1,8 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;

@@ -5,16 +5,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.prworkflow.PrWorkflowCategory;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowResult;
-import org.remus.giteabot.prworkflow.WorkflowResultStatus;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.WorkflowParamsValidator;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.prworkflow.e2e.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowResult;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 
 import java.util.HashMap;
 import java.util.List;
@@ -98,9 +98,9 @@ class I18nCoverageWorkflowTest {
         // Baseline defaults to blank (auto-detect per family), NOT a hard "en" —
         // a blank value must be persistable, so it can't carry a non-blank default.
         assertEquals("", req.baselineLocale());
-        assertTrue(req.includePatterns().contains("messages_*.properties"),
-                req.includePatterns().toString());
-        assertTrue(req.includePatterns().contains("i18n/*.json"), req.includePatterns().toString());
+        assertTrue(req.includeGlobs().patterns().contains("messages_*.properties"),
+                req.includeGlobs().patterns().toString());
+        assertTrue(req.includeGlobs().patterns().contains("i18n/*.json"), req.includeGlobs().patterns().toString());
     }
 
     @Test
@@ -129,7 +129,7 @@ class I18nCoverageWorkflowTest {
         assertEquals(5, req.maxToolRounds());
         assertEquals("de", req.baselineLocale());
         assertEquals(SuiteLifecycleMode.OFFER_AS_PR, req.lifecycleMode());
-        assertEquals(List.of("i18n/*.json"), req.includePatterns());
+        assertEquals(List.of("i18n/*.json"), req.includeGlobs().patterns());
         assertEquals("use flâner for french", req.userGuidance());
     }
 

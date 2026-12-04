@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.remus.giteabot.agent.validation.model.CommandResult;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.RepositoryCredentials;
@@ -267,14 +268,14 @@ class WorkspaceTest {
     void commitAndPush_carriesYarnLockfileChanges() throws Exception {
         Workspace workspace = workspaceWithRemote();
         Path directory = workspace.path();
-        String branch = runGitCapture(directory, "branch", "--show-current");
+        String branch = TestGit.output(directory, "branch", "--show-current");
         Files.writeString(directory.resolve("package.json"),
                 "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}\n");
         Files.writeString(directory.resolve("yarn.lock"), "# yarn lockfile v1\n");
 
         try {
             assertThat(workspace.commitAndPush(branch, "chore: update dependencies", false)).isTrue();
-            assertThat(runGitCapture(tempDir.resolve("remote"), "show", "--name-only", "--format=", branch))
+            assertThat(TestGit.output(tempDir.resolve("remote"), "show", "--name-only", "--format=", branch))
                     .contains("package.json", "yarn.lock");
         } finally {
             workspace.close();
@@ -285,7 +286,7 @@ class WorkspaceTest {
     void commitAndPush_disablesWorkspaceHooks() throws Exception {
         Assumptions.assumeTrue(Files.getFileStore(tempDir).supportsFileAttributeView("posix"));
         Workspace workspace = workspaceWithRemote();
-        String branch = runGitCapture(workspace.path(), "branch", "--show-current");
+        String branch = TestGit.output(workspace.path(), "branch", "--show-current");
 
         Path hook = workspace.path().resolve(".git/hooks/pre-commit");
         Files.writeString(hook, "#!/bin/sh\nexit 1\n");
@@ -306,18 +307,18 @@ class WorkspaceTest {
     void commitAndPush_usesBotGitIdentity() throws Exception {
         Workspace workspace = workspaceWithRemote();
         Path directory = workspace.path();
-        String branch = runGitCapture(directory, "branch", "--show-current");
+        String branch = TestGit.output(directory, "branch", "--show-current");
         // Repository config the workspace's code could have written must not change the identity
-        runGit(directory, "config", "author.name", "Planted Author");
-        runGit(directory, "config", "committer.email", "planted@example.com");
+        TestGit.run(directory, "config", "author.name", "Planted Author");
+        TestGit.run(directory, "config", "committer.email", "planted@example.com");
         Files.writeString(directory.resolve("README.md"), "changed");
 
         try {
             assertThat(workspace.commitAndPush(branch, "docs: update", false)).isTrue();
-            assertThat(runGitCapture(tempDir.resolve("remote"), "log", "-1", "--format=%an <%ae>|%cn <%ce>", branch))
+            assertThat(TestGit.output(tempDir.resolve("remote"), "log", "-1", "--format=%an <%ae>|%cn <%ce>", branch))
                     .isEqualTo("Bot <bot@example.com>|Bot <bot@example.com>");
             // The identity is not persisted into the workspace's repository config
-            assertThat(runGitCapture(directory, "config", "user.name")).isEqualTo("Test User");
+            assertThat(TestGit.output(directory, "config", "user.name")).isEqualTo("Test User");
         } finally {
             workspace.close();
         }
@@ -326,11 +327,11 @@ class WorkspaceTest {
     @Test
     void commitAndPush_withoutWorkspaceStateDoesNotCreateCommit() throws Exception {
         initGitRepository(tempDir);
-        String previousHead = runGitCapture(tempDir, "rev-parse", "HEAD");
+        String previousHead = TestGit.output(tempDir, "rev-parse", "HEAD");
         Files.writeString(tempDir.resolve("README.md"), "changed");
 
         assertThat(Workspace.unmanaged(tempDir).commitAndPush("main", "test commit", false)).isFalse();
-        assertThat(runGitCapture(tempDir, "rev-parse", "HEAD")).isEqualTo(previousHead);
+        assertThat(TestGit.output(tempDir, "rev-parse", "HEAD")).isEqualTo(previousHead);
     }
 
     @Test
@@ -346,9 +347,9 @@ class WorkspaceTest {
                 PosixFilePermission.OWNER_READ,
                 PosixFilePermission.OWNER_WRITE,
                 PosixFilePermission.OWNER_EXECUTE));
-        runGit(tempDir, "config", "core.fsmonitor", monitor.toString());
+        TestGit.run(tempDir, "config", "core.fsmonitor", monitor.toString());
 
-        runGit(tempDir, "status", "--porcelain");
+        TestGit.run(tempDir, "status", "--porcelain");
         assertThat(marker).exists();
         Files.delete(marker);
 
@@ -364,47 +365,22 @@ class WorkspaceTest {
         initGitRepository(directory);
         Path remote = tempDir.resolve("remote");
         Files.createDirectories(remote);
-        runGit(remote, "init", "--bare");
-        String branch = runGitCapture(directory, "branch", "--show-current");
-        runGit(directory, "remote", "add", "origin", remote.toAbsolutePath().toString());
-        runGit(directory, "push", "-u", "origin", branch);
+        TestGit.run(remote, "init", "--bare");
+        String branch = TestGit.output(directory, "branch", "--show-current");
+        TestGit.run(directory, "remote", "add", "origin", remote.toAbsolutePath().toString());
+        TestGit.run(directory, "push", "-u", "origin", branch);
         workspace.setAuthentication(remote.toString(),
                 new HttpCredentials(null, ""), false);
         return workspace;
     }
 
     private void initGitRepository(Path dir) throws IOException, InterruptedException {
-        runGit(dir, "init");
-        runGit(dir, "config", "user.email", "test@example.com");
-        runGit(dir, "config", "user.name", "Test User");
+        TestGit.run(dir, "init");
+        TestGit.run(dir, "config", "user.email", "test@example.com");
+        TestGit.run(dir, "config", "user.name", "Test User");
         Files.writeString(dir.resolve("README.md"), "initial");
-        runGit(dir, "add", "README.md");
-        runGit(dir, "commit", "-m", "initial");
-    }
-
-    private String runGitCapture(Path dir, String... args) throws IOException, InterruptedException {
-        String[] command = new String[args.length + 1];
-        command[0] = "git";
-        System.arraycopy(args, 0, command, 1, args.length);
-        Process process = new ProcessBuilder(command)
-                .directory(dir.toFile())
-                .redirectErrorStream(true)
-                .start();
-        String output = new String(process.getInputStream().readAllBytes());
-        process.waitFor();
-        return output.trim();
-    }
-
-    private void runGit(Path dir, String... args) throws IOException, InterruptedException {
-        String[] command = new String[args.length + 1];
-        command[0] = "git";
-        System.arraycopy(args, 0, command, 1, args.length);
-        Process process = new ProcessBuilder(command)
-                .directory(dir.toFile())
-                .redirectErrorStream(true)
-                .start();
-        int exitCode = process.waitFor();
-        assertThat(exitCode).isZero();
+        TestGit.run(dir, "add", "README.md");
+        TestGit.run(dir, "commit", "-m", "initial");
     }
 
     @Test
@@ -436,5 +412,46 @@ class WorkspaceTest {
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    // ---- resolve --------------------------------------------------------
+
+    @Test
+    void resolve_returnsTheNormalizedPathInsideTheCheckout() throws IOException {
+        Path resolved = Workspace.unmanaged(tempDir).resolve("src/./main/App.java");
+
+        assertThat(resolved).isEqualTo(tempDir.toAbsolutePath().normalize().resolve("src/main/App.java"));
+    }
+
+    @Test
+    void resolve_rejectsEscapesAsIoException() {
+        Workspace workspace = Workspace.unmanaged(tempDir);
+
+        assertThatThrownBy(() -> workspace.resolve("../outside.txt"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("traversal");
+        assertThatThrownBy(() -> workspace.resolve("/etc/passwd"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("must be relative");
+        assertThatThrownBy(() -> workspace.resolve(" "))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("must not be blank");
+    }
+
+    @Test
+    void resolve_rejectsGitInternalsInAnyCase() {
+        Workspace workspace = Workspace.unmanaged(tempDir);
+
+        assertThatThrownBy(() -> workspace.resolve(".git/config"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("Access to .git internals is not allowed");
+        assertThatThrownBy(() -> workspace.resolve("sub/.GIT/HEAD"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("Access to .git internals is not allowed");
+    }
+
+    @Test
+    void resolve_rejectsAPathThroughASymlinkedDirectory() throws IOException {
+        Path checkout = Files.createDirectories(tempDir.resolve("checkout"));
+        Path outside = Files.createDirectories(tempDir.resolve("outside"));
+        Files.createSymbolicLink(checkout.resolve("linked"), outside);
+
+        assertThatThrownBy(() -> Workspace.unmanaged(checkout).resolve("linked/secret.txt"))
+                .isInstanceOf(PathRejectedException.class).hasMessageContaining("symlinked directory");
     }
 }

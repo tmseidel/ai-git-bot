@@ -41,12 +41,11 @@ public class PackageManagerDetector {
     private static final String YARN_CLASSIC_LOCKFILE = "yarn lockfile v1";
 
     public PackageManagerDetection detect(Path workspace) {
-        Optional<String> declared = packageManagerField(workspace.resolve("package.json"));
-        if (declared.isPresent()) {
-            PackageManagerDetection detection = fromPackageManagerField(declared.get());
-            if (detection != null) {
-                return detection;
-            }
+        PackageManagerDetection declared = packageManagerField(workspace.resolve("package.json"))
+                .map(this::fromPackageManagerField)
+                .orElse(null);
+        if (declared != null) {
+            return declared;
         }
 
         Path yarnLock = workspace.resolve("yarn.lock");

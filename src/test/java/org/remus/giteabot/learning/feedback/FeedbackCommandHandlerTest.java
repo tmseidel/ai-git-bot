@@ -6,20 +6,27 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.admin.GitIntegration;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.github.GitHubApiClient;
-import org.remus.giteabot.github.GitHubPlatform;
-import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettings;
+import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
+import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettingsResolver;
-import org.remus.giteabot.repository.PullRequestCommentKind;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.repository.model.HttpCredentials;
-import org.remus.giteabot.repository.model.RepositoryUser;
+import org.remus.giteabot.repository.github.GitHubApiClient;
+import org.remus.giteabot.repository.github.GitHubPlatform;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.HttpCredentials;
+import org.remus.giteabot.repository.model.PullRequestCommentKind;
+import org.remus.giteabot.repository.model.RepositoryUser;
 
 import java.time.Duration;
 import java.util.List;
@@ -332,7 +339,7 @@ class FeedbackCommandHandlerTest {
     void aRetractionCarriesTheActorsCurrentMaintainerStanding() {
         when(learningSettingsResolver.resolve(any(Bot.class))).thenReturn(
                 new AgentReviewLearningSettings(true,
-                        org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningMode.CURATED,
+                        org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode.CURATED,
                         java.util.Set.of("alice")));
         when(feedbackService.retract(any(), eq("FB7"), eq("alice"), eq(true)))
                 .thenReturn(new FeedbackService.Recorded("FB7", "O1234", FeedbackTargetType.OUTPUT,

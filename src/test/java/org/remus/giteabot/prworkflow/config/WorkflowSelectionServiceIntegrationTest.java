@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.config;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.prworkflow.PrWorkflow;
 import org.remus.giteabot.prworkflow.PrWorkflowRegistry;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -123,23 +124,25 @@ class WorkflowSelectionServiceIntegrationTest {
         assertFalse(present, "selection should be gone after dropping it");
     }
 
-    private static String sampleValueA(org.remus.giteabot.prworkflow.WorkflowParamField field) {
+    private static String sampleValueA(org.remus.giteabot.prworkflow.model.WorkflowParamField field) {
         return switch (field.type()) {
             case STRING, TEXT, SECRET -> field.defaultValue() != null && !field.defaultValue().isBlank()
                     ? field.defaultValue() : "alpha";
             case BOOLEAN -> "true";
             case INTEGER -> "1";
             case ENUM -> field.allowedValues().isEmpty() ? "alpha" : field.allowedValues().get(0).key();
+            case DEPLOYMENT_TARGET -> "alpha-target";
         };
     }
 
-    private static String sampleValueB(org.remus.giteabot.prworkflow.WorkflowParamField field) {
+    private static String sampleValueB(org.remus.giteabot.prworkflow.model.WorkflowParamField field) {
         return switch (field.type()) {
             case STRING, TEXT, SECRET -> "BRAVO-" + field.name();
             case BOOLEAN -> "false";
             case INTEGER -> "99";
             case ENUM -> field.allowedValues().isEmpty() ? "bravo"
                     : field.allowedValues().get(field.allowedValues().size() - 1).key();
+            case DEPLOYMENT_TARGET -> "bravo-target";
         };
     }
 }

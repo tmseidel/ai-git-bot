@@ -2,7 +2,7 @@ package org.remus.giteabot.prworkflow.e2e.workspace;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.remus.giteabot.prworkflow.e2e.E2eTestFramework;
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -40,25 +40,6 @@ class PrTestWorkspaceManagerTest {
         assertThat(second).isEqualTo(first);
         // Existing user content is preserved.
         assertThat(agentFile).exists();
-    }
-
-    @Test
-    void resolveInsideWorkspaceRejectsTraversal(@TempDir Path tmp) throws IOException {
-        PrTestWorkspaceManager manager = PrTestWorkspaceManager.rootedAt(tmp);
-        Path ws = manager.allocate(1L, E2eTestFramework.PLAYWRIGHT);
-
-        assertThatThrownBy(() -> manager.resolveInsideWorkspace(ws, "../outside.txt"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("escapes the workspace");
-
-        assertThatThrownBy(() -> manager.resolveInsideWorkspace(ws, "/etc/passwd"))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        assertThatThrownBy(() -> manager.resolveInsideWorkspace(ws, ""))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        Path good = manager.resolveInsideWorkspace(ws, "tests/login.spec.ts");
-        assertThat(good.startsWith(ws)).isTrue();
     }
 
     @Test

@@ -78,6 +78,9 @@
                     <strong>CI_ACTION</strong>: <code>{ "workflowRef": "preview.yml", "refTemplate": "refs/heads/{branch}", "previewUrlOutput": "preview_url", "pollIntervalSeconds": 15, "inputs": { "callbackUrl": "{callbackUrl}" } }</code>. <code>workflowRef</code> is the workflow file (GitHub / Gitea Actions), the pipeline trigger token (GitLab CI) or the custom pipeline pattern (Bitbucket Pipelines). <code>refTemplate</code> must resolve to a <em>branch or tag</em> that already exists on the remote (default: <code>refs/heads/{branch}</code>) — Gitea, GitLab and Bitbucket reject pull-request refs such as <code>refs/pull/N/head</code> at dispatch time. GitHub Actions additionally supports <code>refs/pull/{prNumber}/head</code> (needed for fork PRs). See <a href="https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_CI_ACTIONS.md" target="_blank">doc/PR_WORKFLOWS_CI_ACTIONS.md</a> for one recipe per provider.<br/>
                     See <a href="https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS.md" target="_blank">doc/PR_WORKFLOWS.md → Deployment targets</a> for the full schema.
                 </div>
+                <div class="form-text" th:utext="#{help.deploymentTarget.cveReportConfig}">
+                    <strong>CI_ACTION_CVE_REPORT</strong>: like CI_ACTION, for the cve-impact workflow.
+                </div>
             </div>
 
             <div class="d-flex gap-2">
@@ -87,6 +90,25 @@
                 <a th:href="@{/system-settings}" class="btn btn-outline-secondary" th:text="#{button.cancel}">Cancel</a>
             </div>
         </form>
+
+        <script>
+            // CVE scans take longer than a preview deployment: suggest a 900 s timeout for the type
+            // as long as the field still holds the generic default.
+            (function () {
+                const strategy = document.getElementById('strategyType');
+                const timeout = document.getElementById('timeoutSeconds');
+                if (!strategy || !timeout) {
+                    return;
+                }
+                strategy.addEventListener('change', function () {
+                    if (strategy.value === 'CI_ACTION_CVE_REPORT' && timeout.value === '600') {
+                        timeout.value = '900';
+                    } else if (strategy.value !== 'CI_ACTION_CVE_REPORT' && timeout.value === '900') {
+                        timeout.value = '600';
+                    }
+                });
+            })();
+        </script>
 
         <form th:if="${deploymentTarget.id != null}"
               th:action="@{/system-settings/deployment-targets/{id}/delete(id=${deploymentTarget.id})}"

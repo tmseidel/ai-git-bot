@@ -3,9 +3,10 @@ package org.remus.giteabot.prworkflow;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolArguments;
-import org.remus.giteabot.agent.tools.ToolCallContext;
+import org.remus.giteabot.agent.tools.model.ToolCallContext;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.ai.ToolDescriptor;
+import org.remus.giteabot.agent.tools.model.ToolRole;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import tools.jackson.databind.JsonNode;
 
@@ -27,7 +28,7 @@ import java.util.Set;
  * <p>Before this class a workflow's agent advertised only its own workflow tools and handed
  * every returned name to its own executor, so no catalogue tool reached those runs at all — not the
  * repository reads, not {@code execute-code}. The tool carries
- * {@link ToolCatalog.Role#PR_WORKFLOW}, but nothing on that surface offered or dispatched it, so the
+ * {@link ToolRole#PR_WORKFLOW}, but nothing on that surface offered or dispatched it, so the
  * role entry was dead. This surface closes the gap: {@link #advertised()} returns the workflow's own
  * descriptors together with the read-only ones, and {@link #executeRouted} dispatches a catalogue
  * name the workflow does not own to an {@link AgentToolRouter} in {@link AgentToolRouter.Mode#WRITER}
@@ -115,10 +116,10 @@ public final class WorkflowToolSurface {
      */
     public List<ToolDescriptor> advertised() {
         Map<String, ToolDescriptor> byName = new LinkedHashMap<>();
-        for (ToolDescriptor d : catalog.nativeDescriptors(ToolCatalog.Role.PR_WORKFLOW, null, callable)) {
+        for (ToolDescriptor d : catalog.nativeDescriptors(ToolRole.PR_WORKFLOW, null, callable)) {
             byName.put(d.name(), d);
         }
-        for (ToolDescriptor d : catalog.nativeDescriptors(ToolCatalog.Role.WRITER, mcpCatalog, callable)) {
+        for (ToolDescriptor d : catalog.nativeDescriptors(ToolRole.WRITER, mcpCatalog, callable)) {
             byName.putIfAbsent(d.name(), d);
         }
         return List.copyOf(byName.values());

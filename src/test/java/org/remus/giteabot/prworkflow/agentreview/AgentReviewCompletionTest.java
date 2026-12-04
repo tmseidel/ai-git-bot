@@ -9,60 +9,62 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.remus.giteabot.admin.Bot;
-import org.remus.giteabot.admin.GitIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.agent.loop.AgentRunContext;
-import org.remus.giteabot.agent.packagemanager.PackageManagerDetector;
-import org.remus.giteabot.agent.packagemanager.YarnCommandBuilder;
 import org.remus.giteabot.agent.session.AgentSessionRepository;
 import org.remus.giteabot.agent.session.AgentSessionService;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.validation.PullRequestWorkspaceMode;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
+import org.remus.giteabot.agent.tools.ToolExecutionServices;
 import org.remus.giteabot.agent.validation.Workspace;
-import org.remus.giteabot.agent.validation.WorkspaceResult;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
+import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
-import org.remus.giteabot.ai.AiMessage;
-import org.remus.giteabot.ai.ChatTurn;
-import org.remus.giteabot.ai.StopReason;
-import org.remus.giteabot.ai.ToolCall;
-import org.remus.giteabot.bitbucket.BitbucketApiClient;
+import org.remus.giteabot.ai.model.AiMessage;
+import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.eventhook.EventHookEventType;
 import org.remus.giteabot.eventhook.EventHookPublisher;
+import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.learning.context.ActiveLessons;
 import org.remus.giteabot.learning.context.LearningContextProvider;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
-import org.remus.giteabot.learning.knowledge.LessonUsage;
 import org.remus.giteabot.learning.knowledge.LessonUsageRepository;
+import org.remus.giteabot.learning.knowledge.entity.LessonUsage;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
-import org.remus.giteabot.prworkflow.PrWorkflowContext;
-import org.remus.giteabot.prworkflow.WorkflowResultStatus;
-import org.remus.giteabot.prworkflow.config.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewContext;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
-import org.remus.giteabot.repository.PostReviewAction;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
+import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
-import org.remus.giteabot.repository.RepositoryType;
 import org.remus.giteabot.repository.TestPlatforms;
+import org.remus.giteabot.repository.bitbucket.BitbucketApiClient;
 import org.remus.giteabot.repository.model.CommentId;
-import org.remus.giteabot.review.structured.DraftSnapshot;
+import org.remus.giteabot.repository.model.PostReviewAction;
+import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.review.structured.ReferenceAllocator;
-import org.remus.giteabot.review.structured.ReferenceNamespace;
 import org.remus.giteabot.review.structured.ReviewCommentRenderer;
-import org.remus.giteabot.review.structured.ReviewRecord;
 import org.remus.giteabot.review.structured.ReviewRecordRepository;
-import org.remus.giteabot.review.structured.ReviewPublicationState;
-import org.remus.giteabot.review.structured.ReviewState;
 import org.remus.giteabot.review.structured.ReviewSubmissionToolExecutor;
-import org.remus.giteabot.review.structured.ReviewToolOperation;
 import org.remus.giteabot.review.structured.ReviewToolOperationRepository;
 import org.remus.giteabot.review.structured.ReviewToolOperationService;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
+import org.remus.giteabot.review.structured.entity.ReviewRecord;
+import org.remus.giteabot.review.structured.entity.ReviewToolOperation;
+import org.remus.giteabot.review.structured.model.DraftSnapshot;
+import org.remus.giteabot.review.structured.model.ReferenceNamespace;
+import org.remus.giteabot.review.structured.model.ReviewPublicationState;
+import org.remus.giteabot.review.structured.model.ReviewState;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.ExpectedCount;
@@ -142,9 +144,9 @@ class AgentReviewCompletionTest {
     @Mock private org.remus.giteabot.review.structured.WorkflowOutputSnapshotRepository snapshotRepository;
 
     private final Map<Long, ReviewRecord> storedReviews = new HashMap<>();
-    private final Map<String, org.remus.giteabot.review.structured.WorkflowOutput> storedOutputs = new HashMap<>();
+    private final Map<String, org.remus.giteabot.review.structured.entity.WorkflowOutput> storedOutputs = new HashMap<>();
     private final Map<String, ReviewToolOperation> receipts = new HashMap<>();
-    private final Map<Long, org.remus.giteabot.review.structured.ReviewPublication> publications =
+    private final Map<Long, org.remus.giteabot.review.structured.entity.ReviewPublication> publications =
             new HashMap<>();
 
     @Mock private KnowledgeLessonService lessonService;
@@ -182,7 +184,7 @@ class AgentReviewCompletionTest {
 
         reviewService = new StructuredReviewService(outputRepository, reviewRepository, referenceAllocator);
         lenient().when(outputRepository.save(any())).thenAnswer(invocation -> {
-            org.remus.giteabot.review.structured.WorkflowOutput output = invocation.getArgument(0);
+            org.remus.giteabot.review.structured.entity.WorkflowOutput output = invocation.getArgument(0);
             if (output.getId() == null) {
                 output.setId((long) storedOutputs.size() + 1);
             }
@@ -219,7 +221,7 @@ class AgentReviewCompletionTest {
         });
 
         lenient().when(publicationRepository.save(any())).thenAnswer(invocation -> {
-            org.remus.giteabot.review.structured.ReviewPublication publication = invocation.getArgument(0);
+            org.remus.giteabot.review.structured.entity.ReviewPublication publication = invocation.getArgument(0);
             if (publication.getId() == null) {
                 publication.setId((long) publications.size() + 1);
             }
@@ -232,13 +234,13 @@ class AgentReviewCompletionTest {
                 .thenAnswer(invocation -> publications.values().stream()
                         .filter(publication -> publication.getReviewId().equals(invocation.getArgument(0)))
                         .sorted(java.util.Comparator.comparingInt(
-                                org.remus.giteabot.review.structured.ReviewPublication::getRenderRevision))
+                                org.remus.giteabot.review.structured.entity.ReviewPublication::getRenderRevision))
                         .toList());
         lenient().when(publicationRepository.findTopByReviewIdOrderByRenderRevisionDesc(anyLong()))
                 .thenAnswer(invocation -> publications.values().stream()
                         .filter(publication -> publication.getReviewId().equals(invocation.getArgument(0)))
                         .max(java.util.Comparator.comparingInt(
-                                org.remus.giteabot.review.structured.ReviewPublication::getRenderRevision)));
+                                org.remus.giteabot.review.structured.entity.ReviewPublication::getRenderRevision)));
         lenient().when(snapshotRepository.findByReviewId(anyLong())).thenReturn(Optional.empty());
         lenient().when(outputRepository.findByScope(anyLong(), anyLong(), anyString(), anyString(),
                 anyLong(), anyString(), any())).thenReturn(java.util.List.of());
@@ -278,8 +280,7 @@ class AgentReviewCompletionTest {
                 new AgentReviewContext(platform, aiClient, "Review the change.",
                         null, null, Set.of("pr-diff"), 200_000),
                 new AgentSessionService(mock(AgentSessionRepository.class)),
-                new ToolExecutionService(config, catalog, new PackageManagerDetector(),
-                        new YarnCommandBuilder(config), new org.remus.giteabot.agent.filetransfer.FileTransferService(config)), catalog, workspaceService,
+                ToolExecutionServices.create(config, catalog), catalog, workspaceService,
                 config, null, bot, eventHooks, null, reviewService, submissionExecutor, snapshotService,
                 new org.remus.giteabot.review.structured.ReviewLookupToolExecutor(
                         new org.remus.giteabot.review.structured.PublishedReviewLookup(
@@ -324,7 +325,7 @@ class AgentReviewCompletionTest {
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
-        org.remus.giteabot.review.structured.WorkflowOutput output = storedOutputs.get("O1234");
+        org.remus.giteabot.review.structured.entity.WorkflowOutput output = storedOutputs.get("O1234");
         assertThat(output.getPrAuthor()).isEqualTo("alex");
         assertThat(output.getPrTitle()).isEqualTo("Update example");
         ReviewRecord record = storedReviews.values().iterator().next();
@@ -989,7 +990,7 @@ class AgentReviewCompletionTest {
                 .contains("Repository guidance"));
         verifyNoInteractions(lessonService, usageRepository);
         verify(snapshotRepository).save(argThat(
-                (org.remus.giteabot.review.structured.WorkflowOutputSnapshot snapshot) ->
+                (org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot snapshot) ->
                         "LEARNING_OFF".equals(snapshot.getLessonSelection())
                                 && snapshot.getLessonRevisions() == null));
     }
@@ -1066,7 +1067,7 @@ class AgentReviewCompletionTest {
         assertThat(requests).noneSatisfy(request -> assertThat(request).contains("Repository guidance"));
         verify(usageRepository, never()).save(any());
         verify(snapshotRepository).save(argThat(
-                (org.remus.giteabot.review.structured.WorkflowOutputSnapshot snapshot) ->
+                (org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot snapshot) ->
                         "UNAVAILABLE".equals(snapshot.getLessonSelection())
                                 && snapshot.getLessonRevisions() == null
                                 && snapshot.getLessonContextHash() == null));
@@ -1083,7 +1084,7 @@ class AgentReviewCompletionTest {
                 Set.of()))).isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         verify(snapshotRepository).save(argThat(
-                (org.remus.giteabot.review.structured.WorkflowOutputSnapshot snapshot) ->
+                (org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot snapshot) ->
                         "SELECTED".equals(snapshot.getLessonSelection())
                                 && "L17@1".equals(snapshot.getLessonRevisions())
                                 && snapshot.getLessonContextHash() != null

@@ -1,6 +1,7 @@
 package org.remus.giteabot.agent.tools;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.config.AgentConfigProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -40,7 +41,7 @@ class ToolArgumentsTest {
     @Test
     void everyDeclaredPropertyReachesTheExecutorInSchemaOrder() {
         List<String> tools = new ArrayList<>();
-        for (ToolCatalog.Role role : ToolCatalog.Role.values()) {
+        for (ToolRole role : ToolRole.values()) {
             tools.addAll(catalog.builtinToolNames(role));
         }
         assertThat(tools).as("tools the catalog declares").isNotEmpty();

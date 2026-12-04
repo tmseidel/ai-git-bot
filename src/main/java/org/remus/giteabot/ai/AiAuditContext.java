@@ -1,5 +1,7 @@
 package org.remus.giteabot.ai;
 
+import org.remus.giteabot.ai.model.AuditTrigger;
+
 /**
  * Thread-local context that correlates AI interactions with what caused them: the open
  * {@link AuditRun workflow run} of the current thread. It receives the AI interactions and tool

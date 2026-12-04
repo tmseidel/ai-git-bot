@@ -1,14 +1,14 @@
 package org.remus.giteabot.reviewui;
 
-import org.remus.giteabot.learning.feedback.FeedbackState;
-import org.remus.giteabot.learning.feedback.FeedbackTargetType;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
-import org.remus.giteabot.learning.knowledge.LessonState;
-import org.remus.giteabot.review.structured.FinalizedReview;
-import org.remus.giteabot.review.structured.ReviewConclusion;
-import org.remus.giteabot.review.structured.ReviewPublicationState;
-import org.remus.giteabot.review.structured.ReviewState;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
+import org.remus.giteabot.review.structured.model.FinalizedReview;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewPublicationState;
+import org.remus.giteabot.review.structured.model.ReviewState;
 
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +38,16 @@ public final class ReviewUiViews {
         public boolean hasNext() {
             return page < pages();
         }
+
+        /**
+         * The rows of the 0-based page {@code pageIndex} of {@code rows}; empty past the last page,
+         * however large the index (computed in {@code long}, so it cannot overflow).
+         */
+        public static <T> List<T> slice(List<T> rows, int pageIndex, int pageSize) {
+            long from = Math.min(rows.size(), (long) Math.max(0, pageIndex) * Math.max(0, pageSize));
+            long to = Math.min(rows.size(), from + Math.max(0, pageSize));
+            return rows.subList((int) from, (int) to);
+        }
     }
 
     /** One agentic review in the list. */
@@ -54,6 +64,11 @@ public final class ReviewUiViews {
 
         public String shortSha() {
             return headSha == null ? null : headSha.substring(0, Math.min(7, headSha.length()));
+        }
+
+        /** When the review was finalized, or when it was created if it never was. */
+        public Instant shownAt() {
+            return finalizedAt != null ? finalizedAt : createdAt;
         }
     }
 

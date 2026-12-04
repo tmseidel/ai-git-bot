@@ -1,5 +1,6 @@
 package org.remus.giteabot.review.structured;
 
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;

@@ -1,10 +1,12 @@
 package org.remus.giteabot.agent.filetransfer;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.AgentConfigProperties.FileTransferConfig;
+import org.remus.giteabot.util.GlobSet;
+import org.remus.giteabot.util.TextSupport;
 import org.remus.giteabot.util.UrlRedaction;
 import org.remus.giteabot.util.WorkspacePaths;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +42,8 @@ public class FileTransferService {
     private final AgentConfigProperties agentConfig;
     private final FileTransferGuard guard;
     private final FileTransferClient client;
+    private final GlobSet downloadPaths;
+    private final GlobSet uploadPaths;
 
     @Autowired
     public FileTransferService(AgentConfigProperties agentConfig) {
@@ -52,10 +56,13 @@ public class FileTransferService {
         FileTransferConfig config = agentConfig.getFileTransfer();
         this.guard = new FileTransferGuard(config.isAllowPrivateAddresses(), resolver);
         this.client = new FileTransferClient(guard, sslContext, config.getMaxRedirects(), agentConfig.getValidation().getToolTimeoutSeconds());
+        this.downloadPaths = FileTransferGuard.allowedPaths(config.getDownload().getAllowedPaths(), DOWNLOAD_PATHS);
+        this.uploadPaths = FileTransferGuard.allowedPaths(config.getUpload().getAllowedPaths(), UPLOAD_PATHS);
     }
 
     public ToolResult download(Workspace workspace, List<String> arguments) {
-        if (arguments == null || arguments.size() < 2 || isBlank(arguments.get(0)) || isBlank(arguments.get(1))) {
+        if (arguments == null || arguments.size() < 2
+                || TextSupport.isBlank(arguments.get(0)) || TextSupport.isBlank(arguments.get(1))) {
             return failure("download-file requires two arguments: <url> <path>");
         }
         String url = arguments.get(0);
@@ -66,7 +73,7 @@ public class FileTransferService {
         try {
             URI uri = guard.checkUrl(url, download.getAllowedHosts(), DOWNLOAD_HOSTS);
             Path target = resolve(workspace.path(), relativePath);
-            if (!FileTransferGuard.pathMatches(relativePath, download.getAllowedPaths())) {
+            if (!FileTransferGuard.pathMatches(relativePath, downloadPaths)) {
                 return failure("Path '" + relativePath + "' is not in " + DOWNLOAD_PATHS);
             }
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
@@ -106,7 +113,8 @@ public class FileTransferService {
     }
 
     public ToolResult upload(Workspace workspace, List<String> arguments) {
-        if (arguments == null || arguments.size() < 2 || isBlank(arguments.get(0)) || isBlank(arguments.get(1))) {
+        if (arguments == null || arguments.size() < 2
+                || TextSupport.isBlank(arguments.get(0)) || TextSupport.isBlank(arguments.get(1))) {
             return failure("upload-file requires two arguments: <path> <url>");
         }
         String relativePath = normalize(arguments.get(0));
@@ -123,7 +131,7 @@ public class FileTransferService {
                 return failure("method must be PUT or POST");
             }
             Path source = resolve(workspace.path(), relativePath);
-            if (!FileTransferGuard.pathMatches(relativePath, upload.getAllowedPaths())) {
+            if (!FileTransferGuard.pathMatches(relativePath, uploadPaths)) {
                 return failure("Path '" + relativePath + "' is not in " + UPLOAD_PATHS);
             }
             if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
@@ -138,7 +146,7 @@ public class FileTransferService {
                 return failure("File is " + formatBytes(size) + ", more than the allowed " + formatBytes(max));
             }
             BinaryFiles.Info info = BinaryFiles.describe(source);
-            String contentType = isBlank(requestedType) ? info.mimeType() : requestedType.strip();
+            String contentType = TextSupport.isBlank(requestedType) ? info.mimeType() : requestedType.strip();
             if (!CONTENT_TYPE.matcher(contentType).matches()) {
                 return failure("Invalid contentType: " + contentType);
             }
@@ -158,7 +166,7 @@ public class FileTransferService {
     }
 
     public ToolResult fileInfo(Path workspaceDir, List<String> arguments) {
-        if (arguments == null || arguments.isEmpty() || isBlank(arguments.getFirst())) {
+        if (arguments == null || arguments.isEmpty() || TextSupport.isBlank(arguments.getFirst())) {
             return failure("file-info requires a path argument");
         }
         String relativePath = normalize(arguments.getFirst());
@@ -199,10 +207,6 @@ public class FileTransferService {
 
     private static boolean hasEntries(List<String> values) {
         return values != null && values.stream().anyMatch(v -> v != null && !v.isBlank());
-    }
-
-    private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 
     private static ToolResult failure(String message) {

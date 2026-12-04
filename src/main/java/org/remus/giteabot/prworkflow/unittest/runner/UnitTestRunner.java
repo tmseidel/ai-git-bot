@@ -2,14 +2,15 @@ package org.remus.giteabot.prworkflow.unittest.runner;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.agent.validation.ToolExecutionService;
-import org.remus.giteabot.agent.validation.ToolResult;
-import org.remus.giteabot.prworkflow.unittest.UnitTestCase;
+import org.remus.giteabot.agent.tools.ToolExecutionService;
+import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.prworkflow.unittest.UnitTestCaseRepository;
-import org.remus.giteabot.prworkflow.unittest.UnitTestCaseStatus;
-import org.remus.giteabot.prworkflow.unittest.UnitTestFramework;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageParser;
 import org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult;
+import org.remus.giteabot.prworkflow.unittest.entity.UnitTestCase;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestCaseStatus;
+import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -99,7 +100,7 @@ public class UnitTestRunner {
     private void persistCaseStatuses(List<UnitTestCase> cases, UnitTestCaseStatus status,
                                      String combinedOutput, long durationMs) {
         Instant now = Instant.now();
-        String log = truncate(combinedOutput, 8 * 1024);
+        String log = TextSupport.truncate(combinedOutput, 8 * 1024, "\n…(truncated)");
         for (UnitTestCase c : cases) {
             c.setLastStatus(status);
             c.setLastRunAt(now);
@@ -107,13 +108,6 @@ public class UnitTestRunner {
             c.setLastLog(log);
             caseRepository.save(c);
         }
-    }
-
-    private static String truncate(String s, int max) {
-        if (s == null) {
-            return null;
-        }
-        return s.length() <= max ? s : s.substring(0, max) + "\n…(truncated)";
     }
 }
 

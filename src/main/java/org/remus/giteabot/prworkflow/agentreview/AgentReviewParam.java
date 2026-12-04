@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import org.remus.giteabot.prworkflow.WorkflowParamName;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
 
 /**
  * Compile-time-safe parameter keys for {@link AgentReviewWorkflow}.

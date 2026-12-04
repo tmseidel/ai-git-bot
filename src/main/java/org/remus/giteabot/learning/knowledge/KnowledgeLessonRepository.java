@@ -1,5 +1,7 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLesson;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;

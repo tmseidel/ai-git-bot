@@ -1,23 +1,33 @@
 package org.remus.giteabot.learning.knowledge;
 
 import lombok.extern.slf4j.Slf4j;
-import org.remus.giteabot.learning.feedback.FeedbackAcknowledgement;
-import org.remus.giteabot.learning.feedback.FeedbackScope;
-import org.remus.giteabot.learning.feedback.FeedbackSource;
-import org.remus.giteabot.learning.feedback.FeedbackState;
-import org.remus.giteabot.learning.feedback.FeedbackTargetType;
-import org.remus.giteabot.learning.feedback.FeedbackVerdict;
-import org.remus.giteabot.learning.feedback.FeedbackWithdrawnEvent;
 import org.remus.giteabot.learning.feedback.LessonsCitingFeedback;
-import org.remus.giteabot.learning.feedback.WorkflowFeedback;
 import org.remus.giteabot.learning.feedback.WorkflowFeedbackRepository;
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
+import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
+import org.remus.giteabot.learning.feedback.model.FeedbackScope;
+import org.remus.giteabot.learning.feedback.model.FeedbackSource;
+import org.remus.giteabot.learning.feedback.model.FeedbackState;
+import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
+import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+import org.remus.giteabot.learning.feedback.model.FeedbackWithdrawnEvent;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLesson;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLessonEvidence;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLessonRevision;
+import org.remus.giteabot.learning.knowledge.entity.LearningEvent;
+import org.remus.giteabot.learning.knowledge.model.LessonActivationProvenance;
+import org.remus.giteabot.learning.knowledge.model.LessonEventType;
+import org.remus.giteabot.learning.knowledge.model.LessonReference;
+import org.remus.giteabot.learning.knowledge.model.LessonState;
 import org.remus.giteabot.review.structured.ReferenceAllocator;
-import org.remus.giteabot.review.structured.ReferenceNamespace;
-import org.remus.giteabot.review.structured.ReviewFinding;
-import org.remus.giteabot.review.structured.ReviewFindingLocation;
-import org.remus.giteabot.review.structured.ReviewRecord;
 import org.remus.giteabot.review.structured.ReviewRecordRepository;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.review.structured.entity.ReviewFinding;
+import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
+import org.remus.giteabot.review.structured.entity.ReviewRecord;
+import org.remus.giteabot.review.structured.model.ReferenceNamespace;
+import org.remus.giteabot.util.Digests;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -456,27 +466,6 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
     }
 
     /**
-     * Retires the active revision because its source no longer holds (a supporting file changed, a
-     * recheck found it outdated). For retrieval and recheck jobs, not for Git commands: the lesson
-     * must be revised before it can be used again.
-     */
-    @Transactional
-    public void markStale(Long lessonId, String reason, String actor) {
-        KnowledgeLesson lesson = lessonRepository.findById(lessonId).orElseThrow(
-                () -> new IllegalArgumentException("No lesson " + lessonId));
-        if (lesson.getActiveRevision() == null) {
-            return;
-        }
-        int number = lesson.getActiveRevision();
-        end(requireRevision(lesson, number), LessonState.STALE, actor);
-        lesson.setActiveRevision(null);
-        lesson.setState(LessonState.STALE);
-        lesson.touch();
-        lessonRepository.saveAndFlush(lesson);
-        appendEvent(lesson, number, LessonEventType.MARKED_STALE, actor, reason, null, null, false);
-    }
-
-    /**
      * Flags every lesson citing withdrawn feedback for a maintainer's review. Runs inside the
      * transaction that withdraws the feedback, so the flag and the withdrawal commit together.
      * Lessons stay as they are otherwise — whether the guidance still holds is a human decision.
@@ -494,7 +483,7 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         for (Long lessonId : lessonIds) {
             lessonRepository.findById(lessonId).ifPresent(lesson -> {
                 lesson.setReviewRequired(true);
-                lesson.setReviewReason(bound(withdrawn.describe(), MAX_REVIEW_REASON_CHARS));
+                lesson.setReviewReason(TextSupport.truncate(withdrawn.describe(), MAX_REVIEW_REASON_CHARS));
                 lesson.touch();
                 lessonRepository.save(lesson);
                 appendEvent(lesson, null, LessonEventType.EVIDENCE_WITHDRAWN,
@@ -698,14 +687,12 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         }
         List<String> labels = new ArrayList<>();
         for (KnowledgeLessonEvidence cited : evidenceRepository.findByFeedbackId(feedbackId)) {
-            Optional<KnowledgeLesson> lesson = lessonRepository.findById(cited.getLessonId())
-                    .filter(candidate -> inScope(scope, candidate));
-            Optional<KnowledgeLessonRevision> revision = revisionRepository.findById(cited.getRevisionId());
-            if (lesson.isPresent() && revision.isPresent()) {
-                labels.add(LessonReference.revision(lesson.get().getReference(),
-                        revision.get().getRevisionNumber()) + " (" + revision.get().getState().label()
-                        + ")");
-            }
+            lessonRepository.findById(cited.getLessonId())
+                    .filter(candidate -> inScope(scope, candidate))
+                    .flatMap(lesson -> revisionRepository.findById(cited.getRevisionId())
+                            .map(revision -> LessonReference.revision(lesson.getReference(),
+                                    revision.getRevisionNumber()) + " (" + revision.getState().label() + ")"))
+                    .ifPresent(labels::add);
         }
         return labels;
     }
@@ -736,13 +723,12 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
             reread.setReadOnly(true);
             Optional<Recorded> winner = reread.execute(status -> eventRepository
                     .findBySourceKey(source.sourceKey()).map(this::replayed));
-            if (winner.isPresent()) {
-                return winner.get();
-            }
-            log.info("Lesson command lost a concurrent change: {}", conflict.getMessage());
-            throw new LessonRejectedException("concurrent-change",
-                    "The lesson was changed by another command at the same moment, so nothing was "
-                            + "changed. Check its current state with `learning show` and try again.");
+            return winner.orElseThrow(() -> {
+                log.info("Lesson command lost a concurrent change: {}", conflict.getMessage());
+                return new LessonRejectedException("concurrent-change",
+                        "The lesson was changed by another command at the same moment, so nothing was "
+                                + "changed. Check its current state with `learning show` and try again.");
+            });
         }
     }
 
@@ -766,12 +752,12 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         revision.setState(LessonState.CANDIDATE);
         revision.setText(text);
         revision.setPathScopes(LessonPathScope.serialize(paths));
-        revision.setCategory(category == null ? null : bound(category, 64));
+        revision.setCategory(category == null ? null : TextSupport.truncate(category, 64));
         revision.setSourceCommitSha(sourceCommitSha);
         Instant now = Instant.now();
         revision.setCreatedAt(now);
         revision.setRecheckAfter(now.plus(recheckPeriod));
-        revision.setContentHash(sha256(text + "\n--paths--\n"
+        revision.setContentHash(Digests.sha256Hex(text + "\n--paths--\n"
                 + String.join("\n", paths)));
         revision.setCreatedBy(actor);
         return revisionRepository.saveAndFlush(revision);
@@ -796,7 +782,7 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         event.setRevisionNumber(revision);
         event.setEventType(type);
         event.setActor(actor);
-        event.setDetail(detail == null ? null : bound(detail, MAX_DETAIL_CHARS));
+        event.setDetail(detail == null ? null : TextSupport.truncate(detail, MAX_DETAIL_CHARS));
         event.setRelatedReference(relatedReference);
         event.setSourceKey(source == null ? null : source.sourceKey());
         // An admin-panel action is answered in the panel; there is no pull-request confirmation.
@@ -1116,18 +1102,5 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
                     + (cited.state() == null ? "missing" : cited.state().name().toLowerCase(Locale.ROOT)));
         }
         return parts.isEmpty() ? "none" : String.join(", ", parts);
-    }
-
-    private static String sha256(String value) {
-        try {
-            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required but unavailable", e);
-        }
-    }
-
-    private static String bound(String text, int max) {
-        return text.length() <= max ? text : text.substring(0, max);
     }
 }

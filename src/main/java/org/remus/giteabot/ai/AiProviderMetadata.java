@@ -1,6 +1,8 @@
 package org.remus.giteabot.ai;
 
-import org.remus.giteabot.admin.AiIntegration;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.ai.model.AiProviderType;
+import org.remus.giteabot.ai.model.ModelFlavor;
 import org.springframework.web.client.RestClient;
 
 import java.util.List;
