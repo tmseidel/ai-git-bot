@@ -91,6 +91,12 @@ public class WorkflowRunQueryService {
         return views(runs, Map.of());
     }
 
+    /** How many runs succeeded (the dashboard's GitHub star notice). */
+    @Transactional(readOnly = true)
+    public long countSucceededRuns() {
+        return runRepository.countByState(RunStatus.SUCCEEDED);
+    }
+
     /** The runs with their attempts (in round and attempt order) and the totals summed from them. */
     private List<RunView> views(List<WorkflowRun> runs, Map<Long, String> triggerUrls) {
         if (runs.isEmpty()) {

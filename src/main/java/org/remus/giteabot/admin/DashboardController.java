@@ -25,6 +25,12 @@ public class DashboardController {
     /** Rows of the "Recent workflow runs" card. */
     static final int RECENT_RUNS = 5;
 
+    /**
+     * The GitHub star notice above the "Recent workflow runs" card shows while fewer runs than this
+     * succeeded. Whether it was already shown is a browser cookie (static/js/star-notice.js).
+     */
+    static final long STAR_NOTICE_MAX_SUCCEEDED_RUNS = 10;
+
     private final BotService botService;
     private final AiUsageService aiUsageService;
     private final RepositoryPlatformFactory repositoryPlatformFactory;
@@ -66,6 +72,8 @@ public class DashboardController {
         // The zone goes along, or the page's filter form would re-read "from" in the browser's zone.
         model.addAttribute("aiErrorsZone", zone.getId());
         model.addAttribute("recentRuns", workflowRunQueryService.latestRuns(RECENT_RUNS));
+        model.addAttribute("showStarNotice",
+                workflowRunQueryService.countSucceededRuns() < STAR_NOTICE_MAX_SUCCEEDED_RUNS);
         model.addAttribute("activeNav", "dashboard");
         return "dashboard";
     }

@@ -137,6 +137,12 @@ class WorkflowRunQueryServiceTest {
     }
 
     @Test
+    void onlySucceededRunsAreCounted() {
+        // The seed has one succeeded, one failed and one running run.
+        assertThat(service.countSucceededRuns()).isEqualTo(1);
+    }
+
+    @Test
     void filtersCombine() {
         assertThat(ids(new WorkflowRunFilter(null, "owner/repo", null, null, null, null, false, false, null, null)))
                 .containsExactlyInAnyOrder(review.getId(), running.getId());

@@ -80,6 +80,33 @@ class DashboardControllerTest {
     }
 
     @Test
+    void starNoticeIsRenderedWhileFewerThanTenRunsSucceeded() throws Exception {
+        when(botService.findAll()).thenReturn(List.of());
+        when(workflowRunQueryService.countSucceededRuns()).thenReturn(9L);
+
+        String html = mockMvc.perform(get("/dashboard").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        // Hidden until star-notice.js finds no "already shown" cookie.
+        assertThat(html).contains("id=\"starNotice\" class=\"star-notice d-none\"")
+                .contains("href=\"https://github.com/tmseidel/ai-git-bot\"")
+                .contains("/js/star-notice.js");
+    }
+
+    @Test
+    void starNoticeIsNotRenderedFromTenSucceededRunsOn() throws Exception {
+        when(botService.findAll()).thenReturn(List.of());
+        when(workflowRunQueryService.countSucceededRuns()).thenReturn(10L);
+
+        String html = mockMvc.perform(get("/dashboard").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).doesNotContain("id=\"starNotice\"");
+    }
+
+    @Test
     void dashboard_showsTheBotsCachedUsername() throws Exception {
         GitIntegration gitIntegration = new GitIntegration();
         gitIntegration.setId(3L);
