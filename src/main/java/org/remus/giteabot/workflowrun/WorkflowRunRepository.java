@@ -34,6 +34,9 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
             + "where r.botId is not null order by r.botName")
     List<BotOption> findBots();
 
+    /** How many runs are in {@code state}. */
+    long countByState(RunStatus state);
+
 
     /** Ends a run. */
     @Modifying

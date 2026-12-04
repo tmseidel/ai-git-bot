@@ -108,6 +108,23 @@
 
         <!-- Recent workflow runs -->
         <div class="card mb-4" id="recentRuns">
+            <!-- GitHub star notice: hidden until star-notice.js finds no "already shown" cookie. -->
+            <style th:if="${showStarNotice}">
+                .star-notice { position: absolute; bottom: calc(100% + 10px); left: 1rem; z-index: 10; max-width: 22rem;
+                    padding: .75rem 1rem; font-size: .875rem; background: var(--bs-body-bg); color: var(--bs-body-color);
+                    border: 1px solid var(--bs-border-color); border-radius: .5rem; box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .15); }
+                .star-notice::before, .star-notice::after { content: ""; position: absolute; top: 100%; left: 1.5rem;
+                    border: 9px solid transparent; border-top-color: var(--bs-border-color); }
+                .star-notice::after { margin-top: -1px; border-top-color: var(--bs-body-bg); }
+            </style>
+            <div th:if="${showStarNotice}" id="starNotice" class="star-notice d-none" role="status">
+                <button type="button" class="btn-close btn-close-sm float-end ms-2" data-star-notice-close
+                        th:aria-label="#{button.close}"></button>
+                <i class="bi bi-star-fill text-warning" aria-hidden="true"></i>
+                <span th:text="#{dashboard.starNotice.text}">Enjoying AI-Git-Bot? A star on GitHub helps others find the project.</span>
+                <a href="https://github.com/tmseidel/ai-git-bot" target="_blank" rel="noopener" class="d-block mt-1"
+                   data-star-notice-link th:text="#{dashboard.starNotice.link}">Star AI-Git-Bot on GitHub</a>
+            </div>
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0"><i class="bi bi-diagram-3" aria-hidden="true"></i> <span th:text="#{dashboard.recentRuns}">Recent workflow runs</span></h5>
                 <a th:href="@{/workflow-runs}" class="btn btn-sm btn-outline-secondary" th:text="#{dashboard.viewAllRuns}">View all</a>
@@ -219,6 +236,7 @@
         </div>
 
 
+<script th:src="@{/js/star-notice.js}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         // Tooltip init

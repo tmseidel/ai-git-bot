@@ -37,6 +37,8 @@ The dashboard (`/dashboard`) provides an overview of all your bots and key stati
 
 **Recent workflow runs** lists the 5 most recently started runs with their state and warnings, workflow type, bot, trigger, start and duration. Each row opens the run expanded on the [Workflow runs page](#workflow-runs); **View all** opens the full list.
 
+While fewer than 10 workflow runs have succeeded, a small balloon above **Recent workflow runs** asks for a star on the project's GitHub page. Each browser shows it once: a cookie (`giteabot_star_notice`) is set as soon as it appears. It waits until the first-visit tour has been closed.
+
 The bot table shows each bot's name, status, integrations, and recent activity.
 
 Use the theme toggle in the navbar to cycle between **auto**, **dark**, and **light**. The preference is stored in your browser.
