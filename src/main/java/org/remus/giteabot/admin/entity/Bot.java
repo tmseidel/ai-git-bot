@@ -110,6 +110,16 @@ public class Bot {
     @Column(name = "branch_filter", length = 1000)
     private String branchFilter = "";
 
+    /**
+     * Glob pattern (comma-separated list) that allowlists which PR
+     * <em>source</em> branches (head refs) may start a PR workflow — e.g.
+     * {@code feature/*,bugfix/*}. Same semantics as {@link #branchFilter}:
+     * empty (the default) or {@code *} allows every branch. See
+     * {@link org.remus.giteabot.util.BranchFilter}.
+     */
+    @Column(name = "source_branch_filter", length = 1000)
+    private String sourceBranchFilter = "";
+
     @Column(nullable = false)
     private long webhookCallCount = 0;
 
