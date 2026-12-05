@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentMap;
  *     <li>{@code agent.tool_call.mode_total{mode=native|legacy, provider=…}} — one
  *     increment per AI round, indicating which API path the loop took.</li>
  *     <li>{@code agent.tool_call.latency_seconds{provider=…, mode=…}} — wall
- *     clock for one AI round-trip (chat or chatWithTools).</li>
+ *     clock for one AI round-trip (chat or chat).</li>
  * </ul>
  *
  * <p>Like {@link AgentSchemaValidator} this bean exposes itself through a
@@ -66,7 +66,7 @@ public class AgentMetrics {
         String safeProvider = MetricTags.normalise(provider);
         latencyTimers.computeIfAbsent(safeMode + "|" + safeProvider, key ->
                 Timer.builder("agent.tool_call.latency_seconds")
-                        .description("Wall-clock duration of one AI round (chat or chatWithTools)")
+                        .description("Wall-clock duration of one AI round (chat or chat)")
                         .tag("mode", safeMode)
                         .tag("provider", safeProvider)
                         .register(meterRegistry)

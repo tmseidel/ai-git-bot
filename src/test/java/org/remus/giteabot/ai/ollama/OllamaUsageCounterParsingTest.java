@@ -55,7 +55,7 @@ class OllamaUsageCounterParsingTest {
     void objectCounterDoesNotDiscardTheAnswerOrReportInputUsage() {
         OllamaClient client = respondingWith("{}");
 
-        ChatTurn turn = chatWithTools(client);
+        ChatTurn turn = chat(client);
 
         assertEquals("Answer retained", turn.assistantText());
         assertEquals(StopReason.END_TURN, turn.stopReason());
@@ -73,7 +73,7 @@ class OllamaUsageCounterParsingTest {
         OllamaClient client = respondingWith(counterJson);
         client.setAuditRecorder(recorder);
 
-        ChatTurn turn = chatWithTools(client);
+        ChatTurn turn = chat(client);
 
         assertEquals("Answer retained", turn.assistantText());
         assertEquals(StopReason.END_TURN, turn.stopReason());
@@ -92,7 +92,7 @@ class OllamaUsageCounterParsingTest {
         properties.setRawPayloadsEnabled(true);
         client.setUsageProperties(properties);
 
-        ChatTurn turn = chatWithTools(client);
+        ChatTurn turn = chat(client);
 
         assertEquals("Answer retained", turn.assistantText());
         assertEquals(counter, turn.inputTokens());
@@ -122,9 +122,9 @@ class OllamaUsageCounterParsingTest {
                 "test-model", 128, true);
     }
 
-    private ChatTurn chatWithTools(OllamaClient client) {
-        return client.chatWithTools(List.of(), "Question",
+    private ChatTurn chat(OllamaClient client) {
+        return client.chat(List.of(), "Question",
                 List.of(new ToolDescriptor("lookup", "Read context", null)),
-                "System", null, null);
+                "System", null);
     }
 }

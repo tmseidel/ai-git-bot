@@ -55,7 +55,7 @@ class ProviderUsageAvailabilityTest {
         }
         server.expect(requestTo("https://provider.example" + path)).andRespond(withSuccess(response,
                 "llamacpp".equals(provider) ? MediaType.TEXT_EVENT_STREAM : MediaType.APPLICATION_JSON));
-        ChatTurn turn = factory.apply(builder.build()).chatWithTools(List.of(), "Review", List.of(), "sys", null, null);
+        ChatTurn turn = factory.apply(builder.build()).chat(List.of(), "Review", List.of(), "sys", null);
         assertThat(turn.inputTokensReported()).isEqualTo(inputReported);
         assertThat(turn.outputTokensReported()).isEqualTo(outputReported);
         assertThat(turn.inputTokens()).isEqualTo(input);

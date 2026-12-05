@@ -139,7 +139,7 @@ class LlamaCppClientStreamingTest {
         LlamaCppClient client = client();
         client.setAuditRecorder(recorder);
 
-        String out = client.submitReviewPrompt("respond with a json", null, "review");
+        String out = client.chat(List.of(), "review", List.of(), "respond with a json", null).assistantText();
 
         // The merged content must be the exact, grammar-constrained JSON (no
         // framing leakage, no double-counted tokens).
@@ -167,7 +167,7 @@ class LlamaCppClientStreamingTest {
         LlamaCppClient client = client();
         client.setAuditRecorder(recorder);
 
-        String out = client.submitReviewPrompt("review", null, "hi");
+        String out = client.chat(List.of(), "hi", List.of(), "review", null).assistantText();
 
         assertEquals("ab", out);
         // Final usage, not a sum across chunks.
@@ -187,8 +187,8 @@ class LlamaCppClientStreamingTest {
         CapturingRecorder recorder = new CapturingRecorder();
         client.setAuditRecorder(recorder);
 
-        ChatTurn turn = client.chatWithTools(List.of(), "Review this change", List.of(),
-                "You are a reviewer.", null, null);
+        ChatTurn turn = client.chat(List.of(), "Review this change", List.of(),
+                "You are a reviewer.", null);
 
         assertEquals(StopReason.MAX_TOKENS, turn.stopReason());
         assertEquals("Partial review", turn.assistantText());
@@ -208,7 +208,7 @@ class LlamaCppClientStreamingTest {
                  "usage":{"prompt_tokens":22,"completion_tokens":19}}
                 """.formatted(finishReason).replace("\n", ""));
 
-        ChatTurn turn = client().chatWithTools(List.of(), "Review this change", List.of(), "sys", null, null);
+        ChatTurn turn = client().chat(List.of(), "Review this change", List.of(), "sys", null);
 
         assertEquals(expected, turn.stopReason());
         assertEquals("Review text", turn.assistantText());
@@ -221,7 +221,7 @@ class LlamaCppClientStreamingTest {
         emitSse("{\"choices\":[{\"text\":\"Review \",\"finish_reason\":null}]}",
                 "{\"choices\":[{\"text\":\"text\",\"finish_reason\":\"stop\"}]}");
 
-        ChatTurn turn = client().chatWithTools(List.of(), "Review this change", List.of(), "sys", null, null);
+        ChatTurn turn = client().chat(List.of(), "Review this change", List.of(), "sys", null);
 
         assertEquals(StopReason.END_TURN, turn.stopReason());
         assertEquals("Review text", turn.assistantText());
@@ -232,7 +232,7 @@ class LlamaCppClientStreamingTest {
         emitSse("{\"choices\":[{\"text\":\"Review text\",\"finish_reason\":\"stop\"}]}",
                 "{\"choices\":[],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2}}");
 
-        ChatTurn turn = client().chatWithTools(List.of(), "Review this change", List.of(), "sys", null, null);
+        ChatTurn turn = client().chat(List.of(), "Review this change", List.of(), "sys", null);
 
         assertEquals(StopReason.END_TURN, turn.stopReason());
         assertEquals("Review text", turn.assistantText());
@@ -259,7 +259,7 @@ class LlamaCppClientStreamingTest {
         });
         server.start();
 
-        ChatTurn turn = client().chatWithTools(List.of(), "Review this change", List.of(), "sys", null, null);
+        ChatTurn turn = client().chat(List.of(), "Review this change", List.of(), "sys", null);
 
         assertEquals(StopReason.END_TURN, turn.stopReason());
         assertEquals("Review text", turn.assistantText());
@@ -289,7 +289,7 @@ class LlamaCppClientStreamingTest {
         server.start();
 
         LlamaCppClient client = client(200);
-        String result = client.submitReviewPrompt("review", null, "hi");
+        String result = client.chat(List.of(), "hi", List.of(), "review", null).assistantText();
 
         assertEquals("done", result);
     }
@@ -298,7 +298,7 @@ class LlamaCppClientStreamingTest {
     void eofAfterFinishReasonIsAcceptedWithoutDoneMarker() {
         emitRawSse("data: {\"choices\":[{\"text\":\"complete\",\"finish_reason\":\"stop\"}]}\n");
 
-        assertEquals("complete", client().submitReviewPrompt("review", null, "hi"));
+        assertEquals("complete", client().chat(List.of(), "hi", List.of(), "review", null).assistantText());
     }
 
     @Test
@@ -308,7 +308,7 @@ class LlamaCppClientStreamingTest {
                 data: [DONE]
                 """);
 
-        assertEquals("complete", client().submitReviewPrompt("review", null, "hi"));
+        assertEquals("complete", client().chat(List.of(), "hi", List.of(), "review", null).assistantText());
     }
 
     @Test
@@ -316,7 +316,7 @@ class LlamaCppClientStreamingTest {
         emitRawSse("data: {\"choices\":[{\"text\":\"partial\",\"finish_reason\":null}]}\n");
 
         ResourceAccessException ex = assertThrows(ResourceAccessException.class,
-                () -> client().submitReviewPrompt("review", null, "hi"));
+                () -> client().chat(List.of(), "hi", List.of(), "review", null));
 
         assertTrue(ex.getMessage().contains("missing finish_reason or [DONE]"));
     }
@@ -329,7 +329,7 @@ class LlamaCppClientStreamingTest {
                 """);
 
         ResourceAccessException ex = assertThrows(ResourceAccessException.class,
-                () -> client().submitReviewPrompt("review", null, "hi"));
+                () -> client().chat(List.of(), "hi", List.of(), "review", null));
 
         assertTrue(ex.getMessage().contains("model route failed"));
     }
@@ -342,7 +342,7 @@ class LlamaCppClientStreamingTest {
                 """);
 
         ResourceAccessException ex = assertThrows(ResourceAccessException.class,
-                () -> client().submitReviewPrompt("review", null, "hi"));
+                () -> client().chat(List.of(), "hi", List.of(), "review", null));
 
         assertTrue(ex.getMessage().contains("model route failed"));
     }
@@ -358,15 +358,15 @@ class LlamaCppClientStreamingTest {
         emitRawSse(bodyTemplate.formatted());
 
         assertThrows(ResourceAccessException.class,
-                () -> client().submitReviewPrompt("review", null, "hi"));
+                () -> client().chat(List.of(), "hi", List.of(), "review", null));
     }
 
     @Test
-    void completedEmptyChoiceUsesTheExistingFallback() {
+    void completedEmptyChoiceIsAnEmptyAnswer() {
         emitRawSse("data: {\"choices\":[{\"text\":\"\",\"finish_reason\":\"stop\"}]}%n".formatted());
 
-        assertEquals("Unable to generate review - empty response from AI.",
-                client().submitReviewPrompt("review", null, "hi"));
+        // The caller decides what an empty answer means (CodeReviewService posts a notice).
+        assertEquals("", client().chat(List.of(), "hi", List.of(), "review", null).assistantText());
     }
 
     @Test
@@ -379,7 +379,7 @@ class LlamaCppClientStreamingTest {
         server.start();
 
         ResourceAccessException ex = assertThrows(ResourceAccessException.class,
-                () -> client().submitReviewPrompt("review", null, "hi"));
+                () -> client().chat(List.of(), "hi", List.of(), "review", null));
 
         assertTrue(ex.getMessage().contains("missing finish_reason or [DONE]"));
     }

@@ -11,6 +11,7 @@ import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -58,35 +59,15 @@ public class OpenAiClient extends AbstractAiClient {
     }
 
     @Override
-    protected String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                       int maxTokens, String userMessage) {
-        List<OpenAiRequest.Message> messages = new ArrayList<>();
-        messages.add(OpenAiRequest.Message.builder().role("system").content(systemPrompt).build());
-        messages.add(OpenAiRequest.Message.builder().role("user").content(userMessage).build());
-
-        return doRequest(effectiveModel, maxTokens, messages, null, "review");
-    }
-
-    @Override
-    protected String sendChatRequest(String systemPrompt, String effectiveModel,
-                                     int maxTokens, List<AiMessage> conversationMessages) {
-        List<OpenAiRequest.Message> messages = buildMessages(systemPrompt, conversationMessages);
-        return doRequest(effectiveModel, maxTokens, messages, null, "chat");
-    }
-
-    @Override
-    public ChatTurn chatWithTools(List<AiMessage> conversationHistory,
-                                  String newUserMessage,
-                                  List<ToolDescriptor> tools,
-                                  String systemPrompt,
-                                  String modelOverride,
-                                  Integer maxTokensOverride) {
+    public ChatTurn chat(List<AiMessage> conversationHistory,
+                         String newUserMessage,
+                         List<ToolDescriptor> tools,
+                         String systemPrompt,
+                         Integer maxTokensOverride) {
         boolean useNativeTools = supportsNativeTools() && tools != null && !tools.isEmpty();
         String effectivePrompt = useNativeTools ? systemPrompt : resolvePrompt(systemPrompt);
-        String effectiveModel = (modelOverride != null && !modelOverride.isBlank())
-                ? modelOverride : getModel();
-        int effectiveMaxTokens = (maxTokensOverride != null && maxTokensOverride > 0)
-                ? maxTokensOverride : getMaxTokens();
+        String effectiveModel = getModel();
+        int effectiveMaxTokens = resolveMaxTokens(maxTokensOverride);
 
         List<AiMessage> fullHistory = new ArrayList<>(conversationHistory);
         if (!useNativeTools || (newUserMessage != null && !newUserMessage.isBlank())) {
@@ -230,6 +211,14 @@ public class OpenAiClient extends AbstractAiClient {
                     details != null ? details.getCacheWriteTokens() : null,
                     details != null ? details.getCachedTokens() : null, request, response);
         }
+        if (choice != null && "error".equals(choice.getFinishReason())) {
+            // An in-band provider error (e.g. an upstream disconnect behind an OpenAI-compatible
+            // gateway): fail the call with the provider's message instead of an empty answer.
+            OpenAiResponse.Error error = choice.getError() != null ? choice.getError() : response.getError();
+            String errorMessage = error != null && error.getMessage() != null ? error.getMessage() : "unknown provider error";
+            log.warn("OpenAI API returned finish_reason=error: {}", errorMessage);
+            throw new RestClientException("OpenAI-compatible provider returned an error: " + errorMessage);
+        }
         return ChatTurn.withReportedUsage(text, calls, reason,
                 inputTokens == null ? null : inputTokens.longValue(),
                 outputTokens == null ? null : outputTokens.longValue());
@@ -252,75 +241,11 @@ public class OpenAiClient extends AbstractAiClient {
         return count == null || count < 0 ? null : count;
     }
 
-    private String doRequest(String model, int maxTokens,
-                             List<OpenAiRequest.Message> messages,
-                             List<OpenAiRequest.Tool> tools, String context) {
-        OpenAiRequest request = OpenAiRequest.builder()
-                .model(model)
-                .maxTokens(maxTokens)
-                .reasoningEffort(flavor.reasoningEffort())
-                .chatTemplateKwargs(chatTemplateKwargs)
-                .messages(messages)
-                .tools(tools)
-                .build();
-
-        OpenAiResponse response = executeRequest(request);
-
-        return extractText(request, response, context);
-    }
-
     private OpenAiResponse executeRequest(OpenAiRequest request) {
         return restClient.post()
                 .uri("/v1/chat/completions")
                 .body(request)
                 .retrieve()
                 .body(OpenAiResponse.class);
-    }
-
-    String extractText(OpenAiRequest request, OpenAiResponse response, String context) {
-        if (response == null || response.getChoices() == null || response.getChoices().isEmpty()) {
-            log.warn("Empty response from OpenAI API");
-            return "Unable to generate " + context + " - empty response from AI.";
-        }
-
-        OpenAiResponse.Choice firstChoice = response.getChoices().getFirst();
-        String content = firstChoice != null && firstChoice.getMessage() != null
-                ? firstChoice.getMessage().getContent()
-                : null;
-        String finishReason = firstChoice != null ? firstChoice.getFinishReason() : null;
-        if ("error".equals(finishReason)) {
-            OpenAiResponse.Error error = firstChoice.getError() != null
-                    ? firstChoice.getError()
-                    : response.getError();
-            String errorMessage = error != null && error.getMessage() != null
-                    ? error.getMessage()
-                    : "unknown provider error";
-            log.warn("OpenAI API returned finish_reason=error: {}", errorMessage);
-            return "Unable to generate %s - provider returned an error (%s).".formatted(context, errorMessage);
-        }
-        if (content == null || content.isBlank()) {
-            log.warn("Empty response from OpenAI API (finish_reason={})", finishReason);
-            if ("length".equals(finishReason)) {
-                return """
-                        Unable to generate %s - the model used its entire token budget without producing visible output \
-                        (finish_reason=length; typical for reasoning models). \
-                        Increase the max tokens setting of this AI integration.""".formatted(context);
-            }
-            return "Unable to generate " + context + " - empty response from AI.";
-        }
-
-        if (response.getUsage() != null) {
-            log.info("OpenAI {} response: {} prompt tokens, {} completion tokens",
-                    context,
-                    response.getUsage().getPromptTokens(),
-                    response.getUsage().getCompletionTokens());
-            OpenAiResponse.PromptTokensDetails details = response.getUsage().getPromptTokensDetails();
-            reportUsage(validUsageCount(response.getUsage().getPromptTokens()),
-                    validUsageCount(response.getUsage().getCompletionTokens()),
-                    details != null ? details.getCacheWriteTokens() : null,
-                    details != null ? details.getCachedTokens() : null, request, response);
-        }
-
-        return content;
     }
 }

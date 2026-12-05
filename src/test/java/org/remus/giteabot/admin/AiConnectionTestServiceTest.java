@@ -79,10 +79,10 @@ class AiConnectionTestServiceTest {
         assertStep(result.steps().get(0), "connection", Status.OK, "aiTest.connection.ok");
         assertThat(result.steps().get(0).args()).containsExactly("yes");
         assertStep(result.steps().get(1), "toolCalling", Status.OK, "aiTest.tools.ok");
-        verify(client).chatWithTools(anyList(), eq(AiConnectionTestService.TOOL_PROMPT),
+        verify(client).chat(anyList(), eq(AiConnectionTestService.TOOL_PROMPT),
                 argThat(tools -> tools.size() == 1
                         && tools.getFirst().name().equals(AiConnectionTestService.PROBE_TOOL_NAME)),
-                any(), isNull(), isNull());
+                any(), isNull());
     }
 
     @Test
@@ -98,7 +98,7 @@ class AiConnectionTestServiceTest {
     @Test
     void reportsRejectedToolRequest() {
         answerConnection(ChatTurn.text("yes"));
-        when(client.chatWithTools(anyList(), eq(AiConnectionTestService.TOOL_PROMPT), anyList(), any(), any(), any()))
+        when(client.chat(anyList(), eq(AiConnectionTestService.TOOL_PROMPT), anyList(), any(), any()))
                 .thenThrow(httpError(HttpStatus.BAD_REQUEST));
 
         Result result = service.test(integration(), "sk-test", false);
@@ -110,7 +110,7 @@ class AiConnectionTestServiceTest {
 
     @Test
     void passesOnTheProvidersErrorMessage() {
-        when(client.chatWithTools(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any(), any()))
+        when(client.chat(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any()))
                 .thenThrow(httpError(HttpStatus.BAD_REQUEST,
                         "{\"error\":{\"message\":\"max_tokens is too large: 99999\",\"type\":\"invalid_request_error\"}}"));
 
@@ -150,8 +150,8 @@ class AiConnectionTestServiceTest {
         Result result = service.test(integration, "sk-test", false);
 
         assertStep(result.steps().get(1), "toolCalling", Status.SKIPPED, "aiTest.tools.disabled");
-        verify(client, never()).chatWithTools(anyList(), eq(AiConnectionTestService.TOOL_PROMPT),
-                anyList(), any(), any(), any());
+        verify(client, never()).chat(anyList(), eq(AiConnectionTestService.TOOL_PROMPT),
+                anyList(), any(), any());
     }
 
     @Test
@@ -176,7 +176,7 @@ class AiConnectionTestServiceTest {
 
     @Test
     void mapsUnauthorizedAndSkipsToolProbe() {
-        when(client.chatWithTools(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any(), any()))
+        when(client.chat(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any()))
                 .thenThrow(httpError(HttpStatus.UNAUTHORIZED));
 
         Result result = service.test(integration(), "sk-test", false);
@@ -273,7 +273,7 @@ class AiConnectionTestServiceTest {
 
     @Test
     void neverEchoesTheApiKey() {
-        when(client.chatWithTools(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any(), any()))
+        when(client.chat(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any()))
                 .thenThrow(new IllegalStateException("bad request for key sk-secret"));
 
         Result result = service.test(integration(), "sk-secret", false);
@@ -283,7 +283,7 @@ class AiConnectionTestServiceTest {
 
     @Test
     void redactsTheApiKeyFromTheProvidersErrorMessage() {
-        when(client.chatWithTools(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any(), any()))
+        when(client.chat(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any()))
                 .thenThrow(httpError(HttpStatus.UNAUTHORIZED,
                         "{\"error\":{\"message\":\"Incorrect API key provided: sk-secret\"}}"));
 
@@ -293,12 +293,12 @@ class AiConnectionTestServiceTest {
     }
 
     private void answerConnection(ChatTurn turn) {
-        when(client.chatWithTools(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any(), any()))
+        when(client.chat(anyList(), eq(AiConnectionTestService.CONNECTION_PROMPT), anyList(), any(), any()))
                 .thenReturn(turn);
     }
 
     private void answerTools(ChatTurn turn) {
-        when(client.chatWithTools(anyList(), eq(AiConnectionTestService.TOOL_PROMPT), anyList(), any(), any(), any()))
+        when(client.chat(anyList(), eq(AiConnectionTestService.TOOL_PROMPT), anyList(), any(), any()))
                 .thenReturn(turn);
     }
 
