@@ -16,6 +16,7 @@ import org.springframework.web.client.HttpClientErrorException;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -42,7 +43,7 @@ class GiteaSshSetupServiceTest {
         integration.setId(7L);
         integration.setLockVersion(0L);
         lenient().when(gitIntegrationService.withLockedVersion(eq(7L), eq(0L), any()))
-                .thenAnswer(call -> ((java.util.function.Function<GitIntegration, ?>) call.getArgument(2)).apply(integration));
+                .thenAnswer(call -> ((Function<GitIntegration, ?>) call.getArgument(2)).apply(integration));
         lenient().when(gitIntegrationService.requireActiveVersion(7L, 0L)).thenReturn(integration);
         lenient().when(gitIntegrationService.finishManagedSshKeyRemoval(7L, 0L)).thenReturn(integration);
         integration.setName("production");

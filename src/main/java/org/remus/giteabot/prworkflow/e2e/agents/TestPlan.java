@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Structured plan returned by the {@code TestPlannerAgent}. Mirrors the
@@ -66,7 +67,7 @@ public record TestPlan(
 
         private static String slugify(String raw) {
             if (raw == null) return "";
-            String lower = raw.toLowerCase(java.util.Locale.ROOT).trim();
+            String lower = raw.toLowerCase(Locale.ROOT).trim();
             StringBuilder sb = new StringBuilder(lower.length());
             boolean lastDash = false;
             for (int i = 0; i < lower.length(); i++) {

@@ -21,6 +21,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -143,10 +144,10 @@ class AiIntegrationControllerTest {
                 .andExpect(redirectedUrl("/ai-integrations"));
 
         verify(aiIntegrationService).save(argThat(integration ->
-                new java.math.BigDecimal("3").compareTo(integration.getPriceInputPerMtok()) == 0
-                        && new java.math.BigDecimal("15.5").compareTo(integration.getPriceOutputPerMtok()) == 0
+                new BigDecimal("3").compareTo(integration.getPriceInputPerMtok()) == 0
+                        && new BigDecimal("15.5").compareTo(integration.getPriceOutputPerMtok()) == 0
                         && integration.getPriceCacheWritePerMtok() == null
-                        && new java.math.BigDecimal("0.30").compareTo(integration.getPriceCacheReadPerMtok()) == 0),
+                        && new BigDecimal("0.30").compareTo(integration.getPriceCacheReadPerMtok()) == 0),
                 eq(false));
     }
 

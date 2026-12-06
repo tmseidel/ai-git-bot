@@ -1,9 +1,14 @@
 package org.remus.giteabot.admin;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.OptimisticLockException;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.admin.model.GitConnectionTestResult;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -20,11 +25,18 @@ import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.client.HttpClientErrorException;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.List;
 
@@ -62,7 +74,7 @@ class GitIntegrationControllerTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private org.springframework.context.MessageSource messageSource;
+    private MessageSource messageSource;
 
     @MockitoBean
     private GitIntegrationService gitIntegrationService;
@@ -136,8 +148,8 @@ class GitIntegrationControllerTest {
         mockMvc.perform(get("/git-integrations/7/edit").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("id=\"clearSshCredentialsBtn\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("encrypted-private-key"))))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("stored-host-key"))));
+                .andExpect(content().string(Matchers.not(containsString("encrypted-private-key"))))
+                .andExpect(content().string(Matchers.not(containsString("stored-host-key"))));
     }
 
     @Test
@@ -211,8 +223,8 @@ class GitIntegrationControllerTest {
                 .andReturn();
 
         // The integration is saved either way; the provider's message may quote the response body.
-        org.junit.jupiter.api.Assertions.assertFalse(result.getFlashMap().toString().contains(sentinel));
-        org.junit.jupiter.api.Assertions.assertFalse(output.getAll().contains(sentinel));
+        Assertions.assertFalse(result.getFlashMap().toString().contains(sentinel));
+        Assertions.assertFalse(output.getAll().contains(sentinel));
     }
 
     @Test
@@ -227,7 +239,7 @@ class GitIntegrationControllerTest {
         unresolved.setProviderType(RepositoryType.GITHUB);
         when(gitIntegrationService.findAll()).thenReturn(List.of(resolved, unresolved));
         when(repositoryPlatformFactory.findCachedUsernames(List.of(resolved, unresolved)))
-                .thenReturn(java.util.Map.of(1L, "ai_bot"));
+                .thenReturn(Map.of(1L, "ai_bot"));
 
         mockMvc.perform(get("/git-integrations").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
@@ -285,7 +297,7 @@ class GitIntegrationControllerTest {
         GitIntegrationRepository repository = mock(GitIntegrationRepository.class);
         EncryptionService encryption = mock(EncryptionService.class);
         GitIntegrationService service = new GitIntegrationService(repository, encryption, mock(BotRepository.class),
-                mock(jakarta.persistence.EntityManager.class));
+                mock(EntityManager.class));
         GitIntegration existing = new GitIntegration();
         existing.setId(7L);
         existing.setLockVersion(3L);
@@ -383,10 +395,10 @@ class GitIntegrationControllerTest {
                 .andExpect(content().string(containsString("/git-integrations/7/delete/retry")))
                 .andExpect(content().string(containsString("name=\"lockVersion\" value=\"3\"")))
                 .andExpect(content().string(containsString("name=\"replacementToken\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("/git-integrations/save"))))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("encrypted-key"))))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("stored-token"))))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("function updateFormFields"))));
+                .andExpect(content().string(Matchers.not(containsString("/git-integrations/save"))))
+                .andExpect(content().string(Matchers.not(containsString("encrypted-key"))))
+                .andExpect(content().string(Matchers.not(containsString("stored-token"))))
+                .andExpect(content().string(Matchers.not(containsString("function updateFormFields"))));
     }
 
     @Test
@@ -396,7 +408,7 @@ class GitIntegrationControllerTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/git-integrations/7/delete/retry").with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().isBadRequest());
-        org.mockito.Mockito.verifyNoInteractions(gitIntegrationService, giteaSshSetupService);
+        Mockito.verifyNoInteractions(gitIntegrationService, giteaSshSetupService);
     }
 
     @Test
@@ -411,8 +423,8 @@ class GitIntegrationControllerTest {
                 .andExpect(content().string(containsString("SHA256:trusted")))
                 .andExpect(content().string(containsString("name=\"confirmation\" value=\"scan\"")))
                 .andExpect(content().string(containsString("name=\"lockVersion\" value=\"3\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("encrypted-key"))))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("stored-token"))));
+                .andExpect(content().string(Matchers.not(containsString("encrypted-key"))))
+                .andExpect(content().string(Matchers.not(containsString("stored-token"))));
     }
 
     @Test
@@ -431,12 +443,12 @@ class GitIntegrationControllerTest {
         mockMvc.perform(post("/git-integrations/7/ssh/setup").with(user("admin").roles("ADMIN")).with(csrf())
                         .param("confirmation", "scan").param("confirmed", "true"))
                 .andExpect(status().isBadRequest());
-        org.mockito.Mockito.verifyNoInteractions(giteaSshSetupService);
+        Mockito.verifyNoInteractions(giteaSshSetupService);
     }
 
     @Test
     void confirm_missingConsentDoesNotDefaultToTrue() throws Exception {
-        org.mockito.Mockito.doThrow(new IllegalArgumentException("confirmation required"))
+        Mockito.doThrow(new IllegalArgumentException("confirmation required"))
                 .when(giteaSshSetupService).setup(7L, 3L, "scan", false);
         mockMvc.perform(post("/git-integrations/7/ssh/setup").with(user("admin").roles("ADMIN")).with(csrf())
                         .param("lockVersion", "3").param("confirmation", "scan"))
@@ -445,30 +457,30 @@ class GitIntegrationControllerTest {
 
     @Test
     void confirm_staleVersionReportsReloadAndRetry() throws Exception {
-        org.mockito.Mockito.doThrow(new jakarta.persistence.OptimisticLockException("stale"))
+        Mockito.doThrow(new OptimisticLockException("stale"))
                 .when(giteaSshSetupService).setup(7L, 3L, "scan", true);
         var result = mockMvc.perform(post("/git-integrations/7/ssh/setup")
                         .with(user("admin").roles("ADMIN")).with(csrf())
                         .param("lockVersion", "3").param("confirmation", "scan").param("confirmed", "true"))
                 .andExpect(redirectedUrl("/git-integrations/7/edit")).andReturn();
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 messageSource.getMessage("flash.staleIntegration", null,
-                        org.springframework.context.i18n.LocaleContextHolder.getLocale()),
+                        LocaleContextHolder.getLocale()),
                 result.getFlashMap().get("error"));
     }
 
     @Test
     void save_staleVersionReportsReloadAndRetry() throws Exception {
-        org.mockito.Mockito.doThrow(new jakarta.persistence.OptimisticLockException("stale"))
+        Mockito.doThrow(new OptimisticLockException("stale"))
                 .when(gitIntegrationService).save(any(), anyBoolean(), anyBoolean());
         var result = mockMvc.perform(post("/git-integrations/save")
                         .with(user("admin").roles("ADMIN")).with(csrf())
                         .param("id", "7").param("name", "production").param("providerType", "GITEA")
                         .param("url", "https://gitea.example.com").param("transport", "HTTP"))
                 .andExpect(flash().attributeExists("error")).andReturn();
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 messageSource.getMessage("flash.staleIntegration", null,
-                        org.springframework.context.i18n.LocaleContextHolder.getLocale()),
+                        LocaleContextHolder.getLocale()),
                 result.getFlashMap().get("error"));
     }
 
@@ -482,7 +494,7 @@ class GitIntegrationControllerTest {
                         .param("lockVersion", "3").param("id", "7").param("name", "production").param("providerType", "GITEA")
                         .param("url", existing.getUrl()).param("transport", "SSH").param("sshPrivateKey", "new-private"))
                 .andExpect(flash().attributeExists("success"));
-        var order = org.mockito.Mockito.inOrder(gitIntegrationService, giteaSshSetupService);
+        var order = Mockito.inOrder(gitIntegrationService, giteaSshSetupService);
         order.verify(gitIntegrationService).validateSave(any(), eq(false), eq(true));
         order.verify(gitIntegrationService).prepareManagedSshKeyRemoval(7L, 3L);
         order.verify(giteaSshSetupService).removeManagedKey(existing, null);
@@ -502,8 +514,8 @@ class GitIntegrationControllerTest {
                         .param("sshPrivateKey", "replacement-key").param("sshKnownHosts", "new-hosts"))
                 .andExpect(flash().attributeExists("error"));
         verify(giteaSshSetupService).removeManagedKey(existing, null);
-        verify(gitIntegrationService, org.mockito.Mockito.never()).save(any(), anyBoolean(), anyBoolean());
-        verify(gitIntegrationService, org.mockito.Mockito.never()).finishManagedSshKeyRemoval(any(), any());
+        verify(gitIntegrationService, Mockito.never()).save(any(), anyBoolean(), anyBoolean());
+        verify(gitIntegrationService, Mockito.never()).finishManagedSshKeyRemoval(any(), any());
     }
 
     @Test
@@ -527,31 +539,31 @@ class GitIntegrationControllerTest {
         when(giteaSshSetupService.removeManagedKey(existing, null)).thenReturn(null, existing);
         mockMvc.perform(post("/git-integrations/7/delete").with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(flash().attributeExists("error"));
-        verify(gitIntegrationService, org.mockito.Mockito.never()).completeDelete(7L, 3L);
+        verify(gitIntegrationService, Mockito.never()).completeDelete(7L, 3L);
         mockMvc.perform(post("/git-integrations/7/delete").with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(flash().attributeExists("success"));
-        var order = org.mockito.Mockito.inOrder(gitIntegrationService, giteaSshSetupService);
-        order.verify(giteaSshSetupService, org.mockito.Mockito.times(2)).removeManagedKey(existing, null);
+        var order = Mockito.inOrder(gitIntegrationService, giteaSshSetupService);
+        order.verify(giteaSshSetupService, Mockito.times(2)).removeManagedKey(existing, null);
         order.verify(gitIntegrationService).completeDelete(7L, 3L);
     }
 
     @Test
     void delete_assignedIntegrationDoesNotStartRemoteCleanup() throws Exception {
-        org.mockito.Mockito.doThrow(new IllegalStateException("used by bot"))
+        Mockito.doThrow(new IllegalStateException("used by bot"))
                 .when(gitIntegrationService).beginDelete(7L);
         mockMvc.perform(post("/git-integrations/7/delete").with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(flash().attributeExists("error"));
-        org.mockito.Mockito.verifyNoInteractions(giteaSshSetupService);
-        verify(gitIntegrationService, org.mockito.Mockito.never()).prepareManagedSshKeyRemoval(any(), any());
+        Mockito.verifyNoInteractions(giteaSshSetupService);
+        verify(gitIntegrationService, Mockito.never()).prepareManagedSshKeyRemoval(any(), any());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"preview", "confirm", "save", "delete"})
     void upstreamFailureDoesNotExposeResponseBodyOrCause(String operation, CapturedOutput output) throws Exception {
         String sentinel = "test-only-response-token-sentinel";
-        var upstream = org.springframework.web.client.HttpClientErrorException.create(
-                org.springframework.http.HttpStatus.BAD_REQUEST, "Bad request", null,
-                sentinel.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8);
+        var upstream = HttpClientErrorException.create(
+                HttpStatus.BAD_REQUEST, "Bad request", null,
+                sentinel.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
         var failure = new IllegalStateException("upstream failed: " + sentinel, upstream);
         var request = post("/git-integrations/save");
         switch (operation) {
@@ -565,14 +577,14 @@ class GitIntegrationControllerTest {
             }
             case "save" -> when(gitIntegrationService.save(any(), anyBoolean(), anyBoolean())).thenThrow(failure);
             case "delete" -> {
-                org.mockito.Mockito.doThrow(failure).when(gitIntegrationService).beginDelete(7L);
+                Mockito.doThrow(failure).when(gitIntegrationService).beginDelete(7L);
                 request = post("/git-integrations/7/delete");
             }
         }
         var result = mockMvc.perform(request.with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("error")).andReturn();
-        org.junit.jupiter.api.Assertions.assertFalse(result.getFlashMap().toString().contains(sentinel));
-        org.junit.jupiter.api.Assertions.assertFalse(output.getAll().contains(sentinel));
+        Assertions.assertFalse(result.getFlashMap().toString().contains(sentinel));
+        Assertions.assertFalse(output.getAll().contains(sentinel));
     }
 
     @Test
@@ -589,7 +601,7 @@ class GitIntegrationControllerTest {
     void testConnection_returnsTheAccountAsJson() throws Exception {
         when(gitConnectionTestService.test(any(), eq("secret"), eq(false), eq("contoso")))
                 .thenReturn(GitConnectionTestResult.success(
-                        new org.remus.giteabot.repository.model.RepositoryUser("42", "ai_bot", "AI Bot", null)));
+                        new RepositoryUser("42", "ai_bot", "AI Bot", null)));
 
         mockMvc.perform(post("/git-integrations/test").with(user("admin").roles("ADMIN")).with(csrf())
                         .param("providerType", "AZURE_DEVOPS")
@@ -602,7 +614,7 @@ class GitIntegrationControllerTest {
                 .andExpect(jsonPath("$.displayName").value("AI Bot"))
                 .andExpect(jsonPath("$.email").doesNotExist())
                 .andExpect(jsonPath("$.message").value(messageSource.getMessage(
-                        "test.git.success", null, java.util.Locale.ENGLISH)));
+                        "test.git.success", null, Locale.ENGLISH)));
         verify(gitConnectionTestService).test(argThat(integration ->
                         integration.getProviderType() == RepositoryType.AZURE_DEVOPS
                                 && "https://dev.azure.com".equals(integration.getUrl())),
@@ -639,7 +651,7 @@ class GitIntegrationControllerTest {
     void testConnection_requiresAnAdmin() throws Exception {
         mockMvc.perform(post("/git-integrations/test").with(csrf()).param("providerType", "GITEA"))
                 .andExpect(status().is3xxRedirection());
-        verify(gitConnectionTestService, org.mockito.Mockito.never()).test(any(), any(), anyBoolean(), any());
+        verify(gitConnectionTestService, Mockito.never()).test(any(), any(), anyBoolean(), any());
     }
 
     private GitIntegration managedIntegration() {

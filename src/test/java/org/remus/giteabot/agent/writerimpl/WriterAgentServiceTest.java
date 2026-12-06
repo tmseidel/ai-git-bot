@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.BotService;
 import org.remus.giteabot.admin.entity.Bot;
@@ -369,7 +370,7 @@ class WriterAgentServiceTest {
 
             service.handleIssueComment(commentPayload(userId, login, body));
 
-            if (org.mockito.Mockito.mockingDetails(aiClient).getInvocations().isEmpty()) {
+            if (Mockito.mockingDetails(aiClient).getInvocations().isEmpty()) {
                 return null;
             }
             ArgumentCaptor<String> userMessage = ArgumentCaptor.forClass(String.class);

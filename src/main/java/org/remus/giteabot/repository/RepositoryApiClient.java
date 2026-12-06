@@ -137,8 +137,8 @@ public interface RepositoryApiClient {
      */
     default void attachPullRequestArtifact(String owner, String repo, Long pullNumber,
                                            String fileName, String contentType, byte[] payload) {
-        org.remus.giteabot.repository.ArtifactCommentRenderer.RenderedComment rendered =
-                org.remus.giteabot.repository.ArtifactCommentRenderer.render(fileName, contentType, payload);
+        ArtifactCommentRenderer.RenderedComment rendered =
+                ArtifactCommentRenderer.render(fileName, contentType, payload);
         postPullRequestComment(owner, repo, pullNumber, rendered.markdown());
     }
 
@@ -371,7 +371,7 @@ public interface RepositoryApiClient {
      *         {@code DeploymentTarget.previewUrlTemplate} fallback.</li>
      * </ul>
      */
-    default java.util.Map<String, String> getWorkflowRunOutputs(String owner, String repo, String runId) {
-        return java.util.Map.of();
+    default Map<String, String> getWorkflowRunOutputs(String owner, String repo, String runId) {
+        return Map.of();
     }
 }

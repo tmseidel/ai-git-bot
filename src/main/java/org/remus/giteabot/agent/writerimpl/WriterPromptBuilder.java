@@ -4,6 +4,8 @@ import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 
 public class WriterPromptBuilder {
@@ -58,7 +60,7 @@ public class WriterPromptBuilder {
             return "";
         }
         // Walk newest to oldest so the most recent answers survive the size limit.
-        java.util.Deque<String> entries = new java.util.ArrayDeque<>();
+        Deque<String> entries = new ArrayDeque<>();
         int totalChars = 0;
         for (int i = comments.size() - 1; i >= 0; i--) {
             DiscussionComment comment = comments.get(i);

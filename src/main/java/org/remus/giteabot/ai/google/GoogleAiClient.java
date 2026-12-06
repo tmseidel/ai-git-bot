@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * AI client implementation for Google's Gemini REST API.
@@ -266,7 +267,7 @@ public class GoogleAiClient extends AbstractAiClient {
                 // such as "mcp:github:issue_read" were sent as "mcp__github__issue_read").
                 String originalName = desanitizeFunctionName(part.getFunctionCall().getName());
                 String syntheticId = originalName
-                        + ":" + java.util.UUID.randomUUID().toString().substring(0, 8);
+                        + ":" + UUID.randomUUID().toString().substring(0, 8);
                 // Gemini 3.x attaches a thoughtSignature to every functionCall part
                 // and rejects subsequent requests that replay the call without it.
                 // Preserve it via the generic providerMetadata bag so buildToolContents

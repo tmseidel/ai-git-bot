@@ -4,7 +4,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -19,10 +22,10 @@ import java.util.stream.Collectors;
 @Component
 public class TestSuiteRunnerRegistry {
 
-    private final java.util.Map<E2eTestFramework, TestSuiteRunner> runnersByFramework;
+    private final Map<E2eTestFramework, TestSuiteRunner> runnersByFramework;
 
     public TestSuiteRunnerRegistry(List<TestSuiteRunner> runners) {
-        java.util.Map<E2eTestFramework, TestSuiteRunner> index = new java.util.EnumMap<>(E2eTestFramework.class);
+        Map<E2eTestFramework, TestSuiteRunner> index = new EnumMap<>(E2eTestFramework.class);
         for (TestSuiteRunner runner : runners) {
             E2eTestFramework framework = runner.framework();
             if (framework == null) {
@@ -38,7 +41,7 @@ public class TestSuiteRunnerRegistry {
             }
             log.info("Registered TestSuiteRunner for {} → {}", framework, runner.getClass().getSimpleName());
         }
-        this.runnersByFramework = java.util.Collections.unmodifiableMap(index);
+        this.runnersByFramework = Collections.unmodifiableMap(index);
     }
 
     public Optional<TestSuiteRunner> find(E2eTestFramework framework) {

@@ -11,6 +11,7 @@ import org.remus.giteabot.event.TestBotAccounts;
 import org.remus.giteabot.event.model.WebhookEvent;
 import org.remus.giteabot.event.model.WebhookEventKind;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -431,7 +432,7 @@ class AzureDevopsWebhookTranslatorTest {
     private static Map<String, Object> pullRequestPayloadWithReviewers(String eventType, String sha,
                                                                        String... uniqueNames) {
         return withResource(pullRequestPayloadWithHeadSha(eventType, sha), "reviewers",
-                java.util.Arrays.stream(uniqueNames).map(name -> Map.of("id", "id-" + name, "uniqueName", name)).toList());
+                Arrays.stream(uniqueNames).map(name -> Map.of("id", "id-" + name, "uniqueName", name)).toList());
     }
 
     private static Map<String, Object> pullRequestPayloadWithoutReviewers(String eventType, String sha) {

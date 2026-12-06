@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.validation.Workspace;
@@ -47,7 +48,7 @@ class UnitTestServiceTest {
     @Mock private AiClient aiClient;
     @Mock private SystemPrompt systemPrompt;
     @Mock private WorkspaceService workspaceService;
-    private final Workspace managedWorkspace = org.mockito.Mockito.mock(Workspace.class);
+    private final Workspace managedWorkspace = Mockito.mock(Workspace.class);
     @Mock private FrameworkDetector frameworkDetector;
     @Mock private UnitTestAuthorAgent authorAgent;
     @Mock private UnitTestRunner runner;

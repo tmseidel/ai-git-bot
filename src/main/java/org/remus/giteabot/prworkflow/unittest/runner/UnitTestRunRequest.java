@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.unittest.runner;
 
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult;
 import org.remus.giteabot.prworkflow.unittest.entity.UnitTestSuite;
 import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 
@@ -21,6 +22,6 @@ public record UnitTestRunRequest(
         Workspace workspace,
         UnitTestFramework framework,
         int maxRetries,
-        org.remus.giteabot.prworkflow.unittest.coverage.CoverageResult baseline) {
+        CoverageResult baseline) {
 }
 

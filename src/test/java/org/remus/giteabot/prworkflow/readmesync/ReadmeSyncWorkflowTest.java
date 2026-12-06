@@ -15,6 +15,7 @@ import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -96,7 +97,7 @@ class ReadmeSyncWorkflowTest {
         ReadmeSyncService.Request req = captor.getValue();
         assertEquals(5, req.maxToolRounds());
         assertEquals(SuiteLifecycleMode.OFFER_AS_PR, req.lifecycleMode());
-        assertEquals(java.util.List.of("docs/**/*.md"), req.includeGlobs().patterns());
+        assertEquals(List.of("docs/**/*.md"), req.includeGlobs().patterns());
         assertEquals("add a docker run example", req.userGuidance());
     }
 

@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.feedback.model;
 
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -58,7 +59,7 @@ public record FeedbackTarget(FeedbackTargetType type, String outputReference, in
         if (ordinal != null) {
             return Optional.of(finding(output, Integer.parseInt(ordinal)));
         }
-        if (raw.trim().toUpperCase(java.util.Locale.ROOT).endsWith("-A")) {
+        if (raw.trim().toUpperCase(Locale.ROOT).endsWith("-A")) {
             return Optional.of(assessment(output));
         }
         return Optional.of(output(output));
@@ -66,6 +67,6 @@ public record FeedbackTarget(FeedbackTargetType type, String outputReference, in
 
     private static String normalize(String outputReference) {
         return outputReference == null ? null
-                : outputReference.trim().toUpperCase(java.util.Locale.ROOT);
+                : outputReference.trim().toUpperCase(Locale.ROOT);
     }
 }

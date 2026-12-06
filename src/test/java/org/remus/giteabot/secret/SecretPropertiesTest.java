@@ -1,6 +1,7 @@
 package org.remus.giteabot.secret;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -20,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SecretPropertiesTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withConfiguration(org.springframework.boot.autoconfigure.AutoConfigurations.of(
+            .withConfiguration(AutoConfigurations.of(
                     ConfigurationPropertiesAutoConfiguration.class))
             .withUserConfiguration(TestConfig.class)
             // a developer or CI runner that has GITEABOT_SECRET_ENV_WHITELIST exported must not

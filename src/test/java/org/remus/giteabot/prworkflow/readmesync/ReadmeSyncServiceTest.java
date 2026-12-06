@@ -1,5 +1,8 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +56,7 @@ class ReadmeSyncServiceTest {
     private RepositoryApiClient repoClient;
     private RepositoryPlatform platform;
     private WorkspaceService workspaceService;
-    private final Workspace managedWorkspace = org.mockito.Mockito.mock(Workspace.class);
+    private final Workspace managedWorkspace = Mockito.mock(Workspace.class);
     private ReadmeSyncAgent agent;
     private ReadmeSyncService service;
 
@@ -73,7 +76,7 @@ class ReadmeSyncServiceTest {
     }
 
     private ReadmeSyncService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
         return new ReadmeSyncService.Request(ctx, GlobSet.of(List.of("README.md")), 12, mode, null);
     }
@@ -183,7 +186,7 @@ class ReadmeSyncServiceTest {
                 platform, "acme", "my-repo", "feature/docs", 42L))
                 .thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(workspace);
-        when(agent.write(any(), any(), any(), anyString(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(agent.write(any(), any(), any(), anyString(), any(), ArgumentMatchers.anyInt()))
                 .thenAnswer(invocation -> {
                     ReadmeSyncToolContext toolContext = invocation.getArgument(2);
                     Files.writeString(workspace.resolve("README.md"), "after");

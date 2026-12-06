@@ -29,6 +29,7 @@ import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.AnthropicExtendedThinkingProperties;
+import org.remus.giteabot.config.OpenAiProperties;
 
 import java.time.Instant;
 import java.util.List;
@@ -53,7 +54,7 @@ class AiClientFactoryTest {
         // Create real provider registry with all providers
         AiProviderRegistry providerRegistry = new AiProviderRegistry(List.of(
                 new AnthropicProviderMetadata(TestRestClientBuilders.fresh(), new AnthropicExtendedThinkingProperties()),
-                new OpenAiProviderMetadata(TestRestClientBuilders.fresh(), new org.remus.giteabot.config.OpenAiProperties()),
+                new OpenAiProviderMetadata(TestRestClientBuilders.fresh(), new OpenAiProperties()),
                 new GoogleAiProviderMetadata(TestRestClientBuilders.fresh()),
                 new OllamaProviderMetadata(TestRestClientBuilders.fresh()),
                 new LlamaCppProviderMetadata(TestRestClientBuilders.fresh())

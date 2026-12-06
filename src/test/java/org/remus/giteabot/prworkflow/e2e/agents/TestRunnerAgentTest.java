@@ -4,6 +4,8 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
@@ -201,9 +203,9 @@ class TestRunnerAgentTest {
         // The second call carries an array of strings — assert it is passed
         // through as a real List (not as the JSON-encoded string literal
         // "[\"--grep\",\"dark-mode\"]").
-        org.mockito.ArgumentCaptor<Map<String, Object>> captor =
-                org.mockito.ArgumentCaptor.forClass(Map.class);
-        verify(toolExecutor, org.mockito.Mockito.times(2))
+        ArgumentCaptor<Map<String, Object>> captor =
+                ArgumentCaptor.forClass(Map.class);
+        verify(toolExecutor, Mockito.times(2))
                 .execute(eq("pr-test-run"), captor.capture(), any());
         Map<String, Object> withGrep = captor.getAllValues().stream()
                 .filter(m -> m.get("args") instanceof List<?> l && !l.isEmpty())

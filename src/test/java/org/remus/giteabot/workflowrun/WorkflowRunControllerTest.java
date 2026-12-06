@@ -1,11 +1,13 @@
 package org.remus.giteabot.workflowrun;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.admin.AdminUserRepository;
 import org.remus.giteabot.admin.SecurityConfig;
 import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.aiusage.AiUsageService;
+import org.remus.giteabot.aiusage.entity.AiToolCall;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.aiusage.model.InteractionRow;
 import org.remus.giteabot.aiusage.model.ToolTotals;
@@ -40,6 +42,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -156,7 +160,7 @@ class WorkflowRunControllerTest {
 
     @Test
     void failedInteractionShowsItsErrorAndNoTokenUsage() throws Exception {
-        org.remus.giteabot.aiusage.model.InteractionRow row = new org.remus.giteabot.aiusage.model.InteractionRow(102L, 42L, 2, 1,
+        InteractionRow row = new InteractionRow(102L, 42L, 2, 1,
                 "claude", RunStatus.ERROR, STARTED, 120_000L, null, 0, 0, 0, 0, "Timeout after 120 s");
         when(queryService.interactionDetails(102L)).thenReturn(Optional.of(
                 new InteractionDetails(row, "java.net.http.HttpTimeoutException", details().run(), 2, null, List.of())));
@@ -173,8 +177,8 @@ class WorkflowRunControllerTest {
     /** Still waiting for the provider: the time so far, no end time and no model/tools split. */
     @Test
     void runningInteractionShowsTheTimeSoFar() throws Exception {
-        java.time.Instant started = java.time.Instant.now().minusSeconds(90);
-        org.remus.giteabot.aiusage.model.InteractionRow row = new org.remus.giteabot.aiusage.model.InteractionRow(103L, 42L, 3, 1,
+        Instant started = Instant.now().minusSeconds(90);
+        InteractionRow row = new InteractionRow(103L, 42L, 3, 1,
                 "claude", RunStatus.RUNNING, started, null, null, 0, 0, 0, 0, null);
         when(queryService.interactionDetails(103L)).thenReturn(Optional.of(
                 new InteractionDetails(row, null, details().run(), 3, null, List.of())));
@@ -183,7 +187,7 @@ class WorkflowRunControllerTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        java.util.regex.Matcher duration = java.util.regex.Pattern.compile("data-duration-ms=\"(\\d+)\"").matcher(html);
+        Matcher duration = Pattern.compile("data-duration-ms=\"(\\d+)\"").matcher(html);
         assertThat(duration.find()).isTrue();
         assertThat(Long.parseLong(duration.group(1))).isBetween(90_000L, 120_000L);
         assertThat(html).contains("so far").doesNotContain("ended").doesNotContain("split-model");
@@ -252,13 +256,13 @@ class WorkflowRunControllerTest {
         run.setRepoName("repo");
         run.setTriggerKind(TriggerKind.PULL_REQUEST);
         run.setTriggerNumber(7L);
-        org.remus.giteabot.aiusage.entity.AiToolCall call = new org.remus.giteabot.aiusage.entity.AiToolCall();
+        AiToolCall call = new AiToolCall();
         call.setSequence(1);
         call.setSource("github");
         call.setToolName("get_file_contents");
         call.setDurationMs(300);
         call.setErrorMessage("<script>404</script>");
-        org.remus.giteabot.aiusage.model.InteractionRow row = new org.remus.giteabot.aiusage.model.InteractionRow(101L, 42L, 1, 2,
+        InteractionRow row = new InteractionRow(101L, 42L, 1, 2,
                 "claude", RunStatus.SUCCEEDED, STARTED, 2_000L, "TOOL_USE", 100, 10, 50, 0, null);
         return new InteractionDetails(row, null, run, 2, "https://git/owner/repo/pulls/7", List.of(call));
     }
@@ -272,7 +276,7 @@ class WorkflowRunControllerTest {
                 .andExpect(content().string(containsString("get_file_contents")))
                 .andExpect(content().string(containsString("https://git/owner/repo/pulls/7")))
                 .andExpect(content().string(containsString("&lt;script&gt;404&lt;/script&gt;")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("<script>404"))));
+                .andExpect(content().string(Matchers.not(containsString("<script>404"))));
     }
 
     @Test

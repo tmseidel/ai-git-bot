@@ -13,6 +13,7 @@ import org.remus.giteabot.config.ReviewCommentProperties;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
+import org.remus.giteabot.learning.feedback.FeedbackHint;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
@@ -171,7 +172,7 @@ public class AgentReviewService {
                                     || (result.guidance() != null
                                     && result.guidance().recheck().isPresent()),
                             learningSettings.feedbackEnabled()
-                                    ? org.remus.giteabot.learning.feedback.FeedbackHint.forReview(
+                                    ? FeedbackHint.forReview(
                                             mention(owner), result.reference())
                                     : null));
             return switch (publication.outcome()) {

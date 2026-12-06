@@ -24,7 +24,11 @@ import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -68,7 +72,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
     private final AgentToolRouter toolRouter;
     private final McpToolCatalog mcpToolCatalog;
     private final ToolCatalog catalog;
-    private final java.util.Set<String> allowedBuiltinTools;
+    private final Set<String> allowedBuiltinTools;
     private final int maxToolRounds;
 
     /**
@@ -159,7 +163,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
 
         // Map id -> result text, then iterate over the original calls to ensure
         // every tool_call gets a paired tool_result (Anthropic/OpenAI reject otherwise).
-        java.util.Map<String, String> byId = new java.util.HashMap<>();
+        Map<String, String> byId = new HashMap<>();
         for (int i = 0; i < remaining.size(); i++) {
             byId.put(remaining.get(i).getId(), rawResults.get(i).formatForAi());
         }
@@ -179,7 +183,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
      */
     private ImplementationPlan.ToolRequest toRequest(ToolCall call) {
         return ImplementationPlan.ToolRequest.builder()
-                .id(call.id() == null || call.id().isBlank() ? java.util.UUID.randomUUID().toString() : call.id())
+                .id(call.id() == null || call.id().isBlank() ? UUID.randomUUID().toString() : call.id())
                 .tool(call.name())
                 .args(ToolArguments.toPositional(call.name(), call.args(),
                         catalog.schemaOf(call.name()).orElse(null)))

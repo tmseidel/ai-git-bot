@@ -28,6 +28,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -352,12 +353,12 @@ class AgentLoopTest {
         // retried, matching the streaming clients' contract.
         assertThat(AgentLoop.isTransientNetworkFailure(
                 new ResourceAccessException("I/O error on POST request to \"/api/chat\": Read timed out",
-                        new java.net.SocketTimeoutException("Read timed out")))).isTrue();
+                        new SocketTimeoutException("Read timed out")))).isTrue();
         assertThat(AgentLoop.isTransientNetworkFailure(
                 new ResourceAccessException("Malformed Ollama stream line: Unexpected token"))).isTrue();
         assertThat(AgentLoop.isTransientNetworkFailure(
                 new ResourceAccessException("I/O error on POST request to \"/completion\": Connection reset",
-                        new java.net.SocketException("Connection reset")))).isTrue();
+                        new SocketException("Connection reset")))).isTrue();
     }
 
     // ------------------------------------------------------------------ pinned context

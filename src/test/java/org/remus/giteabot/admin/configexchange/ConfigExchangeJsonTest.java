@@ -14,6 +14,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -98,7 +99,7 @@ class ConfigExchangeJsonTest {
 
         WorkflowSelection selection = new WorkflowSelection();
         selection.setWorkflowKey("review");
-        selection.replaceParams(java.util.Map.of("maxDiffChunks", "4"));
+        selection.replaceParams(Map.of("maxDiffChunks", "4"));
 
         WorkflowConfiguration configuration = new WorkflowConfiguration();
         configuration.setId(3L);

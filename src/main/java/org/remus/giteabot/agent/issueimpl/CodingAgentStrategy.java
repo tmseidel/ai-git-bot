@@ -26,7 +26,11 @@ import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 /**
@@ -59,7 +63,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
     private final AgentConfigProperties agentConfig;
     private final McpOrchestrationService mcpOrchestrationService;
     private final McpToolCatalog mcpToolCatalog;
-    private final java.util.Set<String> allowedBuiltinTools;
+    private final Set<String> allowedBuiltinTools;
     private final ContextFetcher fetchContext;
 
     private final int maxToolRounds;
@@ -117,7 +121,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
                                AgentConfigProperties agentConfig,
                                McpOrchestrationService mcpOrchestrationService,
                                McpToolCatalog mcpToolCatalog,
-                               java.util.Set<String> allowedBuiltinTools,
+                               Set<String> allowedBuiltinTools,
                                ContextFetcher contextFetcher) {
         this.systemPrompt = systemPrompt;
         this.promptBuilder = promptBuilder;
@@ -387,7 +391,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
     private ImplementationPlan.ToolRequest toRequest(ToolCall call) {
         return ImplementationPlan.ToolRequest.builder()
                 .id(call.id() == null || call.id().isBlank()
-                        ? java.util.UUID.randomUUID().toString()
+                        ? UUID.randomUUID().toString()
                         : call.id())
                 .tool(call.name())
                 .args(ToolArguments.toPositional(call.name(), call.args(),
@@ -450,7 +454,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
         List<StepDecision.ToolCallResult> out = new ArrayList<>(rawResults.size());
         // Map request id -> result text, then iterate originalCalls so every call id
         // gets a tool-result message (some providers reject unmatched ids).
-        java.util.Map<String, String> byId = new java.util.HashMap<>();
+        Map<String, String> byId = new HashMap<>();
         for (int i = 0; i < requests.size(); i++) {
             byId.put(requests.get(i).getId(), rawResults.get(i).formatForAi());
         }

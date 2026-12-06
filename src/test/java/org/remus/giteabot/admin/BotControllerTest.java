@@ -1,11 +1,16 @@
 package org.remus.giteabot.admin;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.config.TestMessageSources;
+import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
 import org.remus.giteabot.systemsettings.BotToolConfigurationService;
 import org.remus.giteabot.systemsettings.BotToolSelectionService;
 import org.remus.giteabot.systemsettings.McpConfigurationService;
@@ -13,12 +18,17 @@ import org.remus.giteabot.systemsettings.McpToolSelectionService;
 import org.remus.giteabot.systemsettings.SystemPromptService;
 import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.remus.giteabot.systemsettings.model.BotToolSelectionRow;
 import org.remus.giteabot.systemsettings.model.McpToolSelectionRow;
 import org.springframework.http.ResponseEntity;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,7 +52,7 @@ class BotControllerTest {
                 botToolConfigurationService,
                 botToolSelectionService,
                 mock(WorkflowConfigurationService.class),
-                mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
+                mock(DeploymentTargetService.class),
                 mock(RepositoryPlatformFactory.class), TestMessageSources.messages());
     }
 
@@ -53,7 +63,7 @@ class BotControllerTest {
                 mock(BotToolSelectionService.class));
         // Unstubbed Mockito mocks return empty lists for findAll()
 
-        org.springframework.ui.Model model = new org.springframework.ui.ExtendedModelMap();
+        Model model = new ExtendedModelMap();
         String view = controller.newForm(model);
 
         assertEquals("bots/form", view);
@@ -70,7 +80,7 @@ class BotControllerTest {
         git.setId(3L);
         when(gitIntegrationService.findAll()).thenReturn(List.of(git));
         RepositoryPlatformFactory platformFactory = mock(RepositoryPlatformFactory.class);
-        when(platformFactory.findCachedUsernames(List.of(git))).thenReturn(java.util.Map.of(3L, "ai_bot"));
+        when(platformFactory.findCachedUsernames(List.of(git))).thenReturn(Map.of(3L, "ai_bot"));
         BotController controller = new BotController(
                 mock(BotService.class),
                 aiIntegrationService,
@@ -81,29 +91,29 @@ class BotControllerTest {
                 mock(BotToolConfigurationService.class),
                 mock(BotToolSelectionService.class),
                 mock(WorkflowConfigurationService.class),
-                mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
+                mock(DeploymentTargetService.class),
                 platformFactory, TestMessageSources.messages());
 
-        org.springframework.ui.Model model = new org.springframework.ui.ExtendedModelMap();
+        Model model = new ExtendedModelMap();
         String view = controller.newForm(model);
 
         assertEquals("bots/form", view);
         assertEquals(Boolean.FALSE, model.getAttribute("missingAiIntegration"));
         assertEquals(Boolean.FALSE, model.getAttribute("missingGitIntegration"));
         // The dropdown names each integration's account as far as it has been resolved.
-        assertEquals(java.util.Map.of(3L, "ai_bot"), model.getAttribute("gitUsernames"));
+        assertEquals(Map.of(3L, "ai_bot"), model.getAttribute("gitUsernames"));
     }
 
     @Test
     void newForm_exposesIssueWorkflowConfigurations() {
         WorkflowConfigurationService workflowConfigurationService =
                 mock(WorkflowConfigurationService.class);
-        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration issueDefault =
-                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
+        WorkflowConfiguration issueDefault =
+                new WorkflowConfiguration();
         issueDefault.setId(11L);
-        issueDefault.setKind(org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind.ISSUE);
+        issueDefault.setKind(WorkflowConfigurationKind.ISSUE);
         when(workflowConfigurationService.findDefault(
-                org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind.ISSUE))
+                WorkflowConfigurationKind.ISSUE))
                 .thenReturn(Optional.of(issueDefault));
         BotController controller = new BotController(
                 mock(BotService.class),
@@ -115,19 +125,19 @@ class BotControllerTest {
                 mock(BotToolConfigurationService.class),
                 mock(BotToolSelectionService.class),
                 workflowConfigurationService,
-                mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
+                mock(DeploymentTargetService.class),
                 mock(RepositoryPlatformFactory.class), TestMessageSources.messages());
 
-        org.springframework.ui.Model model = new org.springframework.ui.ExtendedModelMap();
+        Model model = new ExtendedModelMap();
         String view = controller.newForm(model);
 
         assertEquals("bots/form", view);
         // The issue-assigned workflow selector is fed (and pre-selected with
         // the ISSUE default).
-        org.junit.jupiter.api.Assertions.assertNotNull(
+        Assertions.assertNotNull(
                 model.getAttribute("issueWorkflowConfigurations"));
         Bot formBot = (Bot) model.getAttribute("bot");
-        org.junit.jupiter.api.Assertions.assertSame(issueDefault,
+        Assertions.assertSame(issueDefault,
                 formBot.getIssueWorkflowConfiguration());
     }
 
@@ -143,31 +153,31 @@ class BotControllerTest {
         when(aiIntegrationService.findById(1L)).thenReturn(Optional.of(new AiIntegration()));
         when(gitIntegrationService.findById(2L)).thenReturn(Optional.of(new GitIntegration()));
         when(systemPromptService.findById(3L))
-                .thenReturn(Optional.of(new org.remus.giteabot.systemsettings.entity.SystemPrompt()));
+                .thenReturn(Optional.of(new SystemPrompt()));
         when(botToolConfigurationService.findById(4L))
                 .thenReturn(Optional.of(new BotToolConfiguration()));
-        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration issueConfiguration =
-                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
+        WorkflowConfiguration issueConfiguration =
+                new WorkflowConfiguration();
         issueConfiguration.setId(9L);
-        issueConfiguration.setKind(org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind.ISSUE);
+        issueConfiguration.setKind(WorkflowConfigurationKind.ISSUE);
         when(workflowConfigurationService.findById(9L)).thenReturn(Optional.of(issueConfiguration));
         BotController controller = new BotController(
                 botService, aiIntegrationService, gitIntegrationService, systemPromptService,
                 mock(McpConfigurationService.class), mock(McpToolSelectionService.class),
                 botToolConfigurationService, mock(BotToolSelectionService.class),
                 workflowConfigurationService,
-                mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
+                mock(DeploymentTargetService.class),
                 mock(RepositoryPlatformFactory.class), TestMessageSources.messages());
 
         Bot bot = new Bot();
         String view = controller.save(bot, 1L, 2L, 3L, null, 4L, null, 9L, null, false,
-                new org.springframework.ui.ExtendedModelMap(),
-                new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap());
+                new ExtendedModelMap(),
+                new RedirectAttributesModelMap());
 
         assertEquals("redirect:/bots", view);
-        org.junit.jupiter.api.Assertions.assertSame(issueConfiguration,
+        Assertions.assertSame(issueConfiguration,
                 bot.getIssueWorkflowConfiguration());
-        org.mockito.Mockito.verify(botService).save(bot, false);
+        Mockito.verify(botService).save(bot, false);
     }
 
     @Test
@@ -180,7 +190,7 @@ class BotControllerTest {
                 mock(McpToolSelectionService.class), mock(BotToolConfigurationService.class),
                 mock(BotToolSelectionService.class));
 
-        org.springframework.ui.Model model = new org.springframework.ui.ExtendedModelMap();
+        Model model = new ExtendedModelMap();
         String view = controller.editForm(1L, model, mock(RedirectAttributes.class));
 
         assertEquals("bots/form", view);
@@ -196,7 +206,7 @@ class BotControllerTest {
                 mcpToolSelectionService, mock(BotToolConfigurationService.class), mock(BotToolSelectionService.class));
         when(mcpConfigurationService.findById(55L)).thenReturn(Optional.empty());
 
-        ResponseEntity<List<java.util.Map<String, String>>> response = controller.selectedMcpTools(55L);
+        ResponseEntity<List<Map<String, String>>> response = controller.selectedMcpTools(55L);
 
         assertEquals(404, response.getStatusCode().value());
     }
@@ -214,7 +224,7 @@ class BotControllerTest {
                 new McpToolSelectionRow("mcp:github:get_file", "github", "get_file", "Get file", "Read file", true)
         ));
 
-        ResponseEntity<List<java.util.Map<String, String>>> response = controller.selectedMcpTools(7L);
+        ResponseEntity<List<Map<String, String>>> response = controller.selectedMcpTools(7L);
 
         assertEquals(200, response.getStatusCode().value());
         assertEquals(1, response.getBody().size());
@@ -229,7 +239,7 @@ class BotControllerTest {
                 mock(McpToolSelectionService.class), toolConfigurationService, toolSelectionService);
         when(toolConfigurationService.findById(99L)).thenReturn(Optional.empty());
 
-        ResponseEntity<List<java.util.Map<String, String>>> response = controller.selectedBuiltinTools(99L);
+        ResponseEntity<List<Map<String, String>>> response = controller.selectedBuiltinTools(99L);
 
         assertEquals(404, response.getStatusCode().value());
     }
@@ -247,7 +257,7 @@ class BotControllerTest {
                 new BotToolSelectionRow("mvn", "VALIDATION", "Run Maven", true)
         ));
 
-        ResponseEntity<List<java.util.Map<String, String>>> response = controller.selectedBuiltinTools(8L);
+        ResponseEntity<List<Map<String, String>>> response = controller.selectedBuiltinTools(8L);
 
         assertEquals(200, response.getStatusCode().value());
         assertEquals(1, response.getBody().size());

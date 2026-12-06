@@ -14,10 +14,12 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.gitea.model.GiteaReview;
 import org.remus.giteabot.repository.gitea.model.GiteaReviewComment;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.session.SessionService;
 import org.remus.giteabot.session.entity.ReviewSession;
 
 import java.util.List;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,8 +57,8 @@ class CodeReviewServiceTest {
     private static final String SESSION_PROMPT_KEY = "system-prompt:1";
 
     /** The account the bot's integration authenticates as, whatever the owner. */
-    private static final java.util.function.Function<String, org.remus.giteabot.repository.model.RepositoryUser> BOT_ACCOUNT =
-            owner -> new org.remus.giteabot.repository.model.RepositoryUser("1", "ai_bot", null, null);
+    private static final Function<String, RepositoryUser> BOT_ACCOUNT =
+            owner -> new RepositoryUser("1", "ai_bot", null, null);
 
     private CodeReviewService codeReviewService;
 

@@ -38,6 +38,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 
 @Slf4j
@@ -67,7 +68,7 @@ public class WriterAgentService {
     private final BranchSwitcher branchSwitcher;
     private final AgentToolRouter toolRouter;
     private final ToolCatalog toolCatalog;
-    private final java.util.Set<String> allowedBuiltinTools;
+    private final Set<String> allowedBuiltinTools;
     private final WriterPromptBuilder promptBuilder = new WriterPromptBuilder();
     private final WriterResponseParser responseParser = new WriterResponseParser();
     private final SystemPromptAssembler systemPromptAssembler = new SystemPromptAssembler();
@@ -91,7 +92,7 @@ public class WriterAgentService {
                               McpOrchestrationService mcpOrchestrationService,
                               McpConfiguration mcpConfiguration,
                               McpToolCatalog mcpToolCatalog,
-                              java.util.Set<String> allowedBuiltinTools,
+                              Set<String> allowedBuiltinTools,
                               int contextWindowTokens,
                               PythonExecutionService pythonExecution,
                               Predicate<String> commenterAllowed) {
@@ -508,7 +509,7 @@ public class WriterAgentService {
                 ? ToolingMode.NATIVE : ToolingMode.LEGACY;
         return systemPromptAssembler.assemble(basePrompt, toolCatalog, allowedBuiltinTools,
                 mcpToolCatalog, mode,
-                org.remus.giteabot.agent.shared.SystemPromptAssembler.PromptKind.WRITER_AGENT);
+                SystemPromptAssembler.PromptKind.WRITER_AGENT);
     }
 
     private String outputContract() {

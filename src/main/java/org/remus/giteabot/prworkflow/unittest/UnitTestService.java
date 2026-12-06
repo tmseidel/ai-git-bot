@@ -8,6 +8,7 @@ import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
+import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.WorkflowToolSurfaceFactory;
 import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
@@ -28,6 +29,7 @@ import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -145,7 +147,7 @@ public class UnitTestService {
             try (Workspace workspace = ws.workspace()) {
                 return generateInWorkspace(workspace, request, owner, repo, prNumber, headBranch, diff);
             }
-        } catch (org.remus.giteabot.prworkflow.WorkflowCancelledException e) {
+        } catch (WorkflowCancelledException e) {
             throw e;
         } catch (RuntimeException e) {
             log.warn("Unit-test workflow failed for PR #{} in {}/{}: {}",
@@ -226,7 +228,7 @@ public class UnitTestService {
                 // framework. If anything outside a test location was touched we
                 // must not push it — the workflow's "production code is never
                 // touched" guarantee takes precedence over committing the tests.
-                java.util.List<String> offending = workspace.listChangedFiles().stream()
+                List<String> offending = workspace.listChangedFiles().stream()
                         .filter(p -> !UnitTestPathGuard.isAllowedTestPath(framework, p))
                         .toList();
                 if (!offending.isEmpty()) {
