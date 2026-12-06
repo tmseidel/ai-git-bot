@@ -608,6 +608,16 @@ scrape_configs:
     scrape_interval: 30s
 ```
 
+## Software Bill of Materials (SBOM)
+
+Each published image carries signed SBOM attestations (CycloneDX and SPDX) covering the
+OS/toolchain packages and the application's Java dependencies. The application SBOM is also
+available inside the image at `/app/sbom.cdx.json` and, optionally, via `/actuator/sbom`
+(enable with `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info,prometheus,sbom`).
+
+See **[SBOM](SBOM.md)** for how to retrieve the SBOM and the security implications
+of enabling the endpoint.
+
 ## Stopping
 
 ```bash

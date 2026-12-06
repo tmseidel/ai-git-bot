@@ -39,6 +39,10 @@ jobs:
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     needs: prepare
+    permissions:
+      contents: read
+      # Keyless cosign signing of the SBOM attestations (GitHub OIDC -> Fulcio).
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -82,6 +86,32 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+
+      # --- Image SBOM: signed CycloneDX + SPDX attestations (see .github/scripts/image-sbom.sh) ---
+      - name: Export application SBOM
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          target: app-sbom
+          provenance: false
+          outputs: type=local,dest=${{ runner.temp }}/app-sbom
+
+      - uses: anchore/sbom-action/download-syft@v0.24.4
+        with:
+          syft-version: v1.57.2
+
+      - uses: sigstore/cosign-installer@v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Generate and attest image SBOM
+        env:
+          IMAGE_REF: ${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker buildx prune --all --force  # free disk: syft pulls the image again
+          .github/scripts/image-sbom.sh "$IMAGE_REF" "$ARCH" "$RUNNER_TEMP/app-sbom/application.cdx.json"
 
       - name: Export digest
         env:
