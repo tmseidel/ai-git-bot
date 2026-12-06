@@ -42,6 +42,7 @@ import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Core issue-implementation (agent) business logic.  Not a Spring-managed
@@ -72,7 +73,7 @@ public class IssueImplementationService {
     private final McpConfiguration mcpConfiguration;
     private final McpToolCatalog mcpToolCatalog;
     private final SystemPromptAssembler systemPromptAssembler;
-    private final java.util.Set<String> allowedBuiltinTools;
+    private final Set<String> allowedBuiltinTools;
 
     // Extracted helpers
     private final AiResponseParser responseParser;
@@ -612,7 +613,7 @@ public class IssueImplementationService {
         }
         return systemPromptAssembler.assemble(basePrompt, toolCatalog, allowedBuiltinTools,
                 mcpToolCatalog, mode,
-                org.remus.giteabot.agent.shared.SystemPromptAssembler.PromptKind.ISSUE_AGENT);
+                SystemPromptAssembler.PromptKind.ISSUE_AGENT);
     }
 
     /**

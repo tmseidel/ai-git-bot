@@ -3,7 +3,9 @@ package org.remus.giteabot.prworkflow.e2e.tools;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -58,13 +60,13 @@ class WorkspaceProcessRunnerTest {
         WorkspaceProcessRunner.ProcessResult result = runner.run(workspace,
                 javaCommand(VerboseProcess.class.getName()), 10_000, 64);
 
-        assertThat(result.combinedOutput().getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
+        assertThat(result.combinedOutput().getBytes(StandardCharsets.UTF_8).length)
                 .isLessThanOrEqualTo(64);
     }
 
     private static List<String> javaCommand(String className, String... args) {
         String executable = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
-        java.util.List<String> command = new java.util.ArrayList<>(List.of(
+        List<String> command = new ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", executable).toString(),
                 "-cp", System.getProperty("java.class.path"), className));
         command.addAll(List.of(args));

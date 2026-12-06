@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.deployment.mcp;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,7 +73,7 @@ public final class McpDeploymentTemplating {
                 return out;
             }
             case List<?> list -> {
-                List<Object> out = new java.util.ArrayList<>(list.size());
+                List<Object> out = new ArrayList<>(list.size());
                 for (Object element : list) {
                     out.add(substituteDeep(element, values));
                 }

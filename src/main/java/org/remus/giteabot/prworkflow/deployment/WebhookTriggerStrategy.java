@@ -11,6 +11,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.io.IOException;
+import java.security.InvalidKeyException;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
@@ -146,7 +148,7 @@ public class WebhookTriggerStrategy implements DeploymentStrategy {
                         + ": " + TextSupport.abbreviate(TextSupport.nullToEmpty(response.body()), 256),
                                 buildHandleJson(webhookUrl));
             }
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return DeploymentResult.failed("Webhook POST failed: " + e.getMessage(), buildHandleJson(webhookUrl));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -174,7 +176,7 @@ public class WebhookTriggerStrategy implements DeploymentStrategy {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             return HexFormat.of().formatHex(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.InvalidKeyException e) {
+        } catch (InvalidKeyException e) {
             throw new IllegalStateException("Invalid HMAC key", e);
         }
     }

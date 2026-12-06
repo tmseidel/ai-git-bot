@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -88,7 +89,7 @@ public class ReviewCommentRenderer {
 
     private static String count(String severity, int value) {
         return severityIcon(ReviewSeverity.valueOf(severity)) + " **" + value + "** "
-                + severity.toLowerCase(java.util.Locale.ROOT);
+                + severity.toLowerCase(Locale.ROOT);
     }
 
     private static void appendFindings(StringBuilder out, FinalizedReview review,

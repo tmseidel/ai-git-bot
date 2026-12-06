@@ -1,4 +1,5 @@
 package org.remus.giteabot.agent.validation;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -14,8 +15,13 @@ import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.PullRequestHead;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -383,9 +389,9 @@ class WorkspaceServiceTest {
 
     @Test
     void prepareWorkspace_sendsBasicHeaderWhenProviderOptsIn() throws IOException {
-        java.util.List<String> authorizationHeaders = new java.util.concurrent.CopyOnWriteArrayList<>();
-        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
-                new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+        List<String> authorizationHeaders = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(
+                new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             authorizationHeaders.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
             exchange.sendResponseHeaders(404, -1);
@@ -403,7 +409,7 @@ class WorkspaceServiceTest {
 
             assertThat(result.success()).isFalse();
             assertThat(authorizationHeaders).isNotEmpty().allMatch(header -> header.equals(
-                    "Basic " + java.util.Base64.getEncoder().encodeToString(":pat".getBytes())));
+                    "Basic " + Base64.getEncoder().encodeToString(":pat".getBytes())));
         } finally {
             server.stop(0);
         }

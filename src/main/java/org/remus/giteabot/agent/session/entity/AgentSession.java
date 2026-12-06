@@ -175,7 +175,7 @@ public class AgentSession {
      * rather than relying on the {@code @PrePersist} default, which would stamp
      * every row at flush time in hash-iteration order.
      */
-    public void addMessage(String role, String content, java.time.Instant createdAt) {
+    public void addMessage(String role, String content, Instant createdAt) {
         ConversationMessage message = new ConversationMessage(role, content);
         message.setCreatedAt(createdAt);
         messages.add(message);
@@ -187,7 +187,7 @@ public class AgentSession {
      * answers it. Required for replay, because a provider rejects a tool message
      * whose call id the preceding assistant turn did not announce.
      */
-    public void addMessage(String role, String content, java.time.Instant createdAt,
+    public void addMessage(String role, String content, Instant createdAt,
                            String toolCalls, String toolCallId) {
         ConversationMessage message = new ConversationMessage(role, content);
         message.setCreatedAt(createdAt);

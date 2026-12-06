@@ -10,6 +10,7 @@ import org.remus.giteabot.util.MutableClock;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -109,14 +110,14 @@ class CachedRepositoryUserTest {
 
     @Test
     void peek_returnsTheCachedUserWithoutAskingEvenAfterItExpired() {
-        assertEquals(java.util.Optional.empty(), user.peek());
+        assertEquals(Optional.empty(), user.peek());
         verifyNoInteractions(client);
 
         when(client.getAuthenticatedUser("owner")).thenReturn(BOT);
         user.get("owner");
         clock.advance(Duration.ofHours(1));
 
-        assertEquals(java.util.Optional.of(BOT), user.peek());
+        assertEquals(Optional.of(BOT), user.peek());
         verify(client, times(1)).getAuthenticatedUser("owner");
     }
 

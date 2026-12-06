@@ -2,6 +2,7 @@ package org.remus.giteabot.prworkflow.agentreview.model;
 
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettingsValidator;
 
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.TreeSet;
@@ -36,7 +37,7 @@ public record AgentReviewLearningSettings(boolean feedbackEnabled,
                 }
             }
         }
-        learningMaintainers = java.util.Collections.unmodifiableSet(normalized);
+        learningMaintainers = Collections.unmodifiableSet(normalized);
     }
 
     /** Collection preference only: learning off, no maintainers. */

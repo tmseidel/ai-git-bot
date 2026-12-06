@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -198,7 +200,7 @@ class ReadmeSyncWritebackTest {
     }
 
     private String preview() {
-        var comments = org.mockito.ArgumentCaptor.forClass(String.class);
+        var comments = ArgumentCaptor.forClass(String.class);
         verify(client, atLeastOnce()).postPullRequestComment(eq("acme"), eq("repo"), eq(42L), comments.capture());
         return comments.getAllValues().stream().filter(c -> c.contains("```diff")).findFirst().orElseThrow();
     }
@@ -226,7 +228,7 @@ class ReadmeSyncWritebackTest {
     }
 
     private String git(Path directory, String... args) throws Exception {
-        var command = new java.util.ArrayList<>(List.of("git", "-c", "commit.gpgsign=false"));
+        var command = new ArrayList<>(List.of("git", "-c", "commit.gpgsign=false"));
         command.addAll(List.of(args));
         Path output = Files.createTempFile(root, "git-", ".log");
         ProcessBuilder builder = new ProcessBuilder(command).directory(directory.toFile())

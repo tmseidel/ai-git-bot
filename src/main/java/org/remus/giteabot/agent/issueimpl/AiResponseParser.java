@@ -345,14 +345,14 @@ public class AiResponseParser {
         // Match either a valid \\ (double backslash, keep as-is) or a single \ followed by
         // an invalid JSON escape character (replace with \\).
         // This prevents re-processing the second \ of an already-valid \\ sequence.
-        java.util.regex.Matcher m = PATTERN.matcher(json);
+        Matcher m = PATTERN.matcher(json);
         return m.replaceAll(mr -> {
             if (mr.group(1) != null) {
                 // Valid \\ sequence – keep unchanged
-                return java.util.regex.Matcher.quoteReplacement("\\\\");
+                return Matcher.quoteReplacement("\\\\");
             } else {
                 // Invalid \x – escape to \\x
-                return java.util.regex.Matcher.quoteReplacement("\\\\" + mr.group(2));
+                return Matcher.quoteReplacement("\\\\" + mr.group(2));
             }
         });
     }

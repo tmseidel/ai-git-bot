@@ -4,7 +4,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
@@ -18,6 +20,7 @@ import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
 import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettingsResolver;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
@@ -27,10 +30,17 @@ import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.remus.giteabot.repository.model.RepositoryUser;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 
+import java.net.SocketTimeoutException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -183,7 +193,7 @@ class FeedbackCommandHandlerTest {
 
         verifyNoInteractions(feedbackService);
         verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L),
-                org.mockito.ArgumentMatchers.contains("is not a verdict"));
+                ArgumentMatchers.contains("is not a verdict"));
     }
 
     @Test
@@ -196,7 +206,7 @@ class FeedbackCommandHandlerTest {
                 PullRequestCommentKind.PR_COMMENT, null);
 
         verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L),
-                org.mockito.ArgumentMatchers.contains("No review O9999 is available here."));
+                ArgumentMatchers.contains("No review O9999 is available here."));
     }
 
     @Test
@@ -216,7 +226,7 @@ class FeedbackCommandHandlerTest {
 
     @Test
     void aRepeatedRetractionDoesNotConfirmTwice() {
-        when(feedbackService.retract(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+        when(feedbackService.retract(any(), any(), any(), ArgumentMatchers.anyBoolean()))
                 .thenReturn(new FeedbackService.Recorded("FB7", "O1234", FeedbackTargetType.OUTPUT,
                         FeedbackVerdict.USEFUL, "alice", true));
 
@@ -313,7 +323,7 @@ class FeedbackCommandHandlerTest {
 
         verify(feedbackService, never()).submit(any(), any(), any(), any(), any(), any());
         ArgumentCaptor<String> replies = ArgumentCaptor.forClass(String.class);
-        verify(repositoryClient, org.mockito.Mockito.times(2))
+        verify(repositoryClient, Mockito.times(2))
                 .postPullRequestComment(eq("acme"), eq("web"), eq(9L), replies.capture());
         assertThat(replies.getAllValues().get(0))
                 .contains("Feedback for **review-bot** on this pull request: none yet.");
@@ -339,8 +349,8 @@ class FeedbackCommandHandlerTest {
     void aRetractionCarriesTheActorsCurrentMaintainerStanding() {
         when(learningSettingsResolver.resolve(any(Bot.class))).thenReturn(
                 new AgentReviewLearningSettings(true,
-                        org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode.CURATED,
-                        java.util.Set.of("alice")));
+                        AgentReviewLearningMode.CURATED,
+                        Set.of("alice")));
         when(feedbackService.retract(any(), eq("FB7"), eq("alice"), eq(true)))
                 .thenReturn(new FeedbackService.Recorded("FB7", "O1234", FeedbackTargetType.OUTPUT,
                         FeedbackVerdict.USEFUL, "bob", false));
@@ -408,11 +418,11 @@ class FeedbackCommandHandlerTest {
         when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
                 .thenReturn(new FeedbackService.Recorded("FB7", "O1234", FeedbackTargetType.OUTPUT,
                         FeedbackVerdict.USEFUL, "alice", false, 50L, FeedbackAcknowledgement.PENDING));
-        doThrow(new org.springframework.web.client.ResourceAccessException("Read timed out",
-                new java.net.SocketTimeoutException()))
-                .doThrow(org.springframework.web.client.HttpClientErrorException.create(
-                        org.springframework.http.HttpStatus.FORBIDDEN, "Forbidden",
-                        org.springframework.http.HttpHeaders.EMPTY, new byte[0], null))
+        doThrow(new ResourceAccessException("Read timed out",
+                new SocketTimeoutException()))
+                .doThrow(HttpClientErrorException.create(
+                        HttpStatus.FORBIDDEN, "Forbidden",
+                        HttpHeaders.EMPTY, new byte[0], null))
                 .when(repositoryClient)
                 .postPullRequestComment(anyString(), anyString(), anyLong(), anyString());
 
@@ -437,8 +447,8 @@ class FeedbackCommandHandlerTest {
         handler.tryHandle(bot, payload("@ai_bot feedback O1234 useful"),
                 PullRequestCommentKind.PR_COMMENT, null);
 
-        verify(repositoryClient, org.mockito.Mockito.times(1)).postPullRequestComment(eq("acme"),
-                eq("web"), eq(9L), org.mockito.ArgumentMatchers.contains("Recorded **FB7**"));
+        verify(repositoryClient, Mockito.times(1)).postPullRequestComment(eq("acme"),
+                eq("web"), eq(9L), ArgumentMatchers.contains("Recorded **FB7**"));
         verify(feedbackService).markAcknowledgement(50L, FeedbackAcknowledgement.POSTED);
     }
 
@@ -485,7 +495,7 @@ class FeedbackCommandHandlerTest {
         return new FeedbackService.Summary(1L, reference, "O1234", "O1234-F2",
                 FeedbackTargetType.FINDING, FeedbackVerdict.INCORRECT, FeedbackState.EFFECTIVE,
                 "alice", "because", prNumber, "acme", "web", null,
-                java.time.Instant.parse("2026-11-14T10:00:00Z"), "PR_COMMENT", "777");
+                Instant.parse("2026-11-14T10:00:00Z"), "PR_COMMENT", "777");
     }
 
     private static WebhookPayload payload(String body) {

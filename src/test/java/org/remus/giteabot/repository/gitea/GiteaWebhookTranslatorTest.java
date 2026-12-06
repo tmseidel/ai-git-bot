@@ -447,7 +447,7 @@ class GiteaWebhookTranslatorTest {
         m.put("merged", false);
         m.put("diff_url", "http://localhost:3000/Test/my-repo/pulls/" + number + ".diff");
         m.put("user", ownerMap("tom"));
-        m.put("requested_reviewers", java.util.List.of(ownerMap(BOT_USERNAME)));
+        m.put("requested_reviewers", List.of(ownerMap(BOT_USERNAME)));
         Map<String, Object> head = new HashMap<>();
         head.put("ref", "feature/branch");
         head.put("sha", "abc123");
@@ -483,7 +483,7 @@ class GiteaWebhookTranslatorTest {
     private Map<String, Object> pullRequestMapWithAssignee(long number, String assigneeLogin) {
         Map<String, Object> m = pullRequestMap(number);
         m.put("assignee", ownerMap(assigneeLogin));
-        m.put("assignees", java.util.List.of(ownerMap(assigneeLogin)));
+        m.put("assignees", List.of(ownerMap(assigneeLogin)));
         return m;
     }
 

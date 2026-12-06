@@ -12,6 +12,7 @@ import org.remus.giteabot.util.WorkspacePaths;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -592,7 +593,7 @@ public class Workspace implements AutoCloseable {
         List<Path> paths;
         try (var stream = Files.walk(dir)) {
             paths = stream.sorted(Comparator.reverseOrder()).toList();
-        } catch (java.io.UncheckedIOException e) {
+        } catch (UncheckedIOException e) {
             throw e.getCause();
         }
         IOException failure = null;

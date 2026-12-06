@@ -1,5 +1,6 @@
 package org.remus.giteabot.admin;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,7 +30,7 @@ class GitIntegrationServiceTest {
     @Mock
     private BotRepository botRepository;
 
-    @Mock private jakarta.persistence.EntityManager entityManager;
+    @Mock private EntityManager entityManager;
 
     @InjectMocks
     private GitIntegrationService gitIntegrationService;

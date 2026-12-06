@@ -11,6 +11,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -54,8 +57,8 @@ class AzureDevopsProviderMetadataTest {
     @Test
     void buildAuthorizationHeader_usesBasicWithEmptyUsername() {
         // Azure DevOps PATs authenticate as Basic with an empty username.
-        assertEquals("Basic " + java.util.Base64.getEncoder()
-                        .encodeToString(":ado_pat".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+        assertEquals("Basic " + Base64.getEncoder()
+                        .encodeToString(":ado_pat".getBytes(StandardCharsets.UTF_8)),
                 metadata.buildAuthorizationHeader("ado_pat"));
     }
 

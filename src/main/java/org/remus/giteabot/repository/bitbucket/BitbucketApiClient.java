@@ -31,7 +31,10 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -332,7 +335,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
 
     private static String urlEncodePath(String s) {
         // Encode but keep typical safe punctuation in download filenames.
-        return java.net.URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
+        return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     @Override
@@ -519,7 +522,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
         log.info("Triggering Bitbucket Pipelines custom pipeline '{}' on branch {} for {}/{}",
                 request.workflowRef(), request.gitRef(), request.owner(), request.repo());
 
-        java.util.LinkedHashMap<String, Object> body = new java.util.LinkedHashMap<>();
+        LinkedHashMap<String, Object> body = new LinkedHashMap<>();
         body.put("target", Map.of(
                 "type", "pipeline_ref_target",
                 "ref_type", "branch",
@@ -527,7 +530,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
                 "selector", Map.of("type", "custom", "pattern", request.workflowRef())
         ));
         if (!request.inputs().isEmpty()) {
-            List<Map<String, Object>> variables = new java.util.ArrayList<>();
+            List<Map<String, Object>> variables = new ArrayList<>();
             request.inputs().forEach((k, v) -> variables.add(Map.of(
                     "key", k, "value", v, "secured", false
             )));
@@ -570,7 +573,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
                 }
             }
             return mapBitbucketStatus(name, resultName);
-        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+        } catch (HttpClientErrorException.NotFound e) {
             return WorkflowRunStatus.NOT_FOUND;
         }
     }

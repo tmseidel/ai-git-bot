@@ -2,6 +2,7 @@ package org.remus.giteabot.prworkflow.e2e.agents;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -92,7 +93,7 @@ class TestPlanParserTest {
     @Test
     void capJourneysTruncates() {
         TestPlan plan = new TestPlan("playwright",
-                java.util.List.of(
+                List.of(
                         new TestPlan.Journey("a", "A", null, null, null),
                         new TestPlan.Journey("b", "B", null, null, null),
                         new TestPlan.Journey("c", "C", null, null, null)),
@@ -107,7 +108,7 @@ class TestPlanParserTest {
     @Test
     void capJourneysIsNoOpWhenWithinLimit() {
         TestPlan plan = new TestPlan("playwright",
-                java.util.List.of(new TestPlan.Journey("only", "Only", null, null, null)),
+                List.of(new TestPlan.Journey("only", "Only", null, null, null)),
                 1);
 
         TestPlan capped = TestPlanParser.capJourneys(plan, 5);

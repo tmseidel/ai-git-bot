@@ -240,7 +240,7 @@ class WorkflowRunQueryServiceTest {
         assertThat(details.run().getId()).isEqualTo(review.getId());
         assertThat(details.toolTimeMs()).isEqualTo(400);
         assertThat(details.failedToolCalls()).isEqualTo(1);
-        assertThat(details.toolCalls()).extracting(org.remus.giteabot.aiusage.entity.AiToolCall::getToolName)
+        assertThat(details.toolCalls()).extracting(AiToolCall::getToolName)
                 .containsExactly("tool-1", "tool-2");
 
         Long failedId = interactionRepository.findAll().stream()

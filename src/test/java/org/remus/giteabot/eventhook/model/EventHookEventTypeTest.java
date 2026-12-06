@@ -2,6 +2,8 @@ package org.remus.giteabot.eventhook.model;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class EventHookEventTypeTest {
@@ -15,7 +17,7 @@ class EventHookEventTypeTest {
 
     @Test
     void wireValues_areDistinct() {
-        long distinct = java.util.Arrays.stream(EventHookEventType.values())
+        long distinct = Arrays.stream(EventHookEventType.values())
                 .map(EventHookEventType::wireValue)
                 .distinct()
                 .count();

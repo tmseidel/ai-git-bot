@@ -13,6 +13,8 @@ import org.remus.giteabot.repository.gitea.GiteaApiClient;
 import org.remus.giteabot.repository.model.GitTransport;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.repository.model.SshEndpoint;
+import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
+import org.remus.giteabot.systemsettings.SystemPromptRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -20,8 +22,11 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
@@ -30,6 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -44,7 +50,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(OutputCaptureExtension.class)
 class ManagedSshPersistenceTest {
     private static final String SENTINEL = "test-only-upstream-secret-sentinel";
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    @MockitoSpyBean
     private GitIntegrationService service;
     @Autowired private GitIntegrationController controller;
     @Autowired private GitIntegrationRepository repository;
@@ -53,11 +59,11 @@ class ManagedSshPersistenceTest {
     @Autowired private BotService botService;
     @Autowired private BotRepository botRepository;
     @Autowired private AiIntegrationRepository aiRepository;
-    @Autowired private org.remus.giteabot.systemsettings.SystemPromptRepository promptRepository;
-    @Autowired private org.remus.giteabot.systemsettings.BotToolConfigurationRepository toolsRepository;
+    @Autowired private SystemPromptRepository promptRepository;
+    @Autowired private BotToolConfigurationRepository toolsRepository;
     @MockitoBean private RepositoryPlatformFactory factory;
     @MockitoBean private SshCommandService commands;
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    @MockitoSpyBean
     private EncryptionService encryption;
     private GiteaApiClient client;
     private GitIntegration saved;
@@ -328,8 +334,8 @@ class ManagedSshPersistenceTest {
         CountDownLatch deletionCommitted = new CountDownLatch(1);
         doAnswer(call -> {
             Object marker = call.callRealMethod();
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                    new org.springframework.transaction.support.TransactionSynchronization() {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
                         @Override public void afterCommit() {
                             markerCommitted.countDown();
                             await(deletionCommitted);
@@ -372,13 +378,13 @@ class ManagedSshPersistenceTest {
         service.prepareManagedSshKeyCreation(saved.getId(), saved.getLockVersion(), 17L, "discovered");
         when(factory.getApiClient(any())).thenReturn(client);
         when(client.getCurrentUserId()).thenReturn(17L);
-        var visible = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var visible = new AtomicBoolean(true);
         when(client.getSshKeyIdsByTitle("discovered")).thenAnswer(call -> visible.get() ? List.of(42L) : List.of());
         doAnswer(call -> {
             assertTrue(readCommitted().isSshCleanupVerified());
             visible.set(false);
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                    new org.springframework.transaction.support.TransactionSynchronization() {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
                         @Override public void beforeCommit(boolean readOnly) {
                             throw new IllegalStateException("simulated local commit failure");
                         }

@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.cveimpact;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.agent.validation.WorkspaceService;
@@ -385,7 +386,7 @@ class CveImpactServiceTest {
     void aRefusedReviewFallsBackToACommentAndRecordsNoDecision() {
         when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
         storeOutput(1L, List.of(affectedRow()));
-        org.mockito.Mockito.doThrow(new IllegalStateException("403 reviews disabled")).when(client)
+        Mockito.doThrow(new IllegalStateException("403 reviews disabled")).when(client)
                 .postReview(anyString(), anyString(), anyLong(), anyString(), any());
 
         CveImpactService.Result result = service.run(request(false, FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED));

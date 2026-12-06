@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
@@ -28,6 +29,8 @@ import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.remus.giteabot.repository.model.RepositoryUser;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.time.Instant;
 import java.util.List;
@@ -250,8 +253,8 @@ class LearningCommandHandlerTest {
         when(lessonService.disable(any(), any(), any(), any(), any()))
                 .thenReturn(recorded(LessonEventType.DISABLED, 1, false));
         when(lessonService.show(any(), eq("L17"))).thenReturn(Optional.of(detail(LessonState.DISABLED, 1)));
-        doThrow(new org.springframework.web.client.HttpClientErrorException(
-                org.springframework.http.HttpStatus.FORBIDDEN))
+        doThrow(new HttpClientErrorException(
+                HttpStatus.FORBIDDEN))
                 .when(repositoryClient).postPullRequestComment(anyString(), anyString(), anyLong(),
                         anyString());
 
@@ -291,7 +294,7 @@ class LearningCommandHandlerTest {
 
     private String reply() {
         ArgumentCaptor<String> reply = ArgumentCaptor.forClass(String.class);
-        verify(repositoryClient, org.mockito.Mockito.atLeastOnce())
+        verify(repositoryClient, Mockito.atLeastOnce())
                 .postPullRequestComment(eq("acme"), eq("web"), eq(9L), reply.capture());
         return reply.getValue();
     }

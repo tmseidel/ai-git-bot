@@ -1,5 +1,8 @@
 package org.remus.giteabot.prworkflow.i18n;
 
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,7 +49,7 @@ class I18nCoverageServiceTest {
     private RepositoryApiClient repoClient;
     private RepositoryPlatform platform;
     private WorkspaceService workspaceService;
-    private final Workspace managedWorkspace = org.mockito.Mockito.mock(Workspace.class);
+    private final Workspace managedWorkspace = Mockito.mock(Workspace.class);
     private I18nCoverageAgent agent;
     private I18nCoverageService service;
 
@@ -63,7 +66,7 @@ class I18nCoverageServiceTest {
     }
 
     private I18nCoverageService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
         return new I18nCoverageService.Request(ctx, GlobSet.of(List.of("i18n/*.properties", "i18n/*.json")),
                 "en", 12, mode, null);
@@ -136,14 +139,14 @@ class I18nCoverageServiceTest {
 
         assertThat(result.status()).isEqualTo(I18nCoverageService.Result.Status.SUCCESS);
         verify(agent, never()).generate(any(), any(), any(), anyString(), any(), any(), anyString(),
-                org.mockito.ArgumentMatchers.anyInt());
+                ArgumentMatchers.anyInt());
         verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
         verify(managedWorkspace).close();
     }
 
     @Test
     void emptyIncludePatterns_skips() {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new Bot(),
                 payloadWithHead("feature/x"), 1L, (n, l) -> { }, () -> false);
         I18nCoverageService.Request req = new I18nCoverageService.Request(
                 ctx, GlobSet.of(List.of()), "en", 12, SuiteLifecycleMode.COMMIT_TO_PR, null);
@@ -179,7 +182,7 @@ class I18nCoverageServiceTest {
         when(managedWorkspace.path()).thenReturn(workspace);
         when(repoClient.getPullRequestDiff("acme", "my-repo", 42L)).thenReturn("diff");
         when(agent.generate(any(), any(), any(), anyString(), any(), any(), anyString(),
-                org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+                ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
                     I18nCoverageToolContext toolContext = invocation.getArgument(2);
                     Files.writeString(workspace.resolve("i18n/messages_de.properties"), "a=1\nb=2");
                     toolContext.recordUpdated("i18n/messages_de.properties");
@@ -249,7 +252,7 @@ class I18nCoverageServiceTest {
                 .thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(ws);
         AiClient failingAi = mock(AiClient.class);
-        when(failingAi.chat(anyList(), anyString(), anyString(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(failingAi.chat(anyList(), anyString(), anyString(), any(), ArgumentMatchers.anyInt()))
                 .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
         I18nCoverageService realAgentService = new I18nCoverageService(platform, failingAi, new SystemPrompt(),
                 workspaceService, new I18nCoverageAgent(new ToolCatalog(new AgentConfigProperties()),

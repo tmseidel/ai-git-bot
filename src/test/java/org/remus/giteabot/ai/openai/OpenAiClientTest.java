@@ -5,18 +5,22 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.ai.AiAuditRecorder;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.model.ModelFlavor;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -62,7 +66,7 @@ class OpenAiClientTest {
         OpenAiClient client = new OpenAiClient(restClient, "gpt-6.1-sol", 1024, true, OpenAiFlavor.STANDARD, null);
         AiAuditRecorder recorder = mock(AiAuditRecorder.class);
         client.setAuditRecorder(recorder);
-        org.remus.giteabot.ai.model.ToolDescriptor tool = new org.remus.giteabot.ai.model.ToolDescriptor(
+        ToolDescriptor tool = new ToolDescriptor(
                 "search", "Search the codebase.", AgentJackson.mapper().createObjectNode());
 
         ChatTurn turn = client.chatWithTools(List.of(), "review this PR", List.of(tool),
@@ -242,7 +246,7 @@ class OpenAiClientTest {
         error.setMessage("Rate limit exceeded");
         response.getChoices().getFirst().setError(error);
 
-        String json = org.remus.giteabot.agent.shared.AgentJackson.mapper().writeValueAsString(response);
+        String json = AgentJackson.mapper().writeValueAsString(response);
 
         assertTrue(json.contains("\"error\""));
         assertTrue(json.contains("\"code\":429"));
@@ -266,20 +270,20 @@ class OpenAiClientTest {
         message.setContent("ok");
         choice.setMessage(message);
         choice.setFinishReason("stop");
-        okResponse.setChoices(java.util.List.of(choice));
+        okResponse.setChoices(List.of(choice));
         when(responseSpec.body(OpenAiResponse.class)).thenReturn(okResponse);
 
         OpenAiClient client = new OpenAiClient(restClient, "gpt-6-luna", 1024, true, OpenAiFlavor.NO_REASONING, Collections.emptyMap());
-        org.remus.giteabot.ai.model.ToolDescriptor tool =
-                new org.remus.giteabot.ai.model.ToolDescriptor("search", "Search the codebase.",
-                        new tools.jackson.databind.ObjectMapper().createObjectNode());
+        ToolDescriptor tool =
+                new ToolDescriptor("search", "Search the codebase.",
+                        new ObjectMapper().createObjectNode());
 
-        ChatTurn turn = client.chatWithTools(java.util.List.of(), "review this PR",
-                java.util.List.of(tool), "You are a reviewer.", null, null);
+        ChatTurn turn = client.chatWithTools(List.of(), "review this PR",
+                List.of(tool), "You are a reviewer.", null, null);
 
-        org.mockito.ArgumentCaptor<OpenAiRequest> captor =
-                org.mockito.ArgumentCaptor.forClass(OpenAiRequest.class);
-        org.mockito.Mockito.verify(requestBodySpec, org.mockito.Mockito.times(1)).body(captor.capture());
+        ArgumentCaptor<OpenAiRequest> captor =
+                ArgumentCaptor.forClass(OpenAiRequest.class);
+        Mockito.verify(requestBodySpec, Mockito.times(1)).body(captor.capture());
         // The flavor value is written into the request body up front.
         assertEquals("none", chatTurnRequest(OpenAiFlavor.NO_REASONING, null).getReasoningEffort());
     }
@@ -344,7 +348,7 @@ class OpenAiClientTest {
         OpenAiClient client = new OpenAiClient(restClient, "gpt-6-luna", 1024, true,
                 flavor, chatTemplateKwargs);
         ToolDescriptor tool = new ToolDescriptor("search", "Search the codebase.",
-                new tools.jackson.databind.ObjectMapper().createObjectNode());
+                new ObjectMapper().createObjectNode());
         ChatTurn turn = client.chatWithTools(List.of(), "review this PR",
                 List.of(tool), "You are a reviewer.", null, null);
         assertEquals(StopReason.END_TURN, turn.stopReason());
@@ -365,8 +369,8 @@ class OpenAiClientTest {
 
     @Test
     void modelFlavorsExposeStandardFirst_withProviderType() {
-        java.util.List<org.remus.giteabot.ai.model.ModelFlavor> flavors =
-                OpenAiFlavor.modelFlavors(org.remus.giteabot.ai.openai.OpenAiProviderMetadata.PROVIDER_TYPE);
+        List<ModelFlavor> flavors =
+                OpenAiFlavor.modelFlavors(OpenAiProviderMetadata.PROVIDER_TYPE);
         assertEquals(2, flavors.size());
         assertEquals("standard", flavors.get(0).id());
         assertEquals("no_reasoning", flavors.get(1).id());
@@ -386,7 +390,7 @@ class OpenAiClientTest {
 
     private OpenAiResponse responseWith(OpenAiResponse.Choice... choices) {
         OpenAiResponse response = new OpenAiResponse();
-        response.setChoices(java.util.Arrays.asList(choices));
+        response.setChoices(Arrays.asList(choices));
         return response;
     }
 

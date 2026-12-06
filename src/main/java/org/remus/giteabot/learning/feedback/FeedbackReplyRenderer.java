@@ -5,6 +5,7 @@ import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -102,7 +103,7 @@ public final class FeedbackReplyRenderer {
      *                sees what a retraction would affect
      */
     public static String show(FeedbackService.Detail detail, String botName, String mention,
-                              FeedbackLinks links, java.util.List<String> lessons) {
+                              FeedbackLinks links, List<String> lessons) {
         FeedbackService.Summary row = detail.summary();
         StringBuilder sb = new StringBuilder();
         sb.append("**").append(row.reference()).append("** — `").append(row.targetReference())

@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -204,7 +205,7 @@ public final class LessonReplyRenderer {
                     .append(TIMESTAMP.format(revision.createdAt()));
             if (revision.activationProvenance() != null) {
                 sb.append(" · activated by ").append(revision.activatedBy()).append(" (")
-                        .append(revision.activationProvenance().name().toLowerCase(java.util.Locale.ROOT)
+                        .append(revision.activationProvenance().name().toLowerCase(Locale.ROOT)
                                 .replace('_', '-')).append(')');
             }
             sb.append('\n');
@@ -307,7 +308,7 @@ public final class LessonReplyRenderer {
         if (evidence.state() == null) {
             sb.append(" _(deleted)_");
         } else if (!evidence.effective()) {
-            sb.append(" _(").append(evidence.state().name().toLowerCase(java.util.Locale.ROOT));
+            sb.append(" _(").append(evidence.state().name().toLowerCase(Locale.ROOT));
             if (evidence.supersededBy() != null) {
                 sb.append(" by ").append(evidence.supersededBy());
             }

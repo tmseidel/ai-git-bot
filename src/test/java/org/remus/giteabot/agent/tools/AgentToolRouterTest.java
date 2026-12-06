@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.remus.giteabot.agent.codeexecution.CodeExecutionScope;
 import org.remus.giteabot.agent.codeexecution.ProcessPythonExecutionService;
 import org.remus.giteabot.agent.codeexecution.PythonExecutionOutcome;
@@ -221,13 +222,13 @@ class AgentToolRouterTest {
         }
 
         private static String eqStr(String expected) {
-            return org.mockito.ArgumentMatchers.argThat(expected::equals);
+            return ArgumentMatchers.argThat(expected::equals);
         }
 
         @SafeVarargs
         private static <T> List<T> eqArgs(T... expected) {
             List<T> exp = List.of(expected);
-            return org.mockito.ArgumentMatchers.argThat(actual -> actual != null && actual.equals(exp));
+            return ArgumentMatchers.argThat(actual -> actual != null && actual.equals(exp));
         }
     }
 

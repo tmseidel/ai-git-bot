@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.azuredevops.model.ThreadCommentId;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -137,7 +138,7 @@ class AzureDevopsPayloadTranslationTest {
         // from GitIntegration.url (the instance root, which carries no organization) and
         // never from a resource url (which is project-scoped). With the envelope's
         // containers absent, translation must fail rather than guess.
-        Map<String, Object> raw = new java.util.HashMap<>(pullRequestPayload());
+        Map<String, Object> raw = new HashMap<>(pullRequestPayload());
         raw.remove("resourceContainers");
 
         assertNull(handler.translatePayload("git.pullrequest.created", raw));
@@ -148,7 +149,7 @@ class AzureDevopsPayloadTranslationTest {
         // Guards the regression directly: resource.repository.url is project-scoped, so
         // the segment before _apis is the project id. It must not be used as a fallback —
         // addressing a non-existent collection fails as an opaque 401.
-        Map<String, Object> raw = new java.util.HashMap<>(withResource(pullRequestPayload(),
+        Map<String, Object> raw = new HashMap<>(withResource(pullRequestPayload(),
                 "repository", Map.of("name", "my-service",
                         "project", Map.of("name", "MyProject"),
                         "url", "https://tfs.example.com/tfs/DefaultCollection/"

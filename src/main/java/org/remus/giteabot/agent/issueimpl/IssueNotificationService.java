@@ -9,6 +9,7 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.util.UrlRedaction;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -150,7 +151,7 @@ public class IssueNotificationService {
             Map<ToolDisplayBucket, List<ImplementationPlan.ToolRequest>> bucketed =
                     new EnumMap<>(ToolDisplayBucket.class);
             for (ToolDisplayBucket bucket : ToolDisplayBucket.values()) {
-                bucketed.put(bucket, new java.util.ArrayList<>());
+                bucketed.put(bucket, new ArrayList<>());
             }
             for (ImplementationPlan.ToolRequest req : requests) {
                 bucketed.get(catalog.bucketOf(req.getTool())).add(req);
