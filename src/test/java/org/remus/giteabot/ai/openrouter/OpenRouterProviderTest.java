@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.admin.AiClientFactory;
 import org.remus.giteabot.admin.AiIntegrationService;
 import org.remus.giteabot.admin.entity.AiIntegration;
@@ -26,6 +27,7 @@ import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AbstractAiClient;
 import org.remus.giteabot.ai.AiAuditRecorder;
 import org.remus.giteabot.ai.AiProviderRegistry;
+import org.remus.giteabot.ai.AiRestClientBuilders;
 import org.remus.giteabot.ai.ProviderRetryNotifier;
 import org.remus.giteabot.ai.RetryAiClient;
 import org.remus.giteabot.ai.model.AiMessage;
@@ -41,8 +43,6 @@ import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.ApplicationName;
 import org.remus.giteabot.prworkflow.agentreview.ReviewAgentStrategy;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.http.HttpHeaders;
@@ -500,9 +500,7 @@ class OpenRouterProviderTest {
 
     private AnnotationConfigApplicationContext providerContext(RestClient.Builder http) {
         var context = new AnnotationConfigApplicationContext();
-        context.registerBean(RestClient.Builder.class, () -> http);
-        context.registerBean(HttpClientSettings.class, HttpClientSettings::defaults);
-        context.registerBean(ClientHttpRequestFactoryBuilder.class, () -> ClientHttpRequestFactoryBuilder.detect());
+        context.registerBean(AiRestClientBuilders.class, () -> TestRestClientBuilders.aiOf(http));
         context.registerBean(ApplicationName.class, OpenRouterProviderTest::applicationName);
         context.register(AiProviderRegistry.class);
         context.scan("org.remus.giteabot.ai.openrouter");

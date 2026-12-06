@@ -5,10 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderMetadata;
+import org.remus.giteabot.ai.AiRestClientBuilders;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.ai.model.ModelFlavor;
 import org.remus.giteabot.config.OpenAiProperties;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -32,7 +32,7 @@ public class OpenAiProviderMetadata implements AiProviderMetadata {
             "gpt-6-luna"
     );
 
-    private final ObjectProvider<RestClient.Builder> restClientBuilder;
+    private final AiRestClientBuilders restClientBuilders;
     /** Provider-scoped request settings; {@code chat_template_kwargs} lives there. */
     private final OpenAiProperties openAiProperties;
 
@@ -61,7 +61,7 @@ public class OpenAiProviderMetadata implements AiProviderMetadata {
         if (decryptedApiKey == null || decryptedApiKey.isBlank()) {
             throw new IllegalStateException("OpenAI integration requires an API key");
         }
-        return restClientBuilder.getObject()
+        return restClientBuilders.builder()
                 .baseUrl(integration.getApiUrl())
                 .defaultHeader("Authorization", "Bearer " + decryptedApiKey)
                 .defaultHeader("Content-Type", "application/json")

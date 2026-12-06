@@ -53,11 +53,11 @@ class AiClientFactoryTest {
     void setUp() {
         // Create real provider registry with all providers
         AiProviderRegistry providerRegistry = new AiProviderRegistry(List.of(
-                new AnthropicProviderMetadata(TestRestClientBuilders.fresh(), new AnthropicExtendedThinkingProperties()),
-                new OpenAiProviderMetadata(TestRestClientBuilders.fresh(), new OpenAiProperties()),
-                new GoogleAiProviderMetadata(TestRestClientBuilders.fresh()),
-                new OllamaProviderMetadata(TestRestClientBuilders.fresh()),
-                new LlamaCppProviderMetadata(TestRestClientBuilders.fresh())
+                new AnthropicProviderMetadata(TestRestClientBuilders.aiFresh(), new AnthropicExtendedThinkingProperties()),
+                new OpenAiProviderMetadata(TestRestClientBuilders.aiFresh(), new OpenAiProperties()),
+                new GoogleAiProviderMetadata(TestRestClientBuilders.aiFresh()),
+                new OllamaProviderMetadata(TestRestClientBuilders.aiFresh()),
+                new LlamaCppProviderMetadata(TestRestClientBuilders.aiFresh())
         ));
         aiClientFactory = new AiClientFactory(aiIntegrationService, providerRegistry, aiUsageService,
                 new AiUsageProperties(), new AiRetryProperties(), noRetryNotifier());

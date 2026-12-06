@@ -17,6 +17,11 @@ import java.util.Locale;
  * final exhaustion report) as a comment on the pull request or issue that the
  * running workflow belongs to.
  *
+ * <p>A retry is announced only once {@value #FIRST_ANNOUNCED_FAILED_ATTEMPT} attempts have failed:
+ * the first waits are seconds long and usually end the hiccup, so announcing them would leave a
+ * comment for every brief rate limit. Every attempt is still logged and recorded on the workflow
+ * run page. Exhaustion is always reported.</p>
+ *
  * <p>Commenting is best-effort — a failing comment API never affects the
  * retry. Without an {@link AiRetryContext} notice on the thread, notices are
  * only logged at debug level by {@link RetryAiClient}.</p>
@@ -32,10 +37,16 @@ public class ProviderRetryCommentNotifier implements ProviderRetryNotifier {
 
     private static final int MAX_ERROR_CHARS = 500;
 
+    /** The failed attempt from which on a scheduled retry is announced. */
+    static final int FIRST_ANNOUNCED_FAILED_ATTEMPT = 4;
+
     private final AiRetryProperties properties;
 
     @Override
     public void retryScheduled(Event event) {
+        if (event.attempt() < FIRST_ANNOUNCED_FAILED_ATTEMPT) {
+            return;
+        }
         AiRetryContext.State state = AiRetryContext.state();
         if (state == null || !state.claimScheduledNotice(properties.getNoticeCooldown(), Instant.now())) {
             return;

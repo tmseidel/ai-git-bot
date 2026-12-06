@@ -137,6 +137,7 @@ class RetryAiClientTest {
 
     private static AiRetryProperties properties() {
         AiRetryProperties properties = new AiRetryProperties();
+        properties.setMaxAttempts(5);
         properties.setInitialDelay(Duration.ofSeconds(10));
         properties.setMultiplier(2.0);
         properties.setMaxDelay(Duration.ofSeconds(60));
