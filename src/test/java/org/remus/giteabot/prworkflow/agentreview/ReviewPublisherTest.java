@@ -1,5 +1,9 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+import org.remus.giteabot.config.ReviewCommentProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -37,9 +41,11 @@ import org.remus.giteabot.review.structured.model.ReviewSide;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.SocketTimeoutException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -81,7 +87,7 @@ class ReviewPublisherTest {
     @BeforeEach
     void setUp() {
         publisher = new ReviewPublisher(reviewService, publicationService,
-                new ReviewCommentRenderer(new org.remus.giteabot.config.ReviewCommentProperties()), eventHooks);
+                new ReviewCommentRenderer(new ReviewCommentProperties()), eventHooks);
         bot = new Bot();
         bot.setId(3L);
         lenient().when(publicationService.start(anyString(), anyString(), anyString(), anyString(), anyBoolean()))
@@ -313,16 +319,16 @@ class ReviewPublisherTest {
         verify(publicationService).finish(1L, ReviewPublicationState.UNCERTAIN, null);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(ints = {500, 502, 503, 504})
+    @ParameterizedTest
+    @ValueSource(ints = {500, 502, 503, 504})
     void aServerErrorIsUncertain(int status) {
         assertThat(ReviewPublisher.classify(HttpServerErrorException.create(HttpStatus.valueOf(status),
                 "error", HttpHeaders.EMPTY, new byte[0], null)))
                 .isEqualTo(ReviewPublicationState.UNCERTAIN);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(ints = {400, 401, 403, 404, 409, 422, 429})
+    @ParameterizedTest
+    @ValueSource(ints = {400, 401, 403, 404, 409, 422, 429})
     void aClientErrorIsADefiniteRefusal(int status) {
         // Even when the provider's message mentions a timeout, a 4xx means it did not take the review.
         assertThat(ReviewPublisher.classify(HttpClientErrorException.create(HttpStatus.valueOf(status),
@@ -333,10 +339,10 @@ class ReviewPublisherTest {
     @Test
     void noAnswerAtAllIsUncertainAndAnErrorBeforeTheRequestIsFailed() {
         assertThat(ReviewPublisher.classify(new ResourceAccessException("I/O error",
-                new java.net.SocketTimeoutException("Read timed out"))))
+                new SocketTimeoutException("Read timed out"))))
                 .isEqualTo(ReviewPublicationState.UNCERTAIN);
         assertThat(ReviewPublisher.classify(new IllegalStateException("wrapped",
-                new java.util.concurrent.TimeoutException())))
+                new TimeoutException())))
                 .isEqualTo(ReviewPublicationState.UNCERTAIN);
         assertThat(ReviewPublisher.classify(new IllegalArgumentException("connection reset in the message only")))
                 .isEqualTo(ReviewPublicationState.FAILED);
@@ -369,8 +375,8 @@ class ReviewPublisherTest {
                 eq(PostReviewAction.NONE));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.EnumSource(value = ReviewPublicationState.class,
+    @ParameterizedTest
+    @EnumSource(value = ReviewPublicationState.class,
             names = {"PENDING", "UNCERTAIN"})
     void anUnresolvedEarlierDeliveryStopsTheFirstPublishAndARepublish(ReviewPublicationState state) {
         when(reviewService.findFinalizedByReference("O1234"))
@@ -440,12 +446,12 @@ class ReviewPublisherTest {
         when(reviewService.findFinalizedByReference("O1234"))
                 .thenReturn(Optional.of(review(ReviewConclusion.NO_FINDINGS)));
 
-        org.mockito.ArgumentCaptor<String> bodies = org.mockito.ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> bodies = ArgumentCaptor.forClass(String.class);
 
         publisher.publish(requestWithHint("HINT-TEXT"));
         publisher.publish(requestWithHint(null));
 
-        verify(repositoryClient, org.mockito.Mockito.times(2)).postReview(eq("acme"), eq("web"), eq(9L),
+        verify(repositoryClient, Mockito.times(2)).postReview(eq("acme"), eq("web"), eq(9L),
                 bodies.capture(), eq(PostReviewAction.NONE));
         assertThat(bodies.getAllValues().get(0)).contains("HINT-TEXT");
         assertThat(bodies.getAllValues().get(1)).doesNotContain("HINT-TEXT");

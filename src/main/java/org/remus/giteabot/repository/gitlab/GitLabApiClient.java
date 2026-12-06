@@ -25,12 +25,16 @@ import org.remus.giteabot.repository.model.WorkflowRunStatus;
 import org.remus.giteabot.util.MediaTypes;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -335,8 +339,8 @@ public class GitLabApiClient implements RepositoryApiClient {
         };
         HttpHeaders fileHeaders = new HttpHeaders();
         fileHeaders.setContentType(mediaType);
-        org.springframework.http.HttpEntity<ByteArrayResource> filePart =
-                new org.springframework.http.HttpEntity<>(fileResource, fileHeaders);
+        HttpEntity<ByteArrayResource> filePart =
+                new HttpEntity<>(fileResource, fileHeaders);
 
         MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
         form.add("file", filePart);
@@ -774,7 +778,7 @@ public class GitLabApiClient implements RepositoryApiClient {
             if (pipeline == null) return WorkflowRunStatus.NOT_FOUND;
             String status = pipeline.get("status") == null ? null : String.valueOf(pipeline.get("status"));
             return mapGitLabStatus(status);
-        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+        } catch (HttpClientErrorException.NotFound e) {
             return WorkflowRunStatus.NOT_FOUND;
         }
     }
@@ -790,7 +794,7 @@ public class GitLabApiClient implements RepositoryApiClient {
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {});
             if (variables == null || variables.isEmpty()) return Map.of();
-            Map<String, String> result = new java.util.LinkedHashMap<>();
+            Map<String, String> result = new LinkedHashMap<>();
             for (Map<String, Object> variable : variables) {
                 Object key = variable.get("key");
                 Object value = variable.get("value");
@@ -807,7 +811,7 @@ public class GitLabApiClient implements RepositoryApiClient {
     }
 
     private static String encodeProject(String owner, String repo) {
-        return java.net.URLEncoder.encode(owner + "/" + repo, java.nio.charset.StandardCharsets.UTF_8);
+        return URLEncoder.encode(owner + "/" + repo, StandardCharsets.UTF_8);
     }
 
     public static WorkflowRunStatus mapGitLabStatus(String status) {

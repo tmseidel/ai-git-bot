@@ -1,5 +1,6 @@
 package org.remus.giteabot.admin;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,7 +31,7 @@ class BotServiceTest {
     @Mock
     private EncryptionService encryptionService;
 
-    @Mock private jakarta.persistence.EntityManager entityManager;
+    @Mock private EntityManager entityManager;
 
     @InjectMocks
     private BotService botService;

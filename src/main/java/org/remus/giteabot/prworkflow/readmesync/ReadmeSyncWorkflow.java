@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.readmesync;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.prworkflow.PrWorkflow;
+import org.remus.giteabot.prworkflow.WorkflowParamName;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
@@ -166,7 +167,7 @@ public class ReadmeSyncWorkflow implements PrWorkflow {
     }
 
     private String strParam(Map<String, Object> params,
-                            org.remus.giteabot.prworkflow.WorkflowParamName name, String fallback) {
+                            WorkflowParamName name, String fallback) {
         Object raw = params.get(name.key());
         return (raw instanceof String s && !s.isBlank()) ? s : fallback;
     }

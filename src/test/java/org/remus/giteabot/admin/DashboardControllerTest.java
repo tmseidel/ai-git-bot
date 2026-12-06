@@ -5,6 +5,7 @@ import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.ai.model.TriggerKind;
+import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.aiusage.model.InteractionRow;
 import org.remus.giteabot.aiusage.model.ToolTotals;
 import org.remus.giteabot.workflowrun.WorkflowRunQueryService;
@@ -23,8 +24,17 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -52,7 +62,7 @@ class DashboardControllerTest {
     private BotService botService;
 
     @MockitoBean
-    private org.remus.giteabot.aiusage.AiUsageService aiUsageService;
+    private AiUsageService aiUsageService;
 
     @MockitoBean
     private AdminUserRepository adminUserRepository;
@@ -129,28 +139,28 @@ class DashboardControllerTest {
     @Test
     void aiErrorsCardOpensTheRunsWithFailedAiCallsOfTheLastSevenDays() throws Exception {
         when(botService.findAll()).thenReturn(List.of());
-        java.time.Instant before = java.time.Instant.now().minus(java.time.Duration.ofDays(7));
+        Instant before = Instant.now().minus(Duration.ofDays(7));
 
         String html = mockMvc.perform(get("/dashboard").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        java.util.regex.Matcher link = java.util.regex.Pattern
+        Matcher link = Pattern
                 .compile("href=\"/workflow-runs\\?failedCalls=true&amp;from=([0-9T:-]+)&amp;tz=([^\"]+)\"").matcher(html);
         assertThat(link.find()).as("link to the failed-calls filter").isTrue();
         // The server's zone goes along, so the page's form does not re-read "from" in the browser's zone.
-        assertThat(java.net.URLDecoder.decode(link.group(2), java.nio.charset.StandardCharsets.UTF_8))
-                .isEqualTo(java.time.ZoneId.systemDefault().getId());
-        java.time.Instant from = java.time.LocalDateTime.parse(link.group(1))
-                .atZone(java.time.ZoneId.systemDefault()).toInstant();
-        assertThat(from).isBetween(before.minus(java.time.Duration.ofMinutes(1)),
-                java.time.Instant.now().minus(java.time.Duration.ofDays(7)));
+        assertThat(URLDecoder.decode(link.group(2), StandardCharsets.UTF_8))
+                .isEqualTo(ZoneId.systemDefault().getId());
+        Instant from = LocalDateTime.parse(link.group(1))
+                .atZone(ZoneId.systemDefault()).toInstant();
+        assertThat(from).isBetween(before.minus(Duration.ofMinutes(1)),
+                Instant.now().minus(Duration.ofDays(7)));
     }
 
     @Test
     void recentRunsCardOpensEachRunExpandedOnTheWorkflowRunsPage() throws Exception {
         when(botService.findAll()).thenReturn(List.of());
-        java.time.Instant started = java.time.Instant.parse("2026-11-20T10:00:00Z");
+        Instant started = Instant.parse("2026-11-20T10:00:00Z");
         WorkflowRun run = new WorkflowRun();
         run.setId(42L);
         run.setWorkflowType("agentic-review");
@@ -193,7 +203,7 @@ class DashboardControllerTest {
     void pageLanguageIsTheRequestLocale_whichTheBrowserFormatsTimesAndDurationsIn() throws Exception {
         when(botService.findAll()).thenReturn(List.of());
 
-        mockMvc.perform(get("/dashboard").locale(java.util.Locale.SIMPLIFIED_CHINESE)
+        mockMvc.perform(get("/dashboard").locale(Locale.SIMPLIFIED_CHINESE)
                         .with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<html lang=\"zh-CN\"")));

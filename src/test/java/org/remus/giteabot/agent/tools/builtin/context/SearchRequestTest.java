@@ -2,6 +2,7 @@ package org.remus.giteabot.agent.tools.builtin.context;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -151,7 +152,7 @@ class SearchRequestTest {
 
     @Test
     void blankAndNullArgumentsAreSkipped() {
-        SearchRequest request = SearchRequest.parse(java.util.Arrays.asList("", null, "x", " "));
+        SearchRequest request = SearchRequest.parse(Arrays.asList("", null, "x", " "));
 
         assertThat(request.patternText()).isEqualTo("x");
         assertThat(request.paths()).containsExactly(".");

@@ -35,6 +35,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -88,7 +89,7 @@ class ReviewAgentStrategyLegacyTest {
     @Test
     void legacyBranchRequestGoesThroughReviewRouterWithoutSwitchingRevision() {
         when(toolRouter.execute(eq(AgentToolRouter.Mode.REVIEW), any()))
-                .thenReturn(new org.remus.giteabot.agent.tools.model.ToolResult(false, -1, "", "Denied"));
+                .thenReturn(new ToolResult(false, -1, "", "Denied"));
         var context = ctx();
         var decision = strategy().step(context,
                 "{\"runTools\":[{\"tool\":\"branch-switcher\",\"args\":[\"other\"]}]}", 1);
@@ -175,7 +176,7 @@ class ReviewAgentStrategyLegacyTest {
     @ValueSource(booleans = {false, true})
     void reportsContextExplorationInBothToolModes(boolean nativeMode) {
         when(toolRouter.execute(any(), any())).thenReturn(new ToolResult(true, 0, "tool output", ""));
-        var activities = new java.util.ArrayList<AgentRunContext.ProgressUpdate>();
+        var activities = new ArrayList<AgentRunContext.ProgressUpdate>();
         var context = ctx();
         context.setProgressConsumer(activities::add);
 

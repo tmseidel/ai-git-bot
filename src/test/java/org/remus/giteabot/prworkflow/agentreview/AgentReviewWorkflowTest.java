@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,6 +13,7 @@ import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.model.WorkflowParamField;
@@ -65,7 +67,7 @@ class AgentReviewWorkflowTest {
                 .filter(field -> field.name().equals("enableProgressComments")).findFirst().orElseThrow();
         assertEquals(WorkflowParamField.ParamType.BOOLEAN, progress.type());
         assertEquals("false", progress.defaultValue());
-        org.assertj.core.api.Assertions.assertThat(progress.description()).contains("review or clarification");
+        Assertions.assertThat(progress.description()).contains("review or clarification");
     }
 
     @Test
@@ -74,24 +76,24 @@ class AgentReviewWorkflowTest {
         var mode = schema.require("learningMode");
         assertEquals(WorkflowParamField.ParamType.ENUM, mode.type());
         assertEquals("OFF", mode.defaultValue());
-        org.assertj.core.api.Assertions.assertThat(mode.allowedValues())
+        Assertions.assertThat(mode.allowedValues())
                 .extracting(WorkflowParamField.EnumOption::key)
                 .containsExactly("OFF", "CURATED");
         // The configuration is shared between bots; the form has to say so.
-        org.assertj.core.api.Assertions.assertThat(mode.description()).contains("shared");
+        Assertions.assertThat(mode.description()).contains("shared");
 
         var maintainers = schema.require("learningMaintainers");
         assertEquals(WorkflowParamField.ParamType.TEXT, maintainers.type());
-        org.assertj.core.api.Assertions.assertThat(maintainers.defaultValue()).isNull();
-        org.assertj.core.api.Assertions.assertThat(maintainers.description()).contains("nobody");
+        Assertions.assertThat(maintainers.defaultValue()).isNull();
+        Assertions.assertThat(maintainers.description()).contains("nobody");
     }
 
     @Test
     void invalidLearningParametersAreRefusedByTheWorkflow() {
-        org.assertj.core.api.Assertions.assertThat(workflow().validateParams(
+        Assertions.assertThat(workflow().validateParams(
                 Map.of("learningMode", "CURATED", "learningMaintainers", "alex\nmaria")))
                 .isEmpty();
-        org.assertj.core.api.Assertions.assertThat(workflow().validateParams(
+        Assertions.assertThat(workflow().validateParams(
                 Map.of("learningMaintainers", "two names"))).hasSize(1);
     }
 
@@ -102,8 +104,8 @@ class AgentReviewWorkflowTest {
 
         // The switch does two things — accept @bot feedback commands and keep the evidence snapshot
         // — so its label has to name the one an operator will search for.
-        org.assertj.core.api.Assertions.assertThat(feedback.label()).containsIgnoringCase("feedback");
-        org.assertj.core.api.Assertions.assertThat(feedback.description())
+        Assertions.assertThat(feedback.label()).containsIgnoringCase("feedback");
+        Assertions.assertThat(feedback.description())
                 .contains("@bot feedback")
                 .contains("diff");
     }
@@ -111,7 +113,7 @@ class AgentReviewWorkflowTest {
     @Test
     void aSuppressedPublicationIsASkippedRunNotAFailure() {
         Bot bot = new Bot();
-        var cfg = new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
+        var cfg = new WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
         GitIntegration git = new GitIntegration();
@@ -133,7 +135,7 @@ class AgentReviewWorkflowTest {
     @EnumSource(RepositoryType.class)
     void progressIsEnabledForEveryProviderWhenSelected(RepositoryType provider) {
         Bot bot = new Bot();
-        var cfg = new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
+        var cfg = new WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
         GitIntegration git = new GitIntegration();
@@ -179,8 +181,8 @@ class AgentReviewWorkflowTest {
     @Test
     void run_honoursConfiguredParams_andSkipWhenNoReview() {
         Bot bot = new Bot();
-        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
+        WorkflowConfiguration cfg =
+                new WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
 
@@ -228,8 +230,8 @@ class AgentReviewWorkflowTest {
     @Test
     void run_enablesFormalDecision_whenParamsSet() {
         Bot bot = new Bot();
-        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
+        WorkflowConfiguration cfg =
+                new WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
 
@@ -258,8 +260,8 @@ class AgentReviewWorkflowTest {
         when(selectionService.resolveParams(7L, "agentic-review")).thenReturn(Map.of());
 
         Bot bot = new Bot();
-        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
+        WorkflowConfiguration cfg =
+                new WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
 
@@ -278,8 +280,8 @@ class AgentReviewWorkflowTest {
     @Test
     void feedbackCollection_comesFromThisRunsParams() {
         Bot bot = new Bot();
-        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
+        WorkflowConfiguration cfg =
+                new WorkflowConfiguration();
         cfg.setId(7L);
         bot.setWorkflowConfiguration(cfg);
         when(selectionService.resolveParams(7L, "agentic-review"))

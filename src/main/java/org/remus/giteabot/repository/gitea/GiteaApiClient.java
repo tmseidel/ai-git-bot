@@ -1,5 +1,6 @@
 package org.remus.giteabot.repository.gitea;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.remus.giteabot.repository.ArtifactCommentRenderer;
@@ -12,6 +13,7 @@ import org.remus.giteabot.repository.gitea.model.GiteaReview;
 import org.remus.giteabot.repository.gitea.model.GiteaReviewComment;
 import org.remus.giteabot.repository.gitea.model.GiteaTree;
 import org.remus.giteabot.repository.gitea.model.GiteaUser;
+import org.remus.giteabot.repository.github.GitHubApiClient;
 import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
@@ -32,13 +34,17 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Gitea-specific implementation of {@link RepositoryApiClient}.
@@ -635,10 +641,10 @@ public class GiteaApiClient implements RepositoryApiClient {
         // See GitHubApiClient.dispatchWorkflow for the correlation strategy —
         // Gitea Actions mirrors the GitHub Actions REST shape so the same
         // (event=workflow_dispatch [, branch]) filter applies.
-        String branch = org.remus.giteabot.repository.github.GitHubApiClient.deriveBranchFilter(request.gitRef());
-        java.util.Set<Long> existing = listMatchingRunIds(
+        String branch = GitHubApiClient.deriveBranchFilter(request.gitRef());
+        Set<Long> existing = listMatchingRunIds(
                 request.owner(), request.repo(), request.workflowRef(), branch);
-        var body = new java.util.LinkedHashMap<String, Object>();
+        var body = new LinkedHashMap<String, Object>();
         body.put("ref", request.gitRef());
         if (!request.inputs().isEmpty()) {
             body.put("inputs", request.inputs());
@@ -685,15 +691,15 @@ public class GiteaApiClient implements RepositoryApiClient {
             String status = run.get("status") == null ? null : String.valueOf(run.get("status"));
             String conclusion = run.get("conclusion") == null ? null : String.valueOf(run.get("conclusion"));
             // Gitea Actions reuses the GitHub vocabulary (queued / in_progress / completed).
-            return org.remus.giteabot.repository.github.GitHubApiClient.mapGitHubStatus(status, conclusion);
-        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+            return GitHubApiClient.mapGitHubStatus(status, conclusion);
+        } catch (HttpClientErrorException.NotFound e) {
             return WorkflowRunStatus.NOT_FOUND;
         }
     }
 
-    private java.util.Set<Long> listMatchingRunIds(
+    private Set<Long> listMatchingRunIds(
             String owner, String repo, String workflow, String branch) {
-        java.util.Set<Long> ids = new java.util.HashSet<>();
+        Set<Long> ids = new HashSet<>();
         for (Map<String, Object> run : listRecentRuns(owner, repo, workflow, branch)) {
             Object id = run.get("id");
             if (id instanceof Number n) ids.add(n.longValue());
@@ -706,7 +712,7 @@ public class GiteaApiClient implements RepositoryApiClient {
 
     private Long resolveNewRunId(
             String owner, String repo, String workflow, String branch,
-            java.util.Set<Long> existing) {
+            Set<Long> existing) {
         Long bestId = null;
         for (Map<String, Object> run : listRecentRuns(owner, repo, workflow, branch)) {
             Object idObj = run.get("id");
@@ -756,7 +762,7 @@ public class GiteaApiClient implements RepositoryApiClient {
             if (response == null) return List.of();
             Object runs = response.get("workflow_runs");
             if (runs instanceof List<?> list) {
-                List<Map<String, Object>> out = new java.util.ArrayList<>(list.size());
+                List<Map<String, Object>> out = new ArrayList<>(list.size());
                 for (Object item : list) {
                     if (item instanceof Map<?, ?> m) {
                         @SuppressWarnings("unchecked")
@@ -778,7 +784,7 @@ public class GiteaApiClient implements RepositoryApiClient {
     record CommentRequest(String body) {}
     record ReactionRequest(String content) {}
     record InlineReviewRequest(String body, String event, List<InlineReviewComment> comments) {}
-    record InlineReviewComment(String body, @com.fasterxml.jackson.annotation.JsonProperty("new_position") int newPosition, String path) {}
+    record InlineReviewComment(String body, @JsonProperty("new_position") int newPosition, String path) {}
     record CreatePullRequest(String title, String body, String head, String base) {}
     record CreateIssue(String title, String body) {}
     record EditIssueAssigneesRequest(List<String> assignees) {}

@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.agent.loop.AgentRunContext.ProgressUpdate;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.CommentId;
@@ -35,7 +36,7 @@ class ReviewProgressTest {
         progress.accept(new ProgressUpdate(2, "recorded a finding", 2));
         progress.finish(true);
 
-        var bodies = org.mockito.ArgumentCaptor.forClass(String.class);
+        var bodies = ArgumentCaptor.forClass(String.class);
         verify(client).postPullRequestComment(eq("owner"), eq("repo"), eq(1L), eq("""
                 ## 🤖 Agentic Review Progress
 
@@ -79,7 +80,7 @@ class ReviewProgressTest {
         now.set(now.get().plusSeconds(10));
         progress.accept(new ProgressUpdate(3, "set the assessment", 1));
 
-        var bodies = org.mockito.ArgumentCaptor.forClass(String.class);
+        var bodies = ArgumentCaptor.forClass(String.class);
         verify(client, times(2)).updatePullRequestComment(eq("owner"), eq("repo"), eq(1L),
                 eq(CommentId.NumericCommentId.of(42L)), bodies.capture());
         // The first round that completed tool calls always lands, even inside the interval.

@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -136,7 +137,7 @@ public class ReviewUiActionService {
                 .orElseGet(() -> Result.refused("reviews.action.notFound", reference));
     }
 
-    private static Result guarded(String reference, java.util.function.Supplier<Result> action) {
+    private static Result guarded(String reference, Supplier<Result> action) {
         try {
             return action.get();
         } catch (LessonRejectedException | FeedbackRejectedException refused) {

@@ -29,6 +29,8 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -174,7 +176,7 @@ class AiUsagePersistenceTest {
         WorkflowRun run = new WorkflowRun();
         run.setWorkflowType("review");
         run.setState(RunStatus.QUEUED);
-        run.setQueuedAt(java.time.Instant.now());
+        run.setQueuedAt(Instant.now());
         run.setStartedAt(run.getQueuedAt());
         return run;
     }
@@ -341,8 +343,8 @@ class AiUsagePersistenceTest {
             service.attemptFailed(new IllegalStateException("401 Unauthorized"));
         }
 
-        assertThat(service.countErrorsSince(java.time.Instant.EPOCH)).isEqualTo(2);
-        assertThat(service.countErrorsSince(java.time.Instant.now().plusSeconds(60))).isZero();
+        assertThat(service.countErrorsSince(Instant.EPOCH)).isEqualTo(2);
+        assertThat(service.countErrorsSince(Instant.now().plusSeconds(60))).isZero();
     }
 
     @Test
@@ -407,7 +409,7 @@ class AiUsagePersistenceTest {
         assertThat(payload.rawRequest()).isEqualTo(big);
         assertThat(payload.rawResponse()).isNull();
 
-        assertThat(service.countErrorsSince(java.time.Instant.EPOCH)).isEqualTo(1);
+        assertThat(service.countErrorsSince(Instant.EPOCH)).isEqualTo(1);
         assertThat(service.totalInputTokens()).isEqualTo(40);
     }
 
@@ -422,7 +424,7 @@ class AiUsagePersistenceTest {
     private List<AiInteraction> interactionsOf(Long runId) {
         return interactionRepository.findAll().stream()
                 .filter(interaction -> runId.equals(interaction.getWorkflowRun().getId()))
-                .sorted(java.util.Comparator.comparingInt(AiInteraction::getRoundNumber)
+                .sorted(Comparator.comparingInt(AiInteraction::getRoundNumber)
                         .thenComparingInt(AiInteraction::getAttempt))
                 .toList();
     }
@@ -430,7 +432,7 @@ class AiUsagePersistenceTest {
     private List<AiToolCall> toolCallsOf(Long interactionId) {
         return toolCallRepository.findAll().stream()
                 .filter(call -> interactionId.equals(call.getInteraction().getId()))
-                .sorted(java.util.Comparator.comparingInt(AiToolCall::getSequence))
+                .sorted(Comparator.comparingInt(AiToolCall::getSequence))
                 .toList();
     }
 }

@@ -23,6 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -215,7 +216,7 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
             }
             Object statusValue = parsed.get("status");
             if (statusValue instanceof String s) {
-                status = s.toLowerCase(java.util.Locale.ROOT);
+                status = s.toLowerCase(Locale.ROOT);
             }
             Object errorValue = parsed.get("error");
             if (errorValue instanceof String s) {
@@ -247,7 +248,7 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
             }
             Object statusValue = parsed.get("status");
             if (statusValue instanceof String s) {
-                status = s.toLowerCase(java.util.Locale.ROOT);
+                status = s.toLowerCase(Locale.ROOT);
             }
             Object errorValue = parsed.get("error");
             if (errorValue instanceof String s) {

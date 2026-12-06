@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -215,14 +217,14 @@ class LessonRetrievalIntegrationTest {
                 "Report every endpoint without an explicit permission check.", "alex").lessonReference();
         lessons.activate(scope(repo), comment(repo), rival, 1, "alex");
         KnowledgeLessonRevision row = revisionRepository.findById(supplied.revisionId()).orElseThrow();
-        row.setRecheckAfter(java.time.Instant.now().minusSeconds(60));
+        row.setRecheckAfter(Instant.now().minusSeconds(60));
         revisionRepository.save(row);
         feedbackService.retract(scope(repo), feedback, "alex");
 
         KnowledgeLessonService.Validation shown = lessons.activeLessons(scope(repo), 100).stream()
                 .filter(active -> active.summary().id().equals(supplied.lessonId()))
                 .findFirst().orElseThrow().summary().validation();
-        List<String> expected = new java.util.ArrayList<>(shown.issues());
+        List<String> expected = new ArrayList<>(shown.issues());
         expected.addAll(shown.conflicts());
         assertThat(expected).anySatisfy(issue -> assertThat(issue).startsWith("review required"))
                 .anySatisfy(issue -> assertThat(issue).contains(" is retracted"))

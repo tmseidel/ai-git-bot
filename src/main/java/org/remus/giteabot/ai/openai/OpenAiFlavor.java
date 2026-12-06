@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.ai.model.ModelFlavor;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -52,7 +53,7 @@ public enum OpenAiFlavor {
      * provider's {@code no_reasoning}).
      */
     public static List<ModelFlavor> modelFlavors(AiProviderType providerType) {
-        return java.util.Arrays.stream(values())
+        return Arrays.stream(values())
                 .map(f -> new ModelFlavor(providerType, f.id, f.label, f.description))
                 .toList();
     }

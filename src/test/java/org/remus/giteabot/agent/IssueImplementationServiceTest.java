@@ -8,6 +8,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.agent.session.AgentSessionService;
 import org.remus.giteabot.agent.session.entity.AgentSession;
+import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
@@ -17,6 +18,7 @@ import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -28,6 +30,8 @@ import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
+import org.remus.giteabot.repository.model.RepositoryUser;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,7 +69,7 @@ class IssueImplementationServiceTest {
     @Mock private WorkspaceService workspaceService;
     @Mock private Workspace workspace;
     @Mock private McpOrchestrationService mcpOrchestrationService;
-    private org.remus.giteabot.agent.tools.ToolCatalog toolCatalog;
+    private ToolCatalog toolCatalog;
 
     private IssueImplementationService service;
 
@@ -82,7 +86,7 @@ class IssueImplementationServiceTest {
         agentConfig.setBranchPrefix("ai-agent/");
         // Real catalog – classification (is*Tool, name lists) is no longer mocked.
         // TES is mocked only for execution methods.
-        toolCatalog = new org.remus.giteabot.agent.tools.ToolCatalog(agentConfig);
+        toolCatalog = new ToolCatalog(agentConfig);
         IssueImplementationContext context = new IssueImplementationContext(
                 repositoryPlatform, aiClient, null, null, null, McpToolCatalog.empty(), null, 200_000);
         service = new IssueImplementationService(context, collaborators(agentConfig));
@@ -178,7 +182,7 @@ class IssueImplementationServiceTest {
     void handleIssueAssigned_excludesBotAuthoredIssueCommentsFromPromptContext() {
         // The bot's comments are recognised by the id of the account the platform reports.
         when(repositoryClient.getAuthenticatedUser(any()))
-                .thenReturn(new org.remus.giteabot.repository.model.RepositoryUser("7", "ai_bot", null, null));
+                .thenReturn(new RepositoryUser("7", "ai_bot", null, null));
 
         String prompt = implementationPromptFor(List.of(
                 Map.of("body", "🤖 **AI Agent**: I've been assigned to this issue.",
@@ -194,7 +198,7 @@ class IssueImplementationServiceTest {
     void handleIssueAssigned_excludesBotAuthoredIssueCommentsByBitbucketAccountId() {
         // Bitbucket's user objects carry the account_id (the account's RepositoryUser id) next to a uuid.
         when(repositoryClient.getAuthenticatedUser(any()))
-                .thenReturn(new org.remus.giteabot.repository.model.RepositoryUser(
+                .thenReturn(new RepositoryUser(
                         "557058:bot", "bot@example.com", null, null));
 
         String prompt = implementationPromptFor(List.of(
@@ -1211,9 +1215,9 @@ class IssueImplementationServiceTest {
      * reported issue #417 sequence.
      */
     private static ChatTurn catTurn(String path) {
-        var args = tools.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        var args = JsonNodeFactory.instance.objectNode();
         args.put("path", path);
-        return new ChatTurn("", List.of(new org.remus.giteabot.ai.model.ToolCall("call-cat", "cat", args)),
+        return new ChatTurn("", List.of(new ToolCall("call-cat", "cat", args)),
                 StopReason.TOOL_USE, 100L, 10L);
     }
 

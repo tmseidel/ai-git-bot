@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.e2e.tools;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.prworkflow.e2e.PrTestCaseRepository;
 import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
 import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
@@ -270,11 +271,11 @@ class PrWorkflowToolExecutorTest {
                 ctx(null, "http://localhost:8054/"));
 
         @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<Map<String, String>> envCap =
-                org.mockito.ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, String>> envCap =
+                ArgumentCaptor.forClass(Map.class);
         @SuppressWarnings("unchecked")
-        org.mockito.ArgumentCaptor<List<String>> cmdCap =
-                org.mockito.ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<String>> cmdCap =
+                ArgumentCaptor.forClass(List.class);
         verify(processRunner).run(eq(workspace), cmdCap.capture(), envCap.capture(), anyLong(), anyInt());
 
         assertThat(envCap.getValue())

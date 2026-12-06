@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.remus.giteabot.prworkflow.PrWorkflowRunService;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
@@ -116,7 +117,7 @@ class WorkflowCallbackControllerTest {
                 "{\"status\":\"FAILED\",\"errorMessage\":\"build broke\"}");
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(runService).complete(eq(42L), eq(PrWorkflowRunStatus.FAILED),
-                org.mockito.ArgumentMatchers.contains("build broke"));
+                ArgumentMatchers.contains("build broke"));
         verify(runService, never()).resumeFromDeploy(any(), any());
     }
 

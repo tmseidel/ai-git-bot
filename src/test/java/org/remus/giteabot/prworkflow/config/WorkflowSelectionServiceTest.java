@@ -18,6 +18,8 @@ import org.remus.giteabot.prworkflow.model.WorkflowParamField;
 import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
 import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.springframework.context.support.StaticMessageSource;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 
 import java.util.List;
 import java.util.Map;
@@ -164,8 +166,8 @@ class WorkflowSelectionServiceTest {
 
     @Test
     void extractWorkflowParams_trueWinsForBooleanOnly_othersTakeLastValue() {
-        org.springframework.util.MultiValueMap<String, String> allParams =
-                new org.springframework.util.LinkedMultiValueMap<>();
+        MultiValueMap<String, String> allParams =
+                new LinkedMultiValueMap<>();
         // Checked boolean: hidden "false" + checkbox "true".
         allParams.add("params.boolean-like.enableFormalReviewDecision", "false");
         allParams.add("params.boolean-like.enableFormalReviewDecision", "true");
@@ -186,8 +188,8 @@ class WorkflowSelectionServiceTest {
 
     @Test
     void extractWorkflowParams_uncheckedBooleanPersistsFalse() {
-        org.springframework.util.MultiValueMap<String, String> allParams =
-                new org.springframework.util.LinkedMultiValueMap<>();
+        MultiValueMap<String, String> allParams =
+                new LinkedMultiValueMap<>();
         // Unchecked boolean: only the hidden "false" is submitted.
         allParams.add("params.boolean-like.enableFormalReviewDecision", "false");
 

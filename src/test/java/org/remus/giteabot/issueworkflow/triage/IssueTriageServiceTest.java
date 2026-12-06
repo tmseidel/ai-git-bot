@@ -30,6 +30,7 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
+import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.systemsettings.BotToolSelectionService;
 import org.remus.giteabot.systemsettings.McpToolSelectionService;
 
@@ -111,7 +112,7 @@ class IssueTriageServiceTest {
         lenient().when(repoClient.getDefaultBranch("owner", "repo")).thenReturn("main");
         // The account the bot's integration authenticates as; triage refuses to assign it.
         lenient().when(repoClient.getAuthenticatedUser(any()))
-                .thenReturn(new org.remus.giteabot.repository.model.RepositoryUser("7", "triage-bot", null, null));
+                .thenReturn(new RepositoryUser("7", "triage-bot", null, null));
         lenient().when(repoClient.getRepositoryTree("owner", "repo", "main"))
                 .thenReturn(List.of(new RepositoryTreeEntry("src/App.java", RepositoryTreeEntry.Type.FILE)));
         lenient().when(sessionService.toAiMessages(any())).thenReturn(List.of());

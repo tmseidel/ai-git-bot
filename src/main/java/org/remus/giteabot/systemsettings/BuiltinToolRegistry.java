@@ -5,6 +5,7 @@ import org.remus.giteabot.agent.tools.model.ToolKind;
 import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.springframework.context.MessageSource;
+import org.springframework.context.NoSuchMessageException;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Component;
 
@@ -64,7 +65,7 @@ public class BuiltinToolRegistry {
             try {
                 description = messageSource.getMessage(
                         "tool." + normalized + ".description", null, LocaleContextHolder.getLocale());
-            } catch (org.springframework.context.NoSuchMessageException e) {
+            } catch (NoSuchMessageException e) {
                 description = english;
             }
             String missing = toolCatalog.missingConfiguration(normalized).orElse(null);

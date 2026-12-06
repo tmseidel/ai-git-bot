@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -125,7 +126,7 @@ public class StaticPreviewUrlStrategy implements DeploymentStrategy {
                 }
                 log.debug("Probe {} returned HTTP {} (expected {}), retrying", probeUrl,
                         response.statusCode(), expectedStatus);
-            } catch (java.io.IOException ignored) {
+            } catch (IOException ignored) {
                 // expected during warm-up; fall through to sleep
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

@@ -7,10 +7,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
@@ -19,22 +22,34 @@ import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
 import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
 import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
+import org.remus.giteabot.prworkflow.e2e.promotion.SuitePromotionService;
 import org.remus.giteabot.prworkflow.e2e.runner.NoopTestSuiteRunner;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcome;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRequest;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRunner;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteRunnerRegistry;
 import org.remus.giteabot.prworkflow.e2e.workspace.PrTestWorkspaceManager;
+import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.springframework.data.domain.Example;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.repository.query.FluentQuery;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -60,8 +75,8 @@ class E2ETestWorkflowTest {
     @Mock private WorkflowSelectionService selectionService;
     @Mock private RepositoryPlatformFactory repositoryPlatformFactory;
     @Mock private RepositoryApiClient repoClient;
-    @Mock private org.remus.giteabot.prworkflow.e2e.promotion.SuitePromotionService suitePromotionService;
-    @Mock private org.remus.giteabot.prworkflow.PrWorkflowRunRepository runRepository;
+    @Mock private SuitePromotionService suitePromotionService;
+    @Mock private PrWorkflowRunRepository runRepository;
 
     private InMemoryPrTestSuiteRepository suiteRepository;
     private PrTestWorkspaceManager workspaceManager;
@@ -118,7 +133,7 @@ class E2ETestWorkflowTest {
 
         assertThat(result.status()).isEqualTo(WorkflowResultStatus.FAILED);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(repoClient, org.mockito.Mockito.times(2))
+        verify(repoClient, Mockito.times(2))
                 .postPullRequestComment(eq("acme"), eq("web"), eq(13L), body.capture());
         // First comment is the "starting" opener, second is the failure summary.
         assertThat(body.getAllValues().get(0)).contains("Starting end-to-end test run");
@@ -149,9 +164,9 @@ class E2ETestWorkflowTest {
         assertThat(saved.getLifecycleMode()).isEqualTo(SuiteLifecycleMode.EPHEMERAL);
 
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(repoClient, org.mockito.Mockito.times(1))
+        verify(repoClient, Mockito.times(1))
                 .postPullRequestComment(eq("acme"), eq("web"), eq(14L), body.capture());
-        verify(repoClient, org.mockito.Mockito.times(1))
+        verify(repoClient, Mockito.times(1))
                 .postReviewComment(eq("acme"), eq("web"), eq(14L), body.capture());
         assertThat(body.getAllValues().get(0)).contains("Starting end-to-end test run");
         assertThat(body.getAllValues().get(1))
@@ -259,18 +274,18 @@ class E2ETestWorkflowTest {
                 .thenReturn(DeploymentResult.ready("https://x", "{}"));
         when(selectionService.resolveParams(anyLong(), eq(E2ETestWorkflow.KEY)))
                 .thenReturn(Map.of("suiteLifecycle", "offer-as-pr"));
-        org.remus.giteabot.prworkflow.entity.PrWorkflowRun runEntity =
-                new org.remus.giteabot.prworkflow.entity.PrWorkflowRun();
+        PrWorkflowRun runEntity =
+                new PrWorkflowRun();
         runEntity.setId(42L);
-        when(runRepository.findById(42L)).thenReturn(java.util.Optional.of(runEntity));
+        when(runRepository.findById(42L)).thenReturn(Optional.of(runEntity));
         when(suitePromotionService.promote(any(), any(), any(), eq("acme"), eq("web"), eq("feature/x")))
-                .thenReturn(org.remus.giteabot.prworkflow.e2e.promotion.SuitePromotionService.Outcome
+                .thenReturn(SuitePromotionService.Outcome
                         .promoted(4242L, "ai-tests/pr-22", List.of("tests/e2e/pr-22/a.spec.ts")));
 
         w.run(ctx(bot, payload));
 
         ArgumentCaptor<String> bodies = ArgumentCaptor.forClass(String.class);
-        verify(repoClient, org.mockito.Mockito.atLeast(2))
+        verify(repoClient, Mockito.atLeast(2))
                 .postPullRequestComment(eq("acme"), eq("web"), eq(22L), bodies.capture());
         assertThat(bodies.getAllValues())
                 .anyMatch(b -> b.contains("Suite promotion") && b.contains("#4242"));
@@ -297,12 +312,12 @@ class E2ETestWorkflowTest {
                 .thenReturn(DeploymentResult.ready("https://x", "{}"));
         when(selectionService.resolveParams(anyLong(), eq(E2ETestWorkflow.KEY)))
                 .thenReturn(Map.of("suiteLifecycle", "offer-as-pr"));
-        org.remus.giteabot.prworkflow.entity.PrWorkflowRun runEntity =
-                new org.remus.giteabot.prworkflow.entity.PrWorkflowRun();
+        PrWorkflowRun runEntity =
+                new PrWorkflowRun();
         runEntity.setId(42L);
-        when(runRepository.findById(42L)).thenReturn(java.util.Optional.of(runEntity));
+        when(runRepository.findById(42L)).thenReturn(Optional.of(runEntity));
         when(suitePromotionService.promote(any(), any(), any(), eq("acme"), eq("web"), eq("feature/x")))
-                .thenReturn(org.remus.giteabot.prworkflow.e2e.promotion.SuitePromotionService.Outcome
+                .thenReturn(SuitePromotionService.Outcome
                         .failure("push failed"));
 
         WorkflowResult result = w.run(ctx(bot, payload));
@@ -407,7 +422,7 @@ class E2ETestWorkflowTest {
         config.setId(100L);
         bot.setWorkflowConfiguration(config);
         bot.setDeploymentTarget(target);
-        bot.setGitIntegration(new org.remus.giteabot.admin.entity.GitIntegration());
+        bot.setGitIntegration(new GitIntegration());
         return bot;
     }
 
@@ -425,25 +440,25 @@ class E2ETestWorkflowTest {
      * focused on workflow behaviour.
      */
     static class InMemoryPrTestSuiteRepository
-            extends org.mockito.Mockito implements PrTestSuiteRepository {
+            extends Mockito implements PrTestSuiteRepository {
 
-        final java.util.Map<Long, PrTestSuite> entities = new java.util.LinkedHashMap<>();
+        final Map<Long, PrTestSuite> entities = new LinkedHashMap<>();
         private long sequence = 1;
 
-        @Override public java.util.List<PrTestSuite> findByPrNumberAndLifecycleMode(Long prNumber, SuiteLifecycleMode m) {
+        @Override public List<PrTestSuite> findByPrNumberAndLifecycleMode(Long prNumber, SuiteLifecycleMode m) {
             return entities.values().stream()
                     .filter(s -> prNumber.equals(s.getPrNumber()) && s.getLifecycleMode() == m)
                     .toList();
         }
-        @Override public java.util.List<PrTestSuite> findByRunId(Long runId) {
+        @Override public List<PrTestSuite> findByRunId(Long runId) {
             return entities.values().stream()
                     .filter(s -> runId != null && runId.equals(s.getRunId()))
                     .toList();
         }
-        @Override public java.util.List<PrTestSuite> findByPrNumberOrderByIdDesc(Long prNumber) {
+        @Override public List<PrTestSuite> findByPrNumberOrderByIdDesc(Long prNumber) {
             return entities.values().stream()
                     .filter(s -> prNumber.equals(s.getPrNumber()))
-                    .sorted(java.util.Comparator.comparingLong(PrTestSuite::getId).reversed())
+                    .sorted(Comparator.comparingLong(PrTestSuite::getId).reversed())
                     .toList();
         }
         @Override public <S extends PrTestSuite> S save(S entity) {
@@ -451,33 +466,33 @@ class E2ETestWorkflowTest {
             entities.put(entity.getId(), entity);
             return entity;
         }
-        @Override public java.util.Optional<PrTestSuite> findById(Long id) {
-            return java.util.Optional.ofNullable(entities.get(id));
+        @Override public Optional<PrTestSuite> findById(Long id) {
+            return Optional.ofNullable(entities.get(id));
         }
-        @Override public java.util.Optional<PrTestSuite> findByIdWithCases(Long id) {
+        @Override public Optional<PrTestSuite> findByIdWithCases(Long id) {
             // The in-memory test repo never detaches entities, so the lazy
             // collection guard is irrelevant here — just delegate.
             return findById(id);
         }
         // ---- everything else is unused by the workflow tests -----------
-        @Override public java.util.List<PrTestSuite> findAll() { return List.copyOf(entities.values()); }
-        @Override public java.util.List<PrTestSuite> findAll(org.springframework.data.domain.Sort sort) { return findAll(); }
-        @Override public org.springframework.data.domain.Page<PrTestSuite> findAll(org.springframework.data.domain.Pageable pageable) { throw new UnsupportedOperationException(); }
-        @Override public java.util.List<PrTestSuite> findAllById(Iterable<Long> ids) { throw new UnsupportedOperationException(); }
+        @Override public List<PrTestSuite> findAll() { return List.copyOf(entities.values()); }
+        @Override public List<PrTestSuite> findAll(Sort sort) { return findAll(); }
+        @Override public Page<PrTestSuite> findAll(Pageable pageable) { throw new UnsupportedOperationException(); }
+        @Override public List<PrTestSuite> findAllById(Iterable<Long> ids) { throw new UnsupportedOperationException(); }
         @Override public long count() { return entities.size(); }
         @Override public void deleteById(Long id) { entities.remove(id); }
         @Override public void delete(PrTestSuite entity) { if (entity.getId() != null) entities.remove(entity.getId()); }
         @Override public void deleteAllById(Iterable<? extends Long> ids) { ids.forEach(entities::remove); }
         @Override public void deleteAll(Iterable<? extends PrTestSuite> entities) { entities.forEach(this::delete); }
         @Override public void deleteAll() { entities.clear(); }
-        @Override public <S extends PrTestSuite> java.util.List<S> saveAll(Iterable<S> es) {
-            java.util.List<S> out = new java.util.ArrayList<>();
+        @Override public <S extends PrTestSuite> List<S> saveAll(Iterable<S> es) {
+            List<S> out = new ArrayList<>();
             for (S e : es) out.add(save(e));
             return out;
         }
         @Override public void flush() { }
         @Override public <S extends PrTestSuite> S saveAndFlush(S entity) { return save(entity); }
-        @Override public <S extends PrTestSuite> java.util.List<S> saveAllAndFlush(Iterable<S> es) { return saveAll(es); }
+        @Override public <S extends PrTestSuite> List<S> saveAllAndFlush(Iterable<S> es) { return saveAll(es); }
         @Override public void deleteAllInBatch(Iterable<PrTestSuite> es) { es.forEach(this::delete); }
         @Override public void deleteAllByIdInBatch(Iterable<Long> ids) { ids.forEach(entities::remove); }
         @Override public void deleteAllInBatch() { entities.clear(); }
@@ -485,12 +500,12 @@ class E2ETestWorkflowTest {
         @Override public PrTestSuite getById(Long id) { return entities.get(id); }
         @Override public PrTestSuite getReferenceById(Long id) { return entities.get(id); }
         @Override public boolean existsById(Long id) { return entities.containsKey(id); }
-        @Override public <S extends PrTestSuite> java.util.Optional<S> findOne(org.springframework.data.domain.Example<S> example) { throw new UnsupportedOperationException(); }
-        @Override public <S extends PrTestSuite> java.util.List<S> findAll(org.springframework.data.domain.Example<S> example) { throw new UnsupportedOperationException(); }
-        @Override public <S extends PrTestSuite> java.util.List<S> findAll(org.springframework.data.domain.Example<S> example, org.springframework.data.domain.Sort sort) { throw new UnsupportedOperationException(); }
-        @Override public <S extends PrTestSuite> org.springframework.data.domain.Page<S> findAll(org.springframework.data.domain.Example<S> example, org.springframework.data.domain.Pageable pageable) { throw new UnsupportedOperationException(); }
-        @Override public <S extends PrTestSuite> long count(org.springframework.data.domain.Example<S> example) { throw new UnsupportedOperationException(); }
-        @Override public <S extends PrTestSuite> boolean exists(org.springframework.data.domain.Example<S> example) { throw new UnsupportedOperationException(); }
-        @Override public <S extends PrTestSuite, R> R findBy(org.springframework.data.domain.Example<S> example, java.util.function.Function<org.springframework.data.repository.query.FluentQuery.FetchableFluentQuery<S>, R> fn) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> Optional<S> findOne(Example<S> example) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> List<S> findAll(Example<S> example) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> List<S> findAll(Example<S> example, Sort sort) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> Page<S> findAll(Example<S> example, Pageable pageable) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> long count(Example<S> example) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> boolean exists(Example<S> example) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite, R> R findBy(Example<S> example, Function<FluentQuery.FetchableFluentQuery<S>, R> fn) { throw new UnsupportedOperationException(); }
     }
 }

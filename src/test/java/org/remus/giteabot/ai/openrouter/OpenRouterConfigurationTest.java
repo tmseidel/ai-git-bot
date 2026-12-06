@@ -33,6 +33,8 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.Optional;
@@ -408,7 +410,7 @@ class OpenRouterConfigurationTest {
 
             assertThat(flyway.target(String.valueOf(OPENROUTER_MIGRATION_VERSION)).load().migrate().migrationsExecuted)
                     .isEqualTo(1);
-            String migration = java.nio.file.Files.readString(java.nio.file.Path.of(
+            String migration = Files.readString(Path.of(
                     "src/main/resources/db/migration/h2/V" + OPENROUTER_MIGRATION_VERSION + "__openrouter_settings.sql"));
             for (int replay = 0; replay < 2; replay++) {
                 for (String sql : migration.split(";")) {

@@ -10,6 +10,7 @@ import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcome;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcomeStatus;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Renders the Markdown comment posted to the PR at the end of an
@@ -178,7 +179,7 @@ public final class E2eTestSummaryRenderer {
             return ms + " ms";
         }
         double seconds = ms / 1000.0;
-        return String.format(java.util.Locale.ROOT, "%.2fs", seconds);
+        return String.format(Locale.ROOT, "%.2fs", seconds);
     }
 
     private static String shortSha(String sha) {

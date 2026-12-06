@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.repository.RepositoryPlatform;
@@ -15,11 +16,15 @@ import org.remus.giteabot.repository.gitea.GiteaPlatform;
 import org.remus.giteabot.repository.model.GitTransport;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.RepositoryType;
+import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.SshCredentials;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -172,18 +177,18 @@ class RepositoryPlatformFactoryTest {
         GitIntegration resolved = integration(1L, "Resolved", GitTransport.HTTP);
         GitIntegration unresolved = integration(2L, "Unresolved", GitTransport.HTTP);
         GitIntegration neverBuilt = integration(3L, "NeverBuilt", GitTransport.HTTP);
-        RepositoryPlatform resolvedPlatform = org.mockito.Mockito.mock(RepositoryPlatform.class);
-        RepositoryPlatform unresolvedPlatform = org.mockito.Mockito.mock(RepositoryPlatform.class);
-        org.mockito.Mockito.doReturn(resolvedPlatform).when(provider).createPlatform(eq(resolved), any(), any(), any(), any());
-        org.mockito.Mockito.doReturn(unresolvedPlatform).when(provider).createPlatform(eq(unresolved), any(), any(), any(), any());
-        when(resolvedPlatform.findCachedUser()).thenReturn(java.util.Optional.of(
-                new org.remus.giteabot.repository.model.RepositoryUser("1", "ai_bot", null, null)));
-        when(unresolvedPlatform.findCachedUser()).thenReturn(java.util.Optional.empty());
+        RepositoryPlatform resolvedPlatform = Mockito.mock(RepositoryPlatform.class);
+        RepositoryPlatform unresolvedPlatform = Mockito.mock(RepositoryPlatform.class);
+        Mockito.doReturn(resolvedPlatform).when(provider).createPlatform(eq(resolved), any(), any(), any(), any());
+        Mockito.doReturn(unresolvedPlatform).when(provider).createPlatform(eq(unresolved), any(), any(), any(), any());
+        when(resolvedPlatform.findCachedUser()).thenReturn(Optional.of(
+                new RepositoryUser("1", "ai_bot", null, null)));
+        when(unresolvedPlatform.findCachedUser()).thenReturn(Optional.empty());
         factory.getPlatform(resolved);
         factory.getPlatform(unresolved);
 
-        assertThat(factory.findCachedUsernames(java.util.List.of(resolved, unresolved, neverBuilt)))
-                .isEqualTo(java.util.Map.of(1L, "ai_bot"));
+        assertThat(factory.findCachedUsernames(List.of(resolved, unresolved, neverBuilt)))
+                .isEqualTo(Map.of(1L, "ai_bot"));
         // Showing a list never builds a platform, let alone asks a provider.
         verify(provider, never()).createPlatform(eq(neverBuilt), any(), any(), any(), any());
     }
@@ -191,10 +196,10 @@ class RepositoryPlatformFactoryTest {
     @Test
     void cachedUser_isForgottenOnceTheIntegrationIsEdited() {
         GitIntegration integration = integration(1L, "Gitea", GitTransport.HTTP);
-        RepositoryPlatform platform = org.mockito.Mockito.mock(RepositoryPlatform.class);
-        org.mockito.Mockito.doReturn(platform).when(provider).createPlatform(eq(integration), any(), any(), any(), any());
-        lenient().when(platform.findCachedUser()).thenReturn(java.util.Optional.of(
-                new org.remus.giteabot.repository.model.RepositoryUser("1", "ai_bot", null, null)));
+        RepositoryPlatform platform = Mockito.mock(RepositoryPlatform.class);
+        Mockito.doReturn(platform).when(provider).createPlatform(eq(integration), any(), any(), any(), any());
+        lenient().when(platform.findCachedUser()).thenReturn(Optional.of(
+                new RepositoryUser("1", "ai_bot", null, null)));
         factory.getPlatform(integration);
 
         GitIntegration edited = integration(1L, "Gitea", GitTransport.HTTP);
