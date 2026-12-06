@@ -8,14 +8,25 @@ FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine AS build
 
 WORKDIR /app
 
-# Cache Maven dependencies in a separate layer
+# Cache Maven dependencies in a separate layer. The application SBOM
+# (target/classes/META-INF/sbom/application.cdx.json) is generated here too: it
+# depends only on pom.xml, and cyclonedx-maven-plugin needs online mode.
 COPY pom.xml .
 RUN apk add --no-cache maven && \
-    mvn dependency:go-offline -B
+    mvn dependency:go-offline generate-resources -B
 
-# Build the application (source changes don't bust the dependency cache)
+# Build the application (source changes don't bust the dependency cache).
+# No `clean`: it would delete the SBOM generated above (the offline build below
+# skips cyclonedx-maven-plugin with a warning).
 COPY src ./src
-RUN mvn clean package -DskipTests -o
+RUN mvn package -DskipTests -o
+
+# --- Application SBOM ---
+#
+# CI exports this stage (`--target app-sbom`) without pulling the runtime image
+# (see .github/scripts/image-sbom.sh). Must stay before the runtime stage, the default target.
+FROM scratch AS app-sbom
+COPY --from=build /app/target/classes/META-INF/sbom/application.cdx.json /application.cdx.json
 
 # --- Runtime image ---
 #
@@ -285,6 +296,9 @@ ENV PATH="${GOPATH}/bin:/usr/lib/go/bin:${PATH}"
 
 WORKDIR /app
 COPY --from=build --chown=appuser:appgroup /app/target/*.jar app.jar
+
+# Application SBOM (also embedded in app.jar). See doc/SBOM.md.
+COPY --from=app-sbom --chown=appuser:appgroup /application.cdx.json /app/sbom.cdx.json
 
 # Copy prompts directory - these serve as defaults
 # They can be overridden by mounting a volume at runtime
