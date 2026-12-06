@@ -1,0 +1,163 @@
+name: Build image and SBOM
+
+# Builds the image for each platform, pushes it by digest, attaches the signed
+# image SBOM (see .github/scripts/image-sbom.sh) and uploads the SBOM as run
+# artifacts sbom-<arch>. Called by docker-publish.yml (publish, keyless) and by
+# image-sbom-test.yml (a registry on the runner, nothing is published), so the
+# test runs the very steps a release runs.
+#
+# Each architecture is built natively on a matching runner. Emulating arm64 via
+# QEMU on an amd64 runner is not viable for this image: it installs the .NET SDK,
+# Go, Rust, Playwright and Cypress, which takes hours under emulation.
+#
+# Keyless signing needs `id-token: write` in the calling job. The signature's
+# certificate names this file, not the caller, so doc/SBOM.md tells users to
+# verify against image-build.yml.
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Image name without tag, e.g. tmseidel/ai-git-bot or localhost:5000/ai-git-bot
+        type: string
+        required: true
+      version:
+        description: Version for the image labels
+        type: string
+        required: true
+      publish:
+        description: "true: push to Docker Hub and write the build cache. false: push to a registry started on the runner (image must be localhost:5000/...)."
+        type: boolean
+        required: true
+      keyless:
+        description: "true: sign via GitHub OIDC + Fulcio, recorded in the public Rekor log. false: a key pair generated for the run, nothing leaves the runner."
+        type: boolean
+        required: true
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      COSIGN_PASSWORD: ""  # the generated key pair has no password
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start local registry
+        if: ${{ !inputs.publish }}
+        run: docker run -d --name registry -p 5000:5000 registry:2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          # BuildKit runs in a container; it reaches the runner's localhost:5000 only on the host network.
+          driver-opts: ${{ !inputs.publish && 'network=host' || '' }}
+
+      - name: Log in to Docker Hub
+        if: inputs.publish
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ inputs.image }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ inputs.version }}
+
+      - name: Build and push image by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          # Test runs only read the release cache, so they never evict it.
+          cache-to: ${{ inputs.publish && format('type=gha,mode=max,scope={0}', matrix.arch) || '' }}
+
+      # --- Image SBOM: signed CycloneDX + SPDX attestations (see .github/scripts/image-sbom.sh) ---
+      - name: Export application SBOM
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          target: app-sbom
+          provenance: false
+          outputs: type=local,dest=${{ runner.temp }}/app-sbom
+
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56  # v0.24.4
+        with:
+          syft-version: v1.57.2
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Generate signing key
+        if: ${{ !inputs.keyless }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/cosign"
+          (cd "$RUNNER_TEMP/cosign" && cosign generate-key-pair > /dev/null)
+          {
+            echo "COSIGN_KEY=$RUNNER_TEMP/cosign/cosign.key"
+            echo "COSIGN_PUB=$RUNNER_TEMP/cosign/cosign.pub"
+          } >> "$GITHUB_ENV"
+
+      - name: Generate and attest image SBOM
+        env:
+          IMAGE_REF: ${{ inputs.image }}@${{ steps.build.outputs.digest }}
+          ARCH: ${{ matrix.arch }}
+          # Fulcio names the workflow that contains the signing job (this file), not
+          # the caller. Called as ./.github/workflows/..., it runs at the caller's ref.
+          COSIGN_CERT_IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/image-build.yml@${{ github.ref }}
+          SYFT_REGISTRY_INSECURE_USE_HTTP: ${{ !inputs.publish }}
+        run: |
+          docker buildx prune --all --force  # free disk: syft pulls the image again
+          .github/scripts/image-sbom.sh "$IMAGE_REF" "$ARCH" "$RUNNER_TEMP/app-sbom/application.cdx.json" "$RUNNER_TEMP/sbom"
+
+      - name: Upload image SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.arch }}
+          path: ${{ runner.temp }}/sbom/
+          if-no-files-found: error
+
+      # For docker-publish.yml's manifest list; a test run leaves it unused.
+      - name: Export digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -eu
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
