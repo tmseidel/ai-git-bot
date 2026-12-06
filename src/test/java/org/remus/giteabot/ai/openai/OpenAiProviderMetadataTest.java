@@ -68,7 +68,7 @@ class OpenAiProviderMetadataTest {
                 .andExpect(jsonPath("$.chat_template_kwargs.reasoning_effort").value(2))
                 .andRespond(withSuccess(OK, MediaType.APPLICATION_JSON));
 
-        client.chatWithTools(List.of(), "review this PR", List.of(), "You are a reviewer.", null, null);
+        client.chat(List.of(), "review this PR", List.of(), "You are a reviewer.", null);
 
         server[0].verify();
     }
@@ -81,7 +81,7 @@ class OpenAiProviderMetadataTest {
                 .andExpect(jsonPath("$.chat_template_kwargs").doesNotExist())
                 .andRespond(withSuccess(OK, MediaType.APPLICATION_JSON));
 
-        client.chatWithTools(List.of(), "review this PR", List.of(), "You are a reviewer.", null, null);
+        client.chat(List.of(), "review this PR", List.of(), "You are a reviewer.", null);
 
         server[0].verify();
     }

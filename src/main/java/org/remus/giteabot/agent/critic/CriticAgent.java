@@ -84,7 +84,8 @@ public class CriticAgent {
 
         String response;
         try {
-            response = aiClient.chat(List.of(), userMessage, systemPrompt, null, maxTokens);
+            response = aiClient.chat(List.of(), userMessage, List.of(), systemPrompt, maxTokens)
+                    .assistantText();
         } catch (RuntimeException e) {
             log.warn("Critic AI call failed ({}); approving by default", e.getMessage());
             AgentMetricsHolder.recordCriticOutcome("error");

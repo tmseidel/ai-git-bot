@@ -104,7 +104,7 @@ class OpenRouterProviderTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void emptyResponseFailsForBothChatApis(boolean nativeTools) {
+    void emptyResponseFailsForNativeAndTextOnlyTurns(boolean nativeTools) {
         RestClient.Builder http = RestClient.builder().baseUrl("https://openrouter.ai/api");
         var server = MockRestServiceServer.bindTo(http).build();
         server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions"))
@@ -113,10 +113,10 @@ class OpenRouterProviderTest {
 
         assertThatThrownBy(() -> {
             if (nativeTools) {
-                client.chatWithTools(List.of(), "Question",
-                        List.of(new ToolDescriptor("lookup", "Read context", null)), "sys", null, null);
+                client.chat(List.of(), "Question",
+                        List.of(new ToolDescriptor("lookup", "Read context", null)), "sys", null);
             } else {
-                client.chat(List.of(), "Question", "sys", null);
+                client.chat(List.of(), "Question", List.of(), "sys", null);
             }
         }).hasMessage("OpenRouter returned an empty response");
         server.verify();
@@ -139,22 +139,24 @@ class OpenRouterProviderTest {
         var previous = AiMessage.builder().role("assistant").content("Previous answer")
                 .reasoningDetails(List.of(AgentJackson.mapper().readTree("{\"data\":\"opaque\"}"))).build();
 
-        assertThat(client.chatWithTools(List.of(previous), "Continue", List.of(), "sys", null, null).assistantText())
+        assertThat(client.chat(List.of(previous), "Continue", List.of(), "sys", null).assistantText())
                 .isEqualTo("Answer");
         server.verify();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"Partial answer\"}}]}"})
-    void stringOnlyApiRejectsIncompleteReplies(String response) {
+    @Test
+    void cutOffReplyIsReturnedWithItsStopReason() {
         RestClient.Builder http = RestClient.builder().baseUrl("https://openrouter.ai/api");
         var server = MockRestServiceServer.bindTo(http).build();
         server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions"))
-                .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("{\"choices\":[{\"finish_reason\":\"length\","
+                        + "\"message\":{\"content\":\"Partial answer\"}}]}", MediaType.APPLICATION_JSON));
         var client = new OpenRouterClient(http.build(), "author/model", 32, false, "AI Git Bot");
 
-        assertThatThrownBy(() -> client.chat(List.of(), "Question", "sys", null))
-                .hasMessageContaining("incomplete text").hasMessageNotContaining("Partial answer");
+        ChatTurn turn = client.chat(List.of(), "Question", List.of(), "sys", null);
+
+        assertThat(turn.stopReason()).isEqualTo(StopReason.MAX_TOKENS);
+        assertThat(turn.assistantText()).isEqualTo("Partial answer");
         server.verify();
     }
 
@@ -261,8 +263,8 @@ class OpenRouterProviderTest {
             var factory = new AiClientFactory(integrations, registry, mock(AiUsageService.class), new AiUsageProperties(),
                     new AiRetryProperties(), mock(ProviderRetryNotifier.class));
 
-            var turn = factory.getClient(integration).chatWithTools(List.of(), "Look up the fixture",
-                    List.of(new ToolDescriptor("lookup", "Read a fixture", null)), "sys", null, 32);
+            var turn = factory.getClient(integration).chat(List.of(), "Look up the fixture",
+                    List.of(new ToolDescriptor("lookup", "Read a fixture", null)), "sys", 32);
 
             assertThat(turn.stopReason()).isEqualTo(StopReason.TOOL_USE);
             assertThat(turn.toolCalls()).hasSize(1);
@@ -289,14 +291,14 @@ class OpenRouterProviderTest {
             var provider = context.getBean(OpenRouterProviderMetadata.class);
 
             assertThat(provider.createClient(provider.buildRestClient(integration, "test-key"), integration)
-                    .chat(List.of(), "Question", "sys", null)).isEqualTo("Answer");
+                    .chat(List.of(), "Question", List.of(), "sys", null).assistantText()).isEqualTo("Answer");
             server.verify();
         }
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void chatApisUseOpenRouterCapsAndConfiguredPrivacy(boolean nativeTools) {
+    void nativeAndTextOnlyTurnsUseOpenRouterCapsAndConfiguredPrivacy(boolean nativeTools) {
         RestClient.Builder http = RestClient.builder();
         try (var context = providerContext(http)) {
             var server = MockRestServiceServer.bindTo(http).build();
@@ -317,9 +319,9 @@ class OpenRouterProviderTest {
             var provider = context.getBean(OpenRouterProviderMetadata.class);
             var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
 
-            String answer = nativeTools ? client.chatWithTools(List.of(), "Question",
-                    List.of(new ToolDescriptor("lookup", "Read context", null)), "sys", null, 64).assistantText()
-                    : client.chat(List.of(), "Question", "sys", null, 64);
+            String answer = nativeTools ? client.chat(List.of(), "Question",
+                    List.of(new ToolDescriptor("lookup", "Read context", null)), "sys", 64).assistantText()
+                    : client.chat(List.of(), "Question", List.of(), "sys", 64).assistantText();
             assertThat(answer).isEqualTo("Answer");
             server.verify();
         }
@@ -338,7 +340,7 @@ class OpenRouterProviderTest {
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
         var client = new OpenRouterClient(http.build(), "author/model", 32, true, "AI Git Bot");
 
-        assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+        assertThatThrownBy(() -> client.chat(List.of(), "Review", List.of(), "sys", null))
                 .hasMessage("OpenRouter returned invalid tool arguments")
                 .hasMessageNotContaining("write-file").hasNoCause();
         server.verify();
@@ -355,7 +357,7 @@ class OpenRouterProviderTest {
                         """, MediaType.APPLICATION_JSON));
 
         var client = new OpenRouterClient(http.build(), "author/model", 32, false, "AI Git Bot");
-        assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+        assertThatThrownBy(() -> client.chat(List.of(), "Review", List.of(), "sys", null))
                 .hasMessage("OpenRouter returned a completion error")
                 .hasMessageNotContaining("private-provider-data").hasNoCause();
         server.verify();
@@ -458,7 +460,7 @@ class OpenRouterProviderTest {
             var provider = context.getBean(OpenRouterProviderMetadata.class);
             var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
 
-            assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+            assertThatThrownBy(() -> client.chat(List.of(), "Review", List.of(), "sys", null))
                     .hasMessageContaining("OpenRouter").hasMessageNotContaining("private-reasoning-and-key").hasNoCause()
                     .satisfies(error -> {
                         if (error instanceof RestClientResponseException response) {
@@ -488,7 +490,7 @@ class OpenRouterProviderTest {
             var provider = context.getBean(OpenRouterProviderMetadata.class);
             var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
 
-            assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+            assertThatThrownBy(() -> client.chat(List.of(), "Review", List.of(), "sys", null))
                     .isInstanceOfSatisfying(RestClientResponseException.class, response -> {
                         assertThat(response.getResponseBodyAsString()).doesNotContain("private-reasoning-and-key");
                         assertThat(response.getResponseHeaders().toSingleValueMap())
@@ -546,9 +548,9 @@ class OpenRouterProviderTest {
             integration.setOpenRouterDataCollection(OpenRouterDataCollection.ALLOW);
             integration.setOpenRouterZdr(true);
 
-            assertThat(oldClient.chat(List.of(), "Question", "sys", null)).isEqualTo("Old policy");
+            assertThat(oldClient.chat(List.of(), "Question", List.of(), "sys", null).assistantText()).isEqualTo("Old policy");
             var newClient = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
-            assertThat(newClient.chat(List.of(), "Question", "sys", null)).isEqualTo("New policy");
+            assertThat(newClient.chat(List.of(), "Question", List.of(), "sys", null).assistantText()).isEqualTo("New policy");
             server.verify();
         }
     }

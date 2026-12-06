@@ -33,6 +33,7 @@ class RetryAiClientTest {
 
         private final Deque<RuntimeException> failures = new ArrayDeque<>();
         private final String answer;
+        private StopReason stopReason = StopReason.END_TURN;
         int calls;
 
         ScriptedAiClient(String answer, RuntimeException... failures) {
@@ -41,32 +42,15 @@ class RetryAiClientTest {
         }
 
         @Override
-        public String submitReviewPrompt(String systemPrompt, String modelOverride, String userMessage) {
-            return next();
+        public ChatTurn chat(List<AiMessage> conversationHistory, String newUserMessage,
+                             List<ToolDescriptor> tools, String systemPrompt, Integer maxTokensOverride) {
+            return new ChatTurn(next(), List.of(), stopReason, 0L, 0L);
         }
 
-        @Override
-        public String chat(List<AiMessage> conversationHistory, String newUserMessage,
-                           String systemPrompt, String modelOverride) {
-            return next();
-        }
-
-        @Override
-        public String chat(List<AiMessage> conversationHistory, String newUserMessage,
-                           String systemPrompt, String modelOverride, Integer maxTokensOverride) {
-            return next();
-        }
-
-        @Override
-        public ChatTurn chatWithTools(List<AiMessage> conversationHistory, String newUserMessage,
-                                      List<ToolDescriptor> tools, String systemPrompt,
-                                      String modelOverride, Integer maxTokensOverride) {
-            return ChatTurn.text(next());
-        }
-
-        @Override
-        public String getModel() {
-            return "test-model";
+        /** Every answer ends for {@code reason}, e.g. cut off by the token budget. */
+        ScriptedAiClient endingWith(StopReason reason) {
+            this.stopReason = reason;
+            return this;
         }
 
         private String next() {
@@ -166,7 +150,7 @@ class RetryAiClientTest {
         RecordingNotifier notifier = new RecordingNotifier();
 
         String result = clientFor(delegate, properties(), notifier)
-                .chat(List.of(), "review this", "system", null);
+                .chat(List.of(), "review this", List.of(), "system", null).assistantText();
 
         assertEquals("review text", result);
         assertEquals(3, delegate.calls);
@@ -186,7 +170,7 @@ class RetryAiClientTest {
         RecordingNotifier notifier = new RecordingNotifier();
 
         HttpServerErrorException thrown = assertThrows(HttpServerErrorException.class,
-                () -> clientFor(delegate, properties(), notifier).chat(List.of(), "hi", null, null));
+                () -> clientFor(delegate, properties(), notifier).chat(List.of(), "hi", List.of(), null, null));
 
         assertEquals(503, thrown.getStatusCode().value());
         assertEquals(5, delegate.calls);
@@ -199,39 +183,13 @@ class RetryAiClientTest {
     }
 
     @Test
-    void submitReviewPrompt_isRetriedToo() {
-        ScriptedAiClient delegate = new ScriptedAiClient("review", unavailable());
-        RecordingNotifier notifier = new RecordingNotifier();
-
-        String result = clientFor(delegate, properties(), notifier)
-                .submitReviewPrompt("system", null, "user");
-
-        assertEquals("review", result);
-        assertEquals(2, delegate.calls);
-        assertEquals(List.of(10_000L), sleeps);
-    }
-
-    @Test
-    void chatWithTools_isRetriedToo() {
-        ScriptedAiClient delegate = new ScriptedAiClient("answer", unavailable());
-        RecordingNotifier notifier = new RecordingNotifier();
-
-        ChatTurn turn = clientFor(delegate, properties(), notifier)
-                .chatWithTools(List.of(), "hi", List.of(), "system", null, null);
-
-        assertEquals("answer", turn.assistantText());
-        assertEquals(2, delegate.calls);
-        assertEquals(List.of(10_000L), sleeps);
-    }
-
-    @Test
     void chat_doesNotRetryFailuresThatAreNotProviderOverloads() {
         ScriptedAiClient delegate = new ScriptedAiClient("never",
                 new IllegalStateException("401 Unauthorized"));
         RecordingNotifier notifier = new RecordingNotifier();
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> clientFor(delegate, properties(), notifier).chat(List.of(), "hi", null, null));
+                () -> clientFor(delegate, properties(), notifier).chat(List.of(), "hi", List.of(), null, null));
 
         assertEquals("401 Unauthorized", thrown.getMessage());
         assertEquals(1, delegate.calls);
@@ -256,7 +214,7 @@ class RetryAiClientTest {
                 clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("5")));
         RecordingNotifier notifier = new RecordingNotifier();
 
-        String result = clientFor(delegate, properties(), notifier).chat(List.of(), "hi", null, null);
+        String result = clientFor(delegate, properties(), notifier).chat(List.of(), "hi", List.of(), null, null).assistantText();
 
         assertEquals("answer", result);
         assertEquals(2, delegate.calls);
@@ -273,7 +231,7 @@ class RetryAiClientTest {
                 highDemand().getResponseBodyAsByteArray(), StandardCharsets.UTF_8);
         ScriptedAiClient delegate = new ScriptedAiClient("answer", overloaded);
 
-        clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", null, null);
+        clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", List.of(), null, null);
 
         // The backoff plan would have waited 10s.
         assertEquals(List.of(3_000L), sleeps);
@@ -287,7 +245,7 @@ class RetryAiClientTest {
             ScriptedAiClient delegate = new ScriptedAiClient("answer",
                     clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("10")));
             new RetryAiClient(delegate, jittered, new RecordingNotifier(), audit, sleeps::add, new Random(i))
-                    .chat(List.of(), "hi", null, null);
+                    .chat(List.of(), "hi", List.of(), null, null);
         }
 
         assertEquals(20, sleeps.size());
@@ -300,7 +258,7 @@ class RetryAiClientTest {
         ScriptedAiClient delegate = new ScriptedAiClient("answer",
                 clientError(HttpStatus.BAD_REQUEST, retryAfter("1")));
 
-        String result = clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", null, null);
+        String result = clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", List.of(), null, null).assistantText();
 
         assertEquals("answer", result);
         assertEquals(2, delegate.calls);
@@ -311,7 +269,7 @@ class RetryAiClientTest {
         ScriptedAiClient delegate = new ScriptedAiClient("answer",
                 clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("7200")));
 
-        clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", null, null);
+        clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", List.of(), null, null);
 
         assertEquals(List.of(60_000L), sleeps);
     }
@@ -322,7 +280,7 @@ class RetryAiClientTest {
                 clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("soon")));
 
         assertThrows(HttpClientErrorException.class,
-                () -> clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", null, null));
+                () -> clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "hi", List.of(), null, null));
 
         assertEquals(1, delegate.calls);
         assertTrue(sleeps.isEmpty());
@@ -339,7 +297,7 @@ class RetryAiClientTest {
         RecordingNotifier notifier = new RecordingNotifier();
 
         assertThrows(HttpClientErrorException.class, () -> new RetryAiClient(delegate, threeAttempts, notifier,
-                audit, sleeps::add, new Random(42)).chat(List.of(), "hi", null, null));
+                audit, sleeps::add, new Random(42)).chat(List.of(), "hi", List.of(), null, null));
 
         assertEquals(3, delegate.calls);
         assertEquals(List.of(Duration.ofSeconds(2), Duration.ofSeconds(4)),
@@ -356,7 +314,7 @@ class RetryAiClientTest {
         RecordingNotifier notifier = new RecordingNotifier();
 
         assertThrows(HttpClientErrorException.class,
-                () -> clientFor(delegate, properties(), notifier).chat(List.of(), "hi", null, null));
+                () -> clientFor(delegate, properties(), notifier).chat(List.of(), "hi", List.of(), null, null));
 
         assertEquals(1, delegate.calls);
         assertTrue(sleeps.isEmpty());
@@ -371,7 +329,7 @@ class RetryAiClientTest {
         RecordingNotifier notifier = new RecordingNotifier();
 
         assertThrows(HttpServerErrorException.class,
-                () -> clientFor(delegate, disabled, notifier).chat(List.of(), "hi", null, null));
+                () -> clientFor(delegate, disabled, notifier).chat(List.of(), "hi", List.of(), null, null));
 
         assertEquals(1, delegate.calls);
         assertTrue(notifier.exhausted.isEmpty());
@@ -389,7 +347,7 @@ class RetryAiClientTest {
 
         try {
             HttpServerErrorException thrown = assertThrows(HttpServerErrorException.class,
-                    () -> client.chat(List.of(), "hi", null, null));
+                    () -> client.chat(List.of(), "hi", List.of(), null, null));
 
             assertEquals(503, thrown.getStatusCode().value());
             assertTrue(Thread.currentThread().isInterrupted(), "interrupt flag must be restored");
@@ -415,7 +373,7 @@ class RetryAiClientTest {
         jittered.setJitter(0.2);
         ScriptedAiClient delegate = new ScriptedAiClient("answer", unavailable());
 
-        clientFor(delegate, jittered, new RecordingNotifier()).chat(List.of(), "hi", null, null);
+        clientFor(delegate, jittered, new RecordingNotifier()).chat(List.of(), "hi", List.of(), null, null);
 
         assertEquals(1, sleeps.size());
         assertTrue(sleeps.getFirst() >= 8_000 && sleeps.getFirst() <= 12_000,
@@ -427,7 +385,7 @@ class RetryAiClientTest {
         ScriptedAiClient delegate = new ScriptedAiClient("answer");
         RecordingNotifier notifier = new RecordingNotifier();
 
-        String result = clientFor(delegate, properties(), notifier).chat(List.of(), "hi", null, null);
+        String result = clientFor(delegate, properties(), notifier).chat(List.of(), "hi", List.of(), null, null).assistantText();
 
         assertEquals("answer", result);
         assertEquals(1, delegate.calls);
@@ -440,25 +398,26 @@ class RetryAiClientTest {
         ScriptedAiClient delegate = new ScriptedAiClient("review text", highDemand());
 
         try (AuditRun run = AiAuditContext.openRun("review", null)) {
-            clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "review this", "system", null);
+            clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "review this", List.of(), "system", null);
 
             assertEquals(1, run.getRound());
         }
-        assertEquals(List.of("started round 1", "failed", "started round 1", "succeeded:null"), audit.events);
+        assertEquals(List.of("started round 1", "failed", "started round 1", "succeeded:END_TURN"), audit.events);
     }
 
     @Test
-    void everyLogicalCallStartsTheNextRoundAndToolTurnsReportTheirStopReason() {
-        ScriptedAiClient delegate = new ScriptedAiClient("answer");
+    void everyLogicalCallStartsTheNextRoundAndReportsItsStopReason() {
+        // Text-only calls, as the classic review makes them: their stop reason is recorded too (#649).
+        ScriptedAiClient delegate = new ScriptedAiClient("answer").endingWith(StopReason.MAX_TOKENS);
         RetryAiClient client = clientFor(delegate, properties(), new RecordingNotifier());
 
         try (AuditRun run = AiAuditContext.openRun("review", null)) {
-            client.submitReviewPrompt("sys", null, "diff");
-            client.chatWithTools(List.of(), "hi", List.of(), null, null, null);
+            client.chat(List.of(), "diff", List.of(), "sys", null);
+            client.chat(List.of(), "hi", List.of(), null, null);
 
             assertEquals(2, run.getRound());
         }
-        assertEquals(List.of("started round 1", "succeeded:null", "started round 2", "succeeded:END_TURN"),
+        assertEquals(List.of("started round 1", "succeeded:MAX_TOKENS", "started round 2", "succeeded:MAX_TOKENS"),
                 audit.events);
     }
 
@@ -469,12 +428,12 @@ class RetryAiClientTest {
         RetryAiClient client = clientFor(delegate, properties(), new RecordingNotifier());
 
         try (AuditRun run = AiAuditContext.openRun("review", null)) {
-            assertThrows(HttpClientErrorException.class, () -> client.chat(List.of(), "hi", null, null));
+            assertThrows(HttpClientErrorException.class, () -> client.chat(List.of(), "hi", List.of(), null, null));
             run.markRetry();
-            client.chat(List.of(), "hi", null, null);
+            client.chat(List.of(), "hi", List.of(), null, null);
 
             assertEquals(1, run.getRound());
         }
-        assertEquals(List.of("started round 1", "failed", "started round 1", "succeeded:null"), audit.events);
+        assertEquals(List.of("started round 1", "failed", "started round 1", "succeeded:END_TURN"), audit.events);
     }
 }

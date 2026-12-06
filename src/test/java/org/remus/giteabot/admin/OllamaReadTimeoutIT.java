@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -107,7 +108,7 @@ class OllamaReadTimeoutIT {
 
         long start = System.nanoTime();
         ResourceAccessException ex = assertThrows(ResourceAccessException.class,
-                () -> factory.getClient(integration).submitReviewPrompt("system", null, "user"));
+                () -> factory.getClient(integration).chat(List.of(), "user", List.of(), "system", null));
         long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
 
         assertTrue(elapsedMillis < 9_000,
