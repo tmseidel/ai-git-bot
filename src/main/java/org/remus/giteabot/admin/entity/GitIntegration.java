@@ -74,6 +74,9 @@ public class GitIntegration {
     @Enumerated(EnumType.STRING)
     private PostReviewAction postReviewAction = PostReviewAction.NONE;
 
+    @Column(nullable = false)
+    private boolean fullClone;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -87,8 +89,8 @@ public class WorkspaceService {
             workspace.setAuthentication(repositoryRemote, credentials, usesAuthorizationHeader);
             CommandResult cloneResult = workspace.gitRemote(workspace.root().toFile(),
                     cloneTimeoutSeconds,
-                    "clone", "--depth", "1", "--branch", branch,
-                    repositoryRemote, workspaceDir.getFileName().toString());
+                    cloneCommand(platform, "--branch", branch,
+                            repositoryRemote, workspaceDir.getFileName().toString()));
 
             if (cloneResult.success()) {
                 return WorkspaceResult.success(workspace);
@@ -112,7 +114,7 @@ public class WorkspaceService {
 
                 CommandResult defaultCloneResult = workspace.gitRemote(workspace.root().toFile(),
                         cloneTimeoutSeconds,
-                        "clone", "--depth", "1", repositoryRemote, workspaceDir.getFileName().toString());
+                        cloneCommand(platform, repositoryRemote, workspaceDir.getFileName().toString()));
 
                 if (!defaultCloneResult.success()) {
                     log.error("Fallback clone (default branch) also failed: {}",
@@ -291,6 +293,22 @@ public class WorkspaceService {
     }
 
     // ---- internal helpers ------------------------------------------------
+
+    /**
+     * The {@code git clone} arguments: shallow ({@code --depth 1}, which implies a single
+     * branch) unless the integration opted into {@linkplain RepositoryPlatform#isFullClone()
+     * full clones}, which fetch the complete history and every branch.
+     */
+    private static String[] cloneCommand(RepositoryPlatform platform, String... arguments) {
+        List<String> command = new ArrayList<>();
+        command.add("clone");
+        if (!platform.isFullClone()) {
+            command.add("--depth");
+            command.add("1");
+        }
+        command.addAll(List.of(arguments));
+        return command.toArray(String[]::new);
+    }
 
     /**
      * Resolves the credential-free remote, the credentials and the transport mode

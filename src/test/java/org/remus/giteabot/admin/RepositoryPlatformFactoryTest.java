@@ -126,6 +126,21 @@ class RepositoryPlatformFactoryTest {
     }
 
     @Test
+    void platformsCarryTheIntegrationsFullCloneSettingAndAreRebuiltWhenItChanges() {
+        GitIntegration integration = integration(1L, "HTTP", GitTransport.HTTP);
+        when(integrationService.decryptToken(integration)).thenReturn("token");
+
+        RepositoryPlatform shallow = factory.getPlatform(integration);
+        integration.setFullClone(true);
+        integration.setUpdatedAt(integration.getUpdatedAt().plusSeconds(1));
+        RepositoryPlatform full = factory.getPlatform(integration);
+
+        assertThat(shallow.isFullClone()).isFalse();
+        assertThat(full).isNotSameAs(shallow);
+        assertThat(full.isFullClone()).isTrue();
+    }
+
+    @Test
     void sshPlatformsAreRebuiltWhenTheIntegrationChanges() {
         GitIntegration integration = integration(1L, "SSH", GitTransport.SSH);
         integration.setSshPrivateKey("encrypted-key");

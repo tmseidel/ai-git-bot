@@ -48,6 +48,13 @@ public abstract class RepositoryPlatform {
     private final CachedRepositoryUser user;
 
     /**
+     * Whether workspaces clone the complete history and all branches rather than one commit.
+     * Set by the factory building the platform from its integration, before the platform is
+     * shared.
+     */
+    private boolean fullClone;
+
+    /**
      * @param baseUrl         the API base URL (e.g. {@code https://api.github.com})
      * @param cloneUrl        the credential-free HTTP clone base URL (e.g. {@code https://github.com})
      * @param httpCredentials the credentials for Git over HTTP
@@ -91,6 +98,16 @@ public abstract class RepositoryPlatform {
     /** Returns the transport Git commands use. */
     public GitTransport getTransport() {
         return sshCredentials != null ? GitTransport.SSH : GitTransport.HTTP;
+    }
+
+    /** Whether workspaces clone the complete history and all branches rather than one commit. */
+    public boolean isFullClone() {
+        return fullClone;
+    }
+
+    /** Sets whether workspaces clone the complete history, see {@link #isFullClone()}. */
+    public void setFullClone(boolean fullClone) {
+        this.fullClone = fullClone;
     }
 
     /** Returns the credentials of the selected {@linkplain #getTransport() transport}. */
