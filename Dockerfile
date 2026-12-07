@@ -89,6 +89,15 @@ RUN set -eux; \
     corepack enable
 
 # ---------------------------------------------------------------------------
+# Moon CLI — Moon monorepo validation binary (Moon v2+).
+# Pin the CLI version so runtime images are reproducible across rebuilds.
+# ---------------------------------------------------------------------------
+ARG MOON_VERSION=2.5.5
+RUN set -eux; \
+    npm install --global "@moonrepo/cli@${MOON_VERSION}"; \
+    moon --version
+
+# ---------------------------------------------------------------------------
 # .NET 10 SDK (Microsoft package feed)
 # ---------------------------------------------------------------------------
 RUN wget -q https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb \

@@ -391,6 +391,7 @@ public class AgentConfigProperties {
                 "ruby",     // Ruby
                 "bundle",   // Ruby Bundler
                 "dotnet",   // .NET
+                "moon",     // Moon monorepo CI (only applicable in Moon workspaces)
                 "execute"   // repository-provided validation script (repo-relative path)
         );
 
