@@ -20,8 +20,8 @@ class AiProviderRegistryTest {
     @Test
     void providerTypesFollowEnumOrderRegardlessOfRegistrationOrder() {
         AiProviderRegistry registry = new AiProviderRegistry(List.of(
-                new OllamaProviderMetadata(TestRestClientBuilders.fresh()),
-                new GoogleAiProviderMetadata(TestRestClientBuilders.fresh())
+                new OllamaProviderMetadata(TestRestClientBuilders.aiFresh()),
+                new GoogleAiProviderMetadata(TestRestClientBuilders.aiFresh())
         ));
 
         assertEquals(List.of(AiProviderType.GOOGLE, AiProviderType.OLLAMA), registry.getProviderTypes());
@@ -32,8 +32,8 @@ class AiProviderRegistryTest {
     @Test
     void googleMetadataExposesApiKeyRequirement() {
         AiProviderRegistry registry = new AiProviderRegistry(List.of(
-                new GoogleAiProviderMetadata(TestRestClientBuilders.fresh()),
-                new OllamaProviderMetadata(TestRestClientBuilders.fresh())
+                new GoogleAiProviderMetadata(TestRestClientBuilders.aiFresh()),
+                new OllamaProviderMetadata(TestRestClientBuilders.aiFresh())
         ));
 
         assertTrue(registry.getApiKeyRequirements().get(AiProviderType.GOOGLE));
@@ -47,7 +47,7 @@ class AiProviderRegistryTest {
     @Test
     void registryExposesProviderFlavors_forOpenAi() {
         AiProviderRegistry registry = new AiProviderRegistry(List.of(
-                new OpenAiProviderMetadata(TestRestClientBuilders.fresh(),
+                new OpenAiProviderMetadata(TestRestClientBuilders.aiFresh(),
                         new OpenAiProperties())
         ));
 

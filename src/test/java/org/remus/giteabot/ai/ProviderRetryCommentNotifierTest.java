@@ -31,7 +31,7 @@ class ProviderRetryCommentNotifierTest {
 
     private static ProviderRetryNotifier.Event scheduledEvent(int attempt) {
         Instant next = Instant.now().plusSeconds(20);
-        return new ProviderRetryNotifier.Event(attempt, 5, Duration.ofSeconds(20), next,
+        return new ProviderRetryNotifier.Event(attempt, 10, Duration.ofSeconds(20), next,
                 List.of(Duration.ofSeconds(10), Duration.ofSeconds(20),
                         Duration.ofSeconds(40), Duration.ofSeconds(60)),
                 new IllegalStateException("503 Service Unavailable: high demand"), false);
@@ -48,12 +48,12 @@ class ProviderRetryCommentNotifierTest {
     void scheduledNoticeAnnouncesTheNextAttempt() {
         install("agentic-review");
 
-        notifier.retryScheduled(scheduledEvent(2));
+        notifier.retryScheduled(scheduledEvent(4));
 
         assertEquals(1, posted.size());
         String comment = posted.getFirst();
         assertTrue(comment.contains("automatic retry scheduled"), comment);
-        assertTrue(comment.contains("Next attempt **3 of 5**"), comment);
+        assertTrue(comment.contains("Next attempt **5 of 10**"), comment);
         assertTrue(comment.contains("UTC"), comment);
         assertTrue(comment.contains("10s → 20s → 40s → 1m"), comment);
         assertTrue(comment.contains("high demand"), comment);
@@ -65,7 +65,7 @@ class ProviderRetryCommentNotifierTest {
     void scheduledNoticeAfterRetryAfter_namesTheProviderRequestInsteadOfTheBackoffPlan() {
         install("agentic-review");
 
-        notifier.retryScheduled(new ProviderRetryNotifier.Event(1, 5, Duration.ofSeconds(4),
+        notifier.retryScheduled(new ProviderRetryNotifier.Event(4, 5, Duration.ofSeconds(4),
                 Instant.now().plusSeconds(4),
                 List.of(Duration.ofSeconds(4), Duration.ofSeconds(20),
                         Duration.ofSeconds(40), Duration.ofSeconds(60)),
@@ -85,7 +85,7 @@ class ProviderRetryCommentNotifierTest {
         // later must still report the wait that was actually scheduled.
         Instant next = Instant.now().plusSeconds(2);
 
-        notifier.retryScheduled(new ProviderRetryNotifier.Event(1, 5, Duration.ofSeconds(20), next,
+        notifier.retryScheduled(new ProviderRetryNotifier.Event(4, 5, Duration.ofSeconds(20), next,
                 List.of(Duration.ofSeconds(20)),
                 new IllegalStateException("503 Service Unavailable: high demand"), false));
 
@@ -97,11 +97,26 @@ class ProviderRetryCommentNotifierTest {
     void repeatedScheduledNoticesInsideTheCooldownAreSuppressed() {
         install("agentic-review");
 
+        notifier.retryScheduled(scheduledEvent(4));
+        notifier.retryScheduled(scheduledEvent(5));
+        notifier.retryScheduled(scheduledEvent(6));
+
+        assertEquals(1, posted.size());
+    }
+
+    /** The first waits are seconds long; announcing them would comment on every brief rate limit. */
+    @Test
+    void retriesBeforeTheFourthFailedAttemptAreNotAnnounced() {
+        install("agentic-review");
+
         notifier.retryScheduled(scheduledEvent(1));
         notifier.retryScheduled(scheduledEvent(2));
         notifier.retryScheduled(scheduledEvent(3));
+        assertTrue(posted.isEmpty(), String.join("\n", posted));
 
-        assertEquals(1, posted.size());
+        notifier.retryScheduled(scheduledEvent(4));
+        assertEquals(1, posted.size(), "the silent retries must not use up the cooldown");
+        assertTrue(posted.getFirst().contains("Next attempt **5 of 10**"), posted.getFirst());
     }
 
     @Test
@@ -112,8 +127,8 @@ class ProviderRetryCommentNotifierTest {
                 new ProviderRetryCommentNotifier(noCooldown);
         install("agentic-review");
 
-        noCooldownNotifier.retryScheduled(scheduledEvent(1));
-        noCooldownNotifier.retryScheduled(scheduledEvent(2));
+        noCooldownNotifier.retryScheduled(scheduledEvent(4));
+        noCooldownNotifier.retryScheduled(scheduledEvent(5));
 
         assertEquals(2, posted.size());
     }
@@ -144,7 +159,7 @@ class ProviderRetryCommentNotifierTest {
 
     @Test
     void nothingIsPostedWithoutAWorkflowContext() {
-        notifier.retryScheduled(scheduledEvent(1));
+        notifier.retryScheduled(scheduledEvent(4));
         notifier.retriesExhausted(exhaustedEvent());
 
         assertTrue(posted.isEmpty());
@@ -156,7 +171,7 @@ class ProviderRetryCommentNotifierTest {
             throw new IllegalStateException("comment API down");
         }));
 
-        notifier.retryScheduled(scheduledEvent(1));
+        notifier.retryScheduled(scheduledEvent(4));
 
         assertTrue(posted.isEmpty());
     }

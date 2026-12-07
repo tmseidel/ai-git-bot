@@ -1017,8 +1017,8 @@ See [Agent Documentation](AGENT.md) for full details on the coding and writer ag
 
 Providers occasionally refuse a request because they are overloaded — Google answers with HTTP `503` `{"status": "UNAVAILABLE"}` ("This model is currently experiencing high demand"), Anthropic with HTTP `529` `overloaded_error`, OpenAI-compatible gateways with `503`/`overloaded`. These spikes are temporary, so the bot retries the call instead of failing the workflow.
 
-* **Exponential backoff with jitter.** Defaults: `10s → 20s → 40s → 60s` (±20%) for 5 attempts in total, i.e. roughly two minutes before giving up. A single wait is capped at `AI_RETRY_MAX_DELAY`.
-* **The affected PR or issue is told.** As soon as the first wait starts, the bot posts a comment naming the next attempt ("Next attempt **2 of 5** at 2026-09-18 11:14:21 UTC"). At most one such comment is posted per `AI_RETRY_NOTICE_COOLDOWN` (default 5 minutes) and run, so a long outage never floods the conversation.
+* **Exponential backoff with jitter.** Defaults: `1s → 2s → 4s → 8s → 16s → 32s → 60s …` (±20%) for 10 attempts in total, i.e. roughly four minutes before giving up. A single wait is capped at `AI_RETRY_MAX_DELAY`.
+* **The affected PR or issue is told.** Once four attempts have failed, the bot posts a comment naming the next attempt ("Next attempt **5 of 10** at 2026-09-18 11:14:21 UTC"). The first waits last only seconds and usually end a brief rate limit, so they are not announced; every attempt still appears in the logs and on the workflow run page. At most one such comment is posted per `AI_RETRY_NOTICE_COOLDOWN` (default 5 minutes) and run, so a long outage never floods the conversation.
 * **Giving up is reported too.** When the attempt budget is exhausted, a second comment states how many attempts ran, the backoff used, the last provider error, and that the next retry only happens when the workflow is triggered again (push an update or mention the bot).
 * **`Retry-After` is honoured.** When a failed response (any HTTP `4xx` or `5xx` — typically a rate limit, HTTP `429`) carries a `Retry-After` header, the call is retried after the time it names instead of the backoff plan: never earlier — the jitter only lengthens the wait — so throttled calls do not all return at once. The header is read in seconds (the form all AI providers use), and the wait is capped at `AI_RETRY_MAX_DELAY`, because some providers announce waits of hours. The notices list the waits actually used.
 * **Otherwise only provider overloads are retried.** Overload wording in a response body counts only on HTTP `5xx` (`overloaded`, `high demand`, `over capacity`, `temporarily unavailable`, or Google's `"status": "UNAVAILABLE"`); a `4xx` is never retried, even when its body mentions availability — at that status the wording describes the request, the model or the account rather than the provider's capacity. A bare `unavailable` is not overload wording either, on any status. Rate limits without a `Retry-After` header (HTTP `429` / `RESOURCE_EXHAUSTED`), authentication failures and prompt-too-long errors are not retried — a quota refusal needs operator attention, and the other two are handled elsewhere (history compaction, error reporting). Transient network failures (read timeouts, connection resets) already have their own single retry inside the agent loop.
@@ -1027,8 +1027,8 @@ Providers occasionally refuse a request because they are overloaded — Google a
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AI_RETRY_ENABLED` | `true` | Master switch for the provider-overload retry |
-| `AI_RETRY_MAX_ATTEMPTS` | `5` | Total attempts per AI call, including the first one |
-| `AI_RETRY_INITIAL_DELAY` | `10s` | Wait before the second attempt |
+| `AI_RETRY_MAX_ATTEMPTS` | `10` | Total attempts per AI call, including the first one |
+| `AI_RETRY_INITIAL_DELAY` | `1s` | Wait before the second attempt |
 | `AI_RETRY_MULTIPLIER` | `2.0` | Factor applied to the wait after each further failure |
 | `AI_RETRY_MAX_DELAY` | `60s` | Upper bound for a single wait, including one requested by a `Retry-After` header |
 | `AI_RETRY_JITTER` | `0.2` | Relative random spread per wait (`0.2` = ±20%) |

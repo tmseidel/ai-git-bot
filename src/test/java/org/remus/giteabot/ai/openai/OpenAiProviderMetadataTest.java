@@ -56,7 +56,7 @@ class OpenAiProviderMetadataTest {
         RestClient.Builder http = RestClient.builder();
         serverHolder[0] = MockRestServiceServer.bindTo(http).build();
         OpenAiProviderMetadata provider =
-                new OpenAiProviderMetadata(TestRestClientBuilders.of(http), parsedProperties(kwargs));
+                new OpenAiProviderMetadata(TestRestClientBuilders.aiOf(http), parsedProperties(kwargs));
         AiIntegration integration = integration();
         return provider.createClient(provider.buildRestClient(integration, "local"), integration);
     }
@@ -91,7 +91,7 @@ class OpenAiProviderMetadataTest {
     @Test
     void flavorsStayProviderShaped_onlyStandardAndNoReasoning() {
         OpenAiProperties properties = new OpenAiProperties();
-        OpenAiProviderMetadata provider = new OpenAiProviderMetadata(TestRestClientBuilders.fresh(), properties);
+        OpenAiProviderMetadata provider = new OpenAiProviderMetadata(TestRestClientBuilders.aiFresh(), properties);
 
         assertEquals(List.of("standard", "no_reasoning"),
                 provider.getFlavors().stream().map(ModelFlavor::id).toList());
