@@ -198,15 +198,14 @@ class WorkflowAgentBudgetTest {
         List<Call> calls = new ArrayList<>();
         AiClient ai = mock(AiClient.class);
         when(ai.supportsNativeTools()).thenReturn(agent.nativeTools());
-        when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any())).thenAnswer(inv -> {
-            calls.add(call(inv.getArgument(0), inv.getArgument(5)));
-            return new ChatTurn("", List.of(new ToolCall("c" + calls.size(), agent.tool(),
-                    JSON.readTree("{\"path\":\"README.md\",\"content\":\"x\"}"))), StopReason.TOOL_USE, 0, 0);
-        });
-        when(ai.chat(anyList(), any(), any(), any(), any())).thenAnswer(inv -> {
+        when(ai.chat(anyList(), any(), anyList(), any(), any())).thenAnswer(inv -> {
             calls.add(call(inv.getArgument(0), inv.getArgument(4)));
-            return "{\"summary\":\"go on\",\"runTools\":[{\"id\":\"t" + calls.size() + "\",\"tool\":\""
-                    + agent.tool() + "\",\"args\":[]}]}";
+            if (agent.nativeTools()) {
+                return new ChatTurn("", List.of(new ToolCall("c" + calls.size(), agent.tool(),
+                        JSON.readTree("{\"path\":\"README.md\",\"content\":\"x\"}"))), StopReason.TOOL_USE, 0, 0);
+            }
+            return ChatTurn.text("{\"summary\":\"go on\",\"runTools\":[{\"id\":\"t" + calls.size()
+                    + "\",\"tool\":\"" + agent.tool() + "\",\"args\":[]}]}");
         });
 
         agent.run().run(config(maxRounds), ai);
