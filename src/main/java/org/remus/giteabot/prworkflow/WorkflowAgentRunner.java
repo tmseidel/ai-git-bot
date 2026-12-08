@@ -315,12 +315,9 @@ public final class WorkflowAgentRunner {
                     // A retry repeats the round's AI call; the audit log keeps its round number.
                     AiAuditContext.markRetry();
                 }
-                if (mode == ToolingMode.NATIVE) {
-                    return aiClient.chatWithTools(history, currentMessage, toolDescriptors,
-                            systemPrompt, null, maxTokens);
-                }
-                String text = aiClient.chat(history, currentMessage, systemPrompt, null, maxTokens);
-                return ChatTurn.text(text);
+                // Legacy mode sends no tool descriptors: the tools are described in the prompt.
+                return aiClient.chat(history, currentMessage,
+                        mode == ToolingMode.NATIVE ? toolDescriptors : List.of(), systemPrompt, maxTokens);
             } catch (HttpClientErrorException e) {
                 if (!aiClient.isPromptTooLongError(e) || attempt == MAX_AI_ATTEMPTS) {
                     throw e;

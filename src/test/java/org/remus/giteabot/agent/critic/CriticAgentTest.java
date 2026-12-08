@@ -1,12 +1,15 @@
 package org.remus.giteabot.agent.critic;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.config.AgentConfigProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,7 +37,7 @@ class CriticAgentTest {
                 .review("title", "body", "summary", "diff", ai);
 
         assertThat(result.outcome()).isEqualTo(ReflectionResult.Outcome.SKIPPED);
-        verify(ai, never()).chat(any(), any(), any(), any(), anyInt());
+        verify(ai, never()).chat(any(), any(), eq(List.of()), any(), anyInt());
     }
 
     @Test
@@ -42,8 +45,8 @@ class CriticAgentTest {
         AgentConfigProperties.CriticConfig cfg = new AgentConfigProperties.CriticConfig();
         cfg.setEnabled(true);
         AiClient ai = mock(AiClient.class);
-        when(ai.chat(any(), any(), any(), any(), anyInt()))
-                .thenReturn("{\"outcome\":\"ITERATE\",\"feedback\":\"add tests\"}");
+        when(ai.chat(any(), any(), eq(List.of()), any(), anyInt()))
+                .thenReturn(ChatTurn.text("{\"outcome\":\"ITERATE\",\"feedback\":\"add tests\"}"));
 
         ReflectionResult result = new CriticAgent(cfg, budget, null)
                 .review("t", "b", "s", "d", ai);
@@ -57,7 +60,7 @@ class CriticAgentTest {
         AgentConfigProperties.CriticConfig cfg = new AgentConfigProperties.CriticConfig();
         cfg.setEnabled(true);
         AiClient ai = mock(AiClient.class);
-        when(ai.chat(any(), any(), any(), any(), anyInt())).thenReturn("not json at all");
+        when(ai.chat(any(), any(), eq(List.of()), any(), anyInt())).thenReturn(ChatTurn.text("not json at all"));
 
         ReflectionResult result = new CriticAgent(cfg, budget, null)
                 .review("t", "b", "s", "d", ai);
@@ -70,8 +73,8 @@ class CriticAgentTest {
         AgentConfigProperties.CriticConfig cfg = new AgentConfigProperties.CriticConfig();
         cfg.setEnabled(true);
         AiClient ai = mock(AiClient.class);
-        when(ai.chat(any(), any(), any(), any(), anyInt()))
-                .thenReturn("```json\n{\"outcome\":\"ABORT\",\"feedback\":\"off scope\"}\n```");
+        when(ai.chat(any(), any(), eq(List.of()), any(), anyInt()))
+                .thenReturn(ChatTurn.text("```json\n{\"outcome\":\"ABORT\",\"feedback\":\"off scope\"}\n```"));
 
         ReflectionResult result = new CriticAgent(cfg, budget, null)
                 .review("t", "b", "s", "d", ai);
@@ -85,7 +88,7 @@ class CriticAgentTest {
         AgentConfigProperties.CriticConfig cfg = new AgentConfigProperties.CriticConfig();
         cfg.setEnabled(true);
         AiClient ai = mock(AiClient.class);
-        when(ai.chat(any(), any(), any(), any(), anyInt()))
+        when(ai.chat(any(), any(), eq(List.of()), any(), anyInt()))
                 .thenThrow(new RuntimeException("network down"));
 
         ReflectionResult result = new CriticAgent(cfg, budget, null)

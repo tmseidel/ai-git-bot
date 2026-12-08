@@ -77,9 +77,6 @@ class IssueImplementationServiceTest {
     @BeforeEach
     void setUp() {
         repositoryPlatform = TestPlatforms.of(repositoryClient);
-        // This legacy-only fixture keeps its String scripts through the default typed fallback.
-        lenient().when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
-                .thenCallRealMethod();
         AgentConfigProperties agentConfig = new AgentConfigProperties();
         agentConfig.setEnabled(true);
         agentConfig.setMaxFiles(10);
@@ -136,8 +133,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(implResponse));
 
         // write-file is a file tool → executeFileTool
         when(toolExecutionService.executeFileTool(eq(workspace), eq("write-file"), anyList()))
@@ -173,7 +170,7 @@ class IssueImplementationServiceTest {
         // at least 2 comments posted
         verify(repositoryClient, atLeast(2)).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L), anyString());
         ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);
-        verify(aiClient, times(1)).chat(anyList(), promptCaptor.capture(), anyString(), isNull(), anyInt());
+        verify(aiClient, times(1)).chat(anyList(), promptCaptor.capture(), eq(List.of()), anyString(), anyInt());
         assertThat(promptCaptor.getAllValues().getFirst()).contains("Please keep backward compatibility");
         assertThat(promptCaptor.getAllValues().getFirst()).contains("Also add a migration note");
     }
@@ -250,8 +247,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(implResponse));
         when(toolExecutionService.executeFileTool(eq(workspace), eq("write-file"), anyList()))
                 .thenReturn(new ToolResult(true, 0, "File written", ""));
         when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
@@ -265,7 +262,7 @@ class IssueImplementationServiceTest {
         service.handleIssueAssigned(payload);
 
         ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);
-        verify(aiClient, times(1)).chat(anyList(), promptCaptor.capture(), anyString(), isNull(), anyInt());
+        verify(aiClient, times(1)).chat(anyList(), promptCaptor.capture(), eq(List.of()), anyString(), anyInt());
         return promptCaptor.getAllValues().getFirst();
     }
 
@@ -303,8 +300,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(failedPatchResponse, fixedWriteResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(failedPatchResponse), ChatTurn.text(fixedWriteResponse));
 
         when(toolExecutionService.executeFileTool(eq(workspace), eq("patch-file"), anyList()))
                 .thenReturn(new ToolResult(false, 1, "", "patch-file: search text not found in file: README.md"));
@@ -357,7 +354,7 @@ class IssueImplementationServiceTest {
         when(workspaceService.prepareWorkspace(eq(repositoryPlatform), eq("testowner"), eq("testrepo"),
                 eq("main"), isNull()))
                 .thenReturn(WorkspaceResult.success(workspace));
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenThrow(new RuntimeException("simulated coding failure"));
 
         // The failure is passed on, so the workflow run is recorded as failed.
@@ -402,8 +399,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(contextResponse, implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(contextResponse), ChatTurn.text(implResponse));
 
         when(toolExecutionService.executeContextTool(eq(workspace), eq("branch-switcher"), eq(List.of("develop"))))
                 .thenReturn(new ToolResult(true, 0, "Switched workspace branch to: develop", ""));
@@ -461,8 +458,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(contextResponse, implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(contextResponse), ChatTurn.text(implResponse));
 
         when(toolExecutionService.executeContextTool(eq(workspace), eq("branch-switcher"), eq(List.of("develop"))))
                 .thenReturn(new ToolResult(false, 1, null, null));
@@ -513,8 +510,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(followUpContextResponse, implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(followUpContextResponse), ChatTurn.text(implResponse));
 
         when(repositoryClient.getFileContent("testowner", "testrepo", "pom.xml", "release/1.x"))
                 .thenReturn("<project />");
@@ -548,8 +545,8 @@ class IssueImplementationServiceTest {
         when(workspaceService.prepareWorkspace(eq(repositoryPlatform), any(), any(), any(), any()))
                 .thenReturn(WorkspaceResult.success(workspace));
         // AI never provides runTools
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn("I don't know how to do this");
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("I don't know how to do this"));
 
         service.handleIssueAssigned(payload);
 
@@ -578,8 +575,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(implResponse));
 
         when(toolExecutionService.executeFileTool(any(), any(), any()))
                 .thenReturn(new ToolResult(true, 0, "ok", ""));
@@ -623,8 +620,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(implResponse));
 
         when(mcpOrchestrationService.isMcpTool(any(McpToolCatalog.class), eq("mcp:github:list_issues"))).thenReturn(true);
         when(mcpOrchestrationService.executeTool(any(), any(), eq("mcp:github:list_issues"), anyList()))
@@ -698,8 +695,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(firstResponse, secondResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(firstResponse), ChatTurn.text(secondResponse));
 
         // Context tool stub (executeContextTool is called directly, no isContextTool check needed)
         when(toolExecutionService.executeContextTool(eq(workspace), eq("rg"), anyList()))
@@ -724,7 +721,7 @@ class IssueImplementationServiceTest {
                 anyString(), eq(false));
         verify(workspace).close();
         ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);
-        verify(aiClient, times(2)).chat(anyList(), promptCaptor.capture(), anyString(), isNull(), anyInt());
+        verify(aiClient, times(2)).chat(anyList(), promptCaptor.capture(), eq(List.of()), anyString(), anyInt());
         assertThat(promptCaptor.getAllValues().getFirst()).contains("Existing clarification from issue author");
         assertThat(promptCaptor.getAllValues().getFirst()).contains("Please trace where Config is used");
     }
@@ -770,8 +767,8 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
-                .thenReturn(firstResponse, secondResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text(firstResponse), ChatTurn.text(secondResponse));
 
         when(repositoryClient.getFileContent("testowner", "testrepo", "README.md", "ai-agent/issue-42"))
                 .thenReturn("branch-specific readme");
@@ -809,7 +806,7 @@ class IssueImplementationServiceTest {
         when(workspaceService.prepareWorkspace(eq(repositoryPlatform), eq("testowner"), eq("testrepo"),
                 eq("ai-agent/issue-42"), isNull()))
                 .thenReturn(WorkspaceResult.success(workspace));
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenThrow(new RuntimeException("follow-up coding failure"));
 
         // The failure is passed on, so the workflow run is recorded as failed.
@@ -855,7 +852,7 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt())).thenReturn(response);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt())).thenReturn(ChatTurn.text(response));
 
         when(mcpOrchestrationService.isMcpTool(any(McpToolCatalog.class), eq("mcp:github:list_issues"))).thenReturn(true);
         when(mcpOrchestrationService.executeTool(any(), any(), eq("mcp:github:list_issues"), anyList()))
@@ -890,11 +887,8 @@ class IssueImplementationServiceTest {
         // NATIVE mode: the model never calls a tool and answers in prose.
         when(aiClient.supportsNativeTools()).thenReturn(true);
         String answer = "docker-compose.yaml starts with version, services, then the ollama service.";
-        // doReturn/when (not when/…/thenReturn): chatWithTools is a *default* method,
-        // and the legacy lenient stub in setUp matches the placeholder call Mockito
-        // evaluates first — it would then bind thenReturn(ChatTurn) to chat().
         doReturn(new ChatTurn(answer, List.of(), StopReason.END_TURN, 100L, 20L))
-                .when(aiClient).chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt());
+                .when(aiClient).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
 
         service.handleIssueAssigned(payload);
 
@@ -934,11 +928,8 @@ class IssueImplementationServiceTest {
         when(workspace.hasUncommittedChanges()).thenReturn(false);
         when(aiClient.supportsNativeTools()).thenReturn(true);
         String answer = "The compose file declares ollama, gitea and postgres.";
-        // doReturn/when (not when/…/thenReturn): chatWithTools is a *default* method,
-        // and the legacy lenient stub in setUp matches the placeholder call Mockito
-        // evaluates first — it would then bind thenReturn(ChatTurn) to chat().
         doReturn(new ChatTurn(answer, List.of(), StopReason.END_TURN, 100L, 20L))
-                .when(aiClient).chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt());
+                .when(aiClient).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
 
         service.handleIssueComment(payload);
 
@@ -993,7 +984,7 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt())).thenReturn(implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt())).thenReturn(ChatTurn.text(implResponse));
         when(toolExecutionService.executeFileTool(any(), any(), any()))
                 .thenReturn(new ToolResult(true, 0, "ok", ""));
         when(toolExecutionService.executeTool(any(), any(), any()))
@@ -1050,7 +1041,7 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt())).thenReturn(implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt())).thenReturn(ChatTurn.text(implResponse));
         when(toolExecutionService.executeFileTool(any(), any(), any()))
                 .thenReturn(new ToolResult(true, 0, "ok", ""));
         when(toolExecutionService.executeTool(any(), any(), any()))
@@ -1113,7 +1104,7 @@ class IssueImplementationServiceTest {
                 }
                 ```
                 """;
-        when(aiClient.chat(anyList(), anyString(), anyString(), isNull(), anyInt())).thenReturn(implResponse);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt())).thenReturn(ChatTurn.text(implResponse));
         when(toolExecutionService.executeFileTool(any(), any(), any()))
                 .thenReturn(new ToolResult(true, 0, "ok", ""));
         when(toolExecutionService.executeTool(any(), any(), any()))
@@ -1123,7 +1114,7 @@ class IssueImplementationServiceTest {
         service.handleIssueComment(payload);
 
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(aiClient, atLeastOnce()).chat(anyList(), prompt.capture(), anyString(), isNull(), anyInt());
+        verify(aiClient, atLeastOnce()).chat(anyList(), prompt.capture(), eq(List.of()), anyString(), anyInt());
         assertThat(prompt.getValue()).contains("**Title**: Add new feature X");
         assertThat(prompt.getValue()).contains("Acceptance: page size 20");
         assertThat(prompt.getValue()).contains("Please adjust the page size");
@@ -1145,7 +1136,7 @@ class IssueImplementationServiceTest {
         doReturn(catTurn("docker-compose.yaml"),
                 new ChatTurn(answer, List.of(), StopReason.END_TURN, 100L, 20L),
                 new ChatTurn("As stated above, see the file listing.", List.of(), StopReason.END_TURN, 120L, 6L))
-                .when(aiClient).chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt());
+                .when(aiClient).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
 
         service.handleIssueAssigned(payload);
 
@@ -1174,7 +1165,7 @@ class IssueImplementationServiceTest {
         doReturn(catTurn("docker-compose.yaml"),
                 new ChatTurn(answer, List.of(), StopReason.END_TURN, 100L, 20L),
                 new ChatTurn("", List.of(), StopReason.END_TURN, 120L, 0L))
-                .when(aiClient).chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt());
+                .when(aiClient).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
 
         service.handleIssueAssigned(payload);
 

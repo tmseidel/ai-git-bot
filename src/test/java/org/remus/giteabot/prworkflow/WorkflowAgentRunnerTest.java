@@ -24,7 +24,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -65,7 +64,7 @@ class WorkflowAgentRunnerTest {
     @Test
     void nativeMode_dispatchesEachToolCallUntilATextOnlyTurn() {
         when(ai.supportsNativeTools()).thenReturn(true);
-        when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any()))
+        when(ai.chat(anyList(), any(), anyList(), any(), any()))
                 .thenReturn(toolTurn("c1", "{\"path\":\"README.md\",\"content\":\"x\",\"retries\":2}"))
                 .thenReturn(ChatTurn.text("done"));
 
@@ -86,14 +85,14 @@ class WorkflowAgentRunnerTest {
         String envelope = """
                 {"summary":"write","runTools":[
                   {"id":"t1","tool":"doc-write","args":["README.md","hello","3"]}]}""";
-        when(ai.chat(anyList(), any(), any(), isNull(), any())).thenReturn(envelope).thenReturn("DONE");
+        when(ai.chat(anyList(), any(), eq(List.of()), any(), any())).thenReturn(ChatTurn.text(envelope)).thenReturn(ChatTurn.text("DONE"));
 
         WorkflowAgentRunner.Result result = runner(5).run("go");
 
         assertThat(dispatchedArgs.getFirst())
                 .containsEntry("path", "README.md").containsEntry("content", "hello").containsEntry("retries", 3L);
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
-        verify(ai, times(2)).chat(anyList(), message.capture(), any(), isNull(), any());
+        verify(ai, times(2)).chat(anyList(), message.capture(), eq(List.of()), any(), any());
         assertThat(message.getAllValues().get(1))
                 .startsWith("## Tool Execution Results")
                 .contains("### `t1` (doc-write)\nOK: doc-write");
@@ -106,13 +105,13 @@ class WorkflowAgentRunnerTest {
         HttpClientErrorException tooLong = HttpClientErrorException.create(
                 HttpStatus.BAD_REQUEST, "Bad Request", null, "prompt is too long".getBytes(), null);
         when(ai.isPromptTooLongError(any())).thenReturn(true);
-        when(ai.chat(anyList(), anyString(), any(), isNull(), any())).thenThrow(tooLong).thenReturn("DONE");
+        when(ai.chat(anyList(), anyString(), eq(List.of()), any(), any())).thenThrow(tooLong).thenReturn(ChatTurn.text("DONE"));
 
         WorkflowAgentRunner.Result result = runner(5).run("go");
 
         assertThat(result.lastAssistantText()).isEqualTo("DONE");
         assertThat(result.budgetExhausted()).isFalse();
-        verify(ai, times(2)).chat(anyList(), eq("go"), any(), isNull(), any());
+        verify(ai, times(2)).chat(anyList(), eq("go"), eq(List.of()), any(), any());
     }
 
     /**
@@ -121,7 +120,7 @@ class WorkflowAgentRunnerTest {
      */
     @Test
     void aiFailure_isPassedOn() {
-        when(ai.chat(anyList(), any(), any(), isNull(), any())).thenThrow(new IllegalStateException("down"));
+        when(ai.chat(anyList(), any(), eq(List.of()), any(), any())).thenThrow(new IllegalStateException("down"));
 
         assertThatThrownBy(() -> runner(5).run("go")).hasMessage("down");
         assertThat(dispatched).isEmpty();
@@ -156,7 +155,7 @@ class WorkflowAgentRunnerTest {
     @Test
     void roundLimit_endsTheRunAsExhausted() {
         when(ai.supportsNativeTools()).thenReturn(true);
-        when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any()))
+        when(ai.chat(anyList(), any(), anyList(), any(), any()))
                 .thenReturn(toolTurn("c1", "{\"path\":\"a\",\"content\":\"b\"}"));
 
         WorkflowAgentRunner.Result result = runner(3).run("go");

@@ -35,7 +35,7 @@ import java.util.Locale;
  * the strategy supplies non-empty {@link AgentStrategy#toolDescriptors()},
  * the loop forwards the structured {@link ChatTurn} to
  * {@link AgentStrategy#step(AgentRunContext, ChatTurn, int)}. Otherwise it calls
- * the same {@link AiClient#chatWithTools chatWithTools} API with no descriptors
+ * the same {@link AiClient#chat chat} API with no descriptors
  * and forwards the turn to {@link AgentStrategy#stepLegacy}, preserving
  * completion metadata for the legacy text protocol.</p>
  */
@@ -418,8 +418,8 @@ public final class AgentLoop {
                     // A retry repeats the round's AI call; the audit log keeps its round number.
                     AiAuditContext.markRetry();
                 }
-                return aiClient.chatWithTools(history, currentMessage, tools, systemPrompt,
-                        null, budget.maxTokensPerCall());
+                return aiClient.chat(history, currentMessage, tools, systemPrompt,
+                        budget.maxTokensPerCall());
             } catch (RuntimeException e) {
                 boolean promptTooLong = e instanceof HttpClientErrorException clientError
                         && clientError.getStatusCode().value() != HttpStatus.REQUEST_TIMEOUT.value()
