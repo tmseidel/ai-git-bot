@@ -56,10 +56,12 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/*; \
     mkdir -p /etc/apt/apt.conf.d; \
     printf 'Acquire::Retries "3";\nAcquire::http::Timeout "120";\nAcquire::https::Timeout "120";\n' > /etc/apt/apt.conf.d/99-docker; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends software-properties-common gnupg; \
     add-apt-repository -y ppa:dotnet/backports; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        ca-certificates curl wget git openssh-client bash gnupg lsb-release apt-transport-https \
+        ca-certificates curl wget git openssh-client bash lsb-release apt-transport-https \
         unzip xz-utils tini \
         universal-ctags \
         maven \
@@ -69,7 +71,6 @@ RUN set -eux; \
         ruby ruby-bundler \
         sudo \
         ubuntu-keyring \
-        software-properties-common \
         dotnet-sdk-11.0 \
     && rm -rf /var/lib/apt/lists/*
 
