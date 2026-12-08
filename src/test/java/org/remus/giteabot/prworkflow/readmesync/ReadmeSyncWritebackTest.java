@@ -68,7 +68,7 @@ class ReadmeSyncWritebackTest {
         client = mock(RepositoryApiClient.class, CALLS_REAL_METHODS);
         String remoteUrl = remote.toString();
         RepositoryPlatform platform = new RepositoryPlatform(remoteUrl, remoteUrl,
-                new HttpCredentials(null, ""), null, client, TestPlatforms.USER_TTL) {
+                new HttpCredentials(null, ""), null, client, TestPlatforms.USER_TTL, false) {
             @Override
             public String getRepositoryRemote(String owner, String repo) {
                 return remoteUrl;

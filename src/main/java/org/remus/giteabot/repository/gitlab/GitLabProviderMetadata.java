@@ -74,6 +74,6 @@ public class GitLabProviderMetadata extends AbstractRepositoryProviderMetadata {
         RestClient restClient = buildRestClient(integration, decryptedToken);
         String cloneUrl = resolveCloneUrl(integration);
         return new GitLabPlatform(resolveApiUrl(integration), cloneUrl, httpCredentials, sshCredentials,
-                new GitLabApiClient(restClient), userTtl);
+                new GitLabApiClient(restClient), userTtl, integration.isFullClone());
     }
 }

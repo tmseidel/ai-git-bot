@@ -110,7 +110,8 @@ class GitIntegrationControllerTest {
                 .andExpect(content().string(containsString("value=\"HTTP\"")))
                 .andExpect(content().string(containsString("value=\"SSH\"")))
                 .andExpect(content().string(containsString("id=\"sshPrivateKey\"")))
-                .andExpect(content().string(containsString("id=\"sshKnownHosts\"")));
+                .andExpect(content().string(containsString("id=\"sshKnownHosts\"")))
+                .andExpect(content().string(containsString("id=\"fullClone\"")));
     }
 
     @Test
@@ -173,6 +174,23 @@ class GitIntegrationControllerTest {
                                 && PostReviewAction.NONE.equals(integration.getPostReviewAction())
                 ),
                 eq(false), eq(false));
+    }
+
+    @Test
+    void save_bindsTheFullCloneSwitch() throws Exception {
+        mockMvc.perform(post("/git-integrations/save")
+                        .with(user("admin").roles("ADMIN"))
+                        .with(csrf())
+                        .param("name", "My Gitea")
+                        .param("providerType", "GITEA")
+                        .param("url", "https://gitea.example.com")
+                        .param("token", "gitea-token")
+                        .param("postReviewAction", "NONE")
+                        .param("fullClone", "true")
+                        .param("_fullClone", "on"))
+                .andExpect(status().is3xxRedirection());
+
+        verify(gitIntegrationService).save(argThat(GitIntegration::isFullClone), eq(false), eq(false));
     }
 
     @Test

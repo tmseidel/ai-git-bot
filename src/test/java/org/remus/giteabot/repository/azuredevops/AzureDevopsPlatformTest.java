@@ -18,7 +18,7 @@ class AzureDevopsPlatformTest {
     private static AzureDevopsPlatform platform(String cloneUrl) {
         return new AzureDevopsPlatform("https://dev.azure.com", cloneUrl,
                 new HttpCredentials(null, "ado_pat"), null,
-                new AzureDevopsApiClient(RestClient.builder().build(), "https://dev.azure.com", null), TestPlatforms.USER_TTL);
+                new AzureDevopsApiClient(RestClient.builder().build(), "https://dev.azure.com", null), TestPlatforms.USER_TTL, false);
     }
 
     @Test
@@ -61,7 +61,7 @@ class AzureDevopsPlatformTest {
     void getRepositoryRemote_rejectsSsh() {
         AzureDevopsPlatform platform = new AzureDevopsPlatform("https://dev.azure.com", "https://dev.azure.com",
                 new HttpCredentials(null, "ado_pat"), () -> new SshCredentials("key", "known-hosts"),
-                new AzureDevopsApiClient(RestClient.builder().build(), "https://dev.azure.com", null), TestPlatforms.USER_TTL);
+                new AzureDevopsApiClient(RestClient.builder().build(), "https://dev.azure.com", null), TestPlatforms.USER_TTL, false);
 
         assertThrows(IllegalStateException.class,
                 () -> platform.getRepositoryRemote("contoso", "MyProject/my-service"));

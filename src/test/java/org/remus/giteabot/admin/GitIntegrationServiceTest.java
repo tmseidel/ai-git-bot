@@ -142,6 +142,24 @@ class GitIntegrationServiceTest {
     }
 
     @Test
+    void save_onUpdate_appliesTheSubmittedFullCloneSetting() {
+        GitIntegration integration = new GitIntegration();
+        integration.setId(7L);
+        integration.setLockVersion(0L);
+        integration.setProviderType(RepositoryType.GITEA);
+        integration.setFullClone(true);
+        GitIntegration existing = new GitIntegration();
+        existing.setLockVersion(0L);
+        when(gitIntegrationRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(existing));
+        when(gitIntegrationRepository.saveAndFlush(any(GitIntegration.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertTrue(gitIntegrationService.save(integration, false).isFullClone());
+
+        integration.setFullClone(false);
+        assertFalse(gitIntegrationService.save(integration, false).isFullClone());
+    }
+
+    @Test
     void save_clearToken_removesStoredToken() {
         GitIntegration integration = new GitIntegration();
         integration.setId(7L);

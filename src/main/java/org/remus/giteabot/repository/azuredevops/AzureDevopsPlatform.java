@@ -25,8 +25,8 @@ public class AzureDevopsPlatform extends RepositoryPlatform {
     public AzureDevopsPlatform(String baseUrl, String cloneUrl,
                                HttpCredentials httpCredentials,
                                @Nullable Supplier<SshCredentials> sshCredentials,
-                               AzureDevopsApiClient client, Duration userTtl) {
-        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl);
+                               AzureDevopsApiClient client, Duration userTtl, boolean fullClone) {
+        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl, fullClone);
     }
 
     /**

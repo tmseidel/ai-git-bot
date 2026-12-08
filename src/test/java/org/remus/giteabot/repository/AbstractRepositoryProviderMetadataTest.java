@@ -81,4 +81,25 @@ class AbstractRepositoryProviderMetadataTest {
                 ? BitbucketProviderMetadata.GIT_API_TOKEN_USERNAME : null;
         assertThat(credentials).isEqualTo(new HttpCredentials(expectedUser, "secret"));
     }
+
+    @ParameterizedTest
+    @MethodSource("providers")
+    void createPlatform_carriesTheIntegrationsFullCloneSetting(
+            Function<ObjectProvider<RestClient.Builder>,
+                    AbstractRepositoryProviderMetadata> factory,
+            String url, String apiUrl, String headerName, String headerValue) {
+        AbstractRepositoryProviderMetadata metadata = factory.apply(TestRestClientBuilders.fresh());
+        GitIntegration integration = new GitIntegration();
+        integration.setUrl(url);
+        HttpCredentials credentials = new HttpCredentials(null, "secret");
+
+        RepositoryPlatform shallow = metadata.createPlatform(integration, "secret", credentials, null,
+                TestPlatforms.USER_TTL);
+        integration.setFullClone(true);
+        RepositoryPlatform full = metadata.createPlatform(integration, "secret", credentials, null,
+                TestPlatforms.USER_TTL);
+
+        assertThat(shallow.isFullClone()).isFalse();
+        assertThat(full.isFullClone()).isTrue();
+    }
 }

@@ -16,8 +16,8 @@ public class GitHubPlatform extends RepositoryPlatform {
     public GitHubPlatform(String baseUrl, String cloneUrl,
                           HttpCredentials httpCredentials,
                           @Nullable Supplier<SshCredentials> sshCredentials,
-                          GitHubApiClient client, Duration userTtl) {
-        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl);
+                          GitHubApiClient client, Duration userTtl, boolean fullClone) {
+        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl, fullClone);
     }
 
     /** A pull request is an issue on GitHub and takes its number. */

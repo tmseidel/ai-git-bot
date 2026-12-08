@@ -126,6 +126,17 @@ between, which is accepted here because only something already inside the
 workspace could do it. And the contract assumes a POSIX host — shebangs and an
 executable bit have no Windows equivalent.
 
+### Scripts that need Git history
+
+Workspaces are shallow clones of a single commit by default, so tools that
+compare against the target branch to find affected projects (`moon ci`,
+`nx affected`, `turbo --filter=...[origin/main]`) see no history and cannot
+fetch it: the agent's commands get no remote credentials. Enable **Full clone**
+on the bot's Git integration (see the
+[User Guide](USER_GUIDE.md#creating-a-git-integration)) and the workspace holds
+the complete history and every branch, including `origin/<target-branch>`, before
+the agent starts.
+
 ## Yarn projects (`yarn`)
 
 The coding agent ships **`npm`** and **`yarn`** as separate validation tools

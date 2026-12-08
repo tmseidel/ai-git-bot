@@ -47,6 +47,13 @@ public abstract class RepositoryPlatform {
     /** The account the token authenticates as, the same wherever it is asked. */
     private final CachedRepositoryUser user;
 
+    /** Whether workspaces clone the complete history and all branches rather than one commit.
+     * -- GETTER --
+     * Whether workspaces clone the complete history and all branches rather than one commit.
+     */
+    @Getter
+    private final boolean fullClone;
+
     /**
      * @param baseUrl         the API base URL (e.g. {@code https://api.github.com})
      * @param cloneUrl        the credential-free HTTP clone base URL (e.g. {@code https://github.com})
@@ -54,16 +61,18 @@ public abstract class RepositoryPlatform {
      * @param sshCredentials  the credentials for Git over SSH, or {@code null} when SSH is not selected
      * @param client          the API client of this integration
      * @param userTtl         how long the account the token authenticates as is cached
+     * @param fullClone       whether workspaces clone the complete history and all branches
      */
     protected RepositoryPlatform(String baseUrl, String cloneUrl,
                                  HttpCredentials httpCredentials,
                                  @Nullable Supplier<SshCredentials> sshCredentials,
-                                 RepositoryApiClient client, Duration userTtl) {
+                                 RepositoryApiClient client, Duration userTtl, boolean fullClone) {
         this.baseUrl = baseUrl;
         this.cloneUrl = cloneUrl;
         this.httpCredentials = httpCredentials;
         this.sshCredentials = sshCredentials;
         this.client = client;
+        this.fullClone = fullClone;
         this.user = new CachedRepositoryUser(client::getAuthenticatedUser, userTtl, Clock.systemUTC());
     }
 

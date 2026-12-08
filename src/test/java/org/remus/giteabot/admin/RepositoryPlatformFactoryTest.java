@@ -62,7 +62,7 @@ class RepositoryPlatformFactoryTest {
             GitIntegration integration = invocation.getArgument(0);
             return new GiteaPlatform(integration.getUrl(), integration.getUrl(),
                     invocation.getArgument(2), invocation.getArgument(3), new GiteaApiClient(restClient),
-                    integration.getSshKnownHosts(), invocation.getArgument(4));
+                    integration.getSshKnownHosts(), invocation.getArgument(4), integration.isFullClone());
         });
     }
 
@@ -123,6 +123,21 @@ class RepositoryPlatformFactoryTest {
         first.getCredentials();
 
         verify(integrationService, times(2)).decryptSshPrivateKey(integration);
+    }
+
+    @Test
+    void platformsCarryTheIntegrationsFullCloneSettingAndAreRebuiltWhenItChanges() {
+        GitIntegration integration = integration(1L, "HTTP", GitTransport.HTTP);
+        when(integrationService.decryptToken(integration)).thenReturn("token");
+
+        RepositoryPlatform shallow = factory.getPlatform(integration);
+        integration.setFullClone(true);
+        integration.setUpdatedAt(integration.getUpdatedAt().plusSeconds(1));
+        RepositoryPlatform full = factory.getPlatform(integration);
+
+        assertThat(shallow.isFullClone()).isFalse();
+        assertThat(full).isNotSameAs(shallow);
+        assertThat(full.isFullClone()).isTrue();
     }
 
     @Test

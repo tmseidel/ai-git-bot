@@ -29,27 +29,27 @@ class PullRequestWebUrlTest {
 
     private static GiteaPlatform gitea(String cloneUrl) {
         return new GiteaPlatform(cloneUrl + "/api/v1", cloneUrl, CREDENTIALS, null,
-                mock(GiteaApiClient.class), null, TestPlatforms.USER_TTL);
+                mock(GiteaApiClient.class), null, TestPlatforms.USER_TTL, false);
     }
 
     private static GitHubPlatform github(String cloneUrl) {
         return new GitHubPlatform("https://api.github.com", cloneUrl, CREDENTIALS, null,
-                mock(GitHubApiClient.class), TestPlatforms.USER_TTL);
+                mock(GitHubApiClient.class), TestPlatforms.USER_TTL, false);
     }
 
     private static GitLabPlatform gitlab() {
         return new GitLabPlatform("https://gitlab.com/api/v4", "https://gitlab.com", CREDENTIALS, null,
-                mock(GitLabApiClient.class), TestPlatforms.USER_TTL);
+                mock(GitLabApiClient.class), TestPlatforms.USER_TTL, false);
     }
 
     private static BitbucketPlatform bitbucket() {
         return new BitbucketPlatform("https://api.bitbucket.org/2.0", "https://bitbucket.org", CREDENTIALS,
-                null, mock(BitbucketApiClient.class), TestPlatforms.USER_TTL);
+                null, mock(BitbucketApiClient.class), TestPlatforms.USER_TTL, false);
     }
 
     private static AzureDevopsPlatform azure(String cloneUrl) {
         return new AzureDevopsPlatform("https://dev.azure.com", cloneUrl, CREDENTIALS, null,
-                mock(AzureDevopsApiClient.class), TestPlatforms.USER_TTL);
+                mock(AzureDevopsApiClient.class), TestPlatforms.USER_TTL, false);
     }
 
     @Test

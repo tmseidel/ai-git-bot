@@ -87,6 +87,7 @@ public class GitIntegrationService {
         current.setUrl(integration.getUrl());
         current.setTransport(integration.getTransport());
         current.setPostReviewAction(integration.getPostReviewAction());
+        current.setFullClone(integration.isFullClone());
 
         String token = integration.getToken();
         if (token != null && !token.isBlank()) {

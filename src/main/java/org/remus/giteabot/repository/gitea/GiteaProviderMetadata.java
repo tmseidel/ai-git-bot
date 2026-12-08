@@ -67,7 +67,8 @@ public class GiteaProviderMetadata extends AbstractRepositoryProviderMetadata {
         RestClient restClient = buildRestClient(integration, decryptedToken);
         String cloneUrl = resolveCloneUrl(integration);
         return new GiteaPlatform(resolveApiUrl(integration), cloneUrl, httpCredentials, sshCredentials,
-                new GiteaApiClient(restClient), integration.getSshKnownHosts(), userTtl);
+                new GiteaApiClient(restClient), integration.getSshKnownHosts(), userTtl,
+                integration.isFullClone());
     }
 }
 

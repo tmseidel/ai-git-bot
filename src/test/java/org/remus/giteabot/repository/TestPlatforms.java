@@ -29,7 +29,7 @@ public final class TestPlatforms {
 
     /** Returns a platform authenticating over HTTP with the given credentials. */
     public static RepositoryPlatform of(RepositoryApiClient client, HttpCredentials credentials) {
-        return new RepositoryPlatform(URL, URL, credentials, null, client, USER_TTL) {
+        return new RepositoryPlatform(URL, URL, credentials, null, client, USER_TTL, false) {
         };
     }
 }
