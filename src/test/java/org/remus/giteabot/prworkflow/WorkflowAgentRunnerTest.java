@@ -130,7 +130,7 @@ class WorkflowAgentRunnerTest {
     void history_isCompactedBeforeACallOnceItExceedsTheLimit() {
         List<Integer> historyChars = new ArrayList<>();
         when(ai.supportsNativeTools()).thenReturn(true);
-        when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any())).thenAnswer(inv -> {
+        when(ai.chat(anyList(), any(), anyList(), any(), any())).thenAnswer(inv -> {
             List<AiMessage> history = inv.getArgument(0);
             historyChars.add(history.stream().mapToInt(m -> length(m.getContent()) + length(m.getToolResult())).sum());
             return toolTurn("c" + historyChars.size(), "{\"path\":\"a\",\"content\":\"b\"}");
