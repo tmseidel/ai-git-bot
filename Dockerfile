@@ -71,6 +71,7 @@ RUN set -eux; \
         ruby ruby-bundler \
         sudo \
         ubuntu-keyring \
+        dotnet-sdk-10.0 \
         dotnet-sdk-11.0 \
     && rm -rf /var/lib/apt/lists/*
 
