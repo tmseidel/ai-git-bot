@@ -140,7 +140,6 @@ public class RepositoryPlatformFactory {
                 : null;
         RepositoryPlatform platform = provider.createPlatform(
                 integration, decryptedToken, httpCredentials, sshCredentials, userTtl);
-        platform.setFullClone(integration.isFullClone());
 
         return new CachedPlatform(integration.getUpdatedAt().toEpochMilli(), platform);
     }

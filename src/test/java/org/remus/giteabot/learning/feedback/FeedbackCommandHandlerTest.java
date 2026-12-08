@@ -473,7 +473,7 @@ class FeedbackCommandHandlerTest {
                 .thenReturn(new RepositoryUser("7", "ai_bot", null, null));
         when(repositoryPlatformFactory.getPlatform(any())).thenReturn(new GitHubPlatform(
                 "https://api.github.com", "https://github.com", new HttpCredentials(null, "token"),
-                null, githubClient, Duration.ofMinutes(1)));
+                null, githubClient, Duration.ofMinutes(1), false));
         when(feedbackService.list(any(), eq(true), any(), eq("CURSOR1")))
                 .thenReturn(new FeedbackService.ListPage(List.of(summary("FB31", 12L)), "CURSOR2"));
 

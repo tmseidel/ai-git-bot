@@ -382,7 +382,7 @@ class AzureDevopsApiClientTest {
                 .getReviewComments("contoso", "MyProject/my-service", 42L, null);
 
         assertEquals(1, comments.size());
-        assertEquals(ThreadCommentId.of(5L, 1L), comments.get(0).getId());
+        assertEquals(ThreadCommentId.of(5L, 1L), comments.getFirst().getId());
         assertEquals("first", comments.getFirst().getBody());
         server.verify();
     }
@@ -669,7 +669,7 @@ class AzureDevopsApiClientTest {
         private AzureDevopsApiClient client(RestClient restClient) {
             AzureDevopsApiClient client = new AzureDevopsApiClient(restClient, URL, gitDiffService);
             platform = new AzureDevopsPlatform(URL, URL,
-                    new HttpCredentials(null, "ado_pat"), null, client, TestPlatforms.USER_TTL);
+                    new HttpCredentials(null, "ado_pat"), null, client, TestPlatforms.USER_TTL, false);
             client.bindPlatform(platform);
             return client;
         }

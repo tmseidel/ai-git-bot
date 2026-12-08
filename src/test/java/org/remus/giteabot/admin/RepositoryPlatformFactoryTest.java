@@ -62,7 +62,7 @@ class RepositoryPlatformFactoryTest {
             GitIntegration integration = invocation.getArgument(0);
             return new GiteaPlatform(integration.getUrl(), integration.getUrl(),
                     invocation.getArgument(2), invocation.getArgument(3), new GiteaApiClient(restClient),
-                    integration.getSshKnownHosts(), invocation.getArgument(4));
+                    integration.getSshKnownHosts(), invocation.getArgument(4), integration.isFullClone());
         });
     }
 

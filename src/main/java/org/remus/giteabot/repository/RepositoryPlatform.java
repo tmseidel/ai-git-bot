@@ -47,12 +47,12 @@ public abstract class RepositoryPlatform {
     /** The account the token authenticates as, the same wherever it is asked. */
     private final CachedRepositoryUser user;
 
-    /**
+    /** Whether workspaces clone the complete history and all branches rather than one commit.
+     * -- GETTER --
      * Whether workspaces clone the complete history and all branches rather than one commit.
-     * Set by the factory building the platform from its integration, before the platform is
-     * shared.
      */
-    private boolean fullClone;
+    @Getter
+    private final boolean fullClone;
 
     /**
      * @param baseUrl         the API base URL (e.g. {@code https://api.github.com})
@@ -61,16 +61,18 @@ public abstract class RepositoryPlatform {
      * @param sshCredentials  the credentials for Git over SSH, or {@code null} when SSH is not selected
      * @param client          the API client of this integration
      * @param userTtl         how long the account the token authenticates as is cached
+     * @param fullClone       whether workspaces clone the complete history and all branches
      */
     protected RepositoryPlatform(String baseUrl, String cloneUrl,
                                  HttpCredentials httpCredentials,
                                  @Nullable Supplier<SshCredentials> sshCredentials,
-                                 RepositoryApiClient client, Duration userTtl) {
+                                 RepositoryApiClient client, Duration userTtl, boolean fullClone) {
         this.baseUrl = baseUrl;
         this.cloneUrl = cloneUrl;
         this.httpCredentials = httpCredentials;
         this.sshCredentials = sshCredentials;
         this.client = client;
+        this.fullClone = fullClone;
         this.user = new CachedRepositoryUser(client::getAuthenticatedUser, userTtl, Clock.systemUTC());
     }
 
@@ -98,16 +100,6 @@ public abstract class RepositoryPlatform {
     /** Returns the transport Git commands use. */
     public GitTransport getTransport() {
         return sshCredentials != null ? GitTransport.SSH : GitTransport.HTTP;
-    }
-
-    /** Whether workspaces clone the complete history and all branches rather than one commit. */
-    public boolean isFullClone() {
-        return fullClone;
-    }
-
-    /** Sets whether workspaces clone the complete history, see {@link #isFullClone()}. */
-    public void setFullClone(boolean fullClone) {
-        this.fullClone = fullClone;
     }
 
     /** Returns the credentials of the selected {@linkplain #getTransport() transport}. */

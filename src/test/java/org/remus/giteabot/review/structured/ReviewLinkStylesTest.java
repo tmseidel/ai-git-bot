@@ -33,7 +33,7 @@ class ReviewLinkStylesTest {
         AzureDevopsPlatform platform = new AzureDevopsPlatform("https://dev.azure.com", "https://dev.azure.com",
                 new HttpCredentials(null, "pat"), null,
                 new AzureDevopsApiClient(RestClient.builder().build(), "https://dev.azure.com", null),
-                TestPlatforms.USER_TTL);
+                TestPlatforms.USER_TTL, false);
 
         ReviewLinkStyle style = ReviewLinkStyles.forProvider(RepositoryType.AZURE_DEVOPS,
                 platform, "contoso", "MyProject/my-service", SHA);
@@ -48,7 +48,7 @@ class ReviewLinkStylesTest {
         AzureDevopsPlatform platform = new AzureDevopsPlatform("https://dev.azure.com", "https://dev.azure.com",
                 new HttpCredentials(null, "pat"), null,
                 new AzureDevopsApiClient(RestClient.builder().build(), "https://dev.azure.com", null),
-                TestPlatforms.USER_TTL);
+                TestPlatforms.USER_TTL, false);
 
         assertNull(ReviewLinkStyles.forProvider(RepositoryType.AZURE_DEVOPS,
                 platform, "contoso", "my-service", SHA).fileUrl(REF));

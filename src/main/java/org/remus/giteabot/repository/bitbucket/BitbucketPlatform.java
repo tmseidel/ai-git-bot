@@ -16,8 +16,8 @@ public class BitbucketPlatform extends RepositoryPlatform {
     public BitbucketPlatform(String baseUrl, String cloneUrl,
                              HttpCredentials httpCredentials,
                              @Nullable Supplier<SshCredentials> sshCredentials,
-                             BitbucketApiClient client, Duration userTtl) {
-        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl);
+                             BitbucketApiClient client, Duration userTtl, boolean fullClone) {
+        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl, fullClone);
     }
 
     /**

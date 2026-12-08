@@ -13,7 +13,7 @@ class GitLabPlatformTest {
 
     private final GitLabPlatform platform = new GitLabPlatform("https://gitlab.example.com",
             "https://gitlab.example.com", new HttpCredentials(null, "glpat-token"), null,
-            new GitLabApiClient(null), TestPlatforms.USER_TTL);
+            new GitLabApiClient(null), TestPlatforms.USER_TTL, false);
 
     @Test
     void formatPullRequestReference_usesMergeRequestPrefix() {
@@ -31,7 +31,7 @@ class GitLabPlatformTest {
         // later with an unrelated authentication error.
         GitLabPlatform ssh = new GitLabPlatform("https://gitlab.example.com", "https://gitlab.example.com",
                 new HttpCredentials(null, "glpat-token"), () -> new SshCredentials("key", "known-hosts"),
-                new GitLabApiClient(null), TestPlatforms.USER_TTL);
+                new GitLabApiClient(null), TestPlatforms.USER_TTL, false);
 
         IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> ssh.getRepositoryRemote("group", "project"));
