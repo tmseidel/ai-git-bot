@@ -45,14 +45,14 @@ Use the theme toggle in the navbar to cycle between **auto**, **dark**, and **li
 
 ## Interface Language
 
-The web interface is available in seven languages: **English** (default), **Français**, **Deutsch**, **Español**, **Português**, **日本語**, and **简体中文**. The choice is stored in a `lang` cookie (a session cookie, so it lasts until you close your browser) and is not tied to your account or stored server-side.
+The web interface is available in eight languages: **English** (default), **Français**, **Deutsch**, **Español**, **Português**, **Polski**, **日本語**, and **简体中文**. The choice is stored in a `lang` cookie (a session cookie, so it lasts until you close your browser) and is not tied to your account or stored server-side.
 
 You can change the language in two places:
 
 - **Login page** — the globe dropdown in the top-right corner of the login card (native login mode only).
 - **System settings → General application settings** — the same dropdown at the top of the page.
 
-When no language has been chosen, the interface follows your browser's `Accept-Language` header if it matches one of the seven supported languages, and falls back to English otherwise. Selecting a language takes effect immediately.
+When no language has been chosen, the interface follows your browser's `Accept-Language` header if it matches one of the eight supported languages, and falls back to English otherwise. Selecting a language takes effect immediately.
 
 Only the web UI is localized. Everything the bot says or sends to an AI model — system prompts, tool descriptions, and log output — remains in English.
 
