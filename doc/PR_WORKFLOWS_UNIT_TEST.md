@@ -56,7 +56,7 @@ Tests**.
 |---|---|---|---|
 | `framework` | enum | `auto` | Toolchain to use. `auto` detects it; otherwise pick one from the table above. |
 | `maxRetries` | integer | `1` | How many times to re-run a failing suite before reporting it failed (0–5). |
-| `maxTestCases` | integer | `10` | Cost guard on how many test files to generate. Hard-capped at 50. |
+| `maxTestCases` | integer | `10` | Cost guard: the most test files one run writes; the bot refuses further new files. Hard-capped at 50. |
 | `suiteLifecycle` | enum | `commit-to-pr` | `commit-to-pr` commits the generated tests onto the PR branch; `ephemeral` runs and reports them without committing. |
 
 The AI agent of this workflow run within the shared `agent.budget.*` limits

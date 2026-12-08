@@ -23,7 +23,7 @@ class UnitTestToolExecutorTest {
     private final UnitTestToolExecutor executor = new UnitTestToolExecutor(caseRepository);
 
     private UnitTestToolContext ctx(Path workspace, UnitTestFramework framework) {
-        return new UnitTestToolContext(new UnitTestSuite(), workspace, framework);
+        return new UnitTestToolContext(new UnitTestSuite(), workspace, framework, 10);
     }
 
     @Test
@@ -42,6 +42,27 @@ class UnitTestToolExecutorTest {
         assertThat(result).startsWith("OK");
         assertThat(Files.readString(workspace.resolve("src/test/java/com/acme/FooTest.java")))
                 .isEqualTo("class FooTest {}");
+    }
+
+    @Test
+    void refusesANewFileOnceMaxTestCasesFilesAreWritten_butAllowsRewritingThem(@TempDir Path workspace)
+            throws Exception {
+        when(caseRepository.findBySuiteAndPath(any(), any())).thenReturn(Optional.empty());
+        when(caseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        UnitTestToolContext limited = new UnitTestToolContext(new UnitTestSuite(), workspace,
+                UnitTestFramework.MAVEN, 1);
+
+        assertThat(executor.execute("unit-test-write", Map.of(
+                "path", "src/test/java/FooTest.java", "content", "v1"), limited)).startsWith("OK");
+        String second = executor.execute("unit-test-write", Map.of(
+                "path", "src/test/java/BarTest.java", "content", "x"), limited);
+        String rewrite = executor.execute("unit-test-write", Map.of(
+                "path", "src/test/java/FooTest.java", "content", "v2"), limited);
+
+        assertThat(second).startsWith("ERROR").contains("limit of 1 test file(s)");
+        assertThat(Files.exists(workspace.resolve("src/test/java/BarTest.java"))).isFalse();
+        assertThat(rewrite).startsWith("OK");
+        assertThat(Files.readString(workspace.resolve("src/test/java/FooTest.java"))).isEqualTo("v2");
     }
 
     @Test

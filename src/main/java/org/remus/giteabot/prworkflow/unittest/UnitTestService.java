@@ -194,8 +194,10 @@ public class UnitTestService {
         suite.setCreatedAt(Instant.now());
         suite = suiteRepository.save(suite);
 
-        String kickoff = buildKickoffMessage(owner, repo, headRef, framework, prTitle, prBody, diff);
-        UnitTestToolContext toolContext = new UnitTestToolContext(suite, workspace.path(), framework);
+        String kickoff = buildKickoffMessage(owner, repo, headRef, framework, prTitle, prBody, diff,
+                request.maxTestCases());
+        UnitTestToolContext toolContext = new UnitTestToolContext(suite, workspace.path(), framework,
+                request.maxTestCases());
         WorkflowToolSurface surface = surfaceFactory.create(context.bot(), repositoryClient,
                 UnitTestAuthorAgent.WORKFLOW_TOOLS, owner, repo, prNumber, workspace);
 
@@ -292,7 +294,7 @@ public class UnitTestService {
     }
 
     String buildKickoffMessage(String owner, String repo, String ref, UnitTestFramework framework,
-                               String prTitle, String prBody, String diff) {
+                               String prTitle, String prBody, String diff, int maxTestFiles) {
         String truncatedDiff = diff.length() > MAX_DIFF_CHARS_FOR_CONTEXT
                 ? diff.substring(0, MAX_DIFF_CHARS_FOR_CONTEXT) + "\n...(diff truncated)"
                 : diff;
@@ -307,8 +309,9 @@ public class UnitTestService {
 
         appendChangedFiles(sb, owner, repo, ref, diff);
 
-        sb.append("\nWrite the tests now by calling `unit-test-write` once per test file. "
-                + "When finished, reply with `DONE`.");
+        sb.append("\nWrite the tests now by calling `unit-test-write` once per test file, at most ")
+                .append(maxTestFiles).append(" test file(s); further new files are refused. ")
+                .append("When finished, reply with `DONE`.");
         return sb.toString();
     }
 

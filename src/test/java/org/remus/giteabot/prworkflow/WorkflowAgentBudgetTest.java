@@ -108,7 +108,7 @@ class WorkflowAgentBudgetTest {
                     UnitTestToolExecutor executor = mock(UnitTestToolExecutor.class);
                     when(executor.execute(anyString(), anyMap(), any())).thenReturn(LONG_RESULT);
                     new UnitTestAuthorAgent(CATALOG, executor, config).write(ai, null,
-                            new UnitTestToolContext(null, WORKSPACE, UnitTestFramework.MAVEN), "go", null);
+                            new UnitTestToolContext(null, WORKSPACE, UnitTestFramework.MAVEN, 5), "go", null);
                 }),
                 new Case("readme sync", "doc-write", true, (config, ai) -> {
                     ReadmeSyncToolExecutor executor = mock(ReadmeSyncToolExecutor.class);
