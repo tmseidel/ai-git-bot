@@ -160,6 +160,18 @@ class ToolExecutionServiceTest {
     }
 
     @Test
+    void validationCall_moonPassesCiArgumentsToTheConfiguredBinary() {
+        ToolResult fromPath = new ToolResult(true, 0, "Moon CI passed", "");
+        List<String> arguments = List.of("ci", "--base", "HEAD", ":build");
+        when(pathBinaryTool.execute(WORKSPACE, "moon", arguments)).thenReturn(fromPath);
+
+        ToolResult result = service().executeTool(WORKSPACE, "moon", arguments);
+
+        assertThat(result).isSameAs(fromPath);
+        verify(pathBinaryTool).execute(WORKSPACE, "moon", arguments);
+    }
+
+    @Test
     void validationCall_theNameIsMatchedExactly() {
         ToolResult result = service().executeTool(WORKSPACE, "NPM", List.of("test"));
 
