@@ -378,7 +378,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(findingTurn("auth", "BLOCKER"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(service.reviewPullRequest(payload, 12, true,
+        assertThat(service.reviewPullRequest(payload, true,
                 new AgentReviewService.SeverityThresholds(0, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
@@ -393,7 +393,7 @@ class AgentReviewCompletionTest {
         doThrow(new IllegalStateException("review API rejected the submission"))
                 .when(repositoryClient).postReview(anyString(), anyString(), anyLong(), anyString(), any());
 
-        assertThat(service.reviewPullRequest(payload, 12, true,
+        assertThat(service.reviewPullRequest(payload, true,
                 new AgentReviewService.SeverityThresholds(0, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
@@ -409,7 +409,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(service.reviewPullRequest(payload, 12, false,
+        assertThat(service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true, AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
@@ -475,7 +475,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(bitbucket.reviewPullRequest(payload, 12, false, null, 1L, null, false,
+        assertThat(bitbucket.reviewPullRequest(payload, false, null, 1L, null, false,
                 new AgentReviewLearningSettings(true)))
                 .isEqualTo(moved ? AgentReviewService.ReviewResult.SUPPRESSED : AgentReviewService.ReviewResult.POSTED);
         assertThat(publications.get(1L).getState())
@@ -510,7 +510,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(service.reviewPullRequest(payload, 12, false,
+        assertThat(service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false,
                 new AgentReviewLearningSettings(true)))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -552,7 +552,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(ChatTurn.text("It changes the greeting."));
 
-        assertThat(service.answerClarification(payload, "Why was this changed?", 5, false))
+        assertThat(service.answerClarification(payload, "Why was this changed?", false))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
@@ -569,7 +569,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(ChatTurn.text("It changes the greeting."));
 
-        assertThat(service.answerClarification(payload, "Why?", 5, false))
+        assertThat(service.answerClarification(payload, "Why?", false))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
@@ -585,7 +585,7 @@ class AgentReviewCompletionTest {
 
         ArgumentCaptor<String> prompts =
                 ArgumentCaptor.forClass(String.class);
-        assertThat(service.answerClarification(payload, "What does O1234-F1 mean?", 5, false))
+        assertThat(service.answerClarification(payload, "What does O1234-F1 mean?", false))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         // The follow-up starts empty and is told how to read what was published, instead of being
@@ -606,7 +606,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(service.reviewPullRequest(payload, 12, false,
+        assertThat(service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true,
                 AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -653,8 +653,8 @@ class AgentReviewCompletionTest {
         }
 
         AgentReviewService.ReviewResult result = clarification
-                ? service.answerClarification(payload, "Why was this changed?", 1, true)
-                : service.reviewPullRequest(payload, 12, false,
+                ? service.answerClarification(payload, "Why was this changed?", true)
+                : service.reviewPullRequest(payload, false,
                         new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true, AgentReviewLearningSettings.DISABLED);
 
         assertThat(result).isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -681,8 +681,8 @@ class AgentReviewCompletionTest {
                         argThat(body -> body.contains("- Latest activity: Failed")));
 
         AgentReviewService.ReviewResult result = clarification
-                ? service.answerClarification(payload, "Why was this changed?", 1, true)
-                : service.reviewPullRequest(payload, 12, false,
+                ? service.answerClarification(payload, "Why was this changed?", true)
+                : service.reviewPullRequest(payload, false,
                         new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true, AgentReviewLearningSettings.DISABLED);
 
         assertThat(result).isEqualTo(AgentReviewService.ReviewResult.FAILED);
@@ -754,8 +754,8 @@ class AgentReviewCompletionTest {
                 .thenReturn(new ChatTurn("A partial review", List.of(), StopReason.MAX_TOKENS, 100, 32));
 
         AgentReviewService.ReviewResult result = clarification
-                ? service.answerClarification(payload, "Why was this changed?", 1, false)
-                : service.reviewPullRequest(payload, 1, false,
+                ? service.answerClarification(payload, "Why was this changed?", false)
+                : service.reviewPullRequest(payload, false,
                         new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED);
 
         assertThat(result).isEqualTo(AgentReviewService.ReviewResult.FAILED);
@@ -770,7 +770,7 @@ class AgentReviewCompletionTest {
                 .thenReturn(new ChatTurn("A partial finding", exploration(1).toolCalls(), reason, 100, 32));
         List<AgentRunContext.ToolCallRecord> toolCalls = new ArrayList<>();
 
-        AgentReviewService.ReviewResult reviewed = service.reviewPullRequest(payload, 1, true,
+        AgentReviewService.ReviewResult reviewed = service.reviewPullRequest(payload, true,
                 new AgentReviewService.SeverityThresholds(0, 0, 0), 1L,
                 toolCalls::add, false, AgentReviewLearningSettings.DISABLED);
 
@@ -784,7 +784,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(exploration(1), new ChatTurn("", List.of(), StopReason.MAX_TOKENS, 100, 32));
 
-        assertThat(service.answerClarification(payload, "Why was this changed?", 1, false))
+        assertThat(service.answerClarification(payload, "Why was this changed?", false))
                 .isEqualTo(AgentReviewService.ReviewResult.FAILED);
 
         assertNothingPublished();
@@ -792,7 +792,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void theClosingReminderAsksForSubmissionNotSilence() {
-        config.getBudget().setMaxRounds(40);
+        config.getBudget().setMaxRounds(4);
         List<String> histories = new ArrayList<>();
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenAnswer(invocation -> {
@@ -804,7 +804,7 @@ class AgentReviewCompletionTest {
                     return exploration(histories.size());
                 });
 
-        assertThat(service.reviewPullRequest(payload, 4, false,
+        assertThat(service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.FAILED);
 
@@ -820,8 +820,8 @@ class AgentReviewCompletionTest {
         when(repositoryClient.getPullRequestDiff("owner", "repo", 1L)).thenReturn("");
 
         AgentReviewService.ReviewResult result = clarification
-                ? service.answerClarification(payload, "Why was this changed?", 1, false)
-                : service.reviewPullRequest(payload, 1, false,
+                ? service.answerClarification(payload, "Why was this changed?", false)
+                : service.reviewPullRequest(payload, false,
                         new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED);
 
         assertThat(result).isEqualTo(AgentReviewService.ReviewResult.NO_DIFF);
@@ -915,7 +915,7 @@ class AgentReviewCompletionTest {
     }
 
     private AgentReviewService.ReviewResult review(AgentReviewLearningSettings settings) {
-        return service.reviewPullRequest(payload, 12, false,
+        return service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, settings);
     }
 
@@ -1112,7 +1112,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), prompts.capture(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(ChatTurn.text("The filter covers it."));
 
-        assertThat(service.answerClarification(payload, "Is this endpoint protected?", 5, false, CURATED))
+        assertThat(service.answerClarification(payload, "Is this endpoint protected?", false, CURATED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         assertThat(prompts.getValue()).contains("Is this endpoint protected?")
@@ -1129,7 +1129,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(ChatTurn.text("The filter covers it."));
 
-        assertThatThrownBy(() -> service.answerClarification(payload, "Is this endpoint protected?", 5,
+        assertThatThrownBy(() -> service.answerClarification(payload, "Is this endpoint protected?",
                 false, CURATED))
                 .isInstanceOf(GuidanceRevokedException.class)
                 .isInstanceOf(WorkflowCancelledException.class)
@@ -1153,7 +1153,7 @@ class AgentReviewCompletionTest {
         when(aiClient.chatWithTools(anyList(), prompts.capture(), anyList(), anyString(), isNull(), anyInt()))
                 .thenReturn(ChatTurn.text("The filter covers it."));
 
-        assertThat(service.answerClarification(payload, "Why?", 5, false,
+        assertThat(service.answerClarification(payload, "Why?", false,
                 AgentReviewLearningSettings.DISABLED)).isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         assertThat(prompts.getValue()).doesNotContain("Repository guidance");
@@ -1163,7 +1163,7 @@ class AgentReviewCompletionTest {
     // ------------------------------------------------------------------ helpers
 
     private AgentReviewService.ReviewResult review() {
-        return service.reviewPullRequest(payload, 12, false,
+        return service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED);
     }
 

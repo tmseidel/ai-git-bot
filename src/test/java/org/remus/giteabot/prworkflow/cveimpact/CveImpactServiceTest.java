@@ -139,7 +139,7 @@ class CveImpactServiceTest {
         PrWorkflowContext context = new PrWorkflowContext(bot, payload, RUN_ID, (n, l) -> { }, () -> false);
         return new CveImpactService.Request(context, "cve-scan",
                 GlobSet.of(Globs.splitList(CveImpactWorkflow.DEFAULT_SKIP_PATH_PATTERNS)),
-                VulnerabilitySeverity.LOW, commentWhenUnaffected, 25, 12, decisionMode, VulnerabilitySeverity.HIGH);
+                VulnerabilitySeverity.LOW, commentWhenUnaffected, 25, decisionMode, VulnerabilitySeverity.HIGH);
     }
 
     private static SecurityScan scan(long id, String sha) {
@@ -208,7 +208,7 @@ class CveImpactServiceTest {
         order.verify(recorder).record(any(), eq(1L), any(), argThat(reason -> reason.contains("at most 25")));
         order.verify(assessment).assess(argThat(r -> r.outputId() == 500L && DIFF_CODE.equals(r.diff())
                 && "base1234567".equals(r.baseSha()) && "feature/x".equals(r.headRef())
-                && r.selection() == NO_CANDIDATES && r.maxToolRounds() == 12));
+                && r.selection() == NO_CANDIDATES));
         order.verify(recorder).load(500L, 1L);
     }
 

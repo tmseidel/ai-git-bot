@@ -69,7 +69,7 @@ class I18nCoverageServiceTest {
         PrWorkflowContext ctx = new PrWorkflowContext(new Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
         return new I18nCoverageService.Request(ctx, GlobSet.of(List.of("i18n/*.properties", "i18n/*.json")),
-                "en", 12, mode, null);
+                "en", mode, null);
     }
 
     private WebhookPayload payloadWithHead(String ref) {
@@ -138,8 +138,7 @@ class I18nCoverageServiceTest {
                 request(payloadWithHead("feature/x"), SuiteLifecycleMode.COMMIT_TO_PR));
 
         assertThat(result.status()).isEqualTo(I18nCoverageService.Result.Status.SUCCESS);
-        verify(agent, never()).generate(any(), any(), any(), anyString(), any(), any(), anyString(),
-                ArgumentMatchers.anyInt());
+        verify(agent, never()).generate(any(), any(), any(), anyString(), any(), any(), anyString());
         verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
         verify(managedWorkspace).close();
     }
@@ -149,7 +148,7 @@ class I18nCoverageServiceTest {
         PrWorkflowContext ctx = new PrWorkflowContext(new Bot(),
                 payloadWithHead("feature/x"), 1L, (n, l) -> { }, () -> false);
         I18nCoverageService.Request req = new I18nCoverageService.Request(
-                ctx, GlobSet.of(List.of()), "en", 12, SuiteLifecycleMode.COMMIT_TO_PR, null);
+                ctx, GlobSet.of(List.of()), "en", SuiteLifecycleMode.COMMIT_TO_PR, null);
 
         I18nCoverageService.Result result = service.run(req);
 
@@ -181,8 +180,7 @@ class I18nCoverageServiceTest {
                 .thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(workspace);
         when(repoClient.getPullRequestDiff("acme", "my-repo", 42L)).thenReturn("diff");
-        when(agent.generate(any(), any(), any(), anyString(), any(), any(), anyString(),
-                ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(agent.generate(any(), any(), any(), anyString(), any(), any(), anyString())).thenAnswer(invocation -> {
                     I18nCoverageToolContext toolContext = invocation.getArgument(2);
                     Files.writeString(workspace.resolve("i18n/messages_de.properties"), "a=1\nb=2");
                     toolContext.recordUpdated("i18n/messages_de.properties");
@@ -256,7 +254,7 @@ class I18nCoverageServiceTest {
                 .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
         I18nCoverageService realAgentService = new I18nCoverageService(platform, failingAi, new SystemPrompt(),
                 workspaceService, new I18nCoverageAgent(new ToolCatalog(new AgentConfigProperties()),
-                        mock(I18nToolExecutor.class)),
+                        mock(I18nToolExecutor.class), new AgentConfigProperties()),
                 mock(WorkflowToolSurfaceFactory.class));
 
         I18nCoverageService.Result result = realAgentService.run(

@@ -80,7 +80,6 @@ public class ReadmeSyncService {
     /** Inputs resolved from the workflow params by {@link ReadmeSyncWorkflow}. */
     public record Request(PrWorkflowContext context,
                           GlobSet includeGlobs,
-                          int maxToolRounds,
                           SuiteLifecycleMode lifecycleMode,
                           String userGuidance) {
     }
@@ -164,7 +163,7 @@ public class ReadmeSyncService {
 
                 context.requireActive("before running readme-sync agent");
                 ReadmeSyncAgent.Result authored = agent.write(
-                        aiClient, surface, toolContext, kickoff, systemPrompt, request.maxToolRounds());
+                        aiClient, surface, toolContext, kickoff, systemPrompt);
 
                 if (!toolContext.touchedAnything()) {
                     postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(

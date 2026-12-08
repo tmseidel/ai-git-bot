@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
@@ -38,6 +39,8 @@ class WorkflowAgentRunnerTest {
              "properties":{"path":{"type":"string"},"content":{"type":"string"},"retries":{"type":"integer"}},
              "required":["path","content"]}"""));
 
+    private static final int MAX_HISTORY_CHARS = 120_000;
+
     private final AiClient ai = mock(AiClient.class);
     private final List<String> dispatched = new ArrayList<>();
     private final List<Map<String, Object>> dispatchedArgs = new ArrayList<>();
@@ -52,7 +55,7 @@ class WorkflowAgentRunnerTest {
             dispatchedArgs.add(args);
             return "OK: " + name;
         }, null, List.of(WRITE), "system", maxRounds, 1000,
-                WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS, "test");
+                MAX_HISTORY_CHARS, "test");
     }
 
     private static ChatTurn toolTurn(String id, String args) {
@@ -125,6 +128,32 @@ class WorkflowAgentRunnerTest {
     }
 
     @Test
+    void history_isCompactedBeforeACallOnceItExceedsTheLimit() {
+        List<Integer> historyChars = new ArrayList<>();
+        when(ai.supportsNativeTools()).thenReturn(true);
+        when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any())).thenAnswer(inv -> {
+            List<AiMessage> history = inv.getArgument(0);
+            historyChars.add(history.stream().mapToInt(m -> length(m.getContent()) + length(m.getToolResult())).sum());
+            return toolTurn("c" + historyChars.size(), "{\"path\":\"a\",\"content\":\"b\"}");
+        });
+        String longResult = "OK: " + "x".repeat(1_000);
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(ai, (name, args) -> longResult, null, List.of(WRITE),
+                "system", 12, 1000, 2_000, "test");
+
+        runner.run("go");
+
+        // Without compaction the history grows by one tool result per round; with it, it stays at
+        // the last few tool exchanges.
+        assertThat(historyChars).hasSize(12);
+        assertThat(historyChars.get(3)).isGreaterThan(2_000);
+        assertThat(historyChars.getLast()).isLessThan(5 * longResult.length());
+    }
+
+    private static int length(String text) {
+        return text == null ? 0 : text.length();
+    }
+
+    @Test
     void roundLimit_endsTheRunAsExhausted() {
         when(ai.supportsNativeTools()).thenReturn(true);
         when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any()))
@@ -167,7 +196,7 @@ class WorkflowAgentRunnerTest {
     @Test
     void executeNarratedToolCalls_returnsFailedCallsToo() {
         WorkflowAgentRunner runner = new WorkflowAgentRunner(ai, (name, args) -> "ERROR: boom", null, List.of(WRITE),
-                "system", 1, 1000, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS, "test");
+                "system", 1, 1000, MAX_HISTORY_CHARS, "test");
 
         List<WorkflowAgentRunner.ToolInvocation> executed = runner.executeNarratedToolCalls(
                 "<invoke name=\"doc-write\"><parameter name=\"path\">a</parameter></invoke>", Set.of("doc-write"));

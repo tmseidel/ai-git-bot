@@ -46,8 +46,6 @@ public class ReadmeSyncWorkflow implements PrWorkflow {
 
     public static final String KEY = "readme-sync";
 
-    static final int DEFAULT_MAX_TOOL_ROUNDS = 12;
-    static final int ABSOLUTE_MAX_TOOL_ROUNDS = 30;
     static final String DEFAULT_INCLUDED_FILE_PATTERNS = "/README.md, /README.*.md, doc/**/*.md, docs/**/*.md";
     static final SuiteLifecycleMode DEFAULT_LIFECYCLE = SuiteLifecycleMode.COMMIT_TO_PR;
 
@@ -96,13 +94,6 @@ public class ReadmeSyncWorkflow implements PrWorkflow {
                                 + "*.markdown) are ever produced. Globs support ** (any path segments), * "
                                 + "(within a segment) and ?. Translated variants (e.g. README.de.md) are "
                                 + "included when covered by a pattern such as README.*.md."),
-                new WorkflowParamField(ReadmeSyncParam.MAX_TOOL_ROUNDS,
-                        "Max tool rounds",
-                        WorkflowParamField.ParamType.INTEGER, false,
-                        String.valueOf(DEFAULT_MAX_TOOL_ROUNDS),
-                        "Upper bound on how many explore/write rounds the agent may take (1-"
-                                + ABSOLUTE_MAX_TOOL_ROUNDS + "). Higher values allow larger documentation "
-                                + "updates at higher token cost."),
                 new WorkflowParamField(ReadmeSyncParam.SUITE_LIFECYCLE,
                         "Documentation-change lifecycle",
                         false,
@@ -130,15 +121,13 @@ public class ReadmeSyncWorkflow implements PrWorkflow {
         GlobSet includeGlobs = GlobSet.ofValid(Globs.splitList(
                 strParam(params, ReadmeSyncParam.INCLUDED_FILE_PATTERNS, DEFAULT_INCLUDED_FILE_PATTERNS)),
                 problem -> log.warn("readme-sync: ignoring included file pattern. {}", problem));
-        int maxToolRounds = Math.clamp(ReadmeSyncParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS),
-                1, ABSOLUTE_MAX_TOOL_ROUNDS);
         SuiteLifecycleMode lifecycle = resolveLifecycle(params);
         String guidance = context.hint(PrWorkflowContext.HINT_README_SYNC_GUIDANCE);
 
         context.requireActive("before running readme-sync workflow");
 
         ReadmeSyncService.Request request = new ReadmeSyncService.Request(
-                context, includeGlobs, maxToolRounds, lifecycle, guidance);
+                context, includeGlobs, lifecycle, guidance);
         ReadmeSyncService.Result result = serviceFactory.create(bot).run(request);
 
         return switch (result.status()) {

@@ -42,8 +42,11 @@ Sync**.
 | Setting | Type | Default | What it controls |
 |---|---|---|---|
 | `includedFilePatterns` | text | `/README.md, /README.*.md, doc/**/*.md, docs/**/*.md` | Newline- or comma-separated glob patterns defining the documentation scope. These patterns define **both** which docs the bot reads **and** which files it is allowed to change. Only Markdown files are ever produced. |
-| `maxToolRounds` | integer | `12` | How much work the bot may do to gather context and apply changes (1–30). |
 | `suiteLifecycle` | enum | `commit-to-pr` | What happens to the documentation changes — see below. |
+
+The AI agent of this workflow runs within the shared `agent.budget.*` limits
+(rounds, tokens per call, history size); see
+[AGENT.md](AGENT.md#configuration-reference).
 
 The include patterns are the heart of this workflow: a file is in scope only if
 it is Markdown **and** matches one of your patterns. Patterns follow the

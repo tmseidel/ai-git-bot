@@ -40,7 +40,7 @@ class TestRunnerAgentTest {
     void setUp() {
         toolExecutor = mock(PrWorkflowToolExecutor.class);
         ToolCatalog catalog = new ToolCatalog(new AgentConfigProperties());
-        agent = new TestRunnerAgent(catalog, toolExecutor);
+        agent = new TestRunnerAgent(catalog, toolExecutor, new AgentConfigProperties());
         ctx = new PrWorkflowToolContext(
                 new PrTestSuite(), tmp, E2eTestFramework.PLAYWRIGHT,
                 "https://preview.example.com",

@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
 import org.remus.giteabot.prworkflow.WorkflowAgentSetup;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
@@ -30,20 +31,19 @@ import java.util.Set;
 @Component
 public class TestAuthorAgent {
 
-    /** Default round budget per author run. One round per journey + a small overhead. */
-    public static final int BASELINE_ROUNDS = 4;
-    public static final int DEFAULT_MAX_TOKENS = 6_144;
-
     /** The tools this workflow's own executor handles — and only these. */
     public static final Set<String> WORKFLOW_TOOLS = Set.of("pr-test-write");
 
     private final ToolCatalog toolCatalog;
     private final PrWorkflowToolExecutor toolExecutor;
+    private final AgentConfigProperties agentConfig;
 
     public TestAuthorAgent(ToolCatalog toolCatalog,
-                           PrWorkflowToolExecutor toolExecutor) {
+                           PrWorkflowToolExecutor toolExecutor,
+                           AgentConfigProperties agentConfig) {
         this.toolCatalog = toolCatalog;
         this.toolExecutor = toolExecutor;
+        this.agentConfig = agentConfig;
     }
 
     public Result write(AiClient aiClient,
@@ -60,10 +60,12 @@ public class TestAuthorAgent {
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 E2ePromptLibrary.authorSystemPromptOrDefault(systemPrompt, toolContext.framework()),
                 SystemPromptAssembler.PromptKind.E2E_TEST_AUTHOR);
-        int maxRounds = Math.max(BASELINE_ROUNDS, plan.journeys().size() + 2);
+        // One pr-test-write per journey plus a final turn: a large plan raises the round cap above
+        // agent.budget.max-rounds so every journey gets its file.
+        int requiredRounds = plan.journeys().size() + 2;
         WorkflowAgentRunner runner = setup.runner(aiClient,
                 (name, args) -> toolExecutor.execute(name, args, toolContext), surface,
-                maxRounds, DEFAULT_MAX_TOKENS, "test-author");
+                agentConfig.getBudget(), requiredRounds, "test-author");
 
         WorkflowAgentRunner.Result raw = runner.run(renderUserMessage(toolContext.framework(), plan));
         int writes = runner.successesWithNarratedRecovery(raw, WORKFLOW_TOOLS);

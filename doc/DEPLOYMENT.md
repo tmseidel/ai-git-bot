@@ -196,6 +196,8 @@ The **coding agent** is enabled per coding bot via the web UI. Writer workflows 
 | `AGENT_BUDGET_MAX_HISTORY_CHARS` | `180000` | Maximum characters of conversation history kept in context. |
 | `AGENT_BUDGET_MAX_TOOL_RESULT_CHARS` | `8000` | Maximum characters of tool results kept in context. |
 
+`AGENT_BUDGET_MAX_ROUNDS`, `AGENT_BUDGET_MAX_TOKENS_PER_CALL` and `AGENT_BUDGET_MAX_HISTORY_CHARS` also apply to the AI PR workflows: agentic review, Full-Stack QA (E2E), AI unit tests, README sync, i18n coverage and CVE impact. These workflows have no round settings of their own; only an E2E test plan with more journeys than `AGENT_BUDGET_MAX_ROUNDS` gives its author more rounds. The writer and issue triage take their round caps from `AGENT_WRITER_MAX_TOOL_ROUNDS` and `AGENT_TRIAGE_MAX_TOOL_ROUNDS` instead. See [AGENT.md](AGENT.md#configuration-reference).
+
 ### Agent Context (Optional)
 
 These variables control how much repository and issue context is sent to the agent:

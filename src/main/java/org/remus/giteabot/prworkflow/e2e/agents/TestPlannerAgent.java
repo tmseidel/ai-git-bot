@@ -2,7 +2,9 @@ package org.remus.giteabot.prworkflow.e2e.agents;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
+import org.remus.giteabot.prworkflow.WorkflowAgentSetup;
 import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
 import org.remus.giteabot.systemsettings.entity.SystemPrompt;
@@ -23,20 +25,19 @@ import java.util.Optional;
  * <p>The planner runs through the dedicated {@link WorkflowAgentRunner} (not the
  * coding-agent {@code AgentLoop}) — see that class's Javadoc for the
  * rationale. The runner is configured with an empty descriptor list so the
- * loop short-circuits after the first text-only turn.</p>
+ * loop short-circuits after the first text-only turn. Its limits come from
+ * {@code agent.budget.*} (see {@link WorkflowAgentSetup#runner}).</p>
  */
 @Slf4j
 @Component
 public class TestPlannerAgent {
 
-    /** Soft cap on assistant rounds the planner is allowed to spend. */
-    public static final int DEFAULT_MAX_ROUNDS = 2;
-    public static final int DEFAULT_MAX_TOKENS = 4_096;
-
     private final PrWorkflowToolExecutor toolExecutor;
+    private final AgentConfigProperties agentConfig;
 
-    public TestPlannerAgent(PrWorkflowToolExecutor toolExecutor) {
+    public TestPlannerAgent(PrWorkflowToolExecutor toolExecutor, AgentConfigProperties agentConfig) {
         this.toolExecutor = toolExecutor;
+        this.agentConfig = agentConfig;
     }
 
 
@@ -54,16 +55,13 @@ public class TestPlannerAgent {
             log.warn("TestPlannerAgent.plan called with null AiClient — skipping");
             return Optional.empty();
         }
-        WorkflowAgentRunner runner = new WorkflowAgentRunner(
-                aiClient,
+        WorkflowAgentSetup setup = new WorkflowAgentSetup(
+                /* descriptors = */ List.of(),
+                E2ePromptLibrary.plannerSystemPromptOrDefault(systemPrompt, framework));
+        WorkflowAgentRunner runner = setup.runner(aiClient,
                 (name, args) -> toolExecutor.execute(name, args, null),
                 /* surface = */ null,
-                /* toolDescriptors = */ List.of(),
-                E2ePromptLibrary.plannerSystemPromptOrDefault(systemPrompt, framework),
-                DEFAULT_MAX_ROUNDS,
-                DEFAULT_MAX_TOKENS,
-                WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS,
-                "test-planner");
+                agentConfig.getBudget(), "test-planner");
 
         WorkflowAgentRunner.Result result = runner.run(renderUserMessage(framework, input));
         if (result.budgetExhausted() && result.lastAssistantText().isBlank()) {

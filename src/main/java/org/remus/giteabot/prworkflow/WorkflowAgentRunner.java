@@ -35,13 +35,11 @@ import java.util.Set;
  * provider supports it, transparent legacy-envelope fallback otherwise.</p>
  *
  * <p>What differs per workflow — the executor and its context — comes in as a
- * {@link ToolDispatcher}.</p>
+ * {@link ToolDispatcher}. The limits (rounds, tokens per call, history characters) come from the
+ * shared {@code agent.budget.*} settings, see {@link WorkflowAgentSetup#runner}.</p>
  */
 @Slf4j
 public final class WorkflowAgentRunner {
-
-    /** History budget (characters) the E2E agents have always used; the default for every agent. */
-    public static final int DEFAULT_MAX_HISTORY_CHARS = 120_000;
 
     private static final int MAX_AI_ATTEMPTS = 2;
 
@@ -73,6 +71,12 @@ public final class WorkflowAgentRunner {
     private final Map<String, Map<String, String>> argTypeByTool;
     private final AiResponseParser legacyEnvelopeParser = new AiResponseParser();
 
+    /**
+     * @param maxRounds       round cap of the run
+     * @param maxTokens       max tokens per AI call ({@code null}: the provider default)
+     * @param maxHistoryChars the history is compacted before an AI call once it exceeds this many
+     *                        characters
+     */
     public WorkflowAgentRunner(AiClient aiClient,
                                ToolDispatcher toolDispatcher,
                                WorkflowToolSurface surface,
@@ -143,6 +147,10 @@ public final class WorkflowAgentRunner {
         String lastAssistantText = "";
 
         for (int round = 1; round <= maxRounds; round++) {
+            int freed = compactor.compact(history);
+            if (freed > 0) {
+                log.debug("[{}] round {}: compacted history, freed {} chars", agentLabel, round, freed);
+            }
             ChatTurn turn = callAiWithRetry(history, currentMessage, mode);
             lastAssistantText = turn.assistantText() == null ? "" : turn.assistantText();
             log.debug("[{}] round {}/{}: assistantTextLen={} toolCalls={} stopReason={}",

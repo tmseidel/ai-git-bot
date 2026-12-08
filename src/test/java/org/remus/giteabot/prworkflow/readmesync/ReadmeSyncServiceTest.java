@@ -78,7 +78,7 @@ class ReadmeSyncServiceTest {
     private ReadmeSyncService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
         PrWorkflowContext ctx = new PrWorkflowContext(new Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
-        return new ReadmeSyncService.Request(ctx, GlobSet.of(List.of("README.md")), 12, mode, null);
+        return new ReadmeSyncService.Request(ctx, GlobSet.of(List.of("README.md")), mode, null);
     }
 
     /** issue_comment-style payload: repo + PR number present, but no head ref. */
@@ -186,7 +186,7 @@ class ReadmeSyncServiceTest {
                 platform, "acme", "my-repo", "feature/docs", 42L))
                 .thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(workspace);
-        when(agent.write(any(), any(), any(), anyString(), any(), ArgumentMatchers.anyInt()))
+        when(agent.write(any(), any(), any(), anyString(), any()))
                 .thenAnswer(invocation -> {
                     ReadmeSyncToolContext toolContext = invocation.getArgument(2);
                     Files.writeString(workspace.resolve("README.md"), "after");
@@ -224,7 +224,7 @@ class ReadmeSyncServiceTest {
                 .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
         ReadmeSyncService realAgentService = new ReadmeSyncService(platform, failingAi, new SystemPrompt(),
                 workspaceService, new ReadmeSyncAgent(new ToolCatalog(new AgentConfigProperties()),
-                        mock(ReadmeSyncToolExecutor.class)),
+                        mock(ReadmeSyncToolExecutor.class), new AgentConfigProperties()),
                 mock(WorkflowToolSurfaceFactory.class));
 
         ReadmeSyncService.Result result = realAgentService.run(request(payload, SuiteLifecycleMode.COMMIT_TO_PR));

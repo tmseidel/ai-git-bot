@@ -26,9 +26,6 @@ public enum CveImpactParam implements WorkflowParamName {
     /** Cap on the candidates the AI assesses per run. */
     MAX_AI_FINDINGS("maxAiFindings"),
 
-    /** Cap on the AI agent's explore/verdict rounds. */
-    MAX_TOOL_ROUNDS("maxToolRounds"),
-
     /** {@code none} or {@code request-changes-on-affected}. */
     FORMAL_DECISION("formalDecision"),
 

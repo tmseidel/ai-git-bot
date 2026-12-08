@@ -114,7 +114,7 @@ class CveImpactAssessmentTest {
             return ai;
         };
         CveImpactAgent agent = new CveImpactAgent(new ToolCatalog(new AgentConfigProperties()),
-                new CveImpactToolExecutor());
+                new CveImpactToolExecutor(), new AgentConfigProperties());
         assessment = new CveImpactAssessment(platform, aiSupplier, bot, recorder, workspaceService,
                 surfaceFactory, agent, limiter);
 
@@ -155,7 +155,7 @@ class CveImpactAssessmentTest {
         WebhookPayload payload = new WebhookPayload();
         PrWorkflowContext context = new PrWorkflowContext(new Bot(), payload, 42L, (n, l) -> { }, () -> false);
         return new CveImpactAssessment.Request(context, "acme", "web", 5L, "feature/x", "base111",
-                "Add import endpoint", diff, OUTPUT_ID, selection, 12);
+                "Add import endpoint", diff, OUTPUT_ID, selection);
     }
 
     private static ChatTurn call(String id, String tool, String args) {

@@ -62,9 +62,9 @@ class PlaywrightTestSuiteRunnerTest {
         toolExecutor = mock(PrWorkflowToolExecutor.class);
         ToolCatalog catalog = new ToolCatalog(new AgentConfigProperties());
 
-        TestPlannerAgent plannerAgent = new TestPlannerAgent(toolExecutor);
-        TestAuthorAgent authorAgent = new TestAuthorAgent(catalog, toolExecutor);
-        TestRunnerAgent runnerAgent = new TestRunnerAgent(catalog, toolExecutor);
+        TestPlannerAgent plannerAgent = new TestPlannerAgent(toolExecutor, new AgentConfigProperties());
+        TestAuthorAgent authorAgent = new TestAuthorAgent(catalog, toolExecutor, new AgentConfigProperties());
+        TestRunnerAgent runnerAgent = new TestRunnerAgent(catalog, toolExecutor, new AgentConfigProperties());
 
         suiteRunner = new PlaywrightTestSuiteRunner(
                 aiClientFactory, repositoryPlatformFactory,

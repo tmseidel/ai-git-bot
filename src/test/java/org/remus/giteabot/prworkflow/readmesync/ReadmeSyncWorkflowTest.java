@@ -51,7 +51,7 @@ class ReadmeSyncWorkflowTest {
         ReadmeSyncWorkflow wf = workflow();
         assertEquals("readme-sync", wf.key());
         assertEquals(PrWorkflowCategory.DOCS, wf.category());
-        assertEquals(3, wf.paramsSchema().fields().size());
+        assertEquals(2, wf.paramsSchema().fields().size());
     }
 
     @Test
@@ -67,7 +67,6 @@ class ReadmeSyncWorkflowTest {
                 ArgumentCaptor.forClass(ReadmeSyncService.Request.class);
         verify(service).run(captor.capture());
         ReadmeSyncService.Request req = captor.getValue();
-        assertEquals(12, req.maxToolRounds());
         assertEquals(SuiteLifecycleMode.COMMIT_TO_PR, req.lifecycleMode());
         // Default patterns parsed into individual globs, the root README included.
         assertTrue(req.includeGlobs().patterns().contains("/README.md"), req.includeGlobs().patterns().toString());
@@ -81,7 +80,6 @@ class ReadmeSyncWorkflowTest {
         bot.setWorkflowConfiguration(cfg);
         when(selectionService.resolveParams(9L, "readme-sync")).thenReturn(Map.of(
                 "includedFilePatterns", "docs/**/*.md",
-                "maxToolRounds", 5,
                 "suiteLifecycle", "offer-as-pr"));
         ReadmeSyncService service = mock(ReadmeSyncService.class);
         when(serviceFactory.create(any())).thenReturn(service);
@@ -95,7 +93,6 @@ class ReadmeSyncWorkflowTest {
                 ArgumentCaptor.forClass(ReadmeSyncService.Request.class);
         verify(service).run(captor.capture());
         ReadmeSyncService.Request req = captor.getValue();
-        assertEquals(5, req.maxToolRounds());
         assertEquals(SuiteLifecycleMode.OFFER_AS_PR, req.lifecycleMode());
         assertEquals(List.of("docs/**/*.md"), req.includeGlobs().patterns());
         assertEquals("add a docker run example", req.userGuidance());
@@ -122,7 +119,8 @@ class ReadmeSyncWorkflowTest {
     }
 
     @Test
-    void run_clampsMaxToolRounds() {
+    void run_ignoresAStoredMaxToolRounds() {
+        // maxToolRounds was removed (#607): a configuration that still stores it runs unchanged.
         Bot bot = new Bot();
         WorkflowConfiguration cfg = new WorkflowConfiguration();
         cfg.setId(4L);
@@ -139,6 +137,7 @@ class ReadmeSyncWorkflowTest {
         ArgumentCaptor<ReadmeSyncService.Request> captor =
                 ArgumentCaptor.forClass(ReadmeSyncService.Request.class);
         verify(service).run(captor.capture());
-        assertEquals(30, captor.getValue().maxToolRounds());
+        assertEquals(SuiteLifecycleMode.COMMIT_TO_PR, captor.getValue().lifecycleMode());
+        assertTrue(workflow().paramsSchema().fields().stream().noneMatch(field -> "maxToolRounds".equals(field.name())));
     }
 }

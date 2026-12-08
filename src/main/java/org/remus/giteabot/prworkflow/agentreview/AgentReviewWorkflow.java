@@ -23,8 +23,6 @@ public class AgentReviewWorkflow implements PrWorkflow {
 
     public static final String KEY = "agentic-review";
 
-    static final int DEFAULT_MAX_TOOL_ROUNDS = 12;
-
     private final AgentReviewServiceFactory serviceFactory;
     private final WorkflowSelectionService selectionService;
 
@@ -46,11 +44,6 @@ public class AgentReviewWorkflow implements PrWorkflow {
     @Override
     public WorkflowParamsSchema paramsSchema() {
         return WorkflowParamsSchema.of(
-                new WorkflowParamField(AgentReviewParam.MAX_TOOL_ROUNDS,
-                        "Max tool-exploration rounds",
-                        WorkflowParamField.ParamType.INTEGER, false,
-                        String.valueOf(DEFAULT_MAX_TOOL_ROUNDS),
-                        "Upper bound on how many explore/answer rounds the agent may take."),
                 new WorkflowParamField(AgentReviewParam.ENABLE_PROGRESS_COMMENTS,
                         "Show review progress",
                         WorkflowParamField.ParamType.BOOLEAN, false,
@@ -130,7 +123,6 @@ public class AgentReviewWorkflow implements PrWorkflow {
         }
 
         Map<String, Object> params = resolveParams(bot);
-        int maxToolRounds = AgentReviewParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS);
         boolean enableProgressComments = boolParam(params, AgentReviewParam.ENABLE_PROGRESS_COMMENTS, false);
         boolean enableFormalDecision = boolParam(params, AgentReviewParam.ENABLE_FORMAL_REVIEW_DECISION, false);
         AgentReviewService.SeverityThresholds thresholds = new AgentReviewService.SeverityThresholds(
@@ -141,7 +133,7 @@ public class AgentReviewWorkflow implements PrWorkflow {
         context.requireActive("before running agentic review");
 
         AgentReviewService.ReviewResult reviewed = serviceFactory.create(bot)
-                .reviewPullRequest(payload, maxToolRounds, enableFormalDecision, thresholds,
+                .reviewPullRequest(payload, enableFormalDecision, thresholds,
                         context.runId(), context.auditToolCallConsumer(), enableProgressComments,
                         AgentReviewLearningSettingsResolver.from(params));
 
@@ -164,10 +156,9 @@ public class AgentReviewWorkflow implements PrWorkflow {
         context.requireActive("before running agentic clarification");
 
         Map<String, Object> params = resolveParams(bot);
-        int maxToolRounds = AgentReviewParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS);
 
         AgentReviewService.ReviewResult answered = serviceFactory.create(bot)
-                .answerClarification(context.payload(), userQuestion, maxToolRounds,
+                .answerClarification(context.payload(), userQuestion,
                         boolParam(params, AgentReviewParam.ENABLE_PROGRESS_COMMENTS, false),
                         AgentReviewLearningSettingsResolver.from(params));
 

@@ -61,7 +61,7 @@ Values that need explaining:
 - **`workflowConfigurations[].params`** — keys per workflow: `review` takes
   `maxDiffCharsPerChunk`, `maxDiffChunks`, `retryTruncatedChunkChars`, `excludedFilePatterns`;
   `e2e-test` takes `framework`, `maxRetries`, `maxTestCases`, `suiteLifecycle`,
-  `promotionThresholdPercent`; `readme-sync` takes `includedFilePatterns`, `maxToolRounds`,
+  `promotionThresholdPercent`; `readme-sync` takes `includedFilePatterns`,
   `suiteLifecycle`; `issue-triage` takes `systemPrompt`, `assignees`. Unknown keys are rejected.
 - **`eventHookEndpoints.eventTypes`** is a comma-separated list of enum *names*
   (`PR_WORKFLOW_STARTED`, …), not the dotted wire values. `customHeaders` is a JSON object in a

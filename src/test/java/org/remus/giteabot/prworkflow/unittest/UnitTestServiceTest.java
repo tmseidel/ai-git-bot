@@ -36,6 +36,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -122,7 +123,7 @@ class UnitTestServiceTest {
             suite.setId(10L);
             return suite;
         });
-        when(authorAgent.write(any(), any(), any(), anyString(), any(), eq(1)))
+        when(authorAgent.write(any(), any(), any(), anyString(), any()))
                 .thenReturn(new UnitTestAuthorAgent.Result(1, "written", false));
         when(managedWorkspace.hasUncommittedChanges()).thenReturn(true);
         when(managedWorkspace.listChangedFiles())
@@ -136,6 +137,9 @@ class UnitTestServiceTest {
 
         assertThat(result.status()).isEqualTo(UnitTestService.Result.Status.FAILED);
         assertThat(result.summary()).contains("could not be committed");
+        // maxTestCases (1) reaches the write tool as its file limit and the agent's kickoff.
+        verify(authorAgent).write(any(), any(), argThat(toolContext -> toolContext.maxTestFiles() == 1),
+                argThat(kickoff -> kickoff.contains("at most 1 test file(s)")), any());
     }
 
     @Test
