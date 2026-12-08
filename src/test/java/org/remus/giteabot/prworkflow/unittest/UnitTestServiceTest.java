@@ -122,7 +122,7 @@ class UnitTestServiceTest {
             suite.setId(10L);
             return suite;
         });
-        when(authorAgent.write(any(), any(), any(), anyString(), any(), eq(1)))
+        when(authorAgent.write(any(), any(), any(), anyString(), any()))
                 .thenReturn(new UnitTestAuthorAgent.Result(1, "written", false));
         when(managedWorkspace.hasUncommittedChanges()).thenReturn(true);
         when(managedWorkspace.listChangedFiles())

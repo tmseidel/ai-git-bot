@@ -81,7 +81,7 @@ class ReadmeSyncWritebackTest {
         doReturn(43L).when(client).createPullRequest(eq("acme"), eq("repo"), anyString(), anyString(), anyString(),
                 eq("feature/docs"));
         ReadmeSyncAgent agent = mock(ReadmeSyncAgent.class);
-        when(agent.write(any(), any(), any(), anyString(), any(), anyInt())).thenAnswer(invocation -> {
+        when(agent.write(any(), any(), any(), anyString(), any())).thenAnswer(invocation -> {
             ReadmeSyncToolContext context = invocation.getArgument(2);
             checkout.set(context.workspace());
             Files.writeString(context.workspace().resolve("README.md"), generatedText);
@@ -220,7 +220,7 @@ class ReadmeSyncWritebackTest {
         pr.setHead(head);
         payload.setPullRequest(pr);
         return new ReadmeSyncService.Request(new PrWorkflowContext(new Bot(), payload, 7L,
-                (label, message) -> { }, cancelled::get), GlobSet.of(List.of("*.md")), 12, mode, null);
+                (label, message) -> { }, cancelled::get), GlobSet.of(List.of("*.md")), mode, null);
     }
 
     private static PullRequestDetails details(PullRequestState state) {

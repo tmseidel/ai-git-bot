@@ -106,14 +106,13 @@ public class AgentReviewService {
      * Runs an agentic review for the PR described by {@code payload} and publishes the review the
      * model recorded through the review tools.
      *
-     * @param maxToolRounds         operator-tunable cap on read-only exploration rounds
      * @param enableFormalDecision  when true, the operator's criteria are added to the prompt and a
      *                              formal review action is computed from the persisted severity
      *                              totals
      * @param enableProgressComments whether to create and update a pull-request progress comment
      * @return whether a review was posted, no diff was available, or the review failed
      */
-    public ReviewResult reviewPullRequest(WebhookPayload payload, int maxToolRounds,
+    public ReviewResult reviewPullRequest(WebhookPayload payload,
                                          boolean enableFormalDecision,
                                          SeverityThresholds severityThresholds,
                                          Long runId,
@@ -125,7 +124,7 @@ public class AgentReviewService {
         Long prNumber = payload.getPullRequest().getNumber();
         try {
             AgentReviewExecution.Result result = execution.review(payload,
-                    new AgentReviewExecution.Options(maxToolRounds, enableFormalDecision,
+                    new AgentReviewExecution.Options(enableFormalDecision,
                             enableProgressComments, runId, toolCallConsumer,
                             learningSettings == null
                                     ? AgentReviewLearningSettings.DISABLED : learningSettings));
@@ -237,9 +236,9 @@ public class AgentReviewService {
     }
 
     /** A clarification without learned guidance. */
-    public ReviewResult answerClarification(WebhookPayload payload, String userQuestion, int maxToolRounds,
+    public ReviewResult answerClarification(WebhookPayload payload, String userQuestion,
                                            boolean enableProgressComments) {
-        return answerClarification(payload, userQuestion, maxToolRounds, enableProgressComments,
+        return answerClarification(payload, userQuestion, enableProgressComments,
                 AgentReviewLearningSettings.DISABLED);
     }
 
@@ -248,7 +247,7 @@ public class AgentReviewService {
      * not applicable, and the answer cannot modify the published review. Lessons valid right now are
      * selected afresh for the answer when the settings use them.
      */
-    public ReviewResult answerClarification(WebhookPayload payload, String userQuestion, int maxToolRounds,
+    public ReviewResult answerClarification(WebhookPayload payload, String userQuestion,
                                            boolean enableProgressComments,
                                            AgentReviewLearningSettings learningSettings) {
         String owner = payload.getRepository().getOwner().getLogin();
@@ -258,7 +257,7 @@ public class AgentReviewService {
                 userQuestion.length() > 120 ? userQuestion.substring(0, 117) + "..." : userQuestion);
         try {
             AgentReviewExecution.Answer answer = execution.answerClarification(payload, userQuestion,
-                    maxToolRounds, enableProgressComments,
+                    enableProgressComments,
                     learningSettings == null ? AgentReviewLearningSettings.DISABLED : learningSettings);
             if (answer.outcome() == AgentReviewExecution.AnswerOutcome.NO_DIFF) {
                 return ReviewResult.NO_DIFF;

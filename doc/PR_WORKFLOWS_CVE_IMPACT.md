@@ -360,9 +360,11 @@ bot's deployment target); each dispatches its own CI job.
 | `maxReportBytes` | 10 MB (1–50 MB) | Upper bound per uploaded report |
 | `commentWhenUnaffected` | `false` | Also comment when no verdict is affected, mitigated or needs review |
 | `maxAiFindings` | `100` (1–500) | Candidates the AI assesses per run, highest severity first |
-| `maxToolRounds` | `12` (1–30) | Explore/verdict rounds of the AI agent |
 | `formalDecision` | `none` | `request-changes-on-affected` also makes the result a review decision; see [Formal decision](#formal-decision) |
 | `decisionMinSeverity` | `high` | Lowest severity of an affected finding that requests changes |
+
+The AI agent runs within the shared `agent.budget.*` limits (rounds, tokens per
+call, history size); see [AGENT.md](AGENT.md#configuration-reference).
 
 ### Formal decision
 

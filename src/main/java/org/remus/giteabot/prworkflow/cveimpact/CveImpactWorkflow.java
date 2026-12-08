@@ -54,8 +54,6 @@ public class CveImpactWorkflow implements PrWorkflow {
     static final long DEFAULT_MAX_REPORT_BYTES = CveReportIntakeService.DEFAULT_MAX_REPORT_BYTES;
     static final int DEFAULT_MAX_AI_FINDINGS = 100;
     static final int ABSOLUTE_MAX_AI_FINDINGS = 500;
-    static final int DEFAULT_MAX_TOOL_ROUNDS = 12;
-    static final int ABSOLUTE_MAX_TOOL_ROUNDS = 30;
     static final VulnerabilitySeverity DEFAULT_DECISION_MIN_SEVERITY = VulnerabilitySeverity.HIGH;
 
     private final CveImpactServiceFactory serviceFactory;
@@ -143,13 +141,6 @@ public class CveImpactWorkflow implements PrWorkflow {
                         "Upper bound on the findings the AI assesses per run (1-" + ABSOLUTE_MAX_AI_FINDINGS
                                 + "), highest severity first. Further candidates are only counted as not analysed.",
                         1L, (long) ABSOLUTE_MAX_AI_FINDINGS),
-                new WorkflowParamField(CveImpactParam.MAX_TOOL_ROUNDS,
-                        "Max tool rounds",
-                        WorkflowParamField.ParamType.INTEGER, false,
-                        String.valueOf(DEFAULT_MAX_TOOL_ROUNDS),
-                        "Upper bound on the explore/verdict rounds of the AI agent (1-"
-                                + ABSOLUTE_MAX_TOOL_ROUNDS + ").",
-                        1L, (long) ABSOLUTE_MAX_TOOL_ROUNDS),
                 new WorkflowParamField(CveImpactParam.FORMAL_DECISION,
                         "Formal decision",
                         false,
@@ -207,12 +198,10 @@ public class CveImpactWorkflow implements PrWorkflow {
         boolean commentWhenUnaffected = Boolean.TRUE.equals(params.get(CveImpactParam.COMMENT_WHEN_UNAFFECTED.key()));
         int maxAiFindings = Math.clamp(CveImpactParam.MAX_AI_FINDINGS.readInt(params, DEFAULT_MAX_AI_FINDINGS),
                 1, ABSOLUTE_MAX_AI_FINDINGS);
-        int maxToolRounds = Math.clamp(CveImpactParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS),
-                1, ABSOLUTE_MAX_TOOL_ROUNDS);
 
         context.requireActive("before running cve-impact workflow");
         CveImpactService.Result result = serviceFactory.create(bot).run(new CveImpactService.Request(
-                context, targetName, skipGlobs, minSeverity, commentWhenUnaffected, maxAiFindings, maxToolRounds,
+                context, targetName, skipGlobs, minSeverity, commentWhenUnaffected, maxAiFindings,
                 decisionMode, decisionMinSeverity));
         return switch (result.status()) {
             case SUCCESS -> WorkflowResult.success(result.summary());

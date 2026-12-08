@@ -201,7 +201,7 @@ public class UnitTestService {
 
         context.requireActive("before running unit-test author agent");
         UnitTestAuthorAgent.Result authored = authorAgent.write(
-                aiClient, surface, toolContext, kickoff, systemPrompt, request.maxTestCases());
+                aiClient, surface, toolContext, kickoff, systemPrompt);
 
         if (!authored.wroteAnything()) {
             postComment(owner, repo, prNumber,

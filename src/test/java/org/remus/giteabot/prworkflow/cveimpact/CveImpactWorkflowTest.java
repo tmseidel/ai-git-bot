@@ -91,6 +91,7 @@ class CveImpactWorkflowTest {
         bot.setWorkflowConfiguration(configuration);
         when(selectionService.resolveParams(9L, "cve-impact")).thenReturn(Map.of(
                 "cveReportTarget", "scan", "minSeverity", "high", "commentWhenUnaffected", true,
+                // maxToolRounds was removed (#607); a stored value is ignored.
                 "maxAiFindings", 900L, "maxToolRounds", 0L, "formalDecision", "request-changes-on-affected",
                 "decisionMinSeverity", "critical"));
         CveImpactService service = mock(CveImpactService.class);
@@ -108,7 +109,6 @@ class CveImpactWorkflowTest {
         assertThat(request.getValue().commentWhenUnaffected()).isTrue();
         assertThat(request.getValue().skipGlobs().matches("docs/readme.md")).isTrue();
         assertThat(request.getValue().maxAiFindings()).isEqualTo(500);
-        assertThat(request.getValue().maxToolRounds()).isEqualTo(1);
         assertThat(request.getValue().decisionMode()).isEqualTo(FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED);
         assertThat(request.getValue().decisionMinSeverity()).isEqualTo(VulnerabilitySeverity.CRITICAL);
     }
@@ -121,7 +121,7 @@ class CveImpactWorkflowTest {
         bot.setWorkflowConfiguration(configuration);
         when(selectionService.resolveParams(9L, "cve-impact")).thenReturn(Map.of("cveReportTarget", "scan"));
         assertThat(workflow.paramsSchema().fields()).extracting(WorkflowParamField::name)
-                .doesNotContain("aiReachability");
+                .doesNotContain("aiReachability", "maxToolRounds");
         CveImpactService service = mock(CveImpactService.class);
         when(factory.create(bot)).thenReturn(service);
         when(service.run(any())).thenReturn(CveImpactService.Result.skipped("docs only"));
@@ -131,7 +131,6 @@ class CveImpactWorkflowTest {
         ArgumentCaptor<CveImpactService.Request> request = ArgumentCaptor.forClass(CveImpactService.Request.class);
         verify(service).run(request.capture());
         assertThat(request.getValue().maxAiFindings()).isEqualTo(100);
-        assertThat(request.getValue().maxToolRounds()).isEqualTo(12);
         assertThat(request.getValue().decisionMode()).isEqualTo(FormalDecisionMode.NONE);
         assertThat(request.getValue().decisionMinSeverity()).isEqualTo(VulnerabilitySeverity.HIGH);
     }

@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.unittest.agents;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
 import org.remus.giteabot.prworkflow.WorkflowAgentSetup;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
@@ -25,18 +26,17 @@ import java.util.Set;
 @Component
 public class UnitTestAuthorAgent {
 
-    public static final int BASELINE_ROUNDS = 6;
-    public static final int DEFAULT_MAX_TOKENS = 8_192;
-
     /** The tools this workflow's own executor handles — and only these. */
     public static final Set<String> WORKFLOW_TOOLS = Set.of("unit-test-write");
 
     private final ToolCatalog toolCatalog;
     private final UnitTestToolExecutor toolExecutor;
+    private final AgentConfigProperties agentConfig;
 
-    public UnitTestAuthorAgent(ToolCatalog toolCatalog, UnitTestToolExecutor toolExecutor) {
+    public UnitTestAuthorAgent(ToolCatalog toolCatalog, UnitTestToolExecutor toolExecutor, AgentConfigProperties agentConfig) {
         this.toolCatalog = toolCatalog;
         this.toolExecutor = toolExecutor;
+        this.agentConfig = agentConfig;
     }
 
     /**
@@ -59,24 +59,21 @@ public class UnitTestAuthorAgent {
      * @param toolContext  suite + checkout + framework binding for the writer tool
      * @param userMessage  the kickoff message (PR metadata + diff + changed files)
      * @param systemPrompt operator-edited prompts (may be {@code null} → defaults)
-     * @param maxTestCases hard upper bound on the number of files to generate
      */
     public Result write(AiClient aiClient,
                         WorkflowToolSurface surface,
                         UnitTestToolContext toolContext,
                         String userMessage,
-                        SystemPrompt systemPrompt,
-                        int maxTestCases) {
+                        SystemPrompt systemPrompt) {
         if (aiClient == null) {
             return new Result(0, "AI client unavailable", true);
         }
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 UnitTestPromptLibrary.authorSystemPromptOrDefault(systemPrompt, toolContext.framework()),
                 SystemPromptAssembler.PromptKind.UNIT_TEST_AUTHOR_AGENT);
-        int maxRounds = Math.max(BASELINE_ROUNDS, Math.min(maxTestCases, 12) + 2);
         WorkflowAgentRunner runner = setup.runner(aiClient,
                 (name, args) -> toolExecutor.execute(name, args, toolContext), surface,
-                maxRounds, DEFAULT_MAX_TOKENS, "unit-test-author");
+                agentConfig.getBudget(), "unit-test-author");
 
         WorkflowAgentRunner.Result raw = runner.run(userMessage);
         int writes = runner.successesWithNarratedRecovery(raw, WORKFLOW_TOOLS);

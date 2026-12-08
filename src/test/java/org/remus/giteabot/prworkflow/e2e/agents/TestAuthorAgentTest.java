@@ -41,7 +41,7 @@ class TestAuthorAgentTest {
         // The author agent is built with a real ToolCatalog so the test exercises
         // the actual native-descriptor surface advertised to the model.
         ToolCatalog catalog = new ToolCatalog(new AgentConfigProperties());
-        agent = new TestAuthorAgent(catalog, toolExecutor);
+        agent = new TestAuthorAgent(catalog, toolExecutor, new AgentConfigProperties());
 
         ctx = new PrWorkflowToolContext(
                 new PrTestSuite(), tmp, E2eTestFramework.PLAYWRIGHT,

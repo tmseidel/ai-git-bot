@@ -20,9 +20,6 @@ public enum ReadmeSyncParam implements WorkflowParamName {
      */
     INCLUDED_FILE_PATTERNS("includedFilePatterns"),
 
-    /** Upper bound on the agent's explore/write tool rounds. */
-    MAX_TOOL_ROUNDS("maxToolRounds"),
-
     /** Post-run handling of the generated documentation changes — see {@link SuiteLifecycleMode}. */
     SUITE_LIFECYCLE("suiteLifecycle");
 

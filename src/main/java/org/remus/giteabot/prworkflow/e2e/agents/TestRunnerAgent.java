@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
 import org.remus.giteabot.prworkflow.WorkflowAgentSetup;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
@@ -38,10 +39,6 @@ import java.util.Set;
 @Component
 public class TestRunnerAgent {
 
-    public static final int DEFAULT_MAX_TOKENS = 4_096;
-    /** Extra rounds on top of {@code maxRetries} for the preview probe + final summary. */
-    public static final int OVERHEAD_ROUNDS = 4;
-
     /** The tools this workflow's own executor handles — and only these. */
     public static final Set<String> WORKFLOW_TOOLS = Set.of(
             "preview-url", "preview-status", "pr-test-run", "attach-artifact");
@@ -56,11 +53,14 @@ public class TestRunnerAgent {
 
     private final ToolCatalog toolCatalog;
     private final PrWorkflowToolExecutor toolExecutor;
+    private final AgentConfigProperties agentConfig;
 
     public TestRunnerAgent(ToolCatalog toolCatalog,
-                           PrWorkflowToolExecutor toolExecutor) {
+                           PrWorkflowToolExecutor toolExecutor,
+                           AgentConfigProperties agentConfig) {
         this.toolCatalog = toolCatalog;
         this.toolExecutor = toolExecutor;
+        this.agentConfig = agentConfig;
     }
 
     public Result execute(AiClient aiClient,
@@ -75,10 +75,9 @@ public class TestRunnerAgent {
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 E2ePromptLibrary.runnerSystemPromptOrDefault(systemPrompt, toolContext.framework()),
                 SystemPromptAssembler.PromptKind.E2E_TEST_RUNNER);
-        int maxRounds = Math.max(2, maxRetries) + OVERHEAD_ROUNDS;
         WorkflowAgentRunner runner = setup.runner(aiClient,
                 (name, args) -> toolExecutor.execute(name, args, toolContext), surface,
-                maxRounds, DEFAULT_MAX_TOKENS, "test-runner");
+                agentConfig.getBudget(), "test-runner");
 
         WorkflowAgentRunner.Result raw = runner.run(renderUserMessage(toolContext.framework(), plan, maxRetries));
 

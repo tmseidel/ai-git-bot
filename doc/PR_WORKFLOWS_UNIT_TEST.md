@@ -59,6 +59,10 @@ Tests**.
 | `maxTestCases` | integer | `10` | Cost guard on how many test files to generate. Hard-capped at 50. |
 | `suiteLifecycle` | enum | `commit-to-pr` | `commit-to-pr` commits the generated tests onto the PR branch; `ephemeral` runs and reports them without committing. |
 
+The AI agent of this workflow run within the shared `agent.budget.*` limits
+(rounds, tokens per call, history size); see
+[AGENT.md](AGENT.md#configuration-reference).
+
 ## Running it
 
 - **Automatically** on PR open / update, when enabled on the bot.

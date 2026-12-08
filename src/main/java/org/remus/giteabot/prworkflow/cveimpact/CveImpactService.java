@@ -109,7 +109,6 @@ public class CveImpactService {
      * Inputs resolved from the workflow params by {@link CveImpactWorkflow}.
      *
      * @param maxAiFindings       cap on the candidates the AI assesses per run
-     * @param maxToolRounds       cap on the agent's explore/verdict rounds
      * @param decisionMode        whether the result is also a review decision (R4)
      * @param decisionMinSeverity lowest severity of an affected finding that requests changes
      */
@@ -119,7 +118,6 @@ public class CveImpactService {
                           VulnerabilitySeverity minSeverity,
                           boolean commentWhenUnaffected,
                           int maxAiFindings,
-                          int maxToolRounds,
                           FormalDecisionMode decisionMode,
                           VulnerabilitySeverity decisionMinSeverity) {
     }
@@ -307,7 +305,7 @@ public class CveImpactService {
         try {
             CveImpactAssessment.Outcome outcome = assessment.assess(new CveImpactAssessment.Request(
                     context, owner, repo, prNumber, headRef, baseSha, prTitle, diff, output.id(),
-                    output.selection(), request.maxToolRounds()));
+                    output.selection()));
             context.appendStep("cve-impact-assessment", outcome.describe());
         } catch (WorkflowCancelledException e) {
             throw e;

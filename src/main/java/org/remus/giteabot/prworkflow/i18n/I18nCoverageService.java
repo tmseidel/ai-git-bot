@@ -79,7 +79,6 @@ public class I18nCoverageService {
     public record Request(PrWorkflowContext context,
                           GlobSet includeGlobs,
                           String baselineLocale,
-                          int maxToolRounds,
                           SuiteLifecycleMode lifecycleMode,
                           String userGuidance) {
     }
@@ -174,7 +173,7 @@ public class I18nCoverageService {
                 context.requireActive("before running i18n-coverage agent");
                 I18nCoverageAgent.Result authored = agent.generate(
                         aiClient, surface, toolContext, kickoff, systemPrompt,
-                        request.includeGlobs().patterns(), request.baselineLocale(), request.maxToolRounds());
+                        request.includeGlobs().patterns(), request.baselineLocale());
 
                 if (!toolContext.touchedAnything()) {
                     postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderCompletion(

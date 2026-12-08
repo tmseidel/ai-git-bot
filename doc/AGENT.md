@@ -158,6 +158,8 @@ Common issue-agent settings can be set as environment variables or Spring proper
 | `AGENT_TRIAGE_MAX_INITIAL_TREE_FILES` | `agent.triage.max-initial-tree-files` | `100` | Triage | Repository tree entries in the initial triage prompt |
 | `AGENT_WRITER_MAX_TOOL_ROUNDS` | `agent.writer.max-tool-rounds` | `5` | Writer | Repository-context rounds before the wrap-up round requires an answer |
 
+`agent.budget.max-rounds`, `agent.budget.max-tokens-per-call` and `agent.budget.max-history-chars` also apply to every AI PR workflow: agentic review, Full-Stack QA (E2E planner, author and runner), AI unit tests, README sync, i18n coverage and CVE impact. These workflows have no round settings of their own: an agent gets `agent.budget.max-rounds` rounds (agentic review: that many exploration rounds, plus its submission rounds). The one exception is the E2E author, which gets one round per planned journey plus two when the plan has more journeys than `agent.budget.max-rounds`. Every AI call of these workflows passes `agent.budget.max-tokens-per-call`, and their conversation history is compacted once it exceeds `agent.budget.max-history-chars`.
+
 Additional advanced properties include `agent.validation.max-tool-executions`, `agent.validation.tool-timeout-seconds`, `agent.validation.available-tools`, `agent.schema.enforce`, and the opt-in `agent.critic.*` settings. Keep defaults unless you are tuning cost, reliability, or the installed toolchain.
 
 Example Docker Compose environment:
