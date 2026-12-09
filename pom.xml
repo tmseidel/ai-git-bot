@@ -19,6 +19,12 @@
     <url>https://github.com/tmseidel/ai-git-bot</url>
     <inceptionYear>2026</inceptionYear>
 
+    <!-- Also the supplier in the image SBOM (NTIA "Supplier Name"), see .github/scripts/image-sbom.sh. -->
+    <organization>
+        <name>AI Git Bot</name>
+        <url>https://github.com/tmseidel/ai-git-bot</url>
+    </organization>
+
     <licenses>
         <license>
             <name>MIT License</name>
@@ -272,6 +278,11 @@
                         </configuration>
                     </execution>
                 </executions>
+            </plugin>
+            <!-- Application SBOM (META-INF/sbom/application.cdx.json); configured by the Boot parent. See .github/scripts/image-sbom.sh. -->
+            <plugin>
+                <groupId>org.cyclonedx</groupId>
+                <artifactId>cyclonedx-maven-plugin</artifactId>
             </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
