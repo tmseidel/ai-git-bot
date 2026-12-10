@@ -52,7 +52,7 @@
 <th:block th:fragment="scopeFields">
     <div class="col-auto" style="width: 12rem;">
         <label for="filterBot" class="form-label mb-0 small" th:text="#{reviews.filter.bot}">Bot</label>
-        <select class="form-select form-select-sm" id="filterBot" name="bot">
+        <select class="form-select form-select-sm" id="filterBot" name="bot" data-searchable>
             <option value="" th:text="#{reviews.filter.allBots}">All bots</option>
             <option th:each="b : ${bots}" th:value="${b.id}" th:text="${b.name}"
                     th:selected="${b.id == filter.bot}">bot</option>
@@ -60,12 +60,13 @@
     </div>
     <div class="col-auto" style="width: 16rem;">
         <label for="filterProject" class="form-label mb-0 small" th:text="#{reviews.filter.repository}">Repository</label>
-        <select class="form-select form-select-sm" id="filterProject" name="project">
+        <select class="form-select form-select-sm" id="filterProject" name="project" data-searchable>
             <option value="" th:text="#{reviews.filter.allRepositories}">All repositories</option>
             <option th:each="p : ${projects}" th:value="${p}" th:text="${p}"
                     th:selected="${p == filter.project}">owner/repo</option>
         </select>
     </div>
+    <th:block th:replace="~{fragments/searchable-select :: assets}"></th:block>
 </th:block>
 
 <!-- Filter and reset buttons -->
