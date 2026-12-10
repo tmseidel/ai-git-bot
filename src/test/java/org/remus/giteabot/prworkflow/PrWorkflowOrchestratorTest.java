@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.remus.giteabot.ai.AiAuditContext;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.junit.jupiter.api.AfterEach;
@@ -74,6 +75,8 @@ class PrWorkflowOrchestratorTest {
     @BeforeEach
     void setUp() {
         lenient().when(runService.isActive(anyLong())).thenReturn(true);
+        lenient().when(aiUsageService.openRun(any(), any()))
+                .thenAnswer(inv -> TestAuditRuns.openUnstored(inv.getArgument(0), inv.getArgument(1)));
     }
 
     @AfterEach
@@ -85,7 +88,7 @@ class PrWorkflowOrchestratorTest {
         PrWorkflowRegistry registry = new PrWorkflowRegistry(List.of(workflows));
         return new PrWorkflowOrchestrator(registry, runService, metrics, lockManager,
                 Mockito.mock(WorkflowSelectionService.class), auditService,
-                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter(aiUsageService));
+                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService);
     }
 
     /** Makes the mocked notice component install a real notice, as production does. */
@@ -170,6 +173,26 @@ class PrWorkflowOrchestratorTest {
         PrWorkflowRun result = orchestrator.run(bot, pullRequestPayload("o", "r", 2), "test-wf");
 
         assertEquals(PrWorkflowRunStatus.SUCCESS, result.getStatus());
+    }
+
+    @Test
+    void everyRunIsOpenedThroughTheAuditRecorderBeforeTheWorkflowRuns() {
+        when(runService.start(anyLong(), any(), any(), anyLong(), any()))
+                .thenReturn(runWithId(2L));
+        when(runService.complete(anyLong(), any(), any()))
+                .thenReturn(runWithIdAndStatus(2L, PrWorkflowRunStatus.SUCCESS));
+
+        PrWorkflowOrchestrator orchestrator = newOrchestrator(skippedWorkflow());
+        Bot bot = new Bot();
+        withIntegrations(bot);
+        bot.setId(1L);
+
+        orchestrator.run(bot, pullRequestPayload("o", "r", 2), "test-wf");
+
+        var order = Mockito.inOrder(aiUsageService, runService);
+        order.verify(aiUsageService).openRun(eq("test-wf"), any());
+        order.verify(runService).start(anyLong(), any(), any(), anyLong(), any());
+        assertNull(AiAuditContext.currentRun(), "the run must be closed afterwards");
     }
 
     @Test

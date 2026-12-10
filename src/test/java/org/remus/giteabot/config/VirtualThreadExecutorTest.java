@@ -2,8 +2,8 @@ package org.remus.giteabot.config;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiAuditContextClearingTaskDecorator;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.ai.AuditRun;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
@@ -40,7 +40,7 @@ class VirtualThreadExecutorTest {
                     AsyncTaskExecutor executor = context.getBean("applicationTaskExecutor", AsyncTaskExecutor.class);
 
                     AuditRun leftOpen = executor.submit(() -> {
-                        AuditRun run = AiAuditContext.openRun("review", null);
+                        AuditRun run = TestAuditRuns.openUnstored("review", null);
                         run.attach(1L, sink);
                         assertThat(Thread.currentThread().isVirtual()).isEqualTo(virtual);
                         return run;

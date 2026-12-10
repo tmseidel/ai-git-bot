@@ -1,6 +1,7 @@
 package org.remus.giteabot.issueworkflow;
 
 import org.remus.giteabot.aiusage.AiUsageService;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,6 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import static org.mockito.Mockito.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -42,6 +42,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.remus.giteabot.admin.TestBots.withIntegrations;
@@ -54,6 +55,7 @@ class IssueWorkflowOrchestratorTest {
     @Mock private EventHookPublisher eventHookPublisher;
     @Mock private WorkflowRetryNotices retryNotices;
     @Mock private CommentAcknowledgement commentAcknowledgement;
+    @Mock private AiUsageService aiUsageService;
 
     private IssueWorkflowOrchestrator orchestrator;
     private RecordingWorkflow recording;
@@ -82,13 +84,18 @@ class IssueWorkflowOrchestratorTest {
         }
     }
 
+    private IssueWorkflowOrchestrator newOrchestrator(IssueWorkflow workflow, AiIntegrationConcurrencyLimiter limiter) {
+        return new IssueWorkflowOrchestrator(new IssueWorkflowRegistry(List.of(workflow)),
+                workflowSelectionService, botService, eventHookPublisher,
+                retryNotices, commentAcknowledgement, limiter, aiUsageService);
+    }
+
     @BeforeEach
     void setUp() {
         recording = new RecordingWorkflow();
-        orchestrator = new IssueWorkflowOrchestrator(
-                new IssueWorkflowRegistry(List.of(recording)),
-                workflowSelectionService, botService, eventHookPublisher,
-                retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter(mock(AiUsageService.class)));
+        lenient().when(aiUsageService.openRun(any(), any()))
+                .thenAnswer(inv -> TestAuditRuns.openUnstored(inv.getArgument(0), inv.getArgument(1)));
+        orchestrator = newOrchestrator(recording, new AiIntegrationConcurrencyLimiter(aiUsageService));
         bot = new Bot();
         withIntegrations(bot);
         bot.setName("test-bot");
@@ -108,10 +115,8 @@ class IssueWorkflowOrchestratorTest {
         integration.setId(3L);
         integration.setParallelWorkerLimit(1);
         bot.setAiIntegration(integration);
-        AiIntegrationConcurrencyLimiter limiter = new AiIntegrationConcurrencyLimiter(mock(AiUsageService.class));
-        IssueWorkflowOrchestrator limitedOrchestrator = new IssueWorkflowOrchestrator(
-                new IssueWorkflowRegistry(List.of(recording)), workflowSelectionService, botService,
-                eventHookPublisher, retryNotices, commentAcknowledgement, limiter);
+        AiIntegrationConcurrencyLimiter limiter = new AiIntegrationConcurrencyLimiter(aiUsageService);
+        IssueWorkflowOrchestrator limitedOrchestrator = newOrchestrator(recording, limiter);
 
         CountDownLatch holding = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -205,6 +210,14 @@ class IssueWorkflowOrchestratorTest {
     }
 
     @Test
+    void runAssignedAndRunComment_openEachRunThroughTheAuditRecorder() {
+        orchestrator.runAssigned(bot, issuePayload());
+        orchestrator.runComment(bot, issuePayload());
+
+        verify(aiUsageService, times(2)).openRun(eq("issue-x"), any());
+    }
+
+    @Test
     void runAssigned_nullConfiguration_isSilentNoOp() {
         bot.setIssueWorkflowConfiguration(null);
 
@@ -253,6 +266,55 @@ class IssueWorkflowOrchestratorTest {
         verify(commentAcknowledgement).acknowledge(bot, payload);
     }
 
+    /** A workflow that ignores comments, like issue triage. */
+    private static class CommentIgnoringWorkflow extends RecordingWorkflow {
+        @Override public String key() { return "issue-y"; }
+        @Override public boolean handlesComments() { return false; }
+    }
+
+    @Test
+    void runComment_skipsWorkflowsThatIgnoreComments() {
+        CommentIgnoringWorkflow ignoring = new CommentIgnoringWorkflow();
+        orchestrator = new IssueWorkflowOrchestrator(new IssueWorkflowRegistry(List.of(recording, ignoring)),
+                workflowSelectionService, botService, eventHookPublisher, retryNotices, commentAcknowledgement,
+                new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService);
+        when(workflowSelectionService.enabledWorkflowKeys(5L)).thenReturn(List.of("issue-x", "issue-y"));
+        WebhookPayload payload = issuePayload();
+
+        orchestrator.runComment(bot, payload);
+
+        assertEquals(1, recording.comments.size());
+        assertTrue(ignoring.comments.isEmpty(), "a workflow that ignores comments must not run for one");
+        verify(aiUsageService).openRun(eq("issue-x"), any());
+        verify(aiUsageService, never()).openRun(eq("issue-y"), any());
+        verify(commentAcknowledgement).acknowledge(bot, payload);
+    }
+
+    @Test
+    void runComment_onlyWorkflowsThatIgnoreComments_noRunAndNoAcknowledgement() {
+        CommentIgnoringWorkflow ignoring = new CommentIgnoringWorkflow();
+        orchestrator = newOrchestrator(ignoring, new AiIntegrationConcurrencyLimiter(aiUsageService));
+        when(workflowSelectionService.enabledWorkflowKeys(5L)).thenReturn(List.of("issue-y"));
+
+        orchestrator.runComment(bot, issuePayload());
+
+        assertTrue(ignoring.comments.isEmpty());
+        verify(aiUsageService, never()).openRun(any(), any());
+        verify(commentAcknowledgement, never()).acknowledge(any(), any());
+    }
+
+    @Test
+    void runAssigned_stillRunsWorkflowsThatIgnoreComments() {
+        CommentIgnoringWorkflow ignoring = new CommentIgnoringWorkflow();
+        orchestrator = newOrchestrator(ignoring, new AiIntegrationConcurrencyLimiter(aiUsageService));
+        when(workflowSelectionService.enabledWorkflowKeys(5L)).thenReturn(List.of("issue-y"));
+
+        orchestrator.runAssigned(bot, issuePayload());
+
+        assertEquals(1, ignoring.assigned.size());
+        verify(aiUsageService).openRun(eq("issue-y"), any());
+    }
+
     @Test
     void runComment_noWorkflowsResolved_noAcknowledgement() {
         when(workflowSelectionService.enabledWorkflowKeys(5L)).thenReturn(List.of());
@@ -269,10 +331,7 @@ class IssueWorkflowOrchestratorTest {
                 throw new RuntimeException("comment boom");
             }
         };
-        orchestrator = new IssueWorkflowOrchestrator(
-                new IssueWorkflowRegistry(List.of(failing)),
-                workflowSelectionService, botService, eventHookPublisher,
-                retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter(mock(AiUsageService.class)));
+        orchestrator = newOrchestrator(failing, new AiIntegrationConcurrencyLimiter(aiUsageService));
 
         orchestrator.runComment(bot, issuePayload());
 

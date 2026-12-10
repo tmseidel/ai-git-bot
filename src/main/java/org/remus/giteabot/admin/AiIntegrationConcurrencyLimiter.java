@@ -23,7 +23,7 @@ import java.util.function.Supplier;
  * jobs queue instead of being dropped or failing. Different integrations use
  * different permit pools and never block each other.</p>
  *
- * <p>A job that has to wait is reported to the {@link AiUsageService}: its workflow run is stored as
+ * <p>A job that has to wait is reported to the {@link AiUsageService}: its workflow run is
  * {@code QUEUED} while it waits and becomes {@code RUNNING} once it gets its slot, so the backlog
  * behind the limit is visible on the workflow runs page. A job that gets a slot right away is not
  * reported. Both reports are made outside the gate's lock.</p>

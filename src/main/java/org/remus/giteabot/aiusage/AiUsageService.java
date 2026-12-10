@@ -30,7 +30,8 @@ import java.time.Instant;
  *
  * <p>Recording: every request to the provider becomes an {@link AiInteraction} of the
  * open {@link AuditRun} on the calling thread (see {@link AiAuditContext}). The run's
- * {@link WorkflowRun} row is created with its first interaction. Only facts are stored; totals
+ * {@link WorkflowRun} row is created when the run is opened ({@link #openRun}), so runs that never
+ * call the AI are listed as well. Only facts are stored; totals
  * are computed from the rows when they are read. Persistence problems are logged but never
  * propagated, so auditing can never break the actual AI workflow.</p>
  */
@@ -59,9 +60,22 @@ public class AiUsageService implements AuditRun.Sink {
     // ------------------------------------------------------------------ recording
 
     /**
+     * Opens a workflow run on this thread ({@link AiAuditContext#openRun}) and stores it as
+     * {@link RunStatus#RUNNING} right away, whether or not it will call the AI, so skipped runs and
+     * runs that fail before their first AI call are listed too. A run whose row could not be stored
+     * is not recorded at all.
+     *
+     * @param workflowType the workflow key (e.g. {@code agentic-review})
+     * @param trigger      the bot and the pull request / issue it works on
+     */
+    public AuditRun openRun(String workflowType, AuditTrigger trigger) {
+        return AiAuditContext.openRun(workflowType, trigger, this);
+    }
+
+    /**
      * A request to the provider is about to be sent: starts the next attempt of the open run and
-     * stores it as running. Every AI call is made inside a workflow run, so a call while no run is
-     * open is not recorded.
+     * stores it as running. Every AI call is made inside a workflow run, so a call while no stored
+     * run is open is not recorded.
      */
     public void attemptStarted(String aiIntegrationName) {
         attemptStarted(aiIntegrationName, null);
@@ -78,8 +92,10 @@ public class AiUsageService implements AuditRun.Sink {
         }
         run.beginAttempt();
         run.setAttemptPrices(prices);
+        if (!run.isPersisted()) {
+            return;
+        }
         try {
-            ensurePersisted(run);
             AiInteraction interaction = new AiInteraction();
             interaction.setWorkflowRun(runRepository.getReferenceById(run.getRunId()));
             interaction.setRoundNumber(run.getRound());
@@ -153,16 +169,15 @@ public class AiUsageService implements AuditRun.Sink {
 
     /**
      * The open run has to wait for a free slot of its AI integration (parallel worker limit): it is
-     * stored as {@link RunStatus#QUEUED} now, so the wait is visible before its first AI call.
+     * {@link RunStatus#QUEUED} from now on, so the wait is visible on the Workflow runs page.
      */
     public void runQueued() {
         AuditRun run = AiAuditContext.currentRun();
-        if (run == null || run.isPersisted()) {
+        if (run == null || !run.isPersisted()) {
             return;
         }
         try {
-            Instant now = Instant.now();
-            persist(run, RunStatus.QUEUED, now, now);
+            runRepository.queue(run.getRunId(), Instant.now());
         } catch (Exception e) {
             log.warn("Failed to persist a queued workflow run: {}", e.getMessage());
         }
@@ -181,14 +196,18 @@ public class AiUsageService implements AuditRun.Sink {
         }
     }
 
-    private void ensurePersisted(AuditRun run) {
-        if (!run.isPersisted()) {
-            persist(run, RunStatus.RUNNING, run.getAttemptStartedAt(), null);
+    /** Stores the row of a run that starts now. */
+    @Override
+    public Long runStarted(AuditRun run) {
+        try {
+            return runRepository.save(newRunningRun(run)).getId();
+        } catch (Exception e) {
+            log.warn("Failed to persist the start of a workflow run: {}", e.getMessage());
+            return null;
         }
     }
 
-    /** Stores the run's row; {@code queuedAt} is {@code null} for a run that never waited. */
-    private void persist(AuditRun run, RunStatus state, Instant startedAt, Instant queuedAt) {
+    private static WorkflowRun newRunningRun(AuditRun run) {
         AuditTrigger trigger = run.getTrigger();
         WorkflowRun entity = new WorkflowRun();
         entity.setWorkflowType(run.getWorkflowType());
@@ -200,10 +219,9 @@ public class AiUsageService implements AuditRun.Sink {
         entity.setRepoName(trigger.repoName());
         entity.setTriggerKind(trigger.triggerKind());
         entity.setTriggerNumber(trigger.triggerNumber());
-        entity.setState(state);
-        entity.setStartedAt(startedAt);
-        entity.setQueuedAt(queuedAt);
-        run.attach(runRepository.save(entity).getId(), this);
+        entity.setState(RunStatus.RUNNING);
+        entity.setStartedAt(Instant.now());
+        return entity;
     }
 
     /**

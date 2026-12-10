@@ -5,9 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.AiIntegrationConcurrencyLimiter;
 import org.remus.giteabot.admin.BotService;
 import org.remus.giteabot.admin.entity.Bot;
-import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.ai.AuditRun;
+import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
@@ -60,6 +60,7 @@ public class IssueWorkflowOrchestrator {
     private final WorkflowRetryNotices retryNotices;
     private final CommentAcknowledgement commentAcknowledgement;
     private final AiIntegrationConcurrencyLimiter concurrencyLimiter;
+    private final AiUsageService aiUsageService;
 
     /**
      * Runs every issue workflow enabled on the bot's issue-assigned
@@ -70,7 +71,7 @@ public class IssueWorkflowOrchestrator {
     public void runAssigned(Bot bot, WebhookPayload payload) {
         IssueRef issue = issueRef(payload);
         for (IssueWorkflow workflow : resolveWorkflows(bot)) {
-            AuditRun auditRun = AiAuditContext.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
+            AuditRun auditRun = aiUsageService.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
             try {
                 retryNotices.installForIssue(bot, workflow.key(), issue.owner(), issue.repo(), issue.number());
                 // The slot is taken before the STARTED event goes out, so a job that has
@@ -112,14 +113,18 @@ public class IssueWorkflowOrchestrator {
 
     /**
      * Routes a follow-up issue comment through every issue workflow enabled
-     * on the bot's issue-assigned configuration. The comment is acknowledged
-     * with a best-effort 👀 reaction (uniform for all issue workflows, the
-     * same pattern the slash-command handlers use). Failures record a bot
-     * error only (no outgoing events, matching the legacy behavior) and do
-     * not prevent the remaining workflows from running.
+     * on the bot's issue-assigned configuration that
+     * {@linkplain IssueWorkflow#handlesComments() handles comments}. The
+     * comment is acknowledged with a best-effort 👀 reaction (uniform for all
+     * issue workflows, the same pattern the slash-command handlers use) unless
+     * no such workflow is enabled. Failures record a bot error only (no
+     * outgoing events, matching the legacy behavior) and do not prevent the
+     * remaining workflows from running.
      */
     public void runComment(Bot bot, WebhookPayload payload) {
-        List<IssueWorkflow> workflows = resolveWorkflows(bot);
+        List<IssueWorkflow> workflows = resolveWorkflows(bot).stream()
+                .filter(IssueWorkflow::handlesComments)
+                .toList();
         if (workflows.isEmpty()) {
             return;
         }
@@ -128,7 +133,7 @@ public class IssueWorkflowOrchestrator {
         commentAcknowledgement.acknowledge(bot, payload);
         IssueRef issue = issueRef(payload);
         for (IssueWorkflow workflow : workflows) {
-            AuditRun auditRun = AiAuditContext.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
+            AuditRun auditRun = aiUsageService.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
             try {
                 // Installed inside the guarded region (see runAssigned): clearing it in the
                 // finally below is what keeps the notice off the next task on this thread.
