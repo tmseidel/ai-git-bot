@@ -29,6 +29,7 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.LearningProperties;
 import org.remus.giteabot.config.ReviewCommentProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -168,6 +169,8 @@ class AgentReviewCompletionTest {
     private AgentReviewLearningSettings currentLearning = CURATED;
 
     private AgentReviewService service;
+    /** Response language of the bot {@link #serviceFor} builds; {@code null} (English) by default. */
+    private String botLanguage;
     private StructuredReviewService reviewService;
     private WebhookPayload payload;
     private AgentConfigProperties config;
@@ -284,6 +287,7 @@ class AgentReviewCompletionTest {
 
         Bot bot = new Bot();
         bot.setId(3L);
+        bot.setLanguage(botLanguage);
         GitIntegration git = new GitIntegration();
         git.setId(7L);
         git.setProviderType(type);
@@ -574,6 +578,59 @@ class AgentReviewCompletionTest {
 
         verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
                 argThat(body -> body.equals("## 🤖 Follow-up\n\nIt changes the greeting.")));
+    }
+
+    @Test
+    void aFollowUpInTheBotLanguageTranslatesItsHeadingButNotTheAnswer() {
+        botLanguage = "pl";
+        service = serviceFor(platform, RepositoryType.GITEA);
+        commentProperties.setClarificationFooter("   ");
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("Zmienia powitanie."));
+
+        assertThat(service.answerClarification(payload, "Dlaczego?", false))
+                .isEqualTo(AgentReviewService.ReviewResult.POSTED);
+
+        verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                argThat(body -> body.equals("## 🤖 " + BotLanguages.text("pl", "review.followUp.title")
+                        + "\n\nZmienia powitanie.")));
+    }
+
+    @Test
+    void aFailedClarificationIsReportedInTheBotLanguage() {
+        botLanguage = "pl";
+        service = serviceFor(platform, RepositoryType.GITEA);
+        when(repositoryClient.getPullRequestDiff("owner", "repo", 1L))
+                .thenThrow(new IllegalStateException("diff unavailable"));
+
+        assertThat(service.answerClarification(payload, "Dlaczego?", false))
+                .isEqualTo(AgentReviewService.ReviewResult.FAILED);
+
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L), comment.capture());
+        assertThat(comment.getValue())
+                .startsWith("⚠️ **" + BotLanguages.text("pl", "review.agent.heading",
+                        BotLanguages.text("pl", "review.agent.stage.clarification")) + "**: "
+                        + BotLanguages.text("pl", "review.error.clarificationFailed"))
+                .contains(BotLanguages.text("pl", "review.error.details"))
+                .contains("diff unavailable")
+                .doesNotContain("Error details")
+                .doesNotContain("AI Agent (Clarification)");
+    }
+
+    @Test
+    void aClarificationThatCannotCheckOutSaysSoInTheBotLanguage() {
+        botLanguage = "pl";
+        service = serviceFor(platform, RepositoryType.GITEA);
+        when(workspaceService.preparePullRequestWorkspace(platform, "owner", "repo", "feature", 1L,
+                PullRequestWorkspaceMode.READ_ONLY)).thenReturn(WorkspaceResult.failure("fatal: no ref"));
+
+        assertThat(service.answerClarification(payload, "Dlaczego?", false))
+                .isEqualTo(AgentReviewService.ReviewResult.FAILED);
+
+        verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                eq("⚠️ **" + BotLanguages.text("pl", "review.agent.name") + "**: "
+                        + BotLanguages.text("pl", "review.error.clarificationCheckoutFailed")));
     }
 
     @Test

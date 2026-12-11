@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.feedback.FeedbackCommandParser;
 import org.remus.giteabot.learning.feedback.FeedbackReferences;
 import org.remus.giteabot.learning.knowledge.model.LessonReference;
@@ -34,10 +35,6 @@ public final class LearningCommandParser {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern PATHS = Pattern.compile("^\\s*paths\\s*:(.*)$",
             Pattern.CASE_INSENSITIVE);
-
-    private static final String USAGE = "Use `learning list`, `learning show L17`, "
-            + "`learning propose FB31 <lesson>`, `learning revise L17 <lesson>`, "
-            + "`learning activate L17@1`, `learning reject L17@1` or `learning disable L17`.";
 
     private LearningCommandParser() {
     }
@@ -114,7 +111,7 @@ public final class LearningCommandParser {
     private static LearningCommand interpret(String tokens, String following) {
         String[] parts = tokens.isEmpty() ? new String[0] : tokens.split("\\s+");
         if (parts.length == 0) {
-            return new LearningCommand.Help(USAGE);
+            return new LearningCommand.Help(LocalizedText.of("lesson.help.usage"));
         }
         String verb = parts[0].toLowerCase(Locale.ROOT);
         try {
@@ -126,23 +123,22 @@ public final class LearningCommandParser {
                 case "disable" -> disable(parts, tokens, following);
                 case "show" -> show(parts);
                 case "list" -> list(parts);
-                default -> new LearningCommand.Help("`" + parts[0] + "` is not a lesson command. "
-                        + USAGE);
+                default -> new LearningCommand.Help(
+                        LocalizedText.of("lesson.help.unknownCommand", parts[0]));
             };
         } catch (LessonRejectedException invalid) {
-            return new LearningCommand.Help(invalid.getMessage());
+            return new LearningCommand.Help(invalid.getText());
         }
     }
 
     private static LearningCommand propose(String[] parts, String tokens, String following) {
         if (parts.length < 2 || FeedbackReferences.parse(parts[1]) == null) {
-            return new LearningCommand.Help("Name the feedback the lesson comes from: "
-                    + "`learning propose FB31 <lesson>`.");
+            return new LearningCommand.Help(LocalizedText.of("lesson.help.proposeSource"));
         }
         Body body = body(remainder(tokens, parts[1]), following);
         if (body.text().isEmpty()) {
-            return new LearningCommand.Help("Write the lesson after the reference: "
-                    + "`learning propose " + FeedbackReferences.parse(parts[1]) + " <lesson>`.");
+            return new LearningCommand.Help(LocalizedText.of("lesson.help.proposeText",
+                    FeedbackReferences.parse(parts[1])));
         }
         return new LearningCommand.Propose(FeedbackReferences.parse(parts[1]), body.paths(),
                 body.text());
@@ -152,26 +148,23 @@ public final class LearningCommandParser {
         Optional<LessonReference> reference = parts.length < 2
                 ? Optional.empty() : LessonReference.parse(parts[1]);
         if (reference.isEmpty() || reference.get().revision() != null) {
-            return new LearningCommand.Help("Name the lesson to revise, for example "
-                    + "`learning revise L17 <new wording>`; the new revision is numbered for you.");
+            return new LearningCommand.Help(LocalizedText.of("lesson.help.reviseTarget"));
         }
         Body body = body(remainder(tokens, parts[1]), following);
         if (body.text().isEmpty() && body.paths() == null) {
-            return new LearningCommand.Help("Give new wording, a `paths:` line, or both: "
-                    + "`learning revise " + reference.get().lesson() + " <new wording>`.");
+            return new LearningCommand.Help(LocalizedText.of("lesson.help.reviseText",
+                    reference.get().lesson()));
         }
         return new LearningCommand.Revise(reference.get().lesson(), body.paths(),
                 body.text().isEmpty() ? null : body.text());
     }
 
     private static LearningCommand revisionCommand(String[] parts, boolean activate) {
-        String verb = activate ? "activate" : "reject";
         Optional<LessonReference> reference = parts.length == 2
                 ? LessonReference.parse(parts[1]) : Optional.empty();
         if (reference.isEmpty() || reference.get().revision() == null) {
-            return new LearningCommand.Help("Name the exact revision, for example `learning " + verb
-                    + " L17@2`, so text that changed since you read it cannot be " + verb + "d by "
-                    + "accident. `learning show L17` lists the revisions.");
+            return new LearningCommand.Help(LocalizedText.of(activate
+                    ? "lesson.help.activateRevision" : "lesson.help.rejectRevision"));
         }
         return activate
                 ? new LearningCommand.Activate(reference.get().lesson(), reference.get().revision())
@@ -182,8 +175,7 @@ public final class LearningCommandParser {
         Optional<LessonReference> reference = parts.length < 2
                 ? Optional.empty() : LessonReference.parse(parts[1]);
         if (reference.isEmpty() || reference.get().revision() != null) {
-            return new LearningCommand.Help("Use `learning disable L17` with the lesson reference "
-                    + "(no revision); a reason may follow.");
+            return new LearningCommand.Help(LocalizedText.of("lesson.help.disableUsage"));
         }
         String reason = join(remainder(tokens, parts[1]), following);
         return new LearningCommand.Disable(reference.get().lesson(), reason.isEmpty() ? null : reason);
@@ -193,8 +185,7 @@ public final class LearningCommandParser {
         Optional<LessonReference> reference = parts.length == 2
                 ? LessonReference.parse(parts[1]) : Optional.empty();
         return reference.<LearningCommand>map(r -> new LearningCommand.Show(r.lesson()))
-                .orElseGet(() -> new LearningCommand.Help("Use `learning show L17` with one lesson "
-                        + "reference."));
+                .orElseGet(() -> new LearningCommand.Help(LocalizedText.of("lesson.help.showUsage")));
     }
 
     private static LearningCommand list(String[] parts) {
@@ -203,10 +194,7 @@ public final class LearningCommandParser {
         if (parts.length > 1 && !"page:".equalsIgnoreCase(parts[1])) {
             state = stateOf(parts[1]);
             if (state == null) {
-                return new LearningCommand.Help("`" + parts[1] + "` is not a lesson state. Use "
-                        + "`learning list`, `learning list active`, `learning list candidate`, "
-                        + "`learning list disabled`, `learning list stale` or "
-                        + "`learning list rejected`.");
+                return new LearningCommand.Help(LocalizedText.of("lesson.help.notAState", parts[1]));
             }
             index = 2;
         }
@@ -214,8 +202,7 @@ public final class LearningCommandParser {
         if (parts.length == index + 2 && "page:".equalsIgnoreCase(parts[index])) {
             cursor = parts[index + 1];
         } else if (parts.length != index) {
-            return new LearningCommand.Help("Use `learning list [state]`, optionally followed by "
-                    + "`page: <cursor>`.");
+            return new LearningCommand.Help(LocalizedText.of("lesson.help.listUsage"));
         }
         return new LearningCommand.ListLessons(state, cursor);
     }

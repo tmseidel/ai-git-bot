@@ -2,6 +2,7 @@ package org.remus.giteabot.prworkflow;
 
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
@@ -137,11 +138,14 @@ public abstract class PrWorkflowSlashCommandHandler {
         String owner = payload.getRepository().getOwner().getLogin();
         String repo = payload.getRepository().getName();
         String reason = error.getClass().getSimpleName();
-        String body = "⚠️ **Internal error** while handling `@bot " + verb + "`.\n\n"
-                + "The bot could not dispatch the " + workflowName
-                + " workflow because of an unexpected error:\n\n"
+        // In the bot's response language (#687); the command and the exception name stay as they are.
+        String language = bot.getLanguage();
+        String body = "⚠️ " + BotLanguages.text(language, "prWorkflow.command.internalError",
+                "`@bot " + verb + "`") + "\n\n"
+                + BotLanguages.text(language, "prWorkflow.command.dispatchFailed", workflowName)
+                + "\n\n"
                 + "```\n" + TextSupport.abbreviate(reason, MAX_REPORTED_ERROR_CHARS) + "\n```\n\n"
-                + "_Please check the bot logs for the full stack trace._";
+                + "_" + BotLanguages.text(language, "prWorkflow.command.checkLogs") + "_";
         try {
             RepositoryApiClient client = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());
             client.postPullRequestComment(owner, repo, prNumber, body);

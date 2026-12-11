@@ -92,7 +92,10 @@ Patterns are repository-relative [glob patterns](GLOB_PATTERNS.md), at most 10 o
 again. Absolute paths, `..`, backslashes and invalid globs are refused. `paths: **` means the
 whole repository.
 
-The bot answers with the candidate exactly as it would be activated:
+The bot answers with the candidate exactly as it would be activated. Answers, refusals and help
+texts are posted in the bot's **Response Language** when one is set (see
+[User Guide](USER_GUIDE.md)); lesson texts, references, states and commands stay as written. In
+English:
 
 ```text
 Candidate L17@1 for bot Bot A — not used by any review until it is activated.

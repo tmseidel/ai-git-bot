@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.knowledge.model.LessonState;
 
 import java.util.List;
@@ -58,7 +59,12 @@ public sealed interface LearningCommand {
     record ListLessons(LessonState state, String cursor) implements LearningCommand {
     }
 
-    /** Recognized as a lesson command, but not actionable; {@code message} says why. */
-    record Help(String message) implements LearningCommand {
+    /** Recognized as a lesson command, but not actionable; {@code text} says why. */
+    record Help(LocalizedText text) implements LearningCommand {
+
+        /** The explanation in English. */
+        public String message() {
+            return text.english();
+        }
     }
 }

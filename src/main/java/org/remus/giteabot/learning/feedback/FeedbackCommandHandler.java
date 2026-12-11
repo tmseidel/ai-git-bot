@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
@@ -106,13 +108,12 @@ public class FeedbackCommandHandler {
         try {
             reply = execute(bot, payload, commentKind, source, parsed.get(), alias, settings);
         } catch (FeedbackRejectedException rejected) {
-            reply = Reply.untracked(FeedbackReplyRenderer.rejected(rejected));
+            reply = Reply.untracked(FeedbackReplyRenderer.rejected(rejected, bot.getLanguage()));
         } catch (RuntimeException e) {
             // Details stay in the log. An exception message can carry SQL, entity names or a provider
             // error body, and this reply is published on the pull request (CWE-209).
             log.error("[Bot '{}'] Feedback command failed: {}", bot.getName(), e.getMessage(), e);
-            reply = Reply.untracked("The feedback command could not be completed. "
-                    + "The details were written to the bot log.");
+            reply = Reply.untracked(BotLanguages.text(bot.getLanguage(), "feedback.reply.failed"));
         }
         deliver(bot, payload, reply);
         return true;
@@ -122,30 +123,33 @@ public class FeedbackCommandHandler {
                           Source source,
                           FeedbackCommand command, String mention,
                           AgentReviewLearningSettings settings) {
-        if (command instanceof FeedbackCommand.Help(String message)) {
-            return Reply.untracked(FeedbackReplyRenderer.help(message));
+        String language = bot.getLanguage();
+        if (command instanceof FeedbackCommand.Help(LocalizedText message)) {
+            return Reply.untracked(FeedbackReplyRenderer.help(message, language));
         }
         FeedbackScope scope = scopeOf(bot, payload);
         return switch (command) {
             case FeedbackCommand.Submit submit -> confirmation(
                     feedbackService.submit(scope, feedbackSourceOf(payload, commentKind, source, scope),
                             submit.target(), submit.verdict(), submit.reason(), source.author()),
-                    FeedbackReplyRenderer::acknowledged);
+                    recorded -> FeedbackReplyRenderer.acknowledged(recorded, language));
             case FeedbackCommand.Retract retract -> confirmation(
                     feedbackService.retract(scope, retract.reference(), source.author(),
                             settings.isLearningMaintainer(source.author())),
-                    FeedbackReplyRenderer::retracted);
+                    recorded -> FeedbackReplyRenderer.retracted(recorded, language));
             case FeedbackCommand.Show show -> Reply.untracked(feedbackService
                     .show(scope, show.reference())
                     .map(detail -> FeedbackReplyRenderer.show(detail, bot.getName(), mention,
                             linksOf(bot, scope),
-                            lessonsCitingFeedback.lessonsCiting(scope, detail.summary().id())))
-                    .orElse("No feedback " + show.reference() + " is available here."));
+                            lessonsCitingFeedback.lessonsCiting(scope, detail.summary().id()),
+                            language))
+                    .orElse(BotLanguages.text(language, "feedback.rejected.unknownFeedback",
+                            show.reference())));
             case FeedbackCommand.ListRecords list -> Reply.untracked(FeedbackReplyRenderer.list(
                     list.repositoryWide(),
                     feedbackService.list(scope, list.repositoryWide(), FeedbackService.MAX_PAGE_SIZE,
                             list.cursor()),
-                    bot.getName(), mention, linksOf(bot, scope)));
+                    bot.getName(), mention, linksOf(bot, scope), language));
             default -> throw new IllegalStateException("Unexpected value: " + command);
         };
     }

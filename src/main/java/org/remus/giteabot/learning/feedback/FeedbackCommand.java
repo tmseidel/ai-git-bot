@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 
@@ -30,7 +31,12 @@ public sealed interface FeedbackCommand {
     record Show(String reference) implements FeedbackCommand {
     }
 
-    /** Recognized as feedback, but not actionable; {@code message} says why. */
-    record Help(String message) implements FeedbackCommand {
+    /** Recognized as feedback, but not actionable; {@code text} says why. */
+    record Help(LocalizedText text) implements FeedbackCommand {
+
+        /** The explanation in English. */
+        public String message() {
+            return text.english();
+        }
     }
 }

@@ -24,6 +24,7 @@ import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.learning.context.LearningContextProvider;
 import org.remus.giteabot.learning.context.LessonBundle;
@@ -204,8 +205,8 @@ public class AgentReviewExecution {
                 log.warn("Failed to prepare workspace for agentic review of PR #{}: {}",
                         prNumber, wsResult.error());
                 repositoryClient.postPullRequestComment(owner, repo, prNumber,
-                        "⚠️ **AI Agent (Review)**: Could not check out this pull request, so the "
-                                + "review was skipped. The bot log holds the Git output.");
+                        "⚠️ **" + text("review.agent.heading", text("review.agent.stage.review"))
+                                + "**: " + text("review.error.checkoutFailed"));
                 reviewService.closeDraft(draft.reviewId(), ReviewState.FAILED);
                 return new Result(Outcome.FAILED, draft.reviewId(), null, null);
             }
@@ -312,8 +313,8 @@ public class AgentReviewExecution {
                 log.warn("Failed to prepare workspace for clarification on PR #{}: {}",
                         prNumber, wsResult.error());
                 repositoryClient.postPullRequestComment(owner, repo, prNumber,
-                        "⚠️ **AI Agent**: Could not check out this pull request, so the question "
-                                + "could not be answered. The bot log holds the Git output.");
+                        "⚠️ **" + text("review.agent.name") + "**: "
+                                + text("review.error.clarificationCheckoutFailed"));
                 return new Answer(AnswerOutcome.FAILED, null);
             }
             LessonSelectionRequest selection = selectionRequest(owner, repo, diffSummary, prTitle,
@@ -680,5 +681,10 @@ public class AgentReviewExecution {
     /** The bot's response language for the posted progress texts (#680), {@code null} for English. */
     private String language() {
         return bot == null ? null : bot.getLanguage();
+    }
+
+    /** A fixed text in the bot's response language (#687). */
+    private String text(String key, Object... args) {
+        return BotLanguages.text(language(), key, args);
     }
 }
