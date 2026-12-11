@@ -6,7 +6,7 @@
 # The image is rebuilt every time the compose stack starts so any change
 # operators make under sample-e2e-app/ is picked up without an extra
 # build step.
-FROM node:20-alpine
+FROM node:24-alpine
 WORKDIR /app
 COPY package.json .
 COPY server.js .

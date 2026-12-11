@@ -1,6 +1,6 @@
 # Tiny image for the M5 sample MCP deploy server.
-# Node 20 LTS is small enough and ships npm out of the box.
-FROM node:20-alpine
+# Node 24 LTS is small enough and ships npm out of the box.
+FROM node:24-alpine
 
 WORKDIR /app
 
