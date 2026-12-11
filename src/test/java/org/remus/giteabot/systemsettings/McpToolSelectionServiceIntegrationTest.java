@@ -65,4 +65,28 @@ class McpToolSelectionServiceIntegrationTest {
         assertTrue(persisted.stream().anyMatch(tool -> tool.getQualifiedName().equals("mcp:github:get_commit")));
         assertTrue(persisted.stream().anyMatch(tool -> tool.getQualifiedName().equals("mcp:github:list_issues")));
     }
+
+    @Autowired
+    private McpConfigurationService mcpConfigurationService;
+
+    @Test
+    void renamingAConfiguration_keepsItsSelectedTools() {
+        McpConfiguration configuration = new McpConfiguration();
+        configuration.setName("itest-mcp-rename");
+        configuration.setJsonContent("[{\"name\":\"github\",\"url\":\"https://example.test/mcp\"}]");
+        Long id = mcpConfigurationService.save(configuration).getId();
+        when(mcpOrchestrationService.discoverTools(any(McpConfiguration.class))).thenReturn(new McpToolCatalog(List.of(
+                new McpToolDefinition("github", "get_commit", "get_commit", "desc", Map.of(), "mcp:github:get_commit"))));
+        service.saveSelection(id, List.of("mcp:github:get_commit"));
+
+        // what the admin form submits: id, new name and JSON, but no tool selection
+        McpConfiguration submitted = new McpConfiguration();
+        submitted.setId(id);
+        submitted.setName("itest-mcp-renamed");
+        submitted.setJsonContent("[{\"name\":\"github\",\"url\":\"https://example.test/mcp\"}]");
+        mcpConfigurationService.save(submitted);
+
+        assertEquals("itest-mcp-renamed", mcpConfigurationRepository.findById(id).orElseThrow().getName());
+        assertEquals(1, mcpSelectedToolRepository.findByMcpConfigurationId(id).size());
+    }
 }
