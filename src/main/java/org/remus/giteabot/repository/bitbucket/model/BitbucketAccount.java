@@ -3,6 +3,7 @@ package org.remus.giteabot.repository.bitbucket.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jspecify.annotations.Nullable;
+import org.remus.giteabot.repository.model.IssueAuthor;
 import org.remus.giteabot.repository.model.RepositoryUser;
 
 /**
@@ -61,6 +62,11 @@ public record BitbucketAccount(
      */
     public @Nullable String name() {
         return displayName != null ? displayName : nickname;
+    }
+
+    /** This account as the author of an issue or issue comment. */
+    public IssueAuthor toIssueAuthor() {
+        return new IssueAuthor(accountId, nickname, displayName);
     }
 
     private static @Nullable String blankToNull(@Nullable String value) {

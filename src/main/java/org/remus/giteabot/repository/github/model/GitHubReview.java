@@ -31,11 +31,4 @@ public class GitHubReview implements Review {
     public Integer getCommentsCount() {
         return null;
     }
-
-    @Data
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public static class GitHubUser {
-        private Long id;
-        private String login;
-    }
 }

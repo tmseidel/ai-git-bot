@@ -36,11 +36,12 @@ import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -521,9 +522,9 @@ public class IssueImplementationService {
             return "";
         }
         try {
-            Map<String, Object> details = repositoryClient.getIssueDetails(owner, repo, issueNumber);
-            Object body = details != null ? details.get("body") : null;
-            return body != null ? body.toString() : "";
+            return repositoryClient.getIssueDetails(owner, repo, issueNumber)
+                    .map(IssueDetails::body)
+                    .orElse("");
         } catch (Exception e) {
             log.warn("Failed to fetch issue #{} for the follow-up prompt: {}", issueNumber, e.getMessage());
             return "";
@@ -532,11 +533,11 @@ public class IssueImplementationService {
 
     private String fetchIssueCommentsContext(String owner, String repo, Long issueNumber) {
         try {
-            List<Map<String, Object>> issueComments = repositoryClient.getIssueComments(owner, repo, issueNumber);
-            List<Map<String, Object>> humanIssueComments = filterBotAuthoredComments(owner, issueComments);
+            List<IssueComment> issueComments = repositoryClient.getIssueComments(owner, repo, issueNumber);
+            List<IssueComment> humanIssueComments = filterBotAuthoredComments(owner, issueComments);
             log.info("Fetched {} issue comments for issue #{} in {}/{}",
-                    issueComments != null ? issueComments.size() : 0, issueNumber, owner, repo);
-            if (issueComments != null && humanIssueComments.size() != issueComments.size()) {
+                    issueComments.size(), issueNumber, owner, repo);
+            if (humanIssueComments.size() != issueComments.size()) {
                 log.info("Excluded {} bot-authored issue comments from context for issue #{} in {}/{}",
                         issueComments.size() - humanIssueComments.size(), issueNumber, owner, repo);
             }
@@ -549,13 +550,12 @@ public class IssueImplementationService {
     }
 
     /**
-     * Drops the comments the bot itself wrote, recognised by the author's id: {@code id} on
-     * Gitea, GitHub and GitLab, {@code account_id} on Bitbucket. When the bot's account cannot be
-     * resolved, nothing is dropped.
+     * Drops the comments the bot itself wrote, recognised by the author's id. When the bot's
+     * account cannot be resolved, nothing is dropped.
      */
-    private List<Map<String, Object>> filterBotAuthoredComments(String owner, List<Map<String, Object>> issueComments) {
-        if (issueComments == null || issueComments.isEmpty()) {
-            return List.of();
+    private List<IssueComment> filterBotAuthoredComments(String owner, List<IssueComment> issueComments) {
+        if (issueComments.isEmpty()) {
+            return issueComments;
         }
         String botId;
         try {
@@ -565,28 +565,8 @@ public class IssueImplementationService {
             return issueComments;
         }
         return issueComments.stream()
-                .filter(comment -> !botId.equals(extractCommentAuthorId(comment)))
+                .filter(comment -> !botId.equals(comment.author().id()))
                 .toList();
-    }
-
-    private String extractCommentAuthorId(Map<String, Object> comment) {
-        if (comment == null) {
-            return null;
-        }
-        String user = extractActorId(comment.get("user"));
-        return user != null ? user : extractActorId(comment.get("author"));
-    }
-
-    private String extractActorId(Object actor) {
-        if (actor instanceof Map<?, ?> actorMap) {
-            for (String key : List.of("account_id", "id")) {
-                String id = WebhookPayload.Owner.of(actorMap.get(key), null).getId();
-                if (id != null) {
-                    return id;
-                }
-            }
-        }
-        return null;
     }
 
     private String resolveAgentSystemPrompt() {

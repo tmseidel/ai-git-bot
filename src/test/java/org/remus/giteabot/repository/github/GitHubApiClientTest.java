@@ -1,5 +1,10 @@
 package org.remus.giteabot.repository.github;
 
+import java.time.Instant;
+import java.util.Optional;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryUser;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +27,6 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -60,14 +64,44 @@ class GitHubApiClientTest {
     void getIssueComments_fetchesIssueCommentsWithPageLimit() {
         server.expect(requestTo("https://api.github.com/repos/owner/repo/issues/42/comments?per_page=50"))
                 .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess("[{\"id\":101,\"body\":\"First comment\"}]", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("""
+                        [{"id":101,"body":"First comment","created_at":"2026-11-01T10:00:00Z",
+                          "user":{"id":7,"login":"alice"}}]
+                        """, MediaType.APPLICATION_JSON));
 
-        List<Map<String, Object>> comments = client.getIssueComments("owner", "repo", 42L);
+        List<IssueComment> comments = client.getIssueComments("owner", "repo", 42L);
 
         server.verify();
-        assertEquals(1, comments.size());
-        assertEquals(101, ((Number) comments.getFirst().get("id")).intValue());
-        assertEquals("First comment", comments.getFirst().get("body"));
+        assertEquals(List.of(new IssueComment(new IssueAuthor("7", "alice", null), "First comment",
+                Instant.parse("2026-11-01T10:00:00Z"))), comments);
+    }
+
+    @Test
+    void getIssueDetails_mapsTheIssue() {
+        server.expect(requestTo("https://api.github.com/repos/owner/repo/issues/42"))
+                .andRespond(withSuccess("""
+                        {"number":42,"title":"Crash","body":"Steps","state":"open",
+                         "html_url":"https://github.com/owner/repo/issues/42","user":{"id":7,"login":"alice"}}
+                        """, MediaType.APPLICATION_JSON));
+
+        Optional<IssueDetails> issue = client.getIssueDetails("owner", "repo", 42L);
+
+        server.verify();
+        assertEquals(Optional.of(new IssueDetails(42L, "Crash", "Steps", "open",
+                "https://github.com/owner/repo/issues/42", new IssueAuthor("7", "alice", null))), issue);
+    }
+
+    @Test
+    void searchIssues_mapsTheSearchResultItems() {
+        server.expect(requestTo("https://api.github.com/search/issues?q=repo:owner/repo%20is:issue%20crash"))
+                .andRespond(withSuccess("""
+                        {"total_count":1,"items":[{"number":42,"title":"Crash","state":"open"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        List<IssueDetails> issues = client.searchIssues("owner", "repo", "crash");
+
+        server.verify();
+        assertEquals(List.of(new IssueDetails(42L, "Crash", null, "open", null, null)), issues);
     }
 
     @Test

@@ -7,9 +7,13 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketAccount;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketCommit;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketEmail;
+import org.remus.giteabot.repository.bitbucket.model.BitbucketIssue;
+import org.remus.giteabot.repository.bitbucket.model.BitbucketIssueComment;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketReviewComment;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketTreeEntry;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
 import org.remus.giteabot.repository.model.PullRequestState;
@@ -351,23 +355,19 @@ public class BitbucketApiClient implements RepositoryApiClient {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
-    public List<Map<String, Object>> getIssueComments(String owner, String repo, Long issueNumber) {
+    public List<IssueComment> getIssueComments(String owner, String repo, Long issueNumber) {
         log.info("Fetching comments for issue #{} in {}/{}", issueNumber, owner, repo);
-        Map<String, Object> result = restClient.get()
+        BitbucketIssueComment.Page page = restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/repositories/{workspace}/{repo}/issues/{issue_id}/comments")
                         .queryParam("pagelen", 50)
                         .build(owner, repo, issueNumber))
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        if (result != null && result.get("values") instanceof List<?> values) {
-            return values.stream()
-                    .filter(Map.class::isInstance)
-                    .map(value -> (Map<String, Object>) value)
-                    .toList();
+                .body(BitbucketIssueComment.Page.class);
+        if (page == null || page.getValues() == null) {
+            return List.of();
         }
-        return List.of();
+        return page.getValues().stream().map(BitbucketIssueComment::toIssueComment).toList();
     }
 
     @Override
@@ -434,14 +434,14 @@ public class BitbucketApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public Map<String, Object> getIssueDetails(String owner, String repo, Long issueNumber) {
+    public Optional<IssueDetails> getIssueDetails(String owner, String repo, Long issueNumber) {
         log.info("Fetching issue #{} in {}/{}", issueNumber, owner, repo);
-        Map<String, Object> issue = restClient.get()
+        BitbucketIssue issue = restClient.get()
                 .uri("/repositories/{workspace}/{repo}/issues/{issue_id}",
                         owner, repo, issueNumber)
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        return issue != null ? issue : Map.of();
+                .body(BitbucketIssue.class);
+        return Optional.ofNullable(issue).map(BitbucketIssue::toIssueDetails);
     }
 
     // ---- Repository operations ----

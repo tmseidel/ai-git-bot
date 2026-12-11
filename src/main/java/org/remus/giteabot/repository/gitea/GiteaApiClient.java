@@ -8,6 +8,8 @@ import org.remus.giteabot.repository.ArtifactUploadSupport;
 import org.remus.giteabot.repository.PullRequestHeads;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.gitea.model.GiteaCommit;
+import org.remus.giteabot.repository.gitea.model.GiteaIssue;
+import org.remus.giteabot.repository.gitea.model.GiteaIssueComment;
 import org.remus.giteabot.repository.gitea.model.GiteaPullRequest;
 import org.remus.giteabot.repository.gitea.model.GiteaReview;
 import org.remus.giteabot.repository.gitea.model.GiteaReviewComment;
@@ -15,6 +17,8 @@ import org.remus.giteabot.repository.gitea.model.GiteaTree;
 import org.remus.giteabot.repository.gitea.model.GiteaUser;
 import org.remus.giteabot.repository.github.GitHubApiClient;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
@@ -408,16 +412,16 @@ public class GiteaApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public List<Map<String, Object>> getIssueComments(String owner, String repo, Long issueNumber) {
+    public List<IssueComment> getIssueComments(String owner, String repo, Long issueNumber) {
         log.info("Fetching comments for issue #{} in {}/{}", issueNumber, owner, repo);
-        List<Map<String, Object>> comments = giteaRestClient.get()
+        List<GiteaIssueComment> comments = giteaRestClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v1/repos/{owner}/{repo}/issues/{index}/comments")
                         .queryParam("limit", 50)
                         .build(owner, repo, issueNumber))
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-        return comments != null ? comments : List.of();
+        return comments != null ? comments.stream().map(GiteaIssueComment::toIssueComment).toList() : List.of();
     }
 
     @Override
@@ -531,19 +535,19 @@ public class GiteaApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public Map<String, Object> getIssueDetails(String owner, String repo, Long issueNumber) {
+    public Optional<IssueDetails> getIssueDetails(String owner, String repo, Long issueNumber) {
         log.info("Fetching issue #{} in {}/{}", issueNumber, owner, repo);
-        Map<String, Object> issue = giteaRestClient.get()
+        GiteaIssue issue = giteaRestClient.get()
                 .uri("/api/v1/repos/{owner}/{repo}/issues/{index}", owner, repo, issueNumber)
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        return issue != null ? issue : Map.of();
+                .body(GiteaIssue.class);
+        return Optional.ofNullable(issue).map(GiteaIssue::toIssueDetails);
     }
 
     @Override
-    public List<Map<String, Object>> searchIssues(String owner, String repo, String query) {
+    public List<IssueDetails> searchIssues(String owner, String repo, String query) {
         log.info("Searching issues in {}/{} for '{}'", owner, repo, query);
-        List<Map<String, Object>> issues = giteaRestClient.get()
+        List<GiteaIssue> issues = giteaRestClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v1/repos/{owner}/{repo}/issues")
                         .queryParam("state", "all")
@@ -551,7 +555,7 @@ public class GiteaApiClient implements RepositoryApiClient {
                         .build(owner, repo))
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-        return issues != null ? issues : List.of();
+        return issues != null ? issues.stream().map(GiteaIssue::toIssueDetails).toList() : List.of();
     }
 
     // ---- Repository operations for the issue implementation agent ----

@@ -2,9 +2,9 @@ package org.remus.giteabot.prworkflow.review.enrichment;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.model.IssueDetails;
 
 import java.util.LinkedHashSet;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,11 +42,11 @@ public class ReferencedIssuesEnricher implements ContextEnricher {
         StringBuilder sb = new StringBuilder("**Referenced issues:**\n");
         for (Long issueNumber : issueNumbers) {
             try {
-                Map<String, Object> issue = repositoryClient.getIssueDetails(
-                        context.owner(), context.repo(), issueNumber);
-                if (issue != null && !issue.isEmpty()) {
-                    String title = (String) issue.getOrDefault("title", "");
-                    String body = (String) issue.getOrDefault("body", "");
+                IssueDetails issue = repositoryClient.getIssueDetails(
+                        context.owner(), context.repo(), issueNumber).orElse(null);
+                if (issue != null) {
+                    String title = issue.title();
+                    String body = issue.body();
                     sb.append("\n#").append(issueNumber);
                     if (title != null && !title.isBlank()) {
                         sb.append(" - ").append(title);

@@ -1,5 +1,7 @@
 package org.remus.giteabot.repository.bitbucket;
 
+import java.time.Instant;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -8,6 +10,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
 import org.remus.giteabot.repository.model.PullRequestState;
@@ -207,15 +212,34 @@ class BitbucketApiClientTest {
         server.expect(requestTo(
                         "https://api.bitbucket.org/2.0/repositories/workspace/repo/issues/42/comments?pagelen=50"))
                 .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess("{\"values\":[{\"id\":301,\"content\":{\"raw\":\"First comment\"}}]}",
-                        MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("""
+                        {"values":[{"id":301,"content":{"raw":"First comment","html":"<p>First comment</p>"},
+                          "created_on":"2026-11-01T10:00:00.123456+00:00",
+                          "user":{"account_id":"557058:abc","nickname":"alice","display_name":"Alice A."}}]}
+                        """, MediaType.APPLICATION_JSON));
 
-        List<Map<String, Object>> comments = client.getIssueComments("workspace", "repo", 42L);
+        List<IssueComment> comments = client.getIssueComments("workspace", "repo", 42L);
 
         server.verify();
-        assertEquals(1, comments.size());
-        assertEquals(301, ((Number) comments.getFirst().get("id")).intValue());
-        assertInstanceOf(Map.class, comments.getFirst().get("content"));
+        assertEquals(List.of(new IssueComment(new IssueAuthor("557058:abc", "alice", "Alice A."), "First comment",
+                Instant.parse("2026-11-01T10:00:00.123456Z"))), comments);
+    }
+
+    @Test
+    void getIssueDetails_mapsTheRawContentReporterAndPageLink() {
+        server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/workspace/repo/issues/42"))
+                .andRespond(withSuccess("""
+                        {"id":42,"title":"Crash","content":{"raw":"Steps","html":"<p>Steps</p>"},"state":"new",
+                         "links":{"html":{"href":"https://bitbucket.org/workspace/repo/issues/42"}},
+                         "reporter":{"account_id":"557058:abc","nickname":"alice","display_name":"Alice A."}}
+                        """, MediaType.APPLICATION_JSON));
+
+        Optional<IssueDetails> issue = client.getIssueDetails("workspace", "repo", 42L);
+
+        server.verify();
+        assertEquals(Optional.of(new IssueDetails(42L, "Crash", "Steps", "new",
+                "https://bitbucket.org/workspace/repo/issues/42",
+                new IssueAuthor("557058:abc", "alice", "Alice A."))), issue);
     }
 
     @Test

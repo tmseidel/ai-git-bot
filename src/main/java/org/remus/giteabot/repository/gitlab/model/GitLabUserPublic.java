@@ -3,6 +3,7 @@ package org.remus.giteabot.repository.gitlab.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
+import org.remus.giteabot.repository.model.IssueAuthor;
 import org.remus.giteabot.repository.model.RepositoryUser;
 
 /**
@@ -29,5 +30,9 @@ public class GitLabUserPublic {
     public RepositoryUser toGitUser() {
         return new RepositoryUser(id.toString(), username, name,
                 commitEmail != null ? commitEmail : email);
+    }
+
+    public IssueAuthor toIssueAuthor() {
+        return new IssueAuthor(id != null ? id.toString() : null, username, name);
     }
 }

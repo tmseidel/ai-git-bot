@@ -18,6 +18,7 @@ import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolDefinition;
 import org.remus.giteabot.prworkflow.agentreview.DiffSummary;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.remus.giteabot.util.UrlRedaction;
 import tools.jackson.databind.JsonNode;
@@ -340,7 +341,9 @@ public class AgentToolRouter {
             case "get-issue" -> {
                 Long issue = parseIssueNumber(args, ctx.issueNumber());
                 return new ToolResult(true, 0,
-                        toJson(curateIssue(repositoryClient.getIssueDetails(ctx.owner(), ctx.repo(), issue))), "");
+                        toJson(repositoryClient.getIssueDetails(ctx.owner(), ctx.repo(), issue)
+                                .map(this::curateIssue)
+                                .orElseGet(Map::of)), "");
             }
             case "search-issues" -> {
                 String query = args.isEmpty() ? "" : args.getFirst();
@@ -372,44 +375,22 @@ public class AgentToolRouter {
         return Long.parseLong(args.getFirst());
     }
 
-    private Map<String, Object> curateIssue(Map<String, Object> issue) {
+    /** The fields of an issue the writer agent sees; missing ones are left out. */
+    private Map<String, Object> curateIssue(IssueDetails issue) {
         Map<String, Object> curated = new LinkedHashMap<>();
-        copyIfPresent(issue, curated, "number");
-        copyIfPresent(issue, curated, "title");
-        copyIfPresent(issue, curated, "body");
-        copyIfPresent(issue, curated, "state");
-        copyIfPresent(issue, curated, "url");
-        copyIfPresent(issue, curated, "html_url");
-        copyUser(issue, curated, "user");
-        copyUser(issue, curated, "author");
+        putIfPresent(curated, "number", issue.number());
+        putIfPresent(curated, "title", issue.title());
+        putIfPresent(curated, "body", issue.body());
+        putIfPresent(curated, "state", issue.state());
+        putIfPresent(curated, "url", issue.webUrl());
+        putIfPresent(curated, "author", issue.author().name());
         return curated;
     }
 
-    private void copyIfPresent(Map<String, Object> source, Map<String, Object> target, String key) {
-        Object value = source.get(key);
+    private static void putIfPresent(Map<String, Object> target, String key, Object value) {
         if (value != null) {
             target.put(key, value);
         }
-    }
-
-    private void copyUser(Map<String, Object> source, Map<String, Object> target, String key) {
-        Object value = source.get(key);
-        if (value instanceof Map<?, ?> userMap) {
-            String identity = extractUserIdentity(userMap);
-            if (identity != null) {
-                target.put(key, Map.of("login", identity));
-            }
-        }
-    }
-
-    private String extractUserIdentity(Map<?, ?> userMap) {
-        for (String key : List.of("login", "username", "name")) {
-            Object value = userMap.get(key);
-            if (value != null && !value.toString().isBlank()) {
-                return value.toString();
-            }
-        }
-        return null;
     }
 
     /**

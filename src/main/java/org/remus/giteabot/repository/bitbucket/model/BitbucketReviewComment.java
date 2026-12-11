@@ -38,12 +38,4 @@ public class BitbucketReviewComment implements ReviewComment {
     public String getUserId() {
         return user != null ? user.getAccountId() : null;
     }
-
-    @Data
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public static class BitbucketContent {
-        private String raw;
-        private String markup;
-        private String html;
-    }
 }

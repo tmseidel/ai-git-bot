@@ -3,6 +3,7 @@ package org.remus.giteabot.repository.gitea.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
+import org.remus.giteabot.repository.model.IssueAuthor;
 import org.remus.giteabot.repository.model.RepositoryUser;
 
 /**
@@ -24,5 +25,9 @@ public class GiteaUser {
 
     public RepositoryUser toGitUser() {
         return new RepositoryUser(id.toString(), login, fullName, email);
+    }
+
+    public IssueAuthor toIssueAuthor() {
+        return new IssueAuthor(id != null ? id.toString() : null, login, fullName);
     }
 }
