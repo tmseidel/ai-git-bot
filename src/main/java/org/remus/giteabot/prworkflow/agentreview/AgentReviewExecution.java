@@ -190,7 +190,8 @@ public class AgentReviewExecution {
                 diffSummary);
         ReviewDraftHandle draft = reviewService.createDraft(request);
         ReviewProgress progress = options.enableProgressComments()
-                ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC()) : null;
+                ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC(),
+                language()) : null;
         boolean finalized = false;
         try {
             if (progress != null) {
@@ -297,7 +298,8 @@ public class AgentReviewExecution {
         }
 
         ReviewProgress progress = enableProgressComments
-                ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC()) : null;
+                ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC(),
+                language()) : null;
         boolean completed = false;
         try {
             if (progress != null) {
@@ -327,7 +329,7 @@ public class AgentReviewExecution {
                         toolCatalog, context.mcpToolCatalog(), context.allowedBuiltinTools(),
                         responseParser, branchSwitcher, this::fetchFiles,
                         agentConfig.getBudget().getMaxContextRounds(), explorationRounds(),
-                        explorationRounds(), lookup(owner, repo, prNumber), null, guidance);
+                        explorationRounds(), lookup(owner, repo, prNumber), null, guidance, language());
                 AgentBudget budget = budget(explorationRounds(), explorationRounds());
                 AgentLoop loop = new AgentLoop(aiClient, sessionService, budget);
                 AgentRunContext ctx = AgentRunContext.forPullRequest(session, owner, repo, prNumber,
@@ -423,7 +425,7 @@ public class AgentReviewExecution {
                 explorationRounds, submissionRounds,
                 lookup(owner, repo, prNumber),
                 new ReviewAgentStrategy.Submission(submissionExecutor, invocation, reviewService),
-                guidance);
+                guidance, language());
 
         AgentLoop loop = new AgentLoop(aiClient, sessionService,
                 budget(explorationRounds, submissionRounds));
@@ -673,5 +675,10 @@ public class AgentReviewExecution {
             }
         }
         return sb.toString();
+    }
+
+    /** The bot's response language for the posted progress texts (#680), {@code null} for English. */
+    private String language() {
+        return bot == null ? null : bot.getLanguage();
     }
 }

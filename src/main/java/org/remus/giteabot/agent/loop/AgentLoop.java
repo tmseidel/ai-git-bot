@@ -42,6 +42,9 @@ import java.util.Locale;
 @Slf4j
 public final class AgentLoop {
 
+    /** The activity reported before every AI call; progress comments translate it (#680). */
+    public static final String WAITING_FOR_MODEL = "Waiting for model";
+
     private final AiClient aiClient;
     private final AgentSessionService sessionService;
     private final AgentBudget budget;
@@ -92,7 +95,7 @@ public final class AgentLoop {
         for (int round = 1; round <= budget.maxRounds(); round++) {
             if (ctx.progressConsumer() != null) {
                 ctx.progressConsumer().accept(new AgentRunContext.ProgressUpdate(
-                        round, "Waiting for model", 0));
+                        round, WAITING_FOR_MODEL, 0));
             }
             // The closing rounds keep their descriptors: empty the list and every client
             // falls back to its plain-text message shape, which cannot carry the tool

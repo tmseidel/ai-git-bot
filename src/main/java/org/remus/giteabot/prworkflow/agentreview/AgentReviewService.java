@@ -172,7 +172,7 @@ public class AgentReviewService {
                                     && result.guidance().recheck().isPresent()),
                             learningSettings.feedbackEnabled()
                                     ? FeedbackHint.forReview(
-                                            mention(owner), result.reference())
+                                            mention(owner), result.reference(), bot.getLanguage())
                                     : null));
             return switch (publication.outcome()) {
                 case PUBLISHED -> ReviewResult.POSTED;

@@ -110,7 +110,7 @@ public class AgentServiceFactory {
     }
 
     private AiClient getAiClient(Bot bot) {
-        return aiClientFactory.getClient(bot.getAiIntegration());
+        return AiClientFactory.inBotLanguage(aiClientFactory.getClient(bot.getAiIntegration()), bot);
     }
 
     private int getContextWindowTokens(Bot bot) {

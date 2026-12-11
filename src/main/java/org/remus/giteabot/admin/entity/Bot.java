@@ -120,6 +120,9 @@ public class Bot {
     @Column(name = "source_branch_filter", length = 1000)
     private String sourceBranchFilter = "";
 
+    @Column(name = "language", length = 16)
+    private String language;
+
     @Column(nullable = false)
     private long webhookCallCount = 0;
 

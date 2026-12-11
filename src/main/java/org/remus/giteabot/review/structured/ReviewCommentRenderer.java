@@ -1,6 +1,7 @@
 package org.remus.giteabot.review.structured;
 
 import lombok.RequiredArgsConstructor;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.ReviewCommentProperties;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
@@ -24,6 +25,10 @@ import java.util.regex.Pattern;
  * ordinal-ordered and the sort is stable). The ordinal is never derived from display order, which is
  * why re-sorting cannot renumber a finding.</p>
  *
+ * <p>The fixed texts (headings, labels, notices) are in the bot's response language (#680), English
+ * when it is not set. Severity tokens and references stay untranslated: commands and the
+ * finding-header guard depend on them.</p>
+ *
  * <p>Field content is untrusted: a line that would open a heading, quote, table, thematic break or a
  * second finding header is escaped, so model text can never forge review structure. Fenced code
  * blocks are kept, and closed at the end of their field, so code suggestions stay readable.</p>
@@ -44,43 +49,60 @@ public class ReviewCommentRenderer {
 
     private static final Pattern THEMATIC_BREAK = Pattern.compile("^(-{2,}|={2,}|\\*{3,}|_{3,})$");
 
-    static final String INCONCLUSIVE_NOTICE = "**Inconclusive review** — coverage was incomplete. "
-            + "Read the limitations below before relying on this review.";
-
-    private static final String NOT_SPECIFIED = "not specified";
+    static final String INCONCLUSIVE_NOTICE = new Texts(null).get("inconclusiveNotice");
 
     public String render(FinalizedReview review) {
         return render(review, ReviewLinkStyle.NONE);
     }
 
     public String render(FinalizedReview review, ReviewLinkStyle linkStyle) {
+        return render(review, linkStyle, null);
+    }
+
+    /**
+     * @param language the bot's response language code, {@code null} for English
+     */
+    public String render(FinalizedReview review, ReviewLinkStyle linkStyle, String language) {
         ReviewLinkStyle links = linkStyle == null ? ReviewLinkStyle.NONE : linkStyle;
+        Texts texts = new Texts(language);
         StringBuilder out = new StringBuilder();
 
-        out.append("# \uD83E\uDD16 AI Review · ").append(inline(review.reference()))
-                .append("\n\n");
-        out.append(verdictLine(review)).append("\n\n");
+        out.append("# \uD83E\uDD16 ").append(texts.get("title")).append(" · ")
+                .append(inline(review.reference())).append("\n\n");
+        out.append(verdictLine(review, texts)).append("\n\n");
 
-        out.append("## \uD83D\uDCDD Assessment · ").append(inline(review.assessmentReference()))
-                .append("\n\n");
-        out.append(block(review.summary())).append('\n');
+        out.append("## \uD83D\uDCDD ").append(texts.get("assessment")).append(" · ")
+                .append(inline(review.assessmentReference())).append("\n\n");
+        out.append(block(review.summary(), texts.notSpecified())).append('\n');
 
         if (review.conclusion() == ReviewConclusion.INCONCLUSIVE) {
-            out.append("\n> ").append(INCONCLUSIVE_NOTICE).append('\n');
+            out.append("\n> ").append(texts.get("inconclusiveNotice")).append('\n');
         }
 
-        appendFindings(out, review, links);
-        appendCoverage(out, review);
-        appendFooter(out);
+        appendFindings(out, review, links, texts);
+        appendCoverage(out, review, texts);
+        appendFooter(out, texts);
         return out.toString().stripTrailing();
     }
 
+    /** The comment's fixed texts in one language; keys are below {@code review.comment.}. */
+    private record Texts(String language) {
+
+        String get(String key) {
+            return BotLanguages.text(language, "review.comment." + key);
+        }
+
+        String notSpecified() {
+            return get("notSpecified");
+        }
+    }
+
     /** One line a reader can decide on: how alarming the review is, and how many of each severity. */
-    private static String verdictLine(FinalizedReview review) {
+    private static String verdictLine(FinalizedReview review, Texts texts) {
         String verdict = switch (review.conclusion()) {
-            case FINDINGS_PRESENT -> "⚠️ **Findings present**";
-            case NO_FINDINGS -> "✅ **No findings**";
-            case INCONCLUSIVE -> "❓ **Inconclusive**";
+            case FINDINGS_PRESENT -> "⚠️ **" + texts.get("verdict.findingsPresent") + "**";
+            case NO_FINDINGS -> "✅ **" + texts.get("verdict.noFindings") + "**";
+            case INCONCLUSIVE -> "❓ **" + texts.get("verdict.inconclusive") + "**";
         };
         FinalizedReview.SeverityCounts counts = review.counts();
         return verdict + " — " + count("BLOCKER", counts.blocker()) + " · "
@@ -93,31 +115,33 @@ public class ReviewCommentRenderer {
     }
 
     private static void appendFindings(StringBuilder out, FinalizedReview review,
-                                       ReviewLinkStyle links) {
+                                       ReviewLinkStyle links, Texts texts) {
         out.append("\n---\n\n");
         if (review.findings().isEmpty()) {
-            out.append("## ✅ Findings\n\n");
-            out.append("No findings were reported in this change.\n");
+            out.append("## ✅ ").append(texts.get("findings")).append("\n\n");
+            out.append(texts.get("noFindingsReported")).append('\n');
             return;
         }
-        out.append("## \uD83D\uDD0E Findings · ").append(review.findings().size()).append("\n\n");
+        out.append("## \uD83D\uDD0E ").append(texts.get("findings")).append(" · ")
+                .append(review.findings().size()).append("\n\n");
         for (FinalizedReview.Finding finding : ordered(review.findings())) {
-            appendFinding(out, finding, links);
+            appendFinding(out, finding, links, texts);
         }
     }
 
     private static void appendFinding(StringBuilder out, FinalizedReview.Finding finding,
-                                      ReviewLinkStyle links) {
+                                      ReviewLinkStyle links, Texts texts) {
         out.append("### ").append(severityIcon(finding.severity())).append(' ')
                 .append(finding.severity()).append(" · `").append(inline(finding.reference()))
                 .append("` · ").append(inline(finding.title())).append("\n\n");
 
-        appendField(out, "Explanation", finding.explanation());
+        appendField(out, texts.get("explanation"), finding.explanation(), texts);
 
+        String where = "**" + texts.get("where") + "**\n\n";
         if (finding.locations().isEmpty()) {
-            out.append("**Where**\n\n_No source location was recorded for this finding._\n\n");
+            out.append(where).append('_').append(texts.get("noLocation")).append("_\n\n");
         } else {
-            out.append("**Where**\n\n");
+            out.append(where);
             for (FinalizedReview.Location location : finding.locations()) {
                 out.append("- \uD83D\uDCCD ").append(locationLabel(location, links)).append(" · ")
                         .append(location.side()).append("\n");
@@ -126,12 +150,13 @@ public class ReviewCommentRenderer {
             out.append('\n');
         }
 
-        appendField(out, "Impact", finding.impact());
-        appendField(out, "Recommendation", finding.recommendation());
+        appendField(out, texts.get("impact"), finding.impact(), texts);
+        appendField(out, texts.get("recommendation"), finding.recommendation(), texts);
     }
 
-    private static void appendField(StringBuilder out, String label, String value) {
-        out.append("**").append(label).append("**\n\n").append(block(value)).append("\n\n");
+    private static void appendField(StringBuilder out, String label, String value, Texts texts) {
+        out.append("**").append(label).append("**\n\n").append(block(value, texts.notSpecified()))
+                .append("\n\n");
     }
 
     /**
@@ -139,24 +164,25 @@ public class ReviewCommentRenderer {
      * {@code limitations} are optional (only an inconclusive review must state its limitations), so
      * an empty field is not rendered and the section is left out when nothing is left to show.
      */
-    private static void appendCoverage(StringBuilder out, FinalizedReview review) {
+    private static void appendCoverage(StringBuilder out, FinalizedReview review, Texts texts) {
         boolean hasCoverage = !TextSupport.isBlank(review.reviewedAreas())
                 || !TextSupport.isBlank(review.limitations())
                 || !TextSupport.isBlank(review.coverageNote());
         if (hasCoverage) {
-            out.append("---\n\n## \uD83E\uDDED Coverage and limitations\n\n");
-            appendOptionalField(out, "Reviewed", review.reviewedAreas());
-            appendOptionalField(out, "Not verified", review.limitations());
-            appendOptionalField(out, "Coverage note", review.coverageNote());
+            out.append("---\n\n## \uD83E\uDDED ").append(texts.get("coverage")).append("\n\n");
+            appendOptionalField(out, texts.get("reviewed"), review.reviewedAreas(), texts);
+            appendOptionalField(out, texts.get("notVerified"), review.limitations(), texts);
+            appendOptionalField(out, texts.get("coverageNote"), review.coverageNote(), texts);
         }
         String rendered = out.toString().stripTrailing();
         out.setLength(0);
         out.append(rendered).append('\n');
     }
 
-    private static void appendOptionalField(StringBuilder out, String label, String value) {
+    private static void appendOptionalField(StringBuilder out, String label, String value,
+                                            Texts texts) {
         if (!TextSupport.isBlank(value)) {
-            appendField(out, label, value);
+            appendField(out, label, value, texts);
         }
     }
 
@@ -164,12 +190,12 @@ public class ReviewCommentRenderer {
      * Instance branding, configured per deployment and rendered as Markdown. An empty or blank value
      * publishes the review without a footer instead of leaving a stray rule behind.
      */
-    private void appendFooter(StringBuilder out) {
+    private void appendFooter(StringBuilder out, Texts texts) {
         String footer = properties == null ? null : properties.getFooter();
         if (footer == null || footer.isBlank()) {
             return;
         }
-        out.append("\n---\n\n").append(block(footer)).append('\n');
+        out.append("\n---\n\n").append(block(footer, texts.notSpecified())).append('\n');
     }
 
     private static String severityIcon(ReviewSeverity severity) {
@@ -246,8 +272,13 @@ public class ReviewCommentRenderer {
      * closed here, so it cannot swallow the rest of the comment.
      */
     static String block(String value) {
+        return block(value, new Texts(null).notSpecified());
+    }
+
+    /** As {@link #block(String)}, with {@code notSpecified} standing in for empty content. */
+    static String block(String value, String notSpecified) {
         if (value == null || value.isBlank()) {
-            return NOT_SPECIFIED;
+            return notSpecified;
         }
         StringBuilder out = new StringBuilder();
         boolean previousBlank = true;
@@ -285,7 +316,7 @@ public class ReviewCommentRenderer {
             out.append(openFence).append('\n');
         }
         String rendered = out.toString().stripTrailing();
-        return rendered.isEmpty() ? NOT_SPECIFIED : rendered;
+        return rendered.isEmpty() ? notSpecified : rendered;
     }
 
     /**

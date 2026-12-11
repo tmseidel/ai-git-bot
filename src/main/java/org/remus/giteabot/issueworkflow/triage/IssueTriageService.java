@@ -151,7 +151,8 @@ public class IssueTriageService {
 
         Set<String> allowed = allowedAssignees(params);
         String configuredPrompt = configuredPrompt(params);
-        AiClient aiClient = aiClientFactory.getClient(bot.getAiIntegration());
+        AiClient aiClient = AiClientFactory.inBotLanguage(
+                aiClientFactory.getClient(bot.getAiIntegration()), bot);
         RepositoryPlatform platform = repositoryPlatformFactory.getPlatform(bot.getGitIntegration());
         RepositoryApiClient repoClient = platform.getClient();
 

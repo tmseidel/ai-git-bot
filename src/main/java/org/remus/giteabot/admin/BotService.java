@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +59,12 @@ public class BotService {
      * Clear button in the UI).</p>
      */
     public Bot save(Bot bot, boolean clearSigningSecret) {
+        // Blank means "not set"; an unknown code is refused rather than silently ignored.
+        String language = bot.getLanguage();
+        if (language != null && !language.isBlank() && !BotLanguages.isSupported(language)) {
+            throw new IllegalArgumentException("Unsupported bot language: " + language);
+        }
+        bot.setLanguage(BotLanguages.normalize(language));
         if (bot.getGitIntegration() != null) {
             GitIntegration integration = gitIntegrationRepository.findByIdForUpdate(bot.getGitIntegration().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Git Integration not found"));

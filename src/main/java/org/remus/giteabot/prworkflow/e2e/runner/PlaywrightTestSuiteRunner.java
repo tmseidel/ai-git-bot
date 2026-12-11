@@ -96,7 +96,8 @@ public class PlaywrightTestSuiteRunner implements TestSuiteRunner {
         AiClient aiClient;
         RepositoryApiClient apiClient;
         try {
-            aiClient = aiClientFactory.getClient(bot.getAiIntegration());
+            aiClient = AiClientFactory.inBotLanguage(
+                    aiClientFactory.getClient(bot.getAiIntegration()), bot);
             apiClient = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());
         } catch (RuntimeException e) {
             log.warn("PlaywrightTestSuiteRunner: client factory threw {}: {}",

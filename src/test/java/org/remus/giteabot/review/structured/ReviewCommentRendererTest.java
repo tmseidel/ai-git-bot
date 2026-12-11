@@ -1,6 +1,7 @@
 package org.remus.giteabot.review.structured;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.ReviewCommentProperties;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
@@ -11,6 +12,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ReviewCommentRendererTest {
@@ -364,6 +366,54 @@ class ReviewCommentRendererTest {
 
         assertTrue(rendered.contains("## 📝 Assessment · O1234-A\n\nnot specified"));
         assertFalse(rendered.contains("**Reviewed**"));
+    }
+
+    @Test
+    void withoutALanguage_rendersTheSameEnglishComment() {
+        FinalizedReview review = review(ReviewConclusion.INCONCLUSIVE, null, "a", "b",
+                List.of(finding("O1234-F1", ReviewSeverity.LOW, "Nowhere")));
+
+        assertEquals(renderer.render(review, ReviewLinkStyle.NONE),
+                renderer.render(review, ReviewLinkStyle.NONE, null));
+    }
+
+    @Test
+    void withALanguage_translatesTheFixedTextsButNotTokensOrReferences() {
+        FinalizedReview review = review(ReviewConclusion.INCONCLUSIVE, null,
+                "settings controller.", "deployment filters.",
+                List.of(finding("O1234-F1", ReviewSeverity.BLOCKER, "Bypass")));
+
+        String rendered = renderer.render(review, ReviewLinkStyle.NONE, "pl");
+
+        assertTrue(rendered.startsWith("# 🤖 " + pl("title") + " · O1234\n"));
+        assertTrue(rendered.contains("❓ **" + pl("verdict.inconclusive") + "** — 🔴 **1** blocker"));
+        assertTrue(rendered.contains("## 📝 " + pl("assessment") + " · O1234-A\n\n" + pl("notSpecified")));
+        assertTrue(rendered.contains("> " + pl("inconclusiveNotice")));
+        assertTrue(rendered.contains("## 🔎 " + pl("findings") + " · 1"));
+        assertTrue(rendered.contains("### 🔴 BLOCKER · `O1234-F1` · Bypass"));
+        for (String label : List.of("explanation", "where", "impact", "recommendation", "reviewed",
+                "notVerified")) {
+            assertTrue(rendered.contains("**" + pl(label) + "**"), label);
+        }
+        assertTrue(rendered.contains("_" + pl("noLocation") + "_"));
+        assertTrue(rendered.contains("## 🧭 " + pl("coverage")));
+        assertFalse(rendered.contains("Findings"));
+        assertFalse(rendered.contains("Explanation"));
+    }
+
+    @Test
+    void withALanguage_namesAnEmptyFindingListInThatLanguage() {
+        String rendered = renderer.render(review(ReviewConclusion.NO_FINDINGS, "Fine.", null, null,
+                List.of()), ReviewLinkStyle.NONE, "pl");
+
+        assertTrue(rendered.contains("✅ **" + pl("verdict.noFindings") + "**"));
+        assertTrue(rendered.contains("## ✅ " + pl("findings") + "\n\n" + pl("noFindingsReported")));
+    }
+
+    private static String pl(String key) {
+        String text = BotLanguages.text("pl", "review.comment." + key);
+        assertNotEquals(BotLanguages.text(null, "review.comment." + key), text, key);
+        return text;
     }
 
     private static FinalizedReview review(ReviewConclusion conclusion, String summary,
