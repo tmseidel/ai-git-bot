@@ -23,6 +23,8 @@ import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolDefinition;
 import org.remus.giteabot.prworkflow.agentreview.DiffSummary;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueDetails;
 import tools.jackson.databind.JsonNode;
 
 import java.io.IOException;
@@ -31,6 +33,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -229,6 +232,86 @@ class AgentToolRouterTest {
         private static <T> List<T> eqArgs(T... expected) {
             List<T> exp = List.of(expected);
             return ArgumentMatchers.argThat(actual -> actual != null && actual.equals(exp));
+        }
+    }
+
+    /**
+     * The writer's {@code get-issue} and {@code search-issues} tools: the curated issue JSON the
+     * agent sees, the same shape for every provider.
+     */
+    @Nested
+    class IssueTools {
+
+        private final RepositoryApiClient repositoryClient = mock(RepositoryApiClient.class);
+        private final AgentToolRouter router = new AgentToolRouter(mock(ToolExecutionService.class),
+                new ToolCatalog(new AgentConfigProperties()), null, null, McpToolCatalog.empty(),
+                repositoryClient, Set.of("get-issue", "search-issues"), null);
+
+        @Test
+        void getIssueReturnsTheCuratedIssue() {
+            when(repositoryClient.getIssueDetails("o", "r", 12L)).thenReturn(Optional.of(new IssueDetails(
+                    12L, "Crash", "Steps", "open", "https://host/o/r/issues/12",
+                    new IssueAuthor("7", "alice", "Alice A."))));
+
+            ToolResult res = router.execute(AgentToolRouter.Mode.WRITER, ctx("get-issue", List.of("12")));
+
+            assertThat(res.success()).isTrue();
+            assertThat(node(res.output())).isEqualTo(node("""
+                    {"number":12,"title":"Crash","body":"Steps","state":"open",
+                     "url":"https://host/o/r/issues/12","author":"alice"}"""));
+        }
+
+        @Test
+        void getIssueLeavesOutFieldsTheProviderDidNotReport() {
+            when(repositoryClient.getIssueDetails("o", "r", 12L)).thenReturn(Optional.of(new IssueDetails(
+                    12L, "Crash", null, null, null, null)));
+
+            ToolResult res = router.execute(AgentToolRouter.Mode.WRITER, ctx("get-issue", List.of("12")));
+
+            assertThat(node(res.output())).isEqualTo(node("""
+                    {"number":12,"title":"Crash"}"""));
+        }
+
+        @Test
+        void getIssueDefaultsToTheIssueTheAgentWorksOn() {
+            when(repositoryClient.getIssueDetails("o", "r", 42L)).thenReturn(Optional.of(new IssueDetails(
+                    42L, "Current", null, null, null, null)));
+
+            ToolResult res = router.execute(AgentToolRouter.Mode.WRITER, ctx("get-issue", List.of()));
+
+            assertThat(node(res.output()).get("title").asString()).isEqualTo("Current");
+        }
+
+        @Test
+        void getIssueReturnsAnEmptyObjectWhenTheProviderHasNoIssueLookup() {
+            when(repositoryClient.getIssueDetails("o", "r", 12L)).thenReturn(Optional.empty());
+
+            ToolResult res = router.execute(AgentToolRouter.Mode.WRITER, ctx("get-issue", List.of("12")));
+
+            assertThat(res.success()).isTrue();
+            assertThat(res.output()).isEqualTo("{}");
+        }
+
+        @Test
+        void searchIssuesReturnsAtMostTenCuratedIssues() {
+            List<IssueDetails> hits = new ArrayList<>();
+            for (long i = 1; i <= 12; i++) {
+                hits.add(new IssueDetails(i, "Issue " + i, null, "open", null, new IssueAuthor("7", "alice", null)));
+            }
+            when(repositoryClient.searchIssues("o", "r", "crash")).thenReturn(hits);
+
+            ToolResult res = router.execute(AgentToolRouter.Mode.WRITER, ctx("search-issues", List.of("crash")));
+
+            JsonNode issues = node(res.output());
+            assertThat(issues.size()).isEqualTo(10);
+            assertThat(issues.get(0)).isEqualTo(node("""
+                    {"number":1,"title":"Issue 1","state":"open","author":"alice"}"""));
+            assertThat(issues.get(9).get("number").asLong()).isEqualTo(10L);
+        }
+
+        private static ToolCallContext ctx(String tool, List<String> args) {
+            return new ToolCallContext("o", "r", 42L, Workspace.unmanaged(Path.of("/tmp/ws")),
+                    ImplementationPlan.ToolRequest.builder().id("id-1").tool(tool).args(args).build());
         }
     }
 

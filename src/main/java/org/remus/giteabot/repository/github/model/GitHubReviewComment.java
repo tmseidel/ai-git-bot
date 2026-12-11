@@ -29,7 +29,7 @@ public class GitHubReviewComment implements ReviewComment {
     @JsonProperty("original_line")
     private Integer originalLine;
 
-    private GitHubReview.GitHubUser user;
+    private GitHubUser user;
 
     @Override
     public String getUserId() {

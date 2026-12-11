@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.review.enrichment;
 
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -7,8 +8,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
-import java.util.Map;
 import java.util.Set;
+import org.remus.giteabot.repository.model.IssueDetails;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
@@ -67,7 +68,7 @@ class ReferencedIssuesEnricherTest {
     @Test
     void enrich_fetchesIssueDetails() {
         when(repositoryClient.getIssueDetails("owner", "repo", 42L))
-                .thenReturn(Map.of("title", "Add user authentication", "body", "We need OAuth2 support"));
+                .thenReturn(Optional.of(new IssueDetails(null, "Add user authentication", "We need OAuth2 support", null, null, null)));
 
         String result = enricher.enrich(new EnrichmentContext("owner", "repo", 1L, null, null, "fixes #42"));
 
@@ -80,9 +81,9 @@ class ReferencedIssuesEnricherTest {
     @Test
     void enrich_multipleIssues() {
         when(repositoryClient.getIssueDetails("owner", "repo", 10L))
-                .thenReturn(Map.of("title", "Issue 10", "body", "Body 10"));
+                .thenReturn(Optional.of(new IssueDetails(null, "Issue 10", "Body 10", null, null, null)));
         when(repositoryClient.getIssueDetails("owner", "repo", 20L))
-                .thenReturn(Map.of("title", "Issue 20", "body", "Body 20"));
+                .thenReturn(Optional.of(new IssueDetails(null, "Issue 20", "Body 20", null, null, null)));
 
         String result = enricher.enrich(new EnrichmentContext("owner", "repo", 1L, null, null, "closes #10, fixes #20"));
 

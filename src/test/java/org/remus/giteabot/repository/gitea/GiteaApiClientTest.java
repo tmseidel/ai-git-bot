@@ -1,5 +1,10 @@
 package org.remus.giteabot.repository.gitea;
 
+import java.time.Instant;
+import java.util.Optional;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryUser;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +27,6 @@ import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
@@ -312,14 +316,32 @@ class GiteaApiClientTest {
         server.expect(requestTo(
                         "https://gitea.example.com/api/v1/repos/owner/repo/issues/42/comments?limit=50"))
                 .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess("[{\"id\":401,\"body\":\"First comment\"}]", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("""
+                        [{"id":401,"body":"First comment","created_at":"2026-11-01T11:00:00+01:00",
+                          "user":{"id":3,"login":"alice","full_name":"Alice A."}}]
+                        """, MediaType.APPLICATION_JSON));
 
-        List<Map<String, Object>> comments = client.getIssueComments("owner", "repo", 42L);
+        List<IssueComment> comments = client.getIssueComments("owner", "repo", 42L);
 
         server.verify();
-        assertEquals(1, comments.size());
-        assertEquals(401, ((Number) comments.getFirst().get("id")).intValue());
-        assertEquals("First comment", comments.getFirst().get("body"));
+        assertEquals(List.of(new IssueComment(new IssueAuthor("3", "alice", "Alice A."), "First comment",
+                Instant.parse("2026-11-01T10:00:00Z"))), comments);
+    }
+
+    @Test
+    void getIssueDetails_mapsTheIssue() {
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/42"))
+                .andRespond(withSuccess("""
+                        {"number":42,"title":"Crash","body":"Steps","state":"open",
+                         "html_url":"https://gitea.example.com/owner/repo/issues/42",
+                         "user":{"id":3,"login":"alice","full_name":"Alice A."}}
+                        """, MediaType.APPLICATION_JSON));
+
+        Optional<IssueDetails> issue = client.getIssueDetails("owner", "repo", 42L);
+
+        server.verify();
+        assertEquals(Optional.of(new IssueDetails(42L, "Crash", "Steps", "open",
+                "https://gitea.example.com/owner/repo/issues/42", new IssueAuthor("3", "alice", "Alice A."))), issue);
     }
 
     @Test

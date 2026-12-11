@@ -1,14 +1,16 @@
 package org.remus.giteabot.agent.issueimpl;
 
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -167,24 +169,19 @@ class AgentPromptBuilderTest {
     }
 
     @Test
-    void buildIssueCommentsContext_extractsCommonProviderFields() {
-        List<Map<String, Object>> comments = List.of(
-                Map.of(
-                        "body", "Please preserve existing API behavior",
-                        "user", Map.of("login", "alice"),
-                        "created_at", "2026-05-13T10:00:00Z"),
-                Map.of(
-                        "content", Map.of("raw", "Bitbucket-style comment"),
-                        "author", Map.of("display_name", "Bob"),
-                        "created_on", "2026-05-13T11:00:00Z")
-        );
+    void buildIssueCommentsContext_namesAuthorAndTime() {
+        List<IssueComment> comments = List.of(
+                new IssueComment(new IssueAuthor("1", "alice", null), "Please preserve existing API behavior",
+                        Instant.parse("2026-05-13T10:00:00Z")),
+                new IssueComment(new IssueAuthor("2", null, "Bob"), "Comment by an author without username",
+                        null),
+                new IssueComment(null, "Comment without author", null));
 
         String result = builder.buildIssueCommentsContext(comments);
 
-        assertThat(result).contains("alice");
-        assertThat(result).contains("Please preserve existing API behavior");
-        assertThat(result).contains("Bob");
-        assertThat(result).contains("Bitbucket-style comment");
+        assertThat(result).contains("### Comment 1 by alice at 2026-05-13T10:00:00Z\nPlease preserve existing API behavior");
+        assertThat(result).contains("### Comment 2 by Bob\nComment by an author without username");
+        assertThat(result).contains("### Comment 3 by unknown\nComment without author");
     }
 
     @Test
@@ -195,8 +192,8 @@ class AgentPromptBuilderTest {
         AgentPromptBuilder limitedBuilder = new AgentPromptBuilder(contextConfig);
 
         String result = limitedBuilder.buildIssueCommentsContext(List.of(
-                Map.of("body", "First comment is very long", "user", Map.of("login", "alice")),
-                Map.of("body", "Second comment", "user", Map.of("login", "bob"))
+                new IssueComment(new IssueAuthor(null, "alice", null), "First comment is very long", null),
+                new IssueComment(new IssueAuthor(null, "bob", null), "Second comment", null)
         ));
 
         assertThat(result).contains("alice");

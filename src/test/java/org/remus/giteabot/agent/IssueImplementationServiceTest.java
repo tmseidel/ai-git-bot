@@ -29,6 +29,9 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -111,8 +114,8 @@ class IssueImplementationServiceTest {
                 .thenReturn(List.of(new RepositoryTreeEntry("README.md", RepositoryTreeEntry.Type.FILE)));
         when(repositoryClient.getIssueComments("testowner", "testrepo", 42L))
                 .thenReturn(List.of(
-                        Map.of("body", "Please keep backward compatibility", "user", Map.of("login", "alice")),
-                        Map.of("body", "Also add a migration note", "user", Map.of("login", "bob"))));
+                        comment(null, "alice", "Please keep backward compatibility"),
+                        comment(null, "bob", "Also add a migration note")));
         when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
         when(workspaceService.prepareWorkspace(eq(repositoryPlatform), eq("testowner"), eq("testrepo"),
                 eq("main"), isNull()))
@@ -182,27 +185,8 @@ class IssueImplementationServiceTest {
                 .thenReturn(new RepositoryUser("7", "ai_bot", null, null));
 
         String prompt = implementationPromptFor(List.of(
-                Map.of("body", "🤖 **AI Agent**: I've been assigned to this issue.",
-                        "user", Map.of("id", 7, "login", "ai_bot")),
-                Map.of("body", "Human clarification that must be implemented",
-                        "user", Map.of("id", 8, "login", "alice"))));
-
-        assertThat(prompt).contains("Human clarification that must be implemented");
-        assertThat(prompt).doesNotContain("I've been assigned to this issue");
-    }
-
-    @Test
-    void handleIssueAssigned_excludesBotAuthoredIssueCommentsByBitbucketAccountId() {
-        // Bitbucket's user objects carry the account_id (the account's RepositoryUser id) next to a uuid.
-        when(repositoryClient.getAuthenticatedUser(any()))
-                .thenReturn(new RepositoryUser(
-                        "557058:bot", "bot@example.com", null, null));
-
-        String prompt = implementationPromptFor(List.of(
-                Map.of("body", "🤖 **AI Agent**: I've been assigned to this issue.",
-                        "user", Map.of("uuid", "{bot-uuid}", "account_id", "557058:bot")),
-                Map.of("body", "Human clarification that must be implemented",
-                        "user", Map.of("uuid", "{alice-uuid}", "account_id", "557058:alice"))));
+                comment("7", "ai_bot", "🤖 **AI Agent**: I've been assigned to this issue."),
+                comment("8", "alice", "Human clarification that must be implemented")));
 
         assertThat(prompt).contains("Human clarification that must be implemented");
         assertThat(prompt).doesNotContain("I've been assigned to this issue");
@@ -213,18 +197,20 @@ class IssueImplementationServiceTest {
         when(repositoryClient.getAuthenticatedUser(any())).thenThrow(new IllegalStateException("provider down"));
 
         String prompt = implementationPromptFor(List.of(
-                Map.of("body", "🤖 **AI Agent**: I've been assigned to this issue.",
-                        "user", Map.of("id", 7, "login", "ai_bot")),
-                Map.of("body", "Human clarification that must be implemented",
-                        "user", Map.of("id", 8, "login", "alice"))));
+                comment("7", "ai_bot", "🤖 **AI Agent**: I've been assigned to this issue."),
+                comment("8", "alice", "Human clarification that must be implemented")));
 
         // Without the bot's id nothing can be told apart, so the issue's context stays complete.
         assertThat(prompt).contains("Human clarification that must be implemented");
         assertThat(prompt).contains("I've been assigned to this issue");
     }
 
+    private static IssueComment comment(String authorId, String username, String body) {
+        return new IssueComment(new IssueAuthor(authorId, username, null), body, null);
+    }
+
     /** Runs a successful implementation of issue #42 with {@code issueComments} and returns the first prompt. */
-    private String implementationPromptFor(List<Map<String, Object>> issueComments) {
+    private String implementationPromptFor(List<IssueComment> issueComments) {
         WebhookPayload payload = createIssuePayload();
 
         when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
@@ -663,7 +649,7 @@ class IssueImplementationServiceTest {
         // handler rebinds to it, so return the same session to preserve state.
         when(sessionService.compactContextWindow(any())).thenReturn(session);
         when(repositoryClient.getIssueComments("testowner", "testrepo", 42L))
-                .thenReturn(List.of(Map.of("body", "Existing clarification from issue author", "user", Map.of("login", "alice"))));
+                .thenReturn(List.of(comment(null, "alice", "Existing clarification from issue author")));
         when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
         when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
         when(sessionService.toAiMessages(any())).thenReturn(
@@ -919,7 +905,6 @@ class IssueImplementationServiceTest {
 
         when(sessionService.getSessionByIssue("testowner", "testrepo", 42L)).thenReturn(Optional.of(session));
         when(sessionService.compactContextWindow(any())).thenReturn(session);
-        when(repositoryClient.getIssueComments("testowner", "testrepo", 42L)).thenReturn(List.of());
         when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
         when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
         when(sessionService.toAiMessages(any())).thenReturn(new ArrayList<>());
@@ -965,7 +950,6 @@ class IssueImplementationServiceTest {
         when(sessionService.getSessionByIssue("testowner", "testrepo", 261L)).thenReturn(Optional.empty());
         when(sessionService.getSessionByPr("testowner", "testrepo", 261L)).thenReturn(Optional.of(session));
         when(sessionService.compactContextWindow(any())).thenReturn(session);
-        when(repositoryClient.getIssueComments("testowner", "testrepo", 261L)).thenReturn(List.of());
         when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
         when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
         when(sessionService.toAiMessages(any())).thenReturn(new ArrayList<>(List.of(
@@ -1022,7 +1006,6 @@ class IssueImplementationServiceTest {
 
         when(sessionService.getSessionByIssue("testowner", "testrepo", 260L)).thenReturn(Optional.of(session));
         when(sessionService.compactContextWindow(any())).thenReturn(session);
-        when(repositoryClient.getIssueComments("testowner", "testrepo", 260L)).thenReturn(List.of());
         when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
         when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
         when(sessionService.toAiMessages(any())).thenReturn(new ArrayList<>(List.of(
@@ -1084,9 +1067,9 @@ class IssueImplementationServiceTest {
 
         when(sessionService.getSessionByIssue("testowner", "testrepo", 42L)).thenReturn(Optional.of(session));
         when(sessionService.compactContextWindow(any())).thenReturn(session);
-        when(repositoryClient.getIssueComments("testowner", "testrepo", 42L)).thenReturn(List.of());
         when(repositoryClient.getIssueDetails("testowner", "testrepo", 42L))
-                .thenReturn(Map.of("title", "Add new feature X", "body", "Acceptance: page size 20"));
+                .thenReturn(Optional.of(new IssueDetails(42L, "Add new feature X", "Acceptance: page size 20",
+                        null, null, null)));
         when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
         when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
         when(sessionService.toAiMessages(any())).thenReturn(new ArrayList<>());

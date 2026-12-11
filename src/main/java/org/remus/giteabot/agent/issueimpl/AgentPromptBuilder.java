@@ -3,11 +3,12 @@ package org.remus.giteabot.agent.issueimpl;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.util.TextSupport;
 
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 
 /**
  * Builds prompts, feedback messages, and other text content sent to the AI
@@ -145,31 +146,30 @@ public class AgentPromptBuilder {
     }
 
     /**
-     * Builds a provider-agnostic, truncated issue-comment context block from native API maps.
+     * Builds a truncated issue-comment context block.
      */
-    public String buildIssueCommentsContext(List<Map<String, Object>> comments) {
-        if (comments == null || comments.isEmpty()) {
+    public String buildIssueCommentsContext(List<IssueComment> comments) {
+        if (comments.isEmpty()) {
             return "No issue comments were found.";
         }
 
         StringBuilder sb = new StringBuilder();
         int totalChars = 0;
         int included = 0;
-        for (Map<String, Object> comment : comments) {
-            if (comment == null || included >= maxIssueCommentsForContext
-                    || totalChars >= maxIssueCommentsChars) {
+        for (IssueComment comment : comments) {
+            if (included >= maxIssueCommentsForContext || totalChars >= maxIssueCommentsChars) {
                 break;
             }
 
-            String body = extractCommentBody(comment);
+            String body = comment.body().strip();
             if (body.isBlank()) {
                 continue;
             }
 
             body = TextSupport.truncate(body, maxSingleIssueCommentChars, COMMENT_TRUNCATED_MARKER);
             String header = "### Comment " + (included + 1)
-                    + " by " + extractCommentAuthor(comment)
-                    + extractCommentTimestamp(comment) + "\n";
+                    + " by " + Objects.requireNonNullElse(comment.author().name(), "unknown")
+                    + (comment.createdAt() != null ? " at " + comment.createdAt() : "") + "\n";
             if (totalChars + header.length() + body.length() > maxIssueCommentsChars) {
                 sb.append("\n(Issue comment context truncated due to size limits.)\n");
                 break;
@@ -219,64 +219,6 @@ public class AgentPromptBuilder {
 
     private int positiveOrDefault(int value, int defaultValue) {
         return value > 0 ? value : defaultValue;
-    }
-
-    private String extractCommentBody(Map<String, Object> comment) {
-        Object body = comment.get("body");
-        if (body instanceof String text) {
-            return text.strip();
-        }
-        Object content = comment.get("content");
-        if (content instanceof Map<?, ?> contentMap) {
-            Object raw = contentMap.get("raw");
-            if (raw instanceof String text) {
-                return text.strip();
-            }
-            Object html = contentMap.get("html");
-            if (html instanceof String text) {
-                return text.strip();
-            }
-        }
-        return "";
-    }
-
-    private String extractCommentAuthor(Map<String, Object> comment) {
-        Object user = comment.get("user");
-        String fromUser = extractActorName(user);
-        if (!fromUser.isBlank()) {
-            return fromUser;
-        }
-        Object author = comment.get("author");
-        String fromAuthor = extractActorName(author);
-        if (!fromAuthor.isBlank()) {
-            return fromAuthor;
-        }
-        return "unknown";
-    }
-
-    private String extractActorName(Object actor) {
-        if (actor instanceof String text) {
-            return text;
-        }
-        if (actor instanceof Map<?, ?> actorMap) {
-            for (String key : List.of("login", "username", "name", "display_name", "nickname")) {
-                Object value = actorMap.get(key);
-                if (value instanceof String text && !text.isBlank()) {
-                    return text;
-                }
-            }
-        }
-        return "";
-    }
-
-    private String extractCommentTimestamp(Map<String, Object> comment) {
-        for (String key : List.of("created_at", "created_on", "updated_at", "updated_on")) {
-            Object value = comment.get(key);
-            if (value instanceof String text && !text.isBlank()) {
-                return " at " + text;
-            }
-        }
-        return "";
     }
 
     private static boolean hasText(String text) {

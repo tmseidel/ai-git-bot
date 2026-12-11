@@ -1,16 +1,17 @@
 package org.remus.giteabot.prworkflow.review.enrichment;
 
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.config.ReviewConfigProperties;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -42,7 +43,7 @@ class PrContextEnricherTest {
         when(repositoryClient.getPullRequestCommits("owner", "repo", 1L))
                 .thenReturn(List.of(new PullRequestCommit("abc1234", "Add Foo")));
         when(repositoryClient.getIssueDetails("owner", "repo", 5L))
-                .thenReturn(Map.of("title", "Create Foo class", "body", "Need a Foo implementation"));
+                .thenReturn(Optional.of(new IssueDetails(null, "Create Foo class", "Need a Foo implementation", null, null, null)));
 
         PrContextEnricher enricher = new PrContextEnricher(repositoryClient, new ReviewConfigProperties());
         String result = enricher.buildEnrichedContext("owner", "repo", 1L, diff, "feature", "fixes #5");

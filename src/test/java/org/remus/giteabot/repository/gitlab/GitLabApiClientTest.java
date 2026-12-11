@@ -1,5 +1,9 @@
 package org.remus.giteabot.repository.gitlab;
 
+import java.time.Instant;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryUser;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +24,6 @@ import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
@@ -137,14 +140,16 @@ class GitLabApiClientTest {
                         "https://gitlab.example.com/api/v4/projects/owner%2Frepo/issues?search=authentication%20bug&scope=all"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        "[{\"iid\":1,\"title\":\"Auth bug\",\"description\":\"Login fails\",\"state\":\"opened\"}]",
+                        "[{\"id\":901,\"iid\":1,\"title\":\"Auth bug\",\"description\":\"Login fails\",\"state\":\"opened\","
+                                + "\"web_url\":\"https://gitlab.example.com/owner/repo/-/issues/1\","
+                                + "\"author\":{\"id\":5,\"username\":\"alice\",\"name\":\"Alice A.\"}}]",
                         MediaType.APPLICATION_JSON));
 
-        List<Map<String, Object>> issues = client.searchIssues("owner", "repo", "authentication bug");
+        List<IssueDetails> issues = client.searchIssues("owner", "repo", "authentication bug");
 
         server.verify();
-        assertEquals(1, issues.size());
-        assertEquals("Auth bug", issues.getFirst().get("title"));
+        assertEquals(List.of(new IssueDetails(1L, "Auth bug", "Login fails", "opened",
+                "https://gitlab.example.com/owner/repo/-/issues/1", new IssueAuthor("5", "alice", "Alice A."))), issues);
     }
 
     @Test
@@ -154,25 +159,32 @@ class GitLabApiClientTest {
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
 
-        List<Map<String, Object>> issues = client.searchIssues("owner", "repo", "");
+        List<IssueDetails> issues = client.searchIssues("owner", "repo", "");
 
         server.verify();
         assertTrue(issues.isEmpty());
     }
 
     @Test
-    void getIssueComments_fetchesIssueNotesWithPageLimit() {
+    void getIssueComments_keepsGitLabsOrderAndMarksSystemNotes() {
         server.expect(requestTo(
                         "https://gitlab.example.com/api/v4/projects/owner%2Frepo/issues/42/notes?per_page=50"))
                 .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess("[{\"id\":201,\"body\":\"First note\"}]", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("""
+                        [{"id":201,"body":"First note","system":false,"created_at":"2026-11-01T10:00:00.000Z",
+                          "author":{"id":5,"username":"alice","name":"Alice A."}},
+                         {"id":202,"body":"changed the description","system":true,"created_at":"2026-11-01T11:00:00.000Z",
+                          "author":{"id":5,"username":"alice","name":"Alice A."}}]
+                        """, MediaType.APPLICATION_JSON));
 
-        List<Map<String, Object>> comments = client.getIssueComments("owner", "repo", 42L);
+        List<IssueComment> comments = client.getIssueComments("owner", "repo", 42L);
 
         server.verify();
-        assertEquals(1, comments.size());
-        assertEquals(201, ((Number) comments.getFirst().get("id")).intValue());
-        assertEquals("First note", comments.getFirst().get("body"));
+        assertEquals(List.of(
+                new IssueComment(new IssueAuthor("5", "alice", "Alice A."), "First note",
+                        Instant.parse("2026-11-01T10:00:00Z")),
+                new IssueComment(new IssueAuthor("5", "alice", "Alice A."), "changed the description",
+                        Instant.parse("2026-11-01T11:00:00Z"), true)), comments);
     }
 
     @Test

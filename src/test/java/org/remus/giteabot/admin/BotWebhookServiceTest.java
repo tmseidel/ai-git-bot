@@ -66,6 +66,8 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.remus.giteabot.repository.model.PullRequestDetails;
 import org.remus.giteabot.repository.model.PullRequestState;
@@ -115,6 +117,10 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class BotWebhookServiceTest {
+
+    /** Issue #12 opened by {@code tom}, the issue author several writer tests rely on. */
+    private static final Optional<IssueDetails> ISSUE_BY_TOM =
+            Optional.of(new IssueDetails(12L, null, null, null, null, new IssueAuthor(null, "tom", null)));
 
     @Mock private AiClientFactory aiClientFactory;
     @Mock private RepositoryPlatformFactory repositoryPlatformFactory;
@@ -772,7 +778,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -832,7 +838,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -868,7 +874,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom"))
@@ -891,7 +897,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -941,7 +947,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -1003,7 +1009,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -1037,7 +1043,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -1067,7 +1073,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -1103,7 +1109,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -1144,7 +1150,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -1799,7 +1805,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -1879,7 +1885,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
@@ -1941,7 +1947,7 @@ class BotWebhookServiceTest {
         when(aiClientFactory.getClient(any())).thenReturn(aiClient);
         when(agentSessionService.getSessionByIssue("Test", "my-repo", 12L)).thenReturn(Optional.empty());
         when(repositoryApiClient.getIssueDetails("Test", "my-repo", 12L))
-                .thenReturn(Map.of("user", Map.of("login", "tom")));
+                .thenReturn(ISSUE_BY_TOM);
         when(agentSessionService.createSession("Test", "my-repo", 12L, "Vague issue",
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");

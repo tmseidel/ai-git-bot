@@ -1,6 +1,8 @@
 package org.remus.giteabot.repository;
 
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
@@ -148,13 +150,12 @@ public interface RepositoryApiClient {
     void postIssueComment(String owner, String repo, Long issueNumber, String body);
 
     /**
-     * Returns regular top-level comments on an issue or issue-like pull request discussion.
-     * <p>
-     * Implementations return provider-native maps so callers can extract common fields such as
-     * {@code body}, {@code user}, {@code author}, and {@code created_at} without introducing a
-     * provider-specific comment model.
+     * Returns top-level comments on an issue or issue-like pull request discussion, in the order
+     * the provider lists them (GitLab: newest first). Notes the provider generates itself are
+     * included and marked {@linkplain IssueComment#system() system}.
+     * Default implementation returns an empty list.
      */
-    default List<Map<String, Object>> getIssueComments(String owner, String repo, Long issueNumber) {
+    default List<IssueComment> getIssueComments(String owner, String repo, Long issueNumber) {
         return List.of();
     }
 
@@ -198,14 +199,19 @@ public interface RepositoryApiClient {
     }
 
     /**
-     * Returns issue details as a map with "title" and "body" keys.
-     * Default implementation returns an empty map.
+     * Fetches an issue's title, description, state and author.
+     *
+     * @return the issue, or empty when the provider does not support this lookup
      */
-    default Map<String, Object> getIssueDetails(String owner, String repo, Long issueNumber) {
-        return Map.of();
+    default Optional<IssueDetails> getIssueDetails(String owner, String repo, Long issueNumber) {
+        return Optional.empty();
     }
 
-    default List<Map<String, Object>> searchIssues(String owner, String repo, String query) {
+    /**
+     * Searches the repository's issues for {@code query}.
+     * Default implementation returns an empty list.
+     */
+    default List<IssueDetails> searchIssues(String owner, String repo, String query) {
         return List.of();
     }
 

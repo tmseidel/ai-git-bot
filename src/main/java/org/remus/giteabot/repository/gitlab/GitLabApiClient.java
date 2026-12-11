@@ -6,11 +6,15 @@ import org.remus.giteabot.repository.ArtifactUploadSupport;
 import org.remus.giteabot.repository.PullRequestHeads;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.gitlab.model.GitLabCommit;
+import org.remus.giteabot.repository.gitlab.model.GitLabIssue;
+import org.remus.giteabot.repository.gitlab.model.GitLabNote;
 import org.remus.giteabot.repository.gitlab.model.GitLabReview;
 import org.remus.giteabot.repository.gitlab.model.GitLabReviewComment;
 import org.remus.giteabot.repository.gitlab.model.GitLabTreeEntry;
 import org.remus.giteabot.repository.gitlab.model.GitLabUserPublic;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
@@ -378,17 +382,17 @@ public class GitLabApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public List<Map<String, Object>> getIssueComments(String owner, String repo, Long issueNumber) {
+    public List<IssueComment> getIssueComments(String owner, String repo, Long issueNumber) {
         log.info("Fetching notes for issue #{} in {}/{}", issueNumber, owner, repo);
         String projectPath = encodeProjectPath(owner, repo);
-        List<Map<String, Object>> notes = gitlabRestClient.get()
+        List<GitLabNote> notes = gitlabRestClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v4/projects/{projectPath}/issues/{iid}/notes")
                         .queryParam("per_page", 50)
                         .build(projectPath, issueNumber))
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-        return notes != null ? notes : List.of();
+        return notes != null ? notes.stream().map(GitLabNote::toIssueComment).toList() : List.of();
     }
 
     @Override
@@ -529,22 +533,22 @@ public class GitLabApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public Map<String, Object> getIssueDetails(String owner, String repo, Long issueNumber) {
+    public Optional<IssueDetails> getIssueDetails(String owner, String repo, Long issueNumber) {
         log.info("Fetching issue #{} in {}/{}", issueNumber, owner, repo);
         String projectPath = encodeProjectPath(owner, repo);
-        Map<String, Object> issue = gitlabRestClient.get()
+        GitLabIssue issue = gitlabRestClient.get()
                 .uri("/api/v4/projects/{projectPath}/issues/{issue_iid}",
                         projectPath, issueNumber)
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        return issue != null ? issue : Map.of();
+                .body(GitLabIssue.class);
+        return Optional.ofNullable(issue).map(GitLabIssue::toIssueDetails);
     }
 
     @Override
-    public List<Map<String, Object>> searchIssues(String owner, String repo, String query) {
+    public List<IssueDetails> searchIssues(String owner, String repo, String query) {
         log.info("Searching issues in {}/{} for '{}'", owner, repo, query);
         String projectPath = encodeProjectPath(owner, repo);
-        List<Map<String, Object>> issues = gitlabRestClient.get()
+        List<GitLabIssue> issues = gitlabRestClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v4/projects/{projectPath}/issues")
                         .queryParam("search", query)
@@ -552,7 +556,7 @@ public class GitLabApiClient implements RepositoryApiClient {
                         .build(Map.of("projectPath", projectPath)))
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-        return issues != null ? issues : List.of();
+        return issues != null ? issues.stream().map(GitLabIssue::toIssueDetails).toList() : List.of();
     }
 
     @Override
