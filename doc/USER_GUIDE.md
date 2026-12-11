@@ -368,7 +368,7 @@ Times and numbers are shown in your browser's time zone and in the interface lan
 
 ### Filters
 
-Filter by **Workflow run ID**, **Project**, **PR / issue number**, **Workflow type**, **Bot** and **State** (the state buttons show how many runs match the other filters). **Only runs with warnings** keeps the runs with one of the warnings above; **Only runs with failed AI calls** keeps the runs where a request to the AI provider failed and was not retried successfully, whatever the run's own state. **Started from** / **Started until** restrict the runs by their start, in your browser's time zone. All filters are part of the page's address, so a filtered list can be bookmarked or shared.
+Filter by **Workflow run ID**, **Project**, **PR / issue number**, **Workflow type**, **Bot** and **State** (the state buttons show how many runs match the other filters). The **Project** and **Bot** lists have a search box: type part of a name to narrow them down. **Only runs with warnings** keeps the runs with one of the warnings above; **Only runs with failed AI calls** keeps the runs where a request to the AI provider failed and was not retried successfully, whatever the run's own state. **Started from** / **Started until** restrict the runs by their start, in your browser's time zone. All filters are part of the page's address, so a filtered list can be bookmarked or shared.
 
 ### AI interaction details
 
@@ -392,7 +392,7 @@ Runs recorded before this page existed (from the former usage and error logs) ap
 
 The Reviews page (`/reviews`, menu **Analysis/Reports**) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
 
-The page has three tabs. Each tab has a **Bot** and a **Repository** filter. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs). Times are shown in your browser's time zone.
+The page has three tabs. Each tab has a **Bot** and a **Repository** filter. Both lists have a search box: type part of a name to narrow them down. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs). Times are shown in your browser's time zone.
 
 ### Reviews tab
 
@@ -471,7 +471,7 @@ The page offers the same actions as the Git commands, and they change state exac
 
 The Review quality page (`/review-quality`, menu **Analysis/Reports**) answers four questions about the [agentic reviews](PR_WORKFLOWS_AGENTIC_REVIEW.md) of a period: what they find, whether it gets fixed, whether the reviewers of the pull requests agree with it, and what it costs. It reads the same records as the [Reviews page](#reviews) and only reports; nothing on it changes a review, a finding or a lesson. Normal (non-agentic) reviews keep no structured record and are not counted.
 
-Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Compare with** (the previous period of the same length, or nothing), **Severity** (all findings, blocker + medium, or blockers only) and **Bucket** (week or month) for the charts. The filters are part of the page's address, so a view can be bookmarked or shared, and switching tabs keeps them. Tables page with **Rows per page** and page links, as on the [Workflow runs page](#workflow-runs). **Metric definitions** opens the counting rules next to the figures, and hovering a figure shows how it is computed.
+Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Compare with** (the previous period of the same length, or nothing), **Severity** (all findings, blocker + medium, or blockers only) and **Bucket** (week or month) for the charts. The **Bot** and **Repository** lists have a search box: type part of a name to narrow them down. The filters are part of the page's address, so a view can be bookmarked or shared, and switching tabs keeps them. Tables page with **Rows per page** and page links, as on the [Workflow runs page](#workflow-runs). **Metric definitions** opens the counting rules next to the figures, and hovering a figure shows how it is computed.
 
 ### Counting rules
 
@@ -526,7 +526,7 @@ The Security page (`/security`, menu **Analysis/Reports**) shows the known vulne
 
 The figures are **absolute per commit, grouped by branch**: the workflow scans a pull request's head commit on every change, so a branch is a pull request's head branch, and its figure is that of its latest scanned commit. There is no "introduced" or "fixed" bookkeeping: a later commit simply has more or fewer findings than the one before.
 
-Every tab shares one filter bar: **Bot**, **Repository**, **Branch**, **Pull requests** (open only, or closed too), **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Min. severity**, **Ecosystem** and **Search** (vulnerability ID, alias or package). The filters are part of the page's address and survive paging and tab switches. **Counting rules** opens the rules next to the figures.
+Every tab shares one filter bar: **Bot**, **Repository**, **Branch**, **Pull requests** (open only, or closed too), **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Min. severity**, **Ecosystem** and **Search** (vulnerability ID, alias or package). The **Bot** and **Repository** lists have a search box: type part of a name to narrow them down. The filters are part of the page's address and survive paging and tab switches. **Counting rules** opens the rules next to the figures.
 
 ### Counting rules
 
