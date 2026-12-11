@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.agentreview;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.ReviewCommentProperties;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -142,6 +143,23 @@ class ReviewPublisherTest {
         verify(repositoryClient).postReview(eq("acme"), eq("web"), eq(9L), anyString(),
                 eq(PostReviewAction.REQUEST_CHANGES));
         verify(publicationService).finish(1L, ReviewPublicationState.PUBLISHED, null);
+    }
+
+    @Test
+    void publishesTheCommentInTheBotLanguage() {
+        bot.setLanguage("pl");
+        when(reviewService.findFinalizedByReference("O1234"))
+                .thenReturn(Optional.of(review(ReviewConclusion.FINDINGS_PRESENT,
+                        finding("O1234-F1", ReviewSeverity.BLOCKER))));
+
+        publisher.publish(formalRequest());
+
+        String title = BotLanguages.text("pl", "review.comment.title");
+        verify(repositoryClient).postReview(eq("acme"), eq("web"), eq(9L),
+                argThat(body -> body.startsWith("# 🤖 " + title + " · O1234")
+                        && body.contains("🔴 BLOCKER · `O1234-F1`")
+                        && !body.contains("AI Review")),
+                eq(PostReviewAction.REQUEST_CHANGES));
     }
 
     @Test

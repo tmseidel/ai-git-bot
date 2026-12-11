@@ -68,6 +68,29 @@ class BotServiceTest {
     }
 
     @Test
+    void save_keepsASupportedLanguageAndStoresBlankAsNotSet() {
+        when(botRepository.save(any(Bot.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Bot polish = newBotWithDefaultToolConfig();
+        polish.setLanguage("pl");
+        Bot blank = newBotWithDefaultToolConfig();
+        blank.setLanguage("  ");
+
+        assertEquals("pl", botService.save(polish).getLanguage());
+        assertNull(botService.save(blank).getLanguage());
+    }
+
+    @Test
+    void save_refusesAnUnsupportedLanguage() {
+        Bot bot = newBotWithDefaultToolConfig();
+        bot.setLanguage("it");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> botService.save(bot));
+
+        assertTrue(error.getMessage().contains("it"));
+        verify(botRepository, never()).save(any(Bot.class));
+    }
+
+    @Test
     void save_keepsExistingWebhookSecret() {
         Bot bot = newBotWithDefaultToolConfig();
         bot.setWebhookSecret("existing-secret");

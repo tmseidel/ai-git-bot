@@ -1,7 +1,9 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.agent.loop.AgentLoop;
 import org.remus.giteabot.agent.loop.AgentRunContext.ProgressUpdate;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.CommentId;
 
@@ -13,7 +15,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-/** Owns one run's optional progress comment without changing the review outcome. */
+/**
+ * Owns one run's optional progress comment without changing the review outcome. The comment's fixed
+ * texts are in the bot's response language (#680), English when it is not set.
+ */
 @Slf4j
 final class ReviewProgress implements Consumer<ProgressUpdate> {
 
@@ -29,20 +34,31 @@ final class ReviewProgress implements Consumer<ProgressUpdate> {
     private final Long prNumber;
     private final Clock clock;
     private final Instant startedAt;
+    private final String language;
     private CommentId commentId;
     private Instant lastActivityAt;
     private boolean sawToolActivity;
-    private String activity = "Preparing repository";
+    private String activity;
     private int round;
     private int completedToolCalls;
 
     ReviewProgress(RepositoryApiClient repositoryClient, String owner, String repo, Long prNumber, Clock clock) {
+        this(repositoryClient, owner, repo, prNumber, clock, null);
+    }
+
+    /**
+     * @param language the bot's response language code, {@code null} for English
+     */
+    ReviewProgress(RepositoryApiClient repositoryClient, String owner, String repo, Long prNumber, Clock clock,
+                   String language) {
         this.repositoryClient = repositoryClient;
         this.owner = owner;
         this.repo = repo;
         this.prNumber = prNumber;
         this.clock = clock;
         this.startedAt = clock.instant();
+        this.language = language;
+        this.activity = text("preparing");
     }
 
     void start() {
@@ -64,7 +80,10 @@ final class ReviewProgress implements Consumer<ProgressUpdate> {
         if (commentId == null) {
             return;
         }
-        activity = update.activity();
+        // The generic loop reports its placeholder in English; the review strategy reports its
+        // activities in the bot's language already.
+        activity = AgentLoop.WAITING_FOR_MODEL.equals(update.activity())
+                ? text("waitingForModel") : update.activity();
         round = update.round();
         completedToolCalls += update.completedToolCalls();
         Instant now = clock.instant();
@@ -86,7 +105,7 @@ final class ReviewProgress implements Consumer<ProgressUpdate> {
 
     void finish(boolean success) {
         if (commentId != null) {
-            activity = success ? "Completed" : "Failed";
+            activity = text(success ? "completed" : "failed");
             updateComment(clock.instant());
         }
     }
@@ -101,21 +120,26 @@ final class ReviewProgress implements Consumer<ProgressUpdate> {
     }
 
     private String render(Instant now) {
-        StringBuilder body = new StringBuilder("## 🤖 Agentic Review Progress\n\n");
-        body.append("Tracking the review progress for **PR #").append(prNumber).append("**.\n\n")
-                .append("- Latest activity: ").append(activity)
-                .append("\n- Rounds: ").append(round)
-                .append(" · Tool calls completed: ").append(completedToolCalls);
+        StringBuilder body = new StringBuilder("## 🤖 ").append(text("title")).append("\n\n");
+        // The number goes in as text: MessageFormat would group it ("PR #1,234").
+        body.append(text("tracking", String.valueOf(prNumber))).append("\n\n")
+                .append("- ").append(text("latestActivity")).append(": ").append(activity)
+                .append("\n- ").append(text("rounds")).append(": ").append(round)
+                .append(" · ").append(text("toolCalls")).append(": ").append(completedToolCalls);
         Duration elapsed = Duration.between(startedAt, now);
-        body.append("\n- Started: ").append(TIMESTAMP.format(startedAt))
-                .append("\n- Elapsed: ");
+        body.append("\n- ").append(text("started")).append(": ").append(TIMESTAMP.format(startedAt))
+                .append("\n- ").append(text("elapsed")).append(": ");
         if (elapsed.toHours() > 0) {
             body.append(elapsed.toHours()).append("h ");
         }
         if (elapsed.toMinutes() > 0) {
             body.append(elapsed.toMinutesPart()).append("m ");
         }
-        return body.append(elapsed.toSecondsPart()).append("s · Last update: ")
+        return body.append(elapsed.toSecondsPart()).append("s · ").append(text("lastUpdate")).append(": ")
                 .append(TIMESTAMP.format(now)).toString();
+    }
+
+    private String text(String key, Object... args) {
+        return BotLanguages.text(language, "review.progress." + key, args);
     }
 }

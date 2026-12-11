@@ -2,12 +2,15 @@ package org.remus.giteabot.prworkflow.agentreview;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.agent.loop.AgentLoop;
 import org.remus.giteabot.agent.loop.AgentRunContext.ProgressUpdate;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.CommentId;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -180,5 +183,37 @@ class ReviewProgressTest {
         verify(client).updatePullRequestComment(eq("owner"), eq("repo"), eq(1L), eq(CommentId.NumericCommentId.of(42L)),
                 argThat(body -> body.contains("Elapsed: 1h 1m 15s")
                         && body.contains("Last update: 2026-10-13 01:01:15 UTC")));
+    }
+
+    @Test
+    void writesTheCommentInTheBotLanguage() {
+        RepositoryApiClient client = mock(RepositoryApiClient.class);
+        when(client.postPullRequestComment(eq("owner"), eq("repo"), eq(1234L), anyString()))
+                .thenReturn(CommentId.NumericCommentId.of(42L));
+        Clock clock = Clock.fixed(Instant.parse("2026-10-13T00:00:00Z"), ZoneOffset.UTC);
+        ReviewProgress progress = new ReviewProgress(client, "owner", "repo", 1234L, clock, "pl");
+
+        progress.start();
+        progress.accept(new ProgressUpdate(1, AgentLoop.WAITING_FOR_MODEL, 0));
+        progress.finish(false);
+
+        var created = ArgumentCaptor.forClass(String.class);
+        verify(client).postPullRequestComment(eq("owner"), eq("repo"), eq(1234L), created.capture());
+        assertThat(created.getValue())
+                .startsWith("## 🤖 " + pl("title") + "\n\n")
+                .contains(pl("tracking", "1234"))
+                .contains("- " + pl("latestActivity") + ": " + pl("preparing"))
+                .doesNotContain("Latest activity");
+        var updates = ArgumentCaptor.forClass(String.class);
+        verify(client, times(2)).updatePullRequestComment(eq("owner"), eq("repo"), eq(1234L),
+                eq(CommentId.NumericCommentId.of(42L)), updates.capture());
+        assertThat(updates.getAllValues().get(0)).contains(": " + pl("waitingForModel"));
+        assertThat(updates.getAllValues().get(1)).contains(": " + pl("failed"));
+    }
+
+    private static String pl(String key, Object... args) {
+        String text = BotLanguages.text("pl", "review.progress." + key, args);
+        assertThat(text).isNotEqualTo(BotLanguages.text(null, "review.progress." + key, args));
+        return text;
     }
 }

@@ -3,11 +3,13 @@ package org.remus.giteabot.admin;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.ai.AbstractAiClient;
 import org.remus.giteabot.ai.AiAuditRecorder;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderMetadata;
 import org.remus.giteabot.ai.AiProviderRegistry;
+import org.remus.giteabot.ai.LanguageInstructionAiClient;
 import org.remus.giteabot.ai.ProviderRetryNotifier;
 import org.remus.giteabot.ai.RetryAiClient;
 import org.remus.giteabot.ai.model.StopReason;
@@ -15,6 +17,7 @@ import org.remus.giteabot.ai.model.TokenPrices;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.config.AiUsageProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.springframework.stereotype.Service;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -57,6 +60,19 @@ public class AiClientFactory {
         log.info("Built new AiClient for integration '{}' (provider={})",
                 integration.getName(), integration.getProviderType());
         return client;
+    }
+
+    /**
+     * The client a bot's agents and workflows use: {@code client} (the bot's integration client)
+     * with the bot's response-language instruction appended to every system prompt (#680). A bot
+     * without a language gets {@code client} itself, so its prompts are unchanged.
+     */
+    public static AiClient inBotLanguage(AiClient client, Bot bot) {
+        String instruction = bot == null ? null : BotLanguages.promptInstruction(bot.getLanguage());
+        if (client == null || instruction == null) {
+            return client;
+        }
+        return new LanguageInstructionAiClient(client, instruction);
     }
 
     /**

@@ -139,9 +139,11 @@ public class ReviewPublisher {
                     request.outputReference());
             return Publication.suppressed("the finalized review record is missing");
         }
+        String language = request.bot() == null ? null : request.bot().getLanguage();
+        String rendered = renderer.render(review, request.linkStyle(), language);
         String body = request.feedbackHint() == null
-                ? renderer.render(review, request.linkStyle())
-                : renderer.render(review, request.linkStyle()) + "\n\n" + request.feedbackHint();
+                ? rendered
+                : rendered + "\n\n" + request.feedbackHint();
         ReviewPublicationService.Start start = publicationService.start(review.reference(),
                 request.provider(), request.channel(), body, confirmedNotDelivered);
         if (!start.isStarted()) {

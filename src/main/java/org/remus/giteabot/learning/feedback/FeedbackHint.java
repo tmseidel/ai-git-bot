@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 
 /**
@@ -20,17 +21,20 @@ public final class FeedbackHint {
      * @return the hint block, or {@code null} when the review should not advertise feedback
      */
     public static String forReview(String mention, String outputReference) {
+        return forReview(mention, outputReference, null);
+    }
+
+    /**
+     * As {@link #forReview(String, String)}, in the bot's response language (#680; {@code null}:
+     * English). The command words and verdict tokens stay untranslated: they are what the command
+     * parser accepts.
+     */
+    public static String forReview(String mention, String outputReference, String language) {
         if (mention == null || mention.isBlank() || outputReference == null) {
             return null;
         }
         String exampleTarget = outputReference + "-F1";
-        return """
-                ---
-                Feedback on this review is welcome: answer with `%s feedback <target> <verdict> <why>`, \
-                for example `%s feedback %s incorrect The check already exists in the filter`. \
-                Verdicts: %s. Targets: `%s` for the whole review, `%s`-style for one finding, or \
-                `%s-A` for the assessment. Feedback only records your assessment; it never re-runs \
-                the review.""".formatted(mention, mention, exampleTarget, FeedbackVerdict.tokens(),
-                outputReference, outputReference, outputReference);
+        return "---\n" + BotLanguages.text(language, "review.feedbackHint", mention, exampleTarget,
+                FeedbackVerdict.tokens(), outputReference);
     }
 }
