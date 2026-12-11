@@ -68,8 +68,11 @@ RUN set -eux; \
     mkdir -p /etc/apt/apt.conf.d; \
     printf 'Acquire::Retries "3";\nAcquire::http::Timeout "120";\nAcquire::https::Timeout "120";\n' > /etc/apt/apt.conf.d/99-docker; \
     apt-get update; \
+    apt-get install -y --no-install-recommends software-properties-common gnupg; \
+    add-apt-repository -y ppa:dotnet/backports; \
+    apt-get update; \
     apt-get install -y --no-install-recommends \
-        ca-certificates curl wget git openssh-client bash gnupg lsb-release apt-transport-https \
+        ca-certificates curl wget git openssh-client bash lsb-release apt-transport-https \
         unzip xz-utils tini \
         universal-ctags \
         maven \
@@ -79,6 +82,8 @@ RUN set -eux; \
         ruby ruby-bundler \
         sudo \
         ubuntu-keyring \
+        dotnet-sdk-10.0 \
+        dotnet-sdk-11.0 \
     && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
@@ -107,16 +112,6 @@ ARG MOON_VERSION=2.5.5
 RUN set -eux; \
     npm install --global "@moonrepo/cli@${MOON_VERSION}"; \
     moon --version
-
-# ---------------------------------------------------------------------------
-# .NET 10 SDK (Microsoft package feed)
-# ---------------------------------------------------------------------------
-RUN wget -q https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb \
-        -O /tmp/ms.deb && \
-    dpkg -i /tmp/ms.deb && rm /tmp/ms.deb && \
-    apt-get update && apt-get install -y --no-install-recommends dotnet-sdk-10.0 && \
-    rm -rf /var/lib/apt/lists/* && \
-    dotnet --info
 
 # ---------------------------------------------------------------------------
 # k6 — used by the PR-workflow `k6` test framework.
