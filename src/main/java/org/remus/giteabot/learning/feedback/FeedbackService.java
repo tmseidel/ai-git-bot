@@ -2,6 +2,7 @@ package org.remus.giteabot.learning.feedback;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
 import org.remus.giteabot.learning.feedback.entity.WorkflowFeedbackEvent;
 import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
@@ -130,19 +131,18 @@ public class FeedbackService {
                             FeedbackVerdict verdict, String reason, String actor) {
         if (verdict == null || target == null) {
             throw new FeedbackRejectedException("incomplete-command",
-                    "A feedback command needs a review target and a verdict.");
+                    LocalizedText.of("feedback.rejected.incompleteCommand"));
         }
         if (source == null || !source.isIdentifiable()) {
             // Without a comment identity a redelivery could not be told apart from a new comment;
             // recording anyway would silently accept duplicates, so this is refused.
             throw new FeedbackRejectedException("unidentifiable-source",
-                    "This command could not be attributed to a specific comment, so it was not "
-                            + "recorded.");
+                    LocalizedText.of("feedback.rejected.unidentifiableSource"));
         }
         String normalizedActor = actor == null ? null : actor.trim();
         if (normalizedActor == null || normalizedActor.isEmpty()) {
             throw new FeedbackRejectedException("unknown-actor",
-                    "This command could not be attributed to a commenter, so it was not recorded.");
+                    LocalizedText.of("feedback.rejected.unknownActor"));
         }
         WorkflowFeedback replay = feedbackRepository.findBySourceKey(source.sourceKey()).orElse(null);
         if (replay != null) {
@@ -222,16 +222,15 @@ public class FeedbackService {
         if (normalizedActor == null || normalizedActor.isEmpty()
                 || !(author || actorIsLearningMaintainer)) {
             throw new FeedbackRejectedException("not-author",
-                    "Only the author of " + record.getReference() + " or a learning maintainer can "
-                            + "retract it.");
+                    LocalizedText.of("feedback.rejected.notAuthor", record.getReference()));
         }
         if (record.getState() == FeedbackState.RETRACTED) {
             return replayed(record, FeedbackEventType.RETRACTED);
         }
         if (record.getState() == FeedbackState.SUPERSEDED) {
             throw new FeedbackRejectedException("superseded",
-                    record.getReference() + " was already replaced by " + record.getSupersededBy()
-                            + "; retract that one instead.");
+                    LocalizedText.of("feedback.rejected.superseded", record.getReference(),
+                            record.getSupersededBy()));
         }
         record.setState(FeedbackState.RETRACTED);
         WorkflowFeedbackEvent retracted = appendEvent(record.getId(), FeedbackEventType.RETRACTED,
@@ -313,14 +312,14 @@ public class FeedbackService {
                 .orElseThrow(() -> unknownTarget(target));
         if (review.getState() != ReviewState.FINALIZED) {
             throw new FeedbackRejectedException("not-finalized",
-                    target.outputReference() + " is not a finalized review, so it cannot be judged.");
+                    LocalizedText.of("feedback.rejected.notFinalized", target.outputReference()));
         }
         return switch (target.type()) {
             case OUTPUT -> new Resolved(output, review, null);
             case ASSESSMENT -> {
                 if (review.getAssessment() == null) {
                     throw new FeedbackRejectedException("no-assessment",
-                            target.reference() + " has no assessment to judge.");
+                            LocalizedText.of("feedback.rejected.noAssessment", target.reference()));
                 }
                 yield new Resolved(output, review, null);
             }
@@ -333,18 +332,17 @@ public class FeedbackService {
                 .filter(candidate -> candidate.getOrdinal() == target.findingOrdinal())
                 .findFirst()
                 .orElseThrow(() -> new FeedbackRejectedException("unknown-finding",
-                        "Finding " + target.reference() + " does not exist in that review."));
+                        LocalizedText.of("feedback.rejected.unknownFinding", target.reference())));
         if (finding.isWithdrawn()) {
             throw new FeedbackRejectedException("withdrawn-finding",
-                    "Finding " + target.reference() + " was withdrawn from the review and cannot "
-                            + "receive feedback.");
+                    LocalizedText.of("feedback.rejected.withdrawnFinding", target.reference()));
         }
         return finding;
     }
 
     private static FeedbackRejectedException unknownTarget(FeedbackTarget target) {
         return new FeedbackRejectedException("unknown-target",
-                "No review " + target.outputReference() + " is available here.");
+                LocalizedText.of("feedback.rejected.unknownTarget", target.outputReference()));
     }
 
     private void supersedeEffective(Long outputId, FeedbackTargetType targetType, Long findingId,
@@ -363,7 +361,7 @@ public class FeedbackService {
         return feedbackRepository.findByReference(reference)
                 .filter(record -> sameRepository(scope, record))
                 .orElseThrow(() -> new FeedbackRejectedException("unknown-feedback",
-                        "No feedback " + reference + " is available here."));
+                        LocalizedText.of("feedback.rejected.unknownFeedback", reference)));
     }
 
     private static boolean sameRepository(FeedbackScope scope, WorkflowFeedback record) {

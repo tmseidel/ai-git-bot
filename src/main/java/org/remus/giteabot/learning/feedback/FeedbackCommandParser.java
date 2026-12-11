@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 
@@ -108,8 +109,7 @@ public final class FeedbackCommandParser {
     private static FeedbackCommand interpret(String tokens, String following) {
         String[] parts = tokens.isEmpty() ? new String[0] : tokens.split("\\s+");
         if (parts.length == 0) {
-            return new FeedbackCommand.Help("Tell me what to record, for example "
-                    + "`feedback O1234-F2 incorrect <why>`.");
+            return new FeedbackCommand.Help(LocalizedText.of("feedback.help.whatToRecord"));
         }
         String verb = parts[0].toLowerCase(Locale.ROOT);
         return switch (verb) {
@@ -122,12 +122,11 @@ public final class FeedbackCommandParser {
 
     private static FeedbackCommand retract(String[] parts) {
         if (parts.length != 2) {
-            return new FeedbackCommand.Help("Use `feedback retract FB31` with one reference.");
+            return new FeedbackCommand.Help(LocalizedText.of("feedback.help.retractUsage"));
         }
         String reference = FeedbackReferences.parse(parts[1]);
         return reference == null
-                ? new FeedbackCommand.Help("`" + parts[1] + "` is not a feedback reference "
-                        + "(they look like FB31).")
+                ? new FeedbackCommand.Help(LocalizedText.of("feedback.help.notAReference", parts[1]))
                 : new FeedbackCommand.Retract(reference);
     }
 
@@ -142,36 +141,34 @@ public final class FeedbackCommandParser {
         if (parts.length == index + 2 && "page:".equalsIgnoreCase(parts[index])) {
             cursor = parts[index + 1];
         } else if (parts.length != index) {
-            return new FeedbackCommand.Help("Use `feedback list`, `feedback list repository`, or "
-                    + "`feedback list page: <cursor>`.");
+            return new FeedbackCommand.Help(LocalizedText.of("feedback.help.listUsage"));
         }
         return new FeedbackCommand.ListRecords(repositoryWide, cursor);
     }
 
     private static FeedbackCommand show(String[] parts) {
         if (parts.length != 2) {
-            return new FeedbackCommand.Help("Use `feedback show FB31` with one reference.");
+            return new FeedbackCommand.Help(LocalizedText.of("feedback.help.showUsage"));
         }
         String reference = FeedbackReferences.parse(parts[1]);
         return reference == null
-                ? new FeedbackCommand.Help("`" + parts[1] + "` is not a feedback reference "
-                        + "(they look like FB31).")
+                ? new FeedbackCommand.Help(LocalizedText.of("feedback.help.notAReference", parts[1]))
                 : new FeedbackCommand.Show(reference);
     }
 
     private static FeedbackCommand submit(String[] parts, String tokens, String following) {
         Optional<FeedbackTarget> target = FeedbackTarget.parse(parts[0]);
         if (target.isEmpty()) {
-            return new FeedbackCommand.Help("`" + parts[0] + "` is not a review target. Use "
-                    + "`O1234`, `O1234-F2`, or `O1234-A`.");
+            return new FeedbackCommand.Help(LocalizedText.of("feedback.help.notATarget", parts[0]));
         }
         if (parts.length < 2) {
-            return new FeedbackCommand.Help("Add a verdict: " + FeedbackVerdict.tokens() + ".");
+            return new FeedbackCommand.Help(LocalizedText.of("feedback.help.addVerdict",
+                    FeedbackVerdict.tokens()));
         }
         Optional<FeedbackVerdict> verdict = FeedbackVerdict.parse(parts[1]);
         if (verdict.isEmpty()) {
-            return new FeedbackCommand.Help("`" + parts[1] + "` is not a verdict. Use one of: "
-                    + FeedbackVerdict.tokens() + ".");
+            return new FeedbackCommand.Help(LocalizedText.of("feedback.help.notAVerdict", parts[1],
+                    FeedbackVerdict.tokens()));
         }
         String inline = tokens.substring(tokens.indexOf(parts[1]) + parts[1].length()).trim();
         String reason = (inline + (inline.isEmpty() || following.isEmpty() ? "" : "\n") + following)
