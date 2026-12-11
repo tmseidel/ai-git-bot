@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -93,10 +94,10 @@ class AiUsageServiceTest {
     // ------------------------------------------------------------------ recording
 
     @Test
-    void firstAttemptCreatesTheRunFromItsTrigger() {
+    void openingARunStoresItFromItsTrigger_andItsAttemptsBelongToIt() {
         AuditTrigger trigger = new AuditTrigger(7L, "reviewer", "my-anthropic", "my-gitea",
                 "owner", "repo", TriggerKind.PULL_REQUEST, 42L);
-        try (AuditRun run = AiAuditContext.openRun("agentic-review", trigger)) {
+        try (AuditRun run = service.openRun("agentic-review", trigger)) {
             run.beginCall();
             service.attemptStarted("my-anthropic");
 
@@ -124,7 +125,7 @@ class AiUsageServiceTest {
 
     @Test
     void failedAttemptStoresMessageAndStackTrace() {
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
             run.beginCall();
             service.attemptStarted("my-anthropic");
             service.attemptFailed(new IllegalStateException("401 Unauthorized"));
@@ -140,7 +141,7 @@ class AiUsageServiceTest {
 
     @Test
     void failureWithoutMessageIsRecordedWithClassName() {
-        AiAuditContext.openRun("review", TRIGGER);
+        service.openRun("review", TRIGGER);
         service.attemptStarted("my-anthropic");
         service.attemptFailed(new IllegalStateException());
 
@@ -161,7 +162,7 @@ class AiUsageServiceTest {
 
     @Test
     void usageIsStoredWhenTheAttemptEnds() {
-        AiAuditContext.openRun("review", TRIGGER);
+        service.openRun("review", TRIGGER);
         service.attemptStarted("my-openai");
         service.usageReported(5, 6, 1, 2, null, null);
         service.attemptSucceeded(StopReason.END_TURN);
@@ -179,7 +180,7 @@ class AiUsageServiceTest {
 
     @Test
     void rawPayloadsAreDroppedWhenCaptureIsDisabled() {
-        AiAuditContext.openRun("review", TRIGGER);
+        service.openRun("review", TRIGGER);
         when(usageProperties.isRawPayloadsEnabled()).thenReturn(false);
         service.attemptStarted("x");
         service.usageReported(1, 1, 0, 0, "{\"req\":1}", "{\"res\":1}");
@@ -191,7 +192,7 @@ class AiUsageServiceTest {
 
     @Test
     void rawPayloadsAreTruncatedToMaxLength() {
-        AiAuditContext.openRun("review", TRIGGER);
+        service.openRun("review", TRIGGER);
         when(usageProperties.isRawPayloadsEnabled()).thenReturn(true);
         when(usageProperties.getEffectiveMaxRawPayloadLength()).thenReturn(5);
         service.attemptStarted("x");
@@ -205,7 +206,7 @@ class AiUsageServiceTest {
     @Test
     void toolCallArgumentsAreStoredWithoutRawPayloadLogging() {
         when(usageProperties.isRawPayloadsEnabled()).thenReturn(false);
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
             run.beginCall();
             service.attemptStarted("x");
             service.attemptSucceeded(StopReason.TOOL_USE);
@@ -220,23 +221,40 @@ class AiUsageServiceTest {
     }
 
     @Test
-    void runWithoutAiCallsIsNeverPersisted() {
-        AiAuditContext.openRun("review", TRIGGER).close();
+    void runWithoutAiCallsIsStoredWhenOpened() {
+        service.openRun("review", TRIGGER).close();
 
-        verifyNoInteractions(runRepository);
+        verify(runRepository).save(any());
+        verify(runRepository).finish(any(), eq(RunStatus.SUCCEEDED), any(), isNull(), eq(false));
+        verifyNoInteractions(interactionRepository);
     }
 
     @Test
     void recordingNeverPropagatesPersistenceFailures() {
-        AiAuditContext.openRun("review", TRIGGER);
         doThrow(new RuntimeException("db down")).when(runRepository).save(any());
 
         assertDoesNotThrow(() -> {
+            service.openRun("review", TRIGGER);
             service.attemptStarted("x");
             service.usageReported(1, 2, 0, 0, null, null);
             service.attemptSucceeded(StopReason.END_TURN);
         });
+        verify(interactionRepository, never()).save(any());
         verify(interactionRepository, never()).finish(any(), any(), anyLong(), any(), anyLong(), anyLong(),
                 anyLong(), anyLong(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void runWhoseRowCouldNotBeStoredIsNeitherQueuedNorFinished() {
+        doThrow(new RuntimeException("db down")).when(runRepository).save(any());
+
+        service.openRun("review", TRIGGER);
+        service.runQueued();
+        service.runAdmitted();
+        AiAuditContext.clear();
+
+        verify(runRepository, never()).queue(any(), any());
+        verify(runRepository, never()).admit(any(), any());
+        verify(runRepository, never()).finish(any(), any(), any(), any(), anyBoolean());
     }
 }

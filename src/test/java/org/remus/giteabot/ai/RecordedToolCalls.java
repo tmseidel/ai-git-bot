@@ -15,8 +15,12 @@ public final class RecordedToolCalls {
      */
     public static List<AuditRun.ToolCallRecord> openRun(String workflow) {
         List<AuditRun.ToolCallRecord> records = new ArrayList<>();
-        AuditRun run = AiAuditContext.openRun(workflow, null);
-        run.attach(1L, new AuditRun.Sink() {
+        AuditRun run = AiAuditContext.openRun(workflow, null, new AuditRun.Sink() {
+            @Override
+            public Long runStarted(AuditRun started) {
+                return 1L;
+            }
+
             @Override
             public void runFinished(AuditRun finished) {
             }

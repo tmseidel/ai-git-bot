@@ -15,6 +15,11 @@ class ToolCallAuditTest {
 
     private final AuditRun.Sink sink = new AuditRun.Sink() {
         @Override
+        public Long runStarted(AuditRun run) {
+            return 1L;
+        }
+
+        @Override
         public void runFinished(AuditRun run) {
         }
 
@@ -30,8 +35,7 @@ class ToolCallAuditTest {
     }
 
     private AuditRun runWithInteraction() {
-        AuditRun run = AiAuditContext.openRun("review", null);
-        run.attach(1L, sink);
+        AuditRun run = AiAuditContext.openRun("review", null, sink);
         run.beginAttempt();
         run.setInteractionId(10L);
         return run;
@@ -57,7 +61,7 @@ class ToolCallAuditTest {
     void callsOutsideAPersistedRunAreNotRecorded() {
         assertThat(ToolCallAudit.record(ToolCallAudit.BUILT_IN, "grep", "{}", () -> "ok", r -> null))
                 .isEqualTo("ok");
-        AiAuditContext.openRun("review", null);
+        TestAuditRuns.openUnstored("review", null);
         ToolCallAudit.record(ToolCallAudit.BUILT_IN, "grep", "{}", () -> "ok", r -> null);
 
         assertThat(recorded).isEmpty();

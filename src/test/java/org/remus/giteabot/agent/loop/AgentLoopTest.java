@@ -16,6 +16,7 @@ import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.session.model.PendingMessage;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.ai.AiAuditContext;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
@@ -192,7 +193,7 @@ class AgentLoopTest {
             @Override public LoopOutcome onBudgetExhausted(AgentRunContext c) { return LoopOutcome.fail(c.baseBranch()); }
         };
 
-        try (var run = AiAuditContext.openRun("issue-writer", null)) {
+        try (var run = TestAuditRuns.openUnstored("issue-writer", null)) {
             loop.run(ctx, "kickoff", strategy);
             assertThat(run.isRoundLimitReached()).isFalse();
         }
@@ -221,7 +222,7 @@ class AgentLoopTest {
         };
 
         LoopOutcome outcome;
-        try (var run = AiAuditContext.openRun("issue-writer", null)) {
+        try (var run = TestAuditRuns.openUnstored("issue-writer", null)) {
             outcome = loop.run(ctx, "go", strategy);
             assertThat(run.isRoundLimitReached()).isTrue();
         }

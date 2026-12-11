@@ -5,9 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.AiIntegrationConcurrencyLimiter;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.loop.AgentRunContext;
-import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.ai.AuditRun;
+import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.audit.PrAuditEventService;
 import org.remus.giteabot.audit.entity.PrAuditEvent;
 import org.remus.giteabot.audit.model.ActorType;
@@ -50,6 +50,7 @@ public class PrWorkflowOrchestrator {
     private final EventHookPublisher eventHookPublisher;
     private final WorkflowRetryNotices retryNotices;
     private final AiIntegrationConcurrencyLimiter concurrencyLimiter;
+    private final AiUsageService aiUsageService;
 
     public List<PrWorkflowRun> runAll(Bot bot, WebhookPayload payload) {
         if (bot == null) throw new IllegalArgumentException("bot must not be null");
@@ -121,10 +122,10 @@ public class PrWorkflowOrchestrator {
                     + "owner=" + owner + ", repo=" + repoName + ", pr=" + prNumber + ")");
         }
 
-        // The workflow run (see AiAuditContext) is opened before the integration's slot is taken, so
-        // a job waiting behind the limit shows as QUEUED; the PR run row, its audit events and
-        // webhooks only start once the slot is granted.
-        AuditRun auditRun = AiAuditContext.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
+        // The workflow run (see AiUsageService.openRun) is opened and stored before the integration's slot is
+        // taken, so every run is listed and a job waiting behind the limit shows as QUEUED; the PR
+        // run row, its audit events and webhooks only start once the slot is granted.
+        AuditRun auditRun = aiUsageService.openRun(workflow.key(), WorkflowRunTriggers.of(bot, payload));
         try {
             if (!workflow.holdsAiPermitForWholeRun()) {
                 // The workflow takes the slot itself around its AI phase (see PrWorkflow).

@@ -143,6 +143,27 @@ class WorkflowRunControllerTest {
     }
 
     @Test
+    void runWithoutAiRequestsSaysSoInsteadOfAnEmptyRoundsTable() throws Exception {
+        WorkflowRun skipped = run(45L, RunStatus.SUCCEEDED);
+        skipped.setStartedAt(STARTED);
+        skipped.setEndedAt(STARTED.plusSeconds(2));
+        stubPage(List.of(RunView.of(skipped, List.of(), null, STARTED.plusSeconds(5))), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("No AI requests so far.")));
+    }
+
+    @Test
+    void runWithAiRequestsHasNoEmptyRoundsNote() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("No AI requests so far."))));
+    }
+
+    @Test
     void rawPayloadSectionIsOnlyRenderedWhenCaptureIsEnabled() throws Exception {
         when(queryService.interactionDetails(101L)).thenReturn(Optional.of(details()));
 

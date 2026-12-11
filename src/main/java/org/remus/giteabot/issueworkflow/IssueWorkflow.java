@@ -42,4 +42,13 @@ public interface IssueWorkflow extends WorkflowDescriptor {
      * @param context immutable run context, never {@code null}
      */
     void onIssueComment(IssueWorkflowContext context);
+
+    /**
+     * Whether {@link #onIssueComment} acts on comments at all. A workflow whose comment handling is a
+     * deliberate no-op returns {@code false}: {@link IssueWorkflowOrchestrator} then does not run it
+     * for comments, so no empty workflow run is recorded for it.
+     */
+    default boolean handlesComments() {
+        return true;
+    }
 }

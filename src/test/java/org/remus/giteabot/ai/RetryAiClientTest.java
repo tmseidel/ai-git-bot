@@ -398,7 +398,7 @@ class RetryAiClientTest {
     void everyRequestIsReportedAsAnAttemptOfTheSameRound() {
         ScriptedAiClient delegate = new ScriptedAiClient("review text", highDemand());
 
-        try (AuditRun run = AiAuditContext.openRun("review", null)) {
+        try (AuditRun run = TestAuditRuns.openUnstored("review", null)) {
             clientFor(delegate, properties(), new RecordingNotifier()).chat(List.of(), "review this", List.of(), "system", null);
 
             assertEquals(1, run.getRound());
@@ -412,7 +412,7 @@ class RetryAiClientTest {
         ScriptedAiClient delegate = new ScriptedAiClient("answer").endingWith(StopReason.MAX_TOKENS);
         RetryAiClient client = clientFor(delegate, properties(), new RecordingNotifier());
 
-        try (AuditRun run = AiAuditContext.openRun("review", null)) {
+        try (AuditRun run = TestAuditRuns.openUnstored("review", null)) {
             client.chat(List.of(), "diff", List.of(), "sys", null);
             client.chat(List.of(), "hi", List.of(), null, null);
 
@@ -428,7 +428,7 @@ class RetryAiClientTest {
                 new HttpClientErrorException(HttpStatus.UNAUTHORIZED));
         RetryAiClient client = clientFor(delegate, properties(), new RecordingNotifier());
 
-        try (AuditRun run = AiAuditContext.openRun("review", null)) {
+        try (AuditRun run = TestAuditRuns.openUnstored("review", null)) {
             assertThrows(HttpClientErrorException.class, () -> client.chat(List.of(), "hi", List.of(), null, null));
             run.markRetry();
             client.chat(List.of(), "hi", List.of(), null, null);

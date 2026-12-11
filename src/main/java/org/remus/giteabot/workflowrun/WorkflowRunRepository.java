@@ -46,6 +46,14 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
     void finish(@Param("id") Long id, @Param("state") RunStatus state, @Param("endedAt") Instant endedAt,
                 @Param("errorMessage") String errorMessage, @Param("roundLimitReached") boolean roundLimitReached);
 
+    /** A running run has to wait for its AI integration's slot: it is queued from {@code queuedAt} on. */
+    @Modifying
+    @Transactional
+    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.model.RunStatus.QUEUED, "
+            + "r.queuedAt = :queuedAt "
+            + "where r.id = :id and r.state = org.remus.giteabot.workflowrun.model.RunStatus.RUNNING")
+    void queue(@Param("id") Long id, @Param("queuedAt") Instant queuedAt);
+
     /** A queued run got its AI integration's slot: it is running from {@code startedAt} on. */
     @Modifying
     @Transactional

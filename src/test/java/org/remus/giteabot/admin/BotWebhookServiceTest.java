@@ -25,6 +25,7 @@ import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.ChatTurn;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.PromptService;
@@ -170,10 +171,14 @@ class BotWebhookServiceTest {
                 new IssueWorkflowRegistry(List.of(
                         new CodingIssueWorkflow(agentServiceFactory),
                         new WriterIssueWorkflow(agentServiceFactory)));
+        AiUsageService aiUsageService = mock(AiUsageService.class);
+        lenient().when(aiUsageService.openRun(any(), any()))
+                .thenAnswer(inv -> TestAuditRuns.openUnstored(inv.getArgument(0), inv.getArgument(1)));
         IssueWorkflowOrchestrator issueWorkflowOrchestrator =
                 new IssueWorkflowOrchestrator(
                         issueWorkflowRegistry, workflowSelectionService, botService, eventHookPublisher,
-                        retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter(mock(AiUsageService.class)));
+                        retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter(aiUsageService),
+                        aiUsageService);
         botWebhookService = new BotWebhookService(repositoryPlatformFactory,
                 agentSessionService, botService,
                 prWorkflowOrchestrator, e2eTestPrCloseHandler,

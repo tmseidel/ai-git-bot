@@ -343,7 +343,7 @@ Bots are the core entities that connect an AI provider with a Git provider. Navi
 
 ## Workflow runs
 
-The Workflow runs page (`/workflow-runs`, menu **Analysis/Reports**) shows what the bot did with the AI: one entry per triggered workflow (a review, a Writer Agent run, …), each with its AI interactions (rounds) and the tool calls the model requested.
+The Workflow runs page (`/workflow-runs`, menu **Analysis/Reports**) shows what the bot did with the AI: one entry per triggered workflow (a review, a Writer Agent run, …), each with its AI interactions (rounds) and the tool calls the model requested. Runs that made no AI request are listed too, with zero rounds and tokens: for example a run that was skipped because only ignored files changed, a run that failed before its first AI call, or a CVE impact run while it waits for the CI scan.
 
 ### Run list
 

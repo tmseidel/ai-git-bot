@@ -250,6 +250,9 @@
                                         </tr>
                                         </thead>
                                         <tbody>
+                                        <tr th:if="${r.attempts.isEmpty()}">
+                                            <td colspan="7" class="text-secondary small" th:text="#{workflowRuns.round.none}">No AI requests so far.</td>
+                                        </tr>
                                         <tr th:each="a : ${r.attempts}"
                                             th:class="${a.failed} ? 'table-danger' : (${a.running} ? 'table-info' : (${a.truncated or a.roundLimit} ? 'table-warning' : ''))">
                                             <td th:if="${a.firstOfRound}" th:text="${a.row.roundNumber}">1</td>
