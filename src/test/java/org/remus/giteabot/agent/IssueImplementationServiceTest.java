@@ -182,7 +182,7 @@ class IssueImplementationServiceTest {
     void handleIssueAssigned_excludesBotAuthoredIssueCommentsFromPromptContext() {
         // The bot's comments are recognised by the id of the account the platform reports.
         when(repositoryClient.getAuthenticatedUser(any()))
-                .thenReturn(new RepositoryUser("7", "ai_bot", null, null));
+                .thenReturn(new RepositoryUser("7", "ai_bot", null, null, null));
 
         String prompt = implementationPromptFor(List.of(
                 comment("7", "ai_bot", "🤖 **AI Agent**: I've been assigned to this issue."),

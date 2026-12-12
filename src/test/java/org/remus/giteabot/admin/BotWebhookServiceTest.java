@@ -1542,7 +1542,7 @@ class BotWebhookServiceTest {
                     List.of("e2e-test"));
             // The token's account, not the integration's configured username, names the bot.
             when(repositoryApiClient.getAuthenticatedUser(any()))
-                    .thenReturn(new RepositoryUser("id-1", "token_account", null, null));
+                    .thenReturn(new RepositoryUser("id-1", "token_account", null, null, null));
 
             botWebhookService.handlePrComment(bot, prCommentPayload);
 
@@ -2073,7 +2073,7 @@ class BotWebhookServiceTest {
     private Bot createBot(String name, String username) {
         // The platform reports the bot's account under the same username.
         lenient().when(repositoryApiClient.getAuthenticatedUser(any()))
-                .thenReturn(new RepositoryUser("id-" + username, username, null, null));
+                .thenReturn(new RepositoryUser("id-" + username, username, null, null, null));
         Bot bot = new Bot();
         bot.setName(name);
         GitIntegration gitIntegration = new GitIntegration();

@@ -6,6 +6,7 @@ import org.remus.giteabot.repository.model.RepositoryUser;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -20,7 +21,7 @@ import java.util.function.Function;
  * every caller wait for the provider's timeout.
  */
 @Slf4j
-final class CachedRepositoryUser {
+final class BotAccount {
 
     static final Duration RETRY_DELAY = Duration.ofSeconds(30);
 
@@ -30,7 +31,7 @@ final class CachedRepositoryUser {
 
     private volatile Entry entry;
 
-    CachedRepositoryUser(Function<String, RepositoryUser> lookup, Duration ttl, Clock clock) {
+    BotAccount(Function<String, RepositoryUser> lookup, Duration ttl, Clock clock) {
         this.lookup = lookup;
         this.ttl = ttl;
         this.clock = clock;
@@ -49,7 +50,8 @@ final class CachedRepositoryUser {
             return cached.user();
         }
         try {
-            RepositoryUser user = lookup.apply(owner);
+            RepositoryUser user = Objects.requireNonNull(lookup.apply(owner),
+                    "The provider returned no account");
             entry = new Entry(user, now.plus(ttl));
             return user;
         } catch (RuntimeException e) {

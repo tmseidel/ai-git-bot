@@ -294,7 +294,20 @@ class GitHubApiClientTest {
 
         RepositoryUser user = client.getAuthenticatedUser("owner");
 
-        assertEquals(new RepositoryUser("42", "ai-bot", "AI Bot", "public@example.com"), user);
+        assertEquals(new RepositoryUser("42", "ai-bot", "AI Bot", "public@example.com", null), user);
+        server.verify();
+    }
+
+    @Test
+    void getAuthenticatedUser_keepsTheProfilePageAsThePublicWebAddress() {
+        server.expect(requestTo(BASE_URL + "/user"))
+                .andRespond(withSuccess("{\"id\":42,\"login\":\"ai-bot\",\"name\":\"AI Bot\","
+                        + "\"email\":\"public@example.com\","
+                        + "\"html_url\":\"https://github.example.com/ai-bot\"}", MediaType.APPLICATION_JSON));
+
+        RepositoryUser user = client.getAuthenticatedUser("owner");
+
+        assertEquals("https://github.example.com/ai-bot", user.webUrl());
         server.verify();
     }
 
@@ -343,7 +356,7 @@ class GitHubApiClientTest {
 
         RepositoryUser user = client.getAuthenticatedUser("owner");
 
-        assertEquals(new RepositoryUser("42", "ai-bot", "AI Bot", "42+ai-bot@users.noreply.github.com"), user);
+        assertEquals(new RepositoryUser("42", "ai-bot", "AI Bot", "42+ai-bot@users.noreply.github.com", null), user);
         server.verify();
     }
 

@@ -111,7 +111,7 @@ class IssueTriageServiceTest {
         lenient().when(repoClient.getDefaultBranch("owner", "repo")).thenReturn("main");
         // The account the bot's integration authenticates as; triage refuses to assign it.
         lenient().when(repoClient.getAuthenticatedUser(any()))
-                .thenReturn(new RepositoryUser("7", "triage-bot", null, null));
+                .thenReturn(new RepositoryUser("7", "triage-bot", null, null, null));
         lenient().when(repoClient.getRepositoryTree("owner", "repo", "main"))
                 .thenReturn(List.of(new RepositoryTreeEntry("src/App.java", RepositoryTreeEntry.Type.FILE)));
         lenient().when(sessionService.toAiMessages(any())).thenReturn(List.of());

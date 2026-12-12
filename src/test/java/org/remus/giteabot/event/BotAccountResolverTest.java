@@ -46,7 +46,7 @@ class BotAccountResolverTest {
 
     @Test
     void resolve_returnsTheAccountOfTheBotsIntegration() {
-        RepositoryUser account = new RepositoryUser("42", "ai_bot", null, null);
+        RepositoryUser account = new RepositoryUser("42", "ai_bot", null, null, null);
         when(platformFactory.getPlatform(bot.getGitIntegration())).thenReturn(platform);
         when(platform.getUser("contoso")).thenReturn(account);
 

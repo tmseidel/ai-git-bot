@@ -10,8 +10,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Resolves the account of every Git integration once the application is ready, so the admin UI
- * can show the bot's username before the first webhook arrives. Runs in the background, since an
- * unreachable provider would otherwise delay startup by its timeout.
+ * can show the bot's username before the first webhook arrives and the links the bot publishes
+ * already know the provider's public address. Runs in the background, since an unreachable
+ * provider would otherwise delay startup by its timeout.
  */
 @Slf4j
 @Component
@@ -26,6 +27,7 @@ public class GitUserWarmUp {
     public void warmUp() {
         for (GitIntegration integration : gitIntegrationService.findAll()) {
             try {
+                // Resolving the account also tells the platform the provider's public address.
                 repositoryPlatformFactory.getPlatform(integration).getUser(null);
             } catch (RuntimeException e) {
                 log.warn("Could not resolve the account of Git integration '{}' at startup: {}",

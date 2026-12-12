@@ -74,11 +74,14 @@ public class RepositoryPlatformFactory {
         return getPlatform(integration).getClient();
     }
 
-    /** Creates an uncached HTTP API client with a supplied plaintext replacement token. */
-    public RepositoryApiClient createApiClient(GitIntegration integration, String token) {
+    /**
+     * Creates an uncached platform over HTTP with a supplied plaintext replacement token, e.g. to
+     * test the values of the integration form before they are saved.
+     */
+    public RepositoryPlatform createPlatform(GitIntegration integration, String token) {
         RepositoryProviderMetadata provider = providerRegistry.getProvider(integration.getProviderType());
         return provider.createPlatform(integration, token,
-                provider.createHttpCredentials(integration, token), null, userTtl).getClient();
+                provider.createHttpCredentials(integration, token), null, userTtl);
     }
 
     /**

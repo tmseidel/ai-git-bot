@@ -173,11 +173,11 @@ class RepositoryPlatformFactoryTest {
     }
 
     @Test
-    void replacementTokenClient_isUncachedAndDoesNotDecryptSecrets() {
+    void replacementTokenPlatform_isUncachedAndDoesNotDecryptSecrets() {
         GitIntegration integration = integration(7L, "SSH", GitTransport.SSH);
 
-        var first = factory.createApiClient(integration, "new-token");
-        var second = factory.createApiClient(integration, "new-token");
+        var first = factory.createPlatform(integration, "new-token").getClient();
+        var second = factory.createPlatform(integration, "new-token").getClient();
 
         assertThat(first).isNotSameAs(second);
         ArgumentCaptor<HttpCredentials> httpCredentials = ArgumentCaptor.forClass(HttpCredentials.class);
@@ -197,7 +197,7 @@ class RepositoryPlatformFactoryTest {
         Mockito.doReturn(resolvedPlatform).when(provider).createPlatform(eq(resolved), any(), any(), any(), any());
         Mockito.doReturn(unresolvedPlatform).when(provider).createPlatform(eq(unresolved), any(), any(), any(), any());
         when(resolvedPlatform.findCachedUser()).thenReturn(Optional.of(
-                new RepositoryUser("1", "ai_bot", null, null)));
+                new RepositoryUser("1", "ai_bot", null, null, null)));
         when(unresolvedPlatform.findCachedUser()).thenReturn(Optional.empty());
         factory.getPlatform(resolved);
         factory.getPlatform(unresolved);
@@ -214,7 +214,7 @@ class RepositoryPlatformFactoryTest {
         RepositoryPlatform platform = Mockito.mock(RepositoryPlatform.class);
         Mockito.doReturn(platform).when(provider).createPlatform(eq(integration), any(), any(), any(), any());
         lenient().when(platform.findCachedUser()).thenReturn(Optional.of(
-                new RepositoryUser("1", "ai_bot", null, null)));
+                new RepositoryUser("1", "ai_bot", null, null, null)));
         factory.getPlatform(integration);
 
         GitIntegration edited = integration(1L, "Gitea", GitTransport.HTTP);

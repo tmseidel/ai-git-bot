@@ -200,7 +200,7 @@ class GitIntegrationControllerTest {
         when(gitIntegrationService.save(any(), anyBoolean(), anyBoolean())).thenReturn(saved);
         RepositoryPlatform platform = mock(RepositoryPlatform.class);
         when(repositoryPlatformFactory.getPlatform(saved)).thenReturn(platform);
-        when(platform.getUser(null)).thenReturn(new RepositoryUser("1", "ai_bot", null, null));
+        when(platform.getUser(null)).thenReturn(new RepositoryUser("1", "ai_bot", null, null, null));
 
         mockMvc.perform(post("/git-integrations/save")
                         .with(user("admin").roles("ADMIN"))
@@ -619,7 +619,7 @@ class GitIntegrationControllerTest {
     void testConnection_returnsTheAccountAsJson() throws Exception {
         when(gitConnectionTestService.test(any(), eq("secret"), eq(false), eq("contoso")))
                 .thenReturn(GitConnectionTestResult.success(
-                        new RepositoryUser("42", "ai_bot", "AI Bot", null)));
+                        new RepositoryUser("42", "ai_bot", "AI Bot", null, null), "https://dev.azure.com"));
 
         mockMvc.perform(post("/git-integrations/test").with(user("admin").roles("ADMIN")).with(csrf())
                         .param("providerType", "AZURE_DEVOPS")
@@ -631,6 +631,7 @@ class GitIntegrationControllerTest {
                 .andExpect(jsonPath("$.username").value("ai_bot"))
                 .andExpect(jsonPath("$.displayName").value("AI Bot"))
                 .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.webBaseUrl").value("https://dev.azure.com"))
                 .andExpect(jsonPath("$.message").value(messageSource.getMessage(
                         "test.git.success", null, Locale.ENGLISH)));
         verify(gitConnectionTestService).test(argThat(integration ->

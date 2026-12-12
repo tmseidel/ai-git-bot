@@ -10,6 +10,9 @@ import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.admin.model.GitConnectionTestResult;
 import org.remus.giteabot.repository.OwnerRequiredException;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.RepositoryPlatform;
+import org.remus.giteabot.repository.TestPlatforms;
+import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.springframework.http.HttpHeaders;
@@ -36,6 +39,7 @@ import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -43,7 +47,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class GitConnectionTestServiceTest {
 
-    private static final RepositoryUser BOT = new RepositoryUser("42", "ai_bot", "AI Bot", "bot@example.com");
+    private static final RepositoryUser BOT = new RepositoryUser("42", "ai_bot", "AI Bot", "bot@example.com", null);
 
     @Mock
     private GitIntegrationService gitIntegrationService;
@@ -58,6 +62,8 @@ class GitConnectionTestServiceTest {
     void setUp() {
         service = new GitConnectionTestService(gitIntegrationService, repositoryPlatformFactory);
         lenient().doCallRealMethod().when(gitIntegrationService).applyProviderDefaults(any());
+        lenient().when(repositoryPlatformFactory.createPlatform(any(), anyString()))
+                .thenAnswer(invocation -> submittedPlatform(invocation.getArgument(0)));
     }
 
     @Test
@@ -70,8 +76,32 @@ class GitConnectionTestServiceTest {
         assertThat(result.messageKey()).isEqualTo("test.git.success");
         assertThat(result.user()).isEqualTo(BOT);
         ArgumentCaptor<GitIntegration> candidate = ArgumentCaptor.forClass(GitIntegration.class);
-        verify(repositoryPlatformFactory).createApiClient(candidate.capture(), eq("secret"));
+        verify(repositoryPlatformFactory).createPlatform(candidate.capture(), eq("secret"));
         assertThat(candidate.getValue().getUrl()).isEqualTo("https://gitea.example.com");
+    }
+
+    @Test
+    void reportsTheAddressTheLinksPointAt() {
+        // The bot talks to Gitea internally; the account's profile page names the public address.
+        succeedAs(null, new RepositoryUser("42", "ai_bot", "AI Bot", "bot@example.com",
+                "https://git.example.com/ai_bot"));
+
+        GitConnectionTestResult result = service.test(gitea("http://gitea:3000"), "secret", false, null);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.webBaseUrl()).isEqualTo("https://git.example.com");
+        // The address comes from the account just fetched, without asking the provider again.
+        verify(client, times(1)).getAuthenticatedUser(any());
+    }
+
+    @Test
+    void reportsTheIntegrationUrlWhenTheAccountHasNoProfilePage() {
+        // The platform is built at the submitted URL, which is then the address links use.
+        succeedAs(null, BOT);
+
+        GitConnectionTestResult result = service.test(gitea("https://gitea.example.com"), "secret", false, null);
+
+        assertThat(result.webBaseUrl()).isEqualTo("https://gitea.example.com");
     }
 
     @Test
@@ -84,7 +114,7 @@ class GitConnectionTestServiceTest {
         assertThat(service.test(form, "secret", false, null).success()).isTrue();
 
         ArgumentCaptor<GitIntegration> candidate = ArgumentCaptor.forClass(GitIntegration.class);
-        verify(repositoryPlatformFactory).createApiClient(candidate.capture(), anyString());
+        verify(repositoryPlatformFactory).createPlatform(candidate.capture(), anyString());
         assertThat(candidate.getValue().getUrl()).isEqualTo("https://github.com");
     }
 
@@ -103,7 +133,7 @@ class GitConnectionTestServiceTest {
         GitConnectionTestResult result = service.test(form, "", false, null);
 
         assertThat(result.success()).isTrue();
-        verify(repositoryPlatformFactory).createApiClient(any(), eq("stored-secret"));
+        verify(repositoryPlatformFactory).createPlatform(any(), eq("stored-secret"));
     }
 
     @Test
@@ -242,8 +272,8 @@ class GitConnectionTestServiceTest {
 
     @Test
     void reportsAnUnusableUrl() {
-        when(repositoryPlatformFactory.createApiClient(any(), anyString()))
-                .thenThrow(new IllegalArgumentException("Illegal character in authority"));
+        doThrow(new IllegalArgumentException("Illegal character in authority"))
+                .when(repositoryPlatformFactory).createPlatform(any(), anyString());
 
         GitConnectionTestResult result = service.test(gitea("https://gitea example.com"), "t", false, null);
 
@@ -251,13 +281,19 @@ class GitConnectionTestServiceTest {
         assertThat(result.messageArgs()).isEqualTo(List.of("https://gitea example.com"));
     }
 
+    /** A platform at the submitted URL, as the factory builds one for the values of the form. */
+    private RepositoryPlatform submittedPlatform(GitIntegration submitted) {
+        String url = submitted.getUrl();
+        return new RepositoryPlatform(url, url, new HttpCredentials(null, "token"), null, client,
+                TestPlatforms.USER_TTL, false) {
+        };
+    }
+
     private void succeedAs(String owner, RepositoryUser user) {
-        when(repositoryPlatformFactory.createApiClient(any(), anyString())).thenReturn(client);
         when(client.getAuthenticatedUser(owner)).thenReturn(user);
     }
 
     private void failWith(RuntimeException e) {
-        when(repositoryPlatformFactory.createApiClient(any(), anyString())).thenReturn(client);
         doThrow(e).when(client).getAuthenticatedUser(null);
     }
 

@@ -136,19 +136,22 @@ public class GitIntegrationController {
     /**
      * JSON answer of {@link #testConnection}. {@code organizationRequired} asks the form for an Azure DevOps
      * organization the URL does not name; {@code email} is {@code null} when the token may not read it.
+     * {@code webBaseUrl} is the address the bot publishes its links on, {@code null} unless the test
+     * succeeded.
      */
     public record ConnectionTestResponse(boolean success, boolean organizationRequired, String message,
-                                         String detail, String username, String displayName, String email) {
+                                         String detail, String username, String displayName, String email,
+                                         String webBaseUrl) {
 
         static ConnectionTestResponse of(GitConnectionTestResult result, String message) {
             RepositoryUser user = result.user();
             if (user == null) {
                 return new ConnectionTestResponse(false, result.organizationRequired(), message, result.detail(),
-                        null, null, null);
+                        null, null, null, null);
             }
             String email = RepositoryUser.FALLBACK_EMAIL.equals(user.email()) ? null : user.email();
             return new ConnectionTestResponse(true, false, message, result.detail(),
-                    user.username(), user.displayName(), email);
+                    user.username(), user.displayName(), email, result.webBaseUrl());
         }
     }
 

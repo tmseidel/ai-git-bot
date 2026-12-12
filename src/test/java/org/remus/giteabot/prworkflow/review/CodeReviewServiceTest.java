@@ -61,7 +61,7 @@ class CodeReviewServiceTest {
 
     /** The account the bot's integration authenticates as, whatever the owner. */
     private static final Function<String, RepositoryUser> BOT_ACCOUNT =
-            owner -> new RepositoryUser("1", "ai_bot", null, null);
+            owner -> new RepositoryUser("1", "ai_bot", null, null, null);
 
     private CodeReviewService codeReviewService;
 

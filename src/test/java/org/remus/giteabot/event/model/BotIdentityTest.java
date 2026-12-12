@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The identity rules the provider tests do not reach; the rest is covered through them. */
 class BotIdentityTest {
 
-    private final BotIdentity identity = new BotIdentity(new RepositoryUser("42", "ai_bot", null, null));
+    private final BotIdentity identity = new BotIdentity(new RepositoryUser("42", "ai_bot", null, null, null));
 
     @Test
     void is_matchesById() {

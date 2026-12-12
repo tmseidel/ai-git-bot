@@ -27,9 +27,13 @@ public class GitLabUserPublic {
     @JsonProperty("commit_email")
     private String commitEmail;
 
+    /** The account's profile page, e.g. {@code https://gitlab.com/ai_bot}. */
+    @JsonProperty("web_url")
+    private String webUrl;
+
     public RepositoryUser toGitUser() {
         return new RepositoryUser(id.toString(), username, name,
-                commitEmail != null ? commitEmail : email);
+                commitEmail != null ? commitEmail : email, webUrl);
     }
 
     public IssueAuthor toIssueAuthor() {
