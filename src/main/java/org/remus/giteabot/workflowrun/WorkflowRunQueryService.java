@@ -1,9 +1,15 @@
 package org.remus.giteabot.workflowrun;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
 import org.remus.giteabot.aiusage.AiToolCallRepository;
+import org.hibernate.jpa.HibernateHints;
+import org.remus.giteabot.aiusage.entity.AiInteraction;
 import org.remus.giteabot.aiusage.entity.AiToolCall;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.aiusage.model.InteractionRow;
@@ -16,6 +22,8 @@ import org.remus.giteabot.workflowrun.model.InteractionDetails;
 import org.remus.giteabot.workflowrun.model.RunExport;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.remus.giteabot.workflowrun.model.RunView;
+import org.remus.giteabot.workflowrun.model.ToolCallFact;
+import org.remus.giteabot.workflowrun.model.ToolUsage;
 import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -38,6 +46,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The read side of the Workflow runs page. Only facts are stored, so every total (rounds,
@@ -53,6 +62,9 @@ public class WorkflowRunQueryService {
 
     /** Upper bound for requested page sizes, the largest the rows-per-page select offers. */
     public static final int MAX_PAGE_SIZE = 100;
+
+    /** Rows the database sends at a time while the tool calls of a scope are aggregated. */
+    private static final int TOOL_CALL_FETCH_SIZE = 500;
 
     /** Runs per batch when exporting — keeps heap bounded however many runs match. */
     private static final int EXPORT_BATCH_SIZE = 50;
@@ -118,6 +130,50 @@ public class WorkflowRunQueryService {
             }
             return RunView.of(run, attempts, triggerUrls.get(run.getId()), now);
         }).toList();
+    }
+
+    /** The tool usage of one run (the run's Tools view, loaded when it is opened). */
+    @Transactional(readOnly = true)
+    public ToolUsage toolUsageOfRun(long runId) {
+        try (Stream<ToolCallFact> facts = toolCallFacts((run, query, cb) -> cb.equal(run.get("id"), runId))) {
+            return ToolUsage.of(facts, 1);
+        }
+    }
+
+    /**
+     * The tool usage of all runs matching {@code filter} together.
+     *
+     * @param runs how many runs match {@code filter}, which the caller has already counted
+     */
+    @Transactional(readOnly = true)
+    public ToolUsage toolUsage(WorkflowRunFilter filter, long runs) {
+        if (runs == 0) {
+            return ToolUsage.of(Stream.empty(), 0);
+        }
+        try (Stream<ToolCallFact> facts = toolCallFacts(WorkflowRunSpecifications.matching(filter))) {
+            return ToolUsage.of(facts, runs);
+        }
+    }
+
+    /**
+     * The tool calls of the runs matching {@code scope}. Read as a stream with a fetch size, so on
+     * PostgreSQL the rows arrive in batches rather than all at once: across all runs they can be
+     * many. The run is a second root rather than a join, so {@code scope} applies to it as it does
+     * to the run list, subqueries included.
+     */
+    private Stream<ToolCallFact> toolCallFacts(Specification<WorkflowRun> scope) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<ToolCallFact> query = cb.createQuery(ToolCallFact.class);
+        Root<AiToolCall> call = query.from(AiToolCall.class);
+        Join<AiToolCall, AiInteraction> interaction = call.join("interaction");
+        Root<WorkflowRun> run = query.from(WorkflowRun.class);
+        query.select(cb.construct(ToolCallFact.class, run.get("id"), interaction.get("id"),
+                        call.get("source"), call.get("toolName"), call.get("durationMs"),
+                        call.get("success"), call.get("errorMessage")))
+                .where(cb.equal(interaction.get("workflowRun"), run), scope.toPredicate(run, query, cb));
+        return entityManager.createQuery(query)
+                .setHint(HibernateHints.HINT_FETCH_SIZE, TOOL_CALL_FETCH_SIZE)
+                .getResultStream();
     }
 
     /** How many runs match {@code filter} in each state, ignoring the filter's own state. */

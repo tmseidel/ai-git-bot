@@ -31,8 +31,8 @@ import java.util.Map;
 /**
  * The Workflow runs page: one entry per triggered workflow with its AI interactions (rounds) and
  * tool calls, filterable through the query string ({@link WorkflowRunFilterForm}), plus the
- * interaction details modal's content (an HTML fragment), the raw payloads, the export, and
- * clearing.
+ * tool usage of the filtered runs (its own tab), the interaction details modal's content (an
+ * HTML fragment), the raw payloads, the export, and clearing.
  */
 @Controller
 @RequiredArgsConstructor
@@ -48,14 +48,40 @@ public class WorkflowRunController {
         WorkflowRunFilter query = filter.toFilter();
         model.addAttribute("runs", queryService.findRuns(query, filter.getPage() - 1, filter.getSize(),
                 filter.isAscending()));
+        addFilterModel(query, model);
+        model.addAttribute("rawPayloadsEnabled", queryService.rawPayloadsEnabled());
+        model.addAttribute("now", Instant.now());
+        return "workflow-runs/list";
+    }
+
+    /** The tool usage of all runs matching the filters, by source and tool. */
+    @GetMapping("/workflow-runs/tools")
+    public String tools(@ModelAttribute("filter") WorkflowRunFilterForm filter, Model model) {
+        WorkflowRunFilter query = filter.toFilter();
+        // The state buttons already counted the matching runs in each state.
+        Map<RunStatus, Long> stateCounts = addFilterModel(query, model);
+        long matching = query.state() != null ? stateCounts.getOrDefault(query.state(), 0L)
+                : stateCounts.values().stream().mapToLong(Long::longValue).sum();
+        model.addAttribute("usage", queryService.toolUsage(query, matching));
+        return "workflow-runs/tools";
+    }
+
+    /** One run's tools by source and tool: the content of its Tools view, rendered as an HTML fragment. */
+    @GetMapping("/workflow-runs/{id}/tools")
+    public String runTools(@PathVariable long id, Model model) {
+        model.addAttribute("usage", queryService.toolUsageOfRun(id));
+        model.addAttribute("runId", id);
+        return "workflow-runs/run-tools";
+    }
+
+    /** What the filter bar shared by both tabs needs; returns the runs matching in each state. */
+    private Map<RunStatus, Long> addFilterModel(WorkflowRunFilter query, Model model) {
         Map<RunStatus, Long> stateCounts = queryService.countByState(query);
         model.addAttribute("stateCounts", stateCounts);
         model.addAttribute("allCount", stateCounts.values().stream().mapToLong(Long::longValue).sum());
         model.addAttribute("options", queryService.filterOptions());
-        model.addAttribute("rawPayloadsEnabled", queryService.rawPayloadsEnabled());
-        model.addAttribute("now", Instant.now());
         model.addAttribute("activeNav", "workflowRuns");
-        return "workflow-runs/list";
+        return stateCounts;
     }
 
     /** The details of one interaction: the content of the details modal, rendered as an HTML fragment. */
