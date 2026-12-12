@@ -1,8 +1,8 @@
 package org.remus.giteabot.secret;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -11,12 +11,14 @@ import java.util.function.Function;
  * Either resolves from a fixed map or - when constructed via {@link #echoing(String)} -
  * echoes the requested key back, which lets a test observe exactly which key the
  * parser extracted from a {@code ${type:key}} reference.
+ * <p>
+ * Safe to call from several threads at once, as tests of concurrent callers do.
  */
 public class FakeSecretSource implements SecretSource {
 
     private final String type;
     private final Function<String, Optional<String>> resolver;
-    private final Map<String, Integer> resolveCalls = new HashMap<>();
+    private final Map<String, Integer> resolveCalls = new ConcurrentHashMap<>();
 
     private FakeSecretSource(String type, Function<String, Optional<String>> resolver) {
         this.type = type;
