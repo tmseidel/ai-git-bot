@@ -4,7 +4,9 @@ import org.remus.giteabot.ai.model.AiProviderType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.admin.AiClientFactory;
@@ -52,10 +54,12 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.io.InputStream;
+import java.util.stream.Stream;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,6 +70,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -344,6 +349,100 @@ class OpenRouterProviderTest {
                 .hasMessage("OpenRouter returned invalid tool arguments")
                 .hasMessageNotContaining("write-file").hasNoCause();
         server.verify();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("describedErrors")
+    void errorsDescribeTheFailureWithoutTheProviderPayload(String scenario, ResponseCreator response, String message) {
+        assertThat(failedCall(response).error()).hasMessage(message).hasMessageNotContaining("private-");
+    }
+
+    static Stream<Arguments> describedErrors() {
+        return Stream.of(
+                Arguments.of("provider failure", json(HttpStatus.BAD_GATEWAY, """
+                        {"error":{"code":502,"message":"private-provider-message","metadata":{
+                          "error_type":"provider_unavailable","provider_name":"Fireworks (FP8)",
+                          "provider_code":"upstream_error","raw":"private-raw-payload",
+                          "flagged_input":"private-prompt"}}}
+                        """), "OpenRouter request failed (HTTP 502, error_type=provider_unavailable, "
+                        + "provider=Fireworks (FP8), provider_code=upstream_error)"),
+                Arguments.of("budget refusal", json(HttpStatus.PAYMENT_REQUIRED, """
+                        {"error":{"code":402,"message":"private-provider-message","metadata":{
+                          "limit_source":"openrouter_key_limit",
+                          "remedy_hint":"Raise the key's credit limit\\nin the OpenRouter dashboard."}}}
+                        """), "OpenRouter request failed (HTTP 402, limit_source=openrouter_key_limit, "
+                        + "remedy_hint=Raise the key's credit limit in the OpenRouter dashboard.)"),
+                Arguments.of("error inside a 200", withSuccess("""
+                        {"choices":[{"finish_reason":"error","error":{"code":"server_error",
+                          "message":"private-provider-message",
+                          "metadata":{"error_type":"timeout","provider_name":"DeepInfra"}}}]}
+                        """, MediaType.APPLICATION_JSON),
+                        "OpenRouter returned a completion error (error_type=timeout, provider=DeepInfra)"),
+                Arguments.of("unexpected metadata shapes", json(HttpStatus.BAD_GATEWAY, """
+                        {"error":{"code":502,"message":"private-message","metadata":{
+                          "error_type":"private prompt; with spaces","provider_name":{"nested":"private-object"},
+                          "provider_code":"%s","remedy_hint":42}}}
+                        """.formatted("x".repeat(65))), "OpenRouter request failed (HTTP 502)"));
+    }
+
+    @Test
+    void serverErrorsOpenRouterMarksAsProviderUnavailableAreRetried() {
+        RestClient.Builder http = RestClient.builder().baseUrl("https://openrouter.ai/api");
+        var server = MockRestServiceServer.bindTo(http).build();
+        server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions"))
+                .andRespond(json(HttpStatus.BAD_GATEWAY, """
+                        {"error":{"code":502,"message":"m","metadata":{"error_type":"provider_unavailable"}}}
+                        """));
+        server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions")).andRespond(withSuccess("""
+                {"choices":[{"finish_reason":"stop","message":{"content":"Completed review"}}]}
+                """, MediaType.APPLICATION_JSON));
+        var retries = new AiRetryProperties();
+        retries.setMaxAttempts(2);
+        retries.setInitialDelay(Duration.ZERO);
+        var client = new RetryAiClient(new OpenRouterClient(http.build(), "author/model", 32, false, "AI Git Bot"),
+                retries, mock(ProviderRetryNotifier.class), (in, out, cacheWrite, cacheRead, rawRequest, rawResponse) -> { });
+
+        assertThat(client.chat(List.of(), "Review", List.of(), "sys", null).assistantText()).isEqualTo("Completed review");
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"502,provider_overloaded,true", "503,provider_unavailable,true", "500,provider_unavailable,true",
+            "400,provider_unavailable,false", "404,provider_unavailable,false", "502,server,false"})
+    void providerCapacityErrorTypesCountAsOverloadOnlyOnServerErrors(int status, String errorType, boolean overload) {
+        FailedCall call = failedCall(json(HttpStatusCode.valueOf(status), """
+                {"error":{"code":%d,"message":"m","metadata":{"error_type":"%s"}}}
+                """.formatted(status, errorType)));
+
+        assertThat(call.client().isProviderUnavailableError(call.error())).isEqualTo(overload);
+    }
+
+    @Test
+    void contextLengthErrorTypeCountsAsPromptTooLong() {
+        FailedCall call = failedCall(json(HttpStatus.BAD_REQUEST, """
+                {"error":{"code":400,"message":"m","metadata":{"error_type":"context_length_exceeded"}}}
+                """));
+
+        assertThat(call.error()).isInstanceOfSatisfying(HttpClientErrorException.class,
+                clientError -> assertThat(call.client().isPromptTooLongError(clientError)).isTrue());
+    }
+
+    private static ResponseCreator json(HttpStatusCode status, String body) {
+        return withStatus(status).contentType(MediaType.APPLICATION_JSON).body(body);
+    }
+
+    private record FailedCall(OpenRouterClient client, Throwable error) {}
+
+    /** Sends one chat call that OpenRouter answers with {@code response}, which must make it fail. */
+    private static FailedCall failedCall(ResponseCreator response) {
+        RestClient.Builder http = RestClient.builder().baseUrl("https://openrouter.ai/api");
+        var server = MockRestServiceServer.bindTo(http).build();
+        server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions")).andRespond(response);
+        var client = new OpenRouterClient(http.build(), "author/model", 32, false, "AI Git Bot");
+        Throwable error = catchThrowable(() -> client.chat(List.of(), "Review", List.of(), "sys", null));
+        server.verify();
+        assertThat(error).isNotNull();
+        return new FailedCall(client, error);
     }
 
     @Test
