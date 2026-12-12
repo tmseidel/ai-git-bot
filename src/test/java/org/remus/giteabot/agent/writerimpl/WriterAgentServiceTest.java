@@ -22,6 +22,7 @@ import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.RepositoryApiClient;
@@ -203,7 +204,7 @@ class WriterAgentServiceTest {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, whitelist(""));
+                    null, null, null, null, 200_000, null, whitelist(""), null);
 
             assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
                     .hasMessage("OpenRouter request failed (HTTP 429)");
@@ -214,12 +215,30 @@ class WriterAgentServiceTest {
             verify(repositoryClient, never()).createIssue(any(), any(), any(), any());
         }
 
+        @Test
+        void anAiFailureIsReportedInTheBotsResponseLanguage() {
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
+            WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
+                    promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
+                    new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
+                    null, null, null, null, 200_000, null, whitelist(""), "pl");
+
+            assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
+                    .hasMessage("OpenRouter request failed (HTTP 429)");
+
+            verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE),
+                    eq("⚠️ " + BotLanguages.text("pl", "notice.agentError.internalError",
+                            "**AI Technical Writer**", "`OpenRouter request failed (HTTP 429)`") + "\n\n"
+                            + BotLanguages.text("pl", "notice.agentError.retryWithContext")));
+        }
+
         /** Runs an assignment and returns the user message sent to the AI client. */
         private String runAssignment(Predicate<String> commenterAllowed) {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, commenterAllowed);
+                    null, null, null, null, 200_000, null, commenterAllowed, null);
 
             service.handleIssueAssigned(assignmentPayload());
 
@@ -379,7 +398,7 @@ class WriterAgentServiceTest {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, commenterAllowed);
+                    null, null, null, null, 200_000, null, commenterAllowed, null);
 
             service.handleIssueComment(commentPayload(userId, login, body));
 

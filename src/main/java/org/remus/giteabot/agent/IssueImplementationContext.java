@@ -16,6 +16,8 @@ import java.util.Set;
  *
  * @param allowedBuiltinTools whitelist of built-in tool names enabled for this bot;
  *                            {@code null} disables filtering (legacy/test use).
+ * @param language            the bot's response language for its fixed notices (#688);
+ *                            {@code null} writes them in English
  */
 public record IssueImplementationContext(
         RepositoryPlatform repositoryPlatform,
@@ -25,7 +27,8 @@ public record IssueImplementationContext(
         McpConfiguration mcpConfiguration,
         McpToolCatalog mcpToolCatalog,
         Set<String> allowedBuiltinTools,
-        int contextWindowTokens
+        int contextWindowTokens,
+        String language
 ) {
 
     public IssueImplementationContext {

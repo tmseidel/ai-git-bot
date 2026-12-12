@@ -29,6 +29,7 @@ import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.mcp.McpOrchestrationService;
@@ -81,6 +82,8 @@ public class IssueImplementationService {
     private final AgentPromptBuilder promptBuilder;
     private final IssueNotificationService notificationService;
     private final AgentErrorNotificationService errorNotificationService;
+    /** The bot's response language (#688) for the internal-error notice. */
+    private final String language;
     private final BranchSwitcher branchSwitcher;
     private final AgentToolRouter toolRouter;
     private final CriticAgent criticAgent;
@@ -111,7 +114,8 @@ public class IssueImplementationService {
         this.responseParser = new AiResponseParser();
         this.promptBuilder = new AgentPromptBuilder(agentConfig != null ? agentConfig.getContext() : null);
         this.notificationService = new IssueNotificationService(this.repositoryPlatform, responseParser, toolCatalog);
-        this.errorNotificationService = new AgentErrorNotificationService(this.repositoryClient);
+        this.language = context.language();
+        this.errorNotificationService = new AgentErrorNotificationService(this.repositoryClient, language);
         this.branchSwitcher = new BranchSwitcher(toolExecutionService);
         this.toolRouter = new AgentToolRouter(toolExecutionService, toolCatalog, this.mcpOrchestrationService,
                 this.mcpConfiguration, this.mcpToolCatalog, this.repositoryClient,
@@ -179,7 +183,7 @@ public class IssueImplementationService {
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
                     "AI Agent",
-                    "Please try again or mention me again with more details.", e);
+                    BotLanguages.text(language, "notice.agentError.retryWithDetails"), e);
             throw e;
         }
     }
@@ -413,7 +417,7 @@ public class IssueImplementationService {
             log.error("Failed to handle comment on issue #{}: {}", issueNumber, e.getMessage());
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
                     "AI Agent",
-                    "Please try again or mention me again with more details.", e);
+                    BotLanguages.text(language, "notice.agentError.retryWithDetails"), e);
             if (session.getStatus() == AgentSession.AgentSessionStatus.UPDATING) {
                 sessionService.setStatus(session,
                         session.getPrNumber() != null ? AgentSession.AgentSessionStatus.PR_CREATED

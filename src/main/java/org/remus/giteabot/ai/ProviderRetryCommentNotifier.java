@@ -3,6 +3,7 @@ package org.remus.giteabot.ai;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.config.AiRetryProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -72,22 +73,19 @@ public class ProviderRetryCommentNotifier implements ProviderRetryNotifier {
         }
     }
 
+    /** The notice in the bot's response language (#688); the provider error and the workflow key stay as they are. */
     private String scheduledBody(AiRetryContext.Notice notice, Event event) {
+        String language = notice.language();
         Instant next = event.nextAttemptAt();
-        return """
-                ⏳ **AI Git Bot — automatic retry scheduled**
-
-                The AI provider is temporarily unavailable or rate-limited, so this workflow is paused while the bot retries.
-
-                - Next attempt **%d of %d** at **%s** (in %ds)
-                - %s
-                - Provider error: `%s`
-
-                _Workflow: `%s`_
-                """.formatted(
-                event.attempt() + 1, event.maxAttempts(), TIMESTAMP.format(next),
-                delaySeconds(event.delay()), waitOrigin(event),
-                snippet(event.error()), notice.label());
+        return "⏳ **" + BotLanguages.text(language, "notice.retry.scheduled.title") + "**\n\n"
+                + BotLanguages.text(language, "notice.retry.scheduled.paused") + "\n\n"
+                + "- " + BotLanguages.text(language, "notice.retry.scheduled.nextAttempt",
+                        String.valueOf(event.attempt() + 1), String.valueOf(event.maxAttempts()),
+                        TIMESTAMP.format(next), String.valueOf(delaySeconds(event.delay()))) + "\n"
+                + "- " + waitOrigin(event, language) + "\n"
+                + "- " + BotLanguages.text(language, "notice.retry.providerError",
+                        "`" + snippet(event.error()) + "`") + "\n\n"
+                + workflowLine(notice);
     }
 
     /**
@@ -95,30 +93,26 @@ public class ProviderRetryCommentNotifier implements ProviderRetryNotifier {
      * apply — every later wait follows the provider's next header as well — so the notice names the
      * provider's request instead of showing a plan that will not be used.
      */
-    private static String waitOrigin(Event event) {
+    private static String waitOrigin(Event event, String language) {
         return event.providerRequestedDelay()
-                ? "Wait requested by the provider (`Retry-After`)"
-                : "Backoff between attempts: " + schedule(event.plannedDelays());
+                ? BotLanguages.text(language, "notice.retry.scheduled.providerRequested")
+                : BotLanguages.text(language, "notice.retry.scheduled.backoff",
+                        schedule(event.plannedDelays(), language));
     }
 
     private String exhaustedBody(AiRetryContext.Notice notice, Event event) {
-        return """
-                ⚠️ **AI Git Bot — automatic retries exhausted**
+        String language = notice.language();
+        return "⚠️ **" + BotLanguages.text(language, "notice.retry.exhausted.title") + "**\n\n"
+                + BotLanguages.text(language, "notice.retry.exhausted.attempts",
+                        String.valueOf(event.attempt()), schedule(event.plannedDelays(), language),
+                        TIMESTAMP.format(Instant.now())) + "\n\n"
+                + "```\n" + snippet(event.error()) + "\n```\n\n"
+                + BotLanguages.text(language, "notice.retry.exhausted.next") + "\n\n"
+                + workflowLine(notice);
+    }
 
-                The AI provider stayed unavailable or rate-limited across **%d attempts** (waits: %s). Last failure at **%s**.
-
-                ```
-                %s
-                ```
-
-                No further retry is scheduled. The next possible retry is once the provider is healthy again \
-                **and** this workflow is triggered anew — push an update or mention the bot. Provider overload \
-                spikes usually clear within a few minutes.
-
-                _Workflow: `%s`_
-                """.formatted(
-                event.attempt(), schedule(event.plannedDelays()),
-                TIMESTAMP.format(Instant.now()), snippet(event.error()), notice.label());
+    private static String workflowLine(AiRetryContext.Notice notice) {
+        return "_" + BotLanguages.text(notice.language(), "notice.retry.workflow", "`" + notice.label() + "`") + "_\n";
     }
 
     /**
@@ -132,8 +126,13 @@ public class ProviderRetryCommentNotifier implements ProviderRetryNotifier {
 
     /** Renders the backoff plan, e.g. {@code 10s → 20s → 40s → 60s}. */
     static String schedule(List<Duration> delays) {
+        return schedule(delays, null);
+    }
+
+    /** The backoff plan; only the text for a single attempt depends on the language. */
+    static String schedule(List<Duration> delays, String language) {
         if (delays == null || delays.isEmpty()) {
-            return "(single attempt)";
+            return BotLanguages.text(language, "notice.retry.singleAttempt");
         }
         return delays.stream().map(ProviderRetryCommentNotifier::human)
                 .reduce((a, b) -> a + " → " + b).orElse("");

@@ -20,6 +20,7 @@ import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -78,6 +79,8 @@ public class WriterAgentService {
      * whitelist is empty.
      */
     private final Predicate<String> commenterAllowed;
+    /** The bot's response language (#688) for the internal-error notice. */
+    private final String language;
 
     public WriterAgentService(RepositoryPlatform repositoryPlatform,
                               AiClient aiClient,
@@ -94,7 +97,8 @@ public class WriterAgentService {
                               Set<String> allowedBuiltinTools,
                               int contextWindowTokens,
                               PythonExecutionService pythonExecution,
-                              Predicate<String> commenterAllowed) {
+                              Predicate<String> commenterAllowed,
+                              String language) {
         this.repositoryPlatform = repositoryPlatform;
         this.repositoryClient = repositoryPlatform.getClient();
         this.aiClient = aiClient;
@@ -106,7 +110,8 @@ public class WriterAgentService {
         this.mcpToolCatalog = mcpToolCatalog != null ? mcpToolCatalog : McpToolCatalog.empty();
         this.toolCatalog = toolCatalog;
         this.allowedBuiltinTools = allowedBuiltinTools;
-        this.errorNotificationService = new AgentErrorNotificationService(this.repositoryClient);
+        this.language = language;
+        this.errorNotificationService = new AgentErrorNotificationService(this.repositoryClient, language);
         this.branchSwitcher = new BranchSwitcher(toolExecutionService);
         this.toolRouter = new AgentToolRouter(toolExecutionService, toolCatalog, mcpOrchestrationService,
                 mcpConfiguration, this.mcpToolCatalog, this.repositoryClient, allowedBuiltinTools,
@@ -441,7 +446,7 @@ public class WriterAgentService {
         }
         errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
                 "AI Technical Writer",
-                "Please try again or mention me again with any additional context.", e);
+                BotLanguages.text(language, "notice.agentError.retryWithContext"), e);
     }
 
     /**

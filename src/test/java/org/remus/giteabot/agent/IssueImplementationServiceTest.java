@@ -88,7 +88,7 @@ class IssueImplementationServiceTest {
         // TES is mocked only for execution methods.
         toolCatalog = new ToolCatalog(agentConfig);
         IssueImplementationContext context = new IssueImplementationContext(
-                repositoryPlatform, aiClient, null, null, null, McpToolCatalog.empty(), null, 200_000);
+                repositoryPlatform, aiClient, null, null, null, McpToolCatalog.empty(), null, 200_000, null);
         service = new IssueImplementationService(context, collaborators(agentConfig));
 
         lenient().when(workspace.hasUncommittedChanges()).thenReturn(true);
@@ -1268,7 +1268,7 @@ class IssueImplementationServiceTest {
                 "mcp:github:list_issues"
         )));
         IssueImplementationContext context = new IssueImplementationContext(
-                repositoryPlatform, aiClient, null, mcpOrchestrationService, null, catalog, null, 200_000);
+                repositoryPlatform, aiClient, null, mcpOrchestrationService, null, catalog, null, 200_000, null);
         return new IssueImplementationService(context, collaborators(agentConfig));
     }
 

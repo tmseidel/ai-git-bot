@@ -28,6 +28,7 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.config.ReviewChunkingProperties;
 import org.remus.giteabot.config.ReviewConfigProperties;
@@ -241,7 +242,7 @@ class BotWebhookServiceTest {
                             repositoryPlatform::getUser, new ReviewConfigProperties(),
                             "system-prompt:" + b.getSystemPrompt().getId(),
                             b.getSystemPrompt().getReviewSystemPrompt(),
-                            120000, 8, 60000, "");
+                            120000, 8, 60000, "", null);
                 });
         // Step 7.2 — provide a real BudgetConfig so production code that reads
         // agentConfig.getBudget().getMaxTokensPerCall() does not NPE on the mock.
@@ -1549,6 +1550,33 @@ class BotWebhookServiceTest {
             ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
             verify(repositoryApiClient).postPullRequestComment(eq(OWNER), eq(REPO), eq(PR_NUMBER), body.capture());
             assertThat(body.getValue()).contains("`@token_account rerun-tests`").doesNotContain("@claude_bot");
+        }
+
+        @Test
+        void unrecognisedCommandReply_botWithResponseLanguage_isWrittenInThatLanguage() {
+            when(agentSessionService.getSessionByIssue(OWNER, REPO, PR_NUMBER))
+                    .thenReturn(Optional.empty());
+            when(agentSessionService.getSessionByPr(OWNER, REPO, PR_NUMBER))
+                    .thenReturn(Optional.empty());
+            Mockito.doReturn(Optional.of("AI Bot")).when(repositoryPlatform).getBotMentionName();
+
+            Bot bot = createBotWithWorkflows("e2e-bot", "claude_bot",
+                    List.of("e2e-test"));
+            bot.setLanguage("pl");
+
+            botWebhookService.handlePrComment(bot, prCommentPayload);
+
+            ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+            verify(repositoryApiClient).postPullRequestComment(eq(OWNER), eq(REPO), eq(PR_NUMBER), body.capture());
+            assertThat(body.getValue())
+                    .startsWith("🤖 " + BotLanguages.text("pl", "prWorkflow.unknownCommand.title") + "\n\n"
+                            + BotLanguages.text("pl", "prWorkflow.unknownCommand.reviewNotConfigured") + "\n\n"
+                            + BotLanguages.text("pl", "prWorkflow.unknownCommand.available") + "\n")
+                    .contains("- `@AI Bot rerun-tests` — "
+                            + BotLanguages.text("pl", "prWorkflow.unknownCommand.rerunTests") + "\n")
+                    .contains("- `@AI Bot regenerate-tests [feedback]` — "
+                            + BotLanguages.text("pl", "prWorkflow.unknownCommand.regenerateTests") + "\n")
+                    .doesNotContain("did not understand", "Available commands", "re-run the most recent");
         }
 
         @Test
