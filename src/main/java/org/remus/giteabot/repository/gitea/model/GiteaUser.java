@@ -23,8 +23,12 @@ public class GiteaUser {
 
     private String email;
 
+    /** The account's profile page, on the server's configured {@code ROOT_URL}. */
+    @JsonProperty("html_url")
+    private String htmlUrl;
+
     public RepositoryUser toGitUser() {
-        return new RepositoryUser(id.toString(), login, fullName, email);
+        return new RepositoryUser(id.toString(), login, fullName, email, htmlUrl);
     }
 
     public IssueAuthor toIssueAuthor() {

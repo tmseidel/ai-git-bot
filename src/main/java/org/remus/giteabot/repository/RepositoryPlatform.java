@@ -1,6 +1,7 @@
 package org.remus.giteabot.repository;
 
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.remus.giteabot.repository.model.GitTransport;
 import org.remus.giteabot.repository.model.HttpCredentials;
@@ -27,6 +28,7 @@ import java.util.function.Supplier;
  * keeps in memory anyway. The SSH credentials are a supplier, so the private key is only
  * decrypted when a Git command needs it rather than being held for as long as the platform is.
  */
+@Slf4j
 public abstract class RepositoryPlatform {
 
     /** The API base URL (e.g. {@code https://api.github.com}). */
@@ -95,6 +97,57 @@ public abstract class RepositoryPlatform {
      */
     public Optional<RepositoryUser> findCachedUser() {
         return user.peek();
+    }
+
+    /**
+     * The address users reach the provider at, for the links the bot publishes: the base of the
+     * account's profile page, e.g. {@code https://git.example.com} or, for a provider mounted below
+     * the domain, {@code https://example.com/gitea}. The integration's own URL may be internal
+     * ({@code http://gitea:3000}) and is then only good for the API and for cloning.
+     * <p>
+     * Never asks the provider: it reads the account {@link #getUser(String)} resolved, and falls
+     * back to the {@linkplain #getCloneUrl() clone URL} while the account is not known yet. Every
+     * caller that publishes links resolves the account first (webhook handling, saving the
+     * integration and the startup warm-up all do), so links only use the fallback when the
+     * provider could not be asked. API calls and Git remotes always use the integration URL.
+     */
+    public String findWebBaseUrl() {
+        return user.peek().map(this::webBaseUrlFor).orElse(cloneUrl);
+    }
+
+    /**
+     * The address users reach the provider at according to {@code account}'s profile page, see
+     * {@link #findWebBaseUrl()}: also for an account fetched outside this platform's cache, e.g.
+     * while testing a connection. Providers publish the profile page as {@code {base}/{username}},
+     * so the address is the page without its last path segment; this keeps the sub-path of a
+     * provider mounted below the domain. The {@linkplain #getCloneUrl() clone URL} when the account
+     * has no profile page or its address cannot be trusted.
+     */
+    public String webBaseUrlFor(RepositoryUser account) {
+        if (account.webUrl() == null) {
+            return cloneUrl;
+        }
+        try {
+            URI url = URI.create(account.webUrl().trim());
+            String scheme = url.getScheme();
+            if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                    || url.getHost() == null || url.getHost().isBlank() || url.getUserInfo() != null) {
+                return cloneUrl;
+            }
+            StringBuilder base = new StringBuilder(scheme.toLowerCase(Locale.ROOT)).append("://")
+                    .append(url.getHost());
+            if (url.getPort() != -1) {
+                base.append(':').append(url.getPort());
+            }
+            String path = url.getRawPath() == null ? "" : url.getRawPath().replaceAll("/+$", "");
+            int usernameStart = path.lastIndexOf('/');
+            if (usernameStart > 0) {
+                base.append(path, 0, usernameStart);
+            }
+            return base.toString();
+        } catch (IllegalArgumentException e) {
+            return cloneUrl;
+        }
     }
 
     /** Returns the transport Git commands use. */
@@ -179,17 +232,18 @@ public abstract class RepositoryPlatform {
     }
 
     /**
-     * The browser URL of pull request {@code number}. Empty when the provider's pull request
-     * page is not known or the repository's web address cannot be resolved; a wrong link is
-     * worse than none.
+     * The browser URL of pull request {@code number}, on the {@linkplain #findWebBaseUrl() address
+     * users reach the provider at}. Empty when the provider's pull request page is not known or the
+     * repository's web address cannot be resolved; a wrong link is worse than none.
      */
     public Optional<String> getPullRequestWebUrl(String owner, String repo, @Nullable Long number) {
         return Optional.empty();
     }
 
     /**
-     * The browser URL of issue {@code number}. Empty when the provider's issue page is not known
-     * or the repository's web address cannot be resolved; a wrong link is worse than none.
+     * The browser URL of issue {@code number}, on the {@linkplain #findWebBaseUrl() address users
+     * reach the provider at}. Empty when the provider's issue page is not known or the
+     * repository's web address cannot be resolved; a wrong link is worse than none.
      */
     public Optional<String> getIssueWebUrl(String owner, String repo, @Nullable Long number) {
         return Optional.empty();
@@ -223,16 +277,17 @@ public abstract class RepositoryPlatform {
     }
 
     /**
-     * The browser URL of the repository, {@code {cloneUrl}/{owner}/{repo}} by default. Empty
-     * when owner or repo is missing or the clone base URL is not a credential-free HTTP(S)
-     * URL, see {@link #validatedCloneBaseUrl}.
+     * The browser URL of the repository, {@code {webBaseUrl}/{owner}/{repo}} by default, where the
+     * web base URL is the one users reach the provider at, see {@link #findWebBaseUrl()}.
+     * Empty when owner or repo is missing or the base URL is not a credential-free HTTP(S) URL,
+     * see {@link #validatedCloneBaseUrl}.
      */
     protected Optional<String> repositoryWebUrl(String owner, String repo) {
         if (owner == null || owner.isBlank() || repo == null || repo.isBlank()) {
             return Optional.empty();
         }
         try {
-            return Optional.of(validatedCloneBaseUrl(cloneUrl) + "/" + owner + "/" + repo);
+            return Optional.of(validatedCloneBaseUrl(findWebBaseUrl()) + "/" + owner + "/" + repo);
         } catch (IllegalStateException e) {
             return Optional.empty();
         }

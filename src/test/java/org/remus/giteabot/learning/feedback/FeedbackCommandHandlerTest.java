@@ -87,7 +87,7 @@ class FeedbackCommandHandlerTest {
         bot.setGitIntegration(integration);
         lenient().when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repositoryClient);
         lenient().when(repositoryPlatformFactory.getPlatform(any())).thenReturn(platform);
-        lenient().when(platform.getUser(any())).thenReturn(new RepositoryUser("7", "ai_bot", null, null));
+        lenient().when(platform.getUser(any())).thenReturn(new RepositoryUser("7", "ai_bot", null, null, null));
         lenient().when(learningSettingsResolver.resolve(any(Bot.class)))
                 .thenReturn(new AgentReviewLearningSettings(true));
         lenient().when(authorizationService.canContribute(any(), anyString())).thenReturn(true);
@@ -258,7 +258,7 @@ class FeedbackCommandHandlerTest {
         // Bitbucket leaves its readable mention in the body after rewriting @{account_id}; the
         // account's username is unrelated (a Bitbucket account is addressed by id, and the display
         // name is what users actually type).
-        when(platform.getUser(any())).thenReturn(new RepositoryUser("{bb-uuid}", "bitbucket-agent", null, null));
+        when(platform.getUser(any())).thenReturn(new RepositoryUser("{bb-uuid}", "bitbucket-agent", null, null, null));
 
         assertThat(handler.tryHandle(bot, payload("@AI_Bot feedback O1234 useful"),
                 PullRequestCommentKind.PR_COMMENT, "@AI_Bot")).isTrue();
@@ -470,7 +470,7 @@ class FeedbackCommandHandlerTest {
     void overviewsNameTheBotLinkTheSourceAndCarryTheCursor() {
         GitHubApiClient githubClient = mock(GitHubApiClient.class);
         when(githubClient.getAuthenticatedUser(any()))
-                .thenReturn(new RepositoryUser("7", "ai_bot", null, null));
+                .thenReturn(new RepositoryUser("7", "ai_bot", null, null, null));
         when(repositoryPlatformFactory.getPlatform(any())).thenReturn(new GitHubPlatform(
                 "https://api.github.com", "https://github.com", new HttpCredentials(null, "token"),
                 null, githubClient, Duration.ofMinutes(1), false));

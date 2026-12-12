@@ -435,7 +435,22 @@ class GiteaApiClientTest {
 
         RepositoryUser user = client.getAuthenticatedUser("owner");
 
-        assertEquals(new RepositoryUser("17", "ai_bot", "AI Bot", "bot@example.com"), user);
+        assertEquals(new RepositoryUser("17", "ai_bot", "AI Bot", "bot@example.com", null), user);
+        server.verify();
+    }
+
+    @Test
+    void getAuthenticatedUser_keepsTheProfilePageAsThePublicWebAddress() {
+        // Gitea reports html_url on the address its ROOT_URL names, which users reach through a
+        // reverse proxy while the bot talks to the container.
+        server.expect(requestTo(BASE_URL + "/api/v1/user"))
+                .andRespond(withSuccess("{\"id\":17,\"login\":\"ai_bot\",\"full_name\":\"AI Bot\","
+                        + "\"email\":\"bot@example.com\","
+                        + "\"html_url\":\"https://git.example.com/ai_bot\"}", MediaType.APPLICATION_JSON));
+
+        RepositoryUser user = client.getAuthenticatedUser("owner");
+
+        assertEquals("https://git.example.com/ai_bot", user.webUrl());
         server.verify();
     }
 

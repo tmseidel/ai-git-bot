@@ -82,7 +82,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
         BitbucketAccount account = fetchAuthenticatedAccount();
         String email = fetchPrimaryEmail();
         String username = email != null ? email : account.accountId();
-        return new RepositoryUser(account.accountId(), username, account.name(), email);
+        return new RepositoryUser(account.accountId(), username, account.name(), email, account.webUrl());
     }
 
     private BitbucketAccount fetchAuthenticatedAccount() {

@@ -6,6 +6,7 @@ import org.remus.giteabot.repository.model.RepositoryUser;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -49,7 +50,8 @@ final class BotAccount {
             return cached.user();
         }
         try {
-            RepositoryUser user = lookup.apply(owner);
+            RepositoryUser user = Objects.requireNonNull(lookup.apply(owner),
+                    "The provider returned no account");
             entry = new Entry(user, now.plus(ttl));
             return user;
         } catch (RuntimeException e) {

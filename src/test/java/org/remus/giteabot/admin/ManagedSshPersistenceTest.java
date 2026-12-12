@@ -9,8 +9,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.gitea.GiteaApiClient;
 import org.remus.giteabot.repository.model.GitTransport;
+import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.repository.model.SshEndpoint;
 import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
@@ -32,6 +34,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -412,7 +415,7 @@ class ManagedSshPersistenceTest {
         GitIntegration fenced = readCommitted();
         assertTrue(fenced.isDeletionPending());
         GiteaApiClient replacement = mock(GiteaApiClient.class);
-        when(factory.createApiClient(any(), eq(SENTINEL))).thenReturn(replacement);
+        when(factory.createPlatform(any(), eq(SENTINEL))).thenReturn(platformOver(replacement));
         when(replacement.getCurrentUserId()).thenReturn(retry.equals("wrong-owner") ? 18L : 17L);
         when(replacement.getSshKeyIdsByTitle("tracked-title")).thenReturn(List.of(42L));
         doAnswer(call -> {
@@ -652,5 +655,12 @@ class ManagedSshPersistenceTest {
     private RuntimeException upstreamFailure() {
         return HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad request", null,
                 SENTINEL.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+    }
+
+    /** A platform serving {@code client}, as the factory builds one for a replacement token. */
+    private static RepositoryPlatform platformOver(GiteaApiClient client) {
+        return new RepositoryPlatform("https://gitea.example.com", "https://gitea.example.com",
+                new HttpCredentials(null, "token"), null, client, Duration.ofMinutes(5), false) {
+        };
     }
 }

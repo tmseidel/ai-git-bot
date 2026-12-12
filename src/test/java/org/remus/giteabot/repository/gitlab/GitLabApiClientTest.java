@@ -398,7 +398,20 @@ class GitLabApiClientTest {
 
         RepositoryUser user = client.getAuthenticatedUser("owner");
 
-        assertEquals(new RepositoryUser("7", "ai_bot", "AI Bot", "commits@example.com"), user);
+        assertEquals(new RepositoryUser("7", "ai_bot", "AI Bot", "commits@example.com", null), user);
+        server.verify();
+    }
+
+    @Test
+    void getAuthenticatedUser_keepsTheProfilePageAsThePublicWebAddress() {
+        server.expect(requestTo(BASE_URL + "/api/v4/user"))
+                .andRespond(withSuccess("{\"id\":7,\"username\":\"ai_bot\",\"name\":\"AI Bot\","
+                        + "\"commit_email\":\"commits@example.com\","
+                        + "\"web_url\":\"https://gitlab.example.com/ai_bot\"}", MediaType.APPLICATION_JSON));
+
+        RepositoryUser user = client.getAuthenticatedUser("owner");
+
+        assertEquals("https://gitlab.example.com/ai_bot", user.webUrl());
         server.verify();
     }
 

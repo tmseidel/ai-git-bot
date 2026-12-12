@@ -253,7 +253,25 @@ class BitbucketApiClientTest {
 
         RepositoryUser user = client.getAuthenticatedUser("owner");
 
-        assertEquals(new RepositoryUser("557058:abc", "bot@example.com", "AI Bot", "bot@example.com"), user);
+        assertEquals(new RepositoryUser("557058:abc", "bot@example.com", "AI Bot", "bot@example.com", null), user);
+        server.verify();
+    }
+
+    @Test
+    void getAuthenticatedUser_keepsTheProfilePageAsThePublicWebAddress() {
+        server.expect(requestTo("https://api.bitbucket.org/2.0/user"))
+                .andRespond(withSuccess("{\"account_id\":\"557058:abc\",\"nickname\":\"ai-bot\","
+                        + "\"display_name\":\"AI Bot\",\"links\":{"
+                        + "\"html\":{\"href\":\"https://bitbucket.org/%7B557058:abc%7D/\"},"
+                        + "\"avatar\":{\"href\":\"https://avatar.example.com/x\"}}}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.bitbucket.org/2.0/user/emails"))
+                .andRespond(withSuccess("{\"values\":[{\"email\":\"bot@example.com\",\"is_primary\":true}]}",
+                        MediaType.APPLICATION_JSON));
+
+        RepositoryUser user = client.getAuthenticatedUser("owner");
+
+        assertEquals("https://bitbucket.org/%7B557058:abc%7D/", user.webUrl());
         server.verify();
     }
 

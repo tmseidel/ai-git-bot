@@ -798,8 +798,9 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
         ConnectionData.Identity identity = data == null ? null : data.getAuthenticatedUser();
         if (identity != null && identity.getId() != null && !identity.getId().isBlank()
                 && identity.getDisplayName() != null) {
+            // No profile page: Azure DevOps identities have none, so links keep the integration URL.
             return new RepositoryUser(identity.getId(), identity.getDisplayName(), identity.getProviderDisplayName(),
-                    fetchIdentityEmail(owner, identity.getId()));
+                    fetchIdentityEmail(owner, identity.getId()), null);
         }
         throw new IllegalStateException("Azure DevOps returned no authenticated identity in organization '"
                 + owner + "'");
