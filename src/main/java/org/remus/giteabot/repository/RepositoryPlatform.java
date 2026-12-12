@@ -45,7 +45,7 @@ public abstract class RepositoryPlatform {
     protected final RepositoryApiClient client;
 
     /** The account the token authenticates as, the same wherever it is asked. */
-    private final CachedRepositoryUser user;
+    private final BotAccount user;
 
     /** Whether workspaces clone the complete history and all branches rather than one commit.
      * -- GETTER --
@@ -73,7 +73,7 @@ public abstract class RepositoryPlatform {
         this.sshCredentials = sshCredentials;
         this.client = client;
         this.fullClone = fullClone;
-        this.user = new CachedRepositoryUser(client::getAuthenticatedUser, userTtl, Clock.systemUTC());
+        this.user = new BotAccount(client::getAuthenticatedUser, userTtl, Clock.systemUTC());
     }
 
     /**
