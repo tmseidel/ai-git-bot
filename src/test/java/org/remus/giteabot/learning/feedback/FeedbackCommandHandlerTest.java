@@ -11,6 +11,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
 import org.remus.giteabot.learning.feedback.model.FeedbackScope;
@@ -52,6 +54,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -200,13 +203,58 @@ class FeedbackCommandHandlerTest {
     void aRejectedCommandExplainsWhy() {
         when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new FeedbackRejectedException("unknown-target",
-                        "No review O9999 is available here."));
+                        LocalizedText.of("feedback.rejected.unknownTarget", "O9999")));
 
         handler.tryHandle(bot, payload("@ai_bot feedback O9999 useful"),
                 PullRequestCommentKind.PR_COMMENT, null);
 
         verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L),
                 ArgumentMatchers.contains("No review O9999 is available here."));
+    }
+
+    @Test
+    void withALanguage_theAcknowledgementIsTranslatedButKeepsReferencesAndCommands() {
+        bot.setLanguage("pl");
+        when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new FeedbackService.Recorded("FB7", "O1234-F2",
+                        FeedbackTargetType.FINDING, FeedbackVerdict.INCORRECT, "alice", false));
+
+        handler.tryHandle(bot, payload("@ai_bot feedback O1234-F2 incorrect Authorization is in the filter"),
+                PullRequestCommentKind.PR_COMMENT, null);
+
+        ArgumentCaptor<String> reply = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L), reply.capture());
+        assertThat(reply.getValue())
+                .startsWith(BotLanguages.text("pl", "feedback.reply.recorded", "FB7", "O1234-F2",
+                        "incorrect", "alice"))
+                .contains(BotLanguages.text("pl", "feedback.reply.footer", FeedbackVerdict.tokens()))
+                .contains("`feedback retract <FB…>`")
+                .doesNotContain("Recorded **FB7**")
+                .doesNotContain("Feedback only records your assessment");
+    }
+
+    @Test
+    void withALanguage_helpAndRejectionsAreTranslated() {
+        bot.setLanguage("pl");
+        when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new FeedbackRejectedException("unknown-target",
+                        LocalizedText.of("feedback.rejected.unknownTarget", "O9999")));
+
+        handler.tryHandle(bot, payload("@ai_bot feedback O1234 nonsense"),
+                PullRequestCommentKind.PR_COMMENT, null);
+        handler.tryHandle(bot, payload("@ai_bot feedback O9999 useful"),
+                PullRequestCommentKind.PR_COMMENT, null);
+
+        ArgumentCaptor<String> replies = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient, times(2)).postPullRequestComment(eq("acme"), eq("web"), eq(9L),
+                replies.capture());
+        assertThat(replies.getAllValues().get(0))
+                .startsWith(BotLanguages.text("pl", "feedback.help.notAVerdict", "nonsense",
+                        FeedbackVerdict.tokens()))
+                .doesNotContain("is not a verdict");
+        assertThat(replies.getAllValues().get(1))
+                .startsWith(BotLanguages.text("pl", "feedback.rejected.unknownTarget", "O9999"))
+                .doesNotContain("is available here");
     }
 
     @Test
@@ -299,7 +347,7 @@ class FeedbackCommandHandlerTest {
     void aRejectionShowsTheMessageWrittenForTheCommenter() {
         when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new FeedbackRejectedException("not-finalized",
-                        "`O1234` is not a finalized review, so there is nothing to judge."));
+                        LocalizedText.of("feedback.rejected.notFinalized", "O1234")));
 
         assertThat(handler.tryHandle(bot, payload("@ai_bot feedback O1234 useful"),
                 PullRequestCommentKind.PR_COMMENT, null)).isTrue();

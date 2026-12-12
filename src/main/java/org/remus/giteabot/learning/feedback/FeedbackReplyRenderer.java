@@ -1,5 +1,7 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.feedback.model.FeedbackState;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 
@@ -14,6 +16,9 @@ import java.util.Locale;
  *
  * <p>Overviews name the bot they belong to: several bots may share one Git account and so answer the
  * same mention, and each one lists only its own records.</p>
+ *
+ * <p>Fixed texts are posted in the bot's response language ({@code language}, English when not
+ * set, #687); references, verdict tokens, states and commands stay untranslated.</p>
  */
 public final class FeedbackReplyRenderer {
 
@@ -24,47 +29,37 @@ public final class FeedbackReplyRenderer {
     }
 
     /** Footer explaining the vocabulary; posted with every acknowledgement. */
-    public static String footer() {
-        return """
-                Reply with `feedback <target> <verdict> <why>` to judge a review, for example \
-                `feedback O1234-F2 incorrect The permission check is already in the filter`. \
-                Verdicts: %s. Targets: `O1234` (whole review), `O1234-F2` (finding), \
-                `O1234-A` (assessment).
-
-                Feedback only records your assessment — it never re-runs a review, changes code, or \
-                edits instructions. A later comment from you replaces your earlier assessment of the \
-                same target; `feedback retract <FB…>` withdraws one.
-                """.formatted(FeedbackVerdict.tokens());
+    public static String footer(String language) {
+        return BotLanguages.text(language, "feedback.reply.footer", FeedbackVerdict.tokens()) + "\n";
     }
 
-    public static String acknowledged(FeedbackService.Recorded recorded) {
-        return """
-                Recorded **%s** — `%s` is **%s** (by %s).
-
-                %s""".formatted(recorded.reference(), recorded.targetReference(),
-                recorded.verdict().token(), recorded.actor(), footer());
+    public static String acknowledged(FeedbackService.Recorded recorded, String language) {
+        return BotLanguages.text(language, "feedback.reply.recorded", recorded.reference(),
+                recorded.targetReference(), recorded.verdict().token(), recorded.actor())
+                + "\n\n" + footer(language);
     }
 
-    public static String retracted(FeedbackService.Recorded recorded) {
-        return "Retracted **%s** — the assessment of `%s` no longer counts.\n\n%s"
-                .formatted(recorded.reference(), recorded.targetReference(), footer());
+    public static String retracted(FeedbackService.Recorded recorded, String language) {
+        return BotLanguages.text(language, "feedback.reply.retracted", recorded.reference(),
+                recorded.targetReference()) + "\n\n" + footer(language);
     }
 
     /** A recognized command that cannot be carried out: explain and stop. */
-    public static String rejected(FeedbackRejectedException rejection) {
-        return "%s\n\n%s".formatted(rejection.getMessage(), footer());
+    public static String rejected(FeedbackRejectedException rejection, String language) {
+        return "%s\n\n%s".formatted(rejection.getText().in(language), footer(language));
     }
 
-    public static String help(String message) {
-        return "%s\n\n%s".formatted(message, footer());
+    public static String help(LocalizedText message, String language) {
+        return "%s\n\n%s".formatted(message.in(language), footer(language));
     }
 
     public static String list(boolean repositoryWide, FeedbackService.ListPage page, String botName,
-                              String mention, FeedbackLinks links) {
-        String scope = repositoryWide ? "in this repository" : "on this pull request";
-        String header = "Feedback for **%s** %s".formatted(botName, scope);
+                              String mention, FeedbackLinks links, String language) {
+        String header = BotLanguages.text(language, repositoryWide
+                ? "feedback.reply.list.repository" : "feedback.reply.list.pullRequest", botName);
         if (page.rows().isEmpty()) {
-            return "%s: none yet.\n\n%s".formatted(header, footer());
+            return "%s\n\n%s".formatted(BotLanguages.text(language, "feedback.reply.list.empty",
+                    header), footer(language));
         }
         StringBuilder sb = new StringBuilder(header).append(":\n\n");
         for (FeedbackService.Summary row : page.rows()) {
@@ -73,11 +68,10 @@ public final class FeedbackReplyRenderer {
                     .append(row.verdict().token()).append("** — ")
                     .append(row.actor());
             if (row.state() != FeedbackState.EFFECTIVE) {
-                sb.append(" _(").append(row.state().name().toLowerCase(Locale.ROOT));
-                if (row.supersededBy() != null) {
-                    sb.append(" by ").append(row.supersededBy());
-                }
-                sb.append(")_");
+                String state = row.state().name().toLowerCase(Locale.ROOT);
+                sb.append(" _(").append(row.supersededBy() == null ? state
+                        : BotLanguages.text(language, "feedback.reply.by", state,
+                        row.supersededBy())).append(")_");
             }
             if (repositoryWide) {
                 sb.append(" · ").append(link("PR #" + row.prNumber(),
@@ -91,9 +85,10 @@ public final class FeedbackReplyRenderer {
             }
         }
         if (page.nextCursor() != null) {
-            sb.append("\nNext page: `").append(mention).append(" feedback list")
-                    .append(repositoryWide ? " repository" : "")
-                    .append(" page: ").append(page.nextCursor()).append("`\n");
+            String command = "`" + mention + " feedback list" + (repositoryWide ? " repository" : "")
+                    + " page: " + page.nextCursor() + "`";
+            sb.append('\n').append(BotLanguages.text(language, "feedback.reply.nextPage", command))
+                    .append('\n');
         }
         return sb.toString().trim();
     }
@@ -103,43 +98,45 @@ public final class FeedbackReplyRenderer {
      *                sees what a retraction would affect
      */
     public static String show(FeedbackService.Detail detail, String botName, String mention,
-                              FeedbackLinks links, List<String> lessons) {
+                              FeedbackLinks links, List<String> lessons, String language) {
         FeedbackService.Summary row = detail.summary();
         StringBuilder sb = new StringBuilder();
-        sb.append("**").append(row.reference()).append("** — `").append(row.targetReference())
-                .append("` is **").append(row.verdict().token()).append("** (by ")
-                .append(row.actor()).append(", ").append(row.state().name().toLowerCase(Locale.ROOT))
-                .append(") · bot **").append(botName).append("**\n\n");
-        sb.append("Review `").append(row.outputReference()).append("` on ")
-                .append(link("PR #" + row.prNumber(), links.pullRequest(row.prNumber())))
-                .append(" in ").append(row.repoOwner()).append('/').append(row.repoName())
+        sb.append(BotLanguages.text(language, "feedback.reply.show.header", row.reference(),
+                row.targetReference(), row.verdict().token(), row.actor(),
+                row.state().name().toLowerCase(Locale.ROOT), botName)).append("\n\n");
+        sb.append(BotLanguages.text(language, "feedback.reply.show.review", row.outputReference(),
+                        link("PR #" + row.prNumber(), links.pullRequest(row.prNumber())),
+                        row.repoOwner() + "/" + row.repoName()))
                 .append(" · ")
-                .append(link("source comment",
+                .append(link(BotLanguages.text(language, "feedback.reply.show.sourceComment"),
                         links.comment(row.prNumber(), row.commentKind(), row.commentId())))
                 .append(" · ").append(TIMESTAMP.format(row.createdAt())).append('\n');
         if (row.supersededBy() != null) {
-            sb.append("Replaced by ").append(row.supersededBy()).append('\n');
+            sb.append(BotLanguages.text(language, "feedback.reply.show.replacedBy",
+                    row.supersededBy())).append('\n');
         }
         if (row.reason() != null && !row.reason().isBlank()) {
             sb.append("\n> ").append(row.reason().replace("\n", "\n> ")).append('\n');
         }
         if (lessons != null && !lessons.isEmpty()) {
-            sb.append("\nLessons citing it: ").append(String.join(", ", lessons)).append('\n');
+            sb.append('\n').append(BotLanguages.text(language, "feedback.reply.show.lessons",
+                    String.join(", ", lessons))).append('\n');
         }
         if (!detail.history().isEmpty()) {
-            sb.append("\nHistory:\n");
+            sb.append('\n').append(BotLanguages.text(language, "feedback.reply.show.history"))
+                    .append('\n');
             for (FeedbackService.HistoryEntry entry : detail.history()) {
                 sb.append("- ").append(TIMESTAMP.format(entry.at())).append(" · ")
-                        .append(entry.type().name().toLowerCase(Locale.ROOT))
-                        .append(" by ").append(entry.actor());
+                        .append(BotLanguages.text(language, "feedback.reply.by",
+                                entry.type().name().toLowerCase(Locale.ROOT), entry.actor()));
                 if (entry.relatedReference() != null) {
                     sb.append(" (").append(entry.relatedReference()).append(')');
                 }
                 sb.append('\n');
             }
         }
-        sb.append("\nReply `").append(mention).append(" feedback list")
-                .append("` to see the current assessments.");
+        sb.append('\n').append(BotLanguages.text(language, "feedback.reply.show.listHint",
+                "`" + mention + " feedback list`"));
         return sb.toString();
     }
 

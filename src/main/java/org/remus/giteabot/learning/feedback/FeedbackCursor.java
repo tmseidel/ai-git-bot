@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.feedback;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.ListingCursor;
 import org.remus.giteabot.learning.feedback.model.FeedbackScope;
 
@@ -22,7 +23,7 @@ public final class FeedbackCursor {
     public static long decode(String token, FeedbackScope scope, boolean repositoryWide) {
         return ListingCursor.decode(token, null, scope, listing(scope, repositoryWide))
                 .orElseThrow(() -> new FeedbackRejectedException("invalid-cursor",
-                        "That page cursor does not belong to this listing. Start again with `feedback list`."));
+                        LocalizedText.of("feedback.rejected.invalidCursor")));
     }
 
     private static String listing(FeedbackScope scope, boolean repositoryWide) {

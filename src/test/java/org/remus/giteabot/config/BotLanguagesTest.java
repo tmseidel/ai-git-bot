@@ -2,7 +2,17 @@ package org.remus.giteabot.config;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Properties;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -58,5 +68,61 @@ class BotLanguagesTest {
         } finally {
             Locale.setDefault(systemLocale);
         }
+    }
+
+    /**
+     * Posted texts are read with {@link java.text.MessageFormat} when they take arguments: there a
+     * lone apostrophe swallows the rest of the text (French "l'auteur" would print as "lauteur …"
+     * without the placeholder), so it must be doubled. Without arguments the text is taken
+     * literally and a doubled apostrophe would be posted as is. Every language must also keep the
+     * English placeholders, or an argument (a reference, a command) silently disappears.
+     */
+    @Test
+    void postedTexts_keepTheirPlaceholdersAndQuoteApostrophesInEveryLanguage() throws IOException {
+        Properties english = bundle("messages.properties");
+        List<String> problems = new ArrayList<>();
+        for (I18nConfig.LocaleOption option : I18nConfig.SUPPORTED) {
+            if (option.code().equals("en")) {
+                continue;
+            }
+            Properties translated = bundle("messages_" + option.code() + ".properties");
+            for (String key : english.stringPropertyNames()) {
+                if (!key.matches("(review|feedback|lesson|prWorkflow)\\..*")
+                        || !translated.containsKey(key)) {
+                    continue;
+                }
+                String value = translated.getProperty(key);
+                if (!placeholders(value).equals(placeholders(english.getProperty(key)))) {
+                    problems.add(option.code() + " " + key + ": placeholders differ");
+                }
+                boolean formatted = !placeholders(english.getProperty(key)).isEmpty();
+                String unquoted = value.replace("''", "");
+                if (formatted && unquoted.contains("'")) {
+                    problems.add(option.code() + " " + key + ": lone apostrophe in a formatted text");
+                }
+                if (!formatted && value.contains("''")) {
+                    problems.add(option.code() + " " + key + ": doubled apostrophe in a literal text");
+                }
+            }
+        }
+        assertThat(problems).isEmpty();
+    }
+
+    private static TreeSet<String> placeholders(String value) {
+        TreeSet<String> found = new TreeSet<>();
+        Matcher matcher = Pattern.compile("\\{\\d+}").matcher(value);
+        while (matcher.find()) {
+            found.add(matcher.group());
+        }
+        return found;
+    }
+
+    private static Properties bundle(String name) throws IOException {
+        Properties properties = new Properties();
+        try (InputStream in = BotLanguagesTest.class.getClassLoader().getResourceAsStream(name)) {
+            assertThat(in).as(name).isNotNull();
+            properties.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+        }
+        return properties;
     }
 }

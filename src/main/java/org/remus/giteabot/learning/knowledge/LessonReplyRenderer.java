@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.feedback.FeedbackLinks;
 import org.remus.giteabot.learning.knowledge.model.LessonReference;
 import org.remus.giteabot.learning.knowledge.model.LessonState;
@@ -20,6 +21,11 @@ import java.util.Map;
  * spelling out a repository-wide effect — the evidence and its validation state, so a maintainer
  * approves what they read and nothing else. Overviews name their bot: several bots may share one
  * Git account and each lists only its own lessons.</p>
+ *
+ * <p>Fixed texts are posted in the bot's response language ({@code language}, English when not
+ * set, #687). Lesson texts, references, states, verdicts and commands stay as they are: states and
+ * commands are the vocabulary the commands accept, and validation issues are the service's own
+ * diagnostics.</p>
  */
 public final class LessonReplyRenderer {
 
@@ -36,94 +42,88 @@ public final class LessonReplyRenderer {
     }
 
     /** Vocabulary reminder appended to explanations and refusals. */
-    public static String footer(String mention) {
-        String bot = mention == null ? "@bot" : mention;
-        return """
-                Lesson commands: `%1$s learning list [active]`, `%1$s learning show L17`, \
-                `%1$s learning propose FB31 <lesson>`, `%1$s learning revise L17 <lesson>`, \
-                `%1$s learning activate L17@1`, `%1$s learning reject L17@1`, \
-                `%1$s learning disable L17`. A `paths: src/**` line before the lesson text limits it \
-                to matching files. Only learning maintainers can change lessons; nothing is activated \
-                without one naming the exact revision.""".formatted(bot);
+    public static String footer(String mention, String language) {
+        return text(language, "lesson.reply.footer", mention == null ? "@bot" : mention);
     }
 
-    public static String help(String message, String mention) {
-        return message + "\n\n" + footer(mention);
+    public static String help(LocalizedText message, String mention, String language) {
+        return message.in(language) + "\n\n" + footer(mention, language);
     }
 
-    public static String rejected(LessonRejectedException rejection, String mention) {
-        return rejection.getMessage() + "\n\n" + footer(mention);
+    public static String rejected(LessonRejectedException rejection, String mention,
+                                  String language) {
+        return rejection.getText().in(language) + "\n\n" + footer(mention, language);
     }
 
     /** Answer to {@code propose} and {@code revise}: the candidate exactly as it would be activated. */
     public static String candidate(KnowledgeLessonService.Detail detail, int revision, String botName,
-                                   String mention, FeedbackLinks links) {
+                                   String mention, FeedbackLinks links, String language) {
         KnowledgeLessonService.Summary summary = detail.summary();
         KnowledgeLessonService.RevisionView candidate = revisionOf(detail, revision);
         String named = LessonReference.revision(summary.reference(), revision);
         StringBuilder sb = new StringBuilder();
-        sb.append("Candidate **").append(named).append("** for bot **").append(botName)
-                .append("** — not used by any review until it is activated.\n\n");
+        sb.append(text(language, "lesson.reply.candidate", named, botName)).append("\n\n");
         quote(sb, candidate.text());
         sb.append('\n');
-        scope(sb, summary, candidate);
+        scope(sb, summary, candidate, language);
         if (candidate.repositoryWide() && !detail.suggestedPaths().isEmpty()) {
-            sb.append("Suggested narrower scope (from the finding's location): `paths: ")
-                    .append(String.join(", ", detail.suggestedPaths())).append("`\n");
+            sb.append(text(language, "lesson.reply.suggestedScopeFromFinding",
+                    String.join(", ", detail.suggestedPaths()))).append('\n');
         }
-        evidence(sb, candidate, links);
-        source(sb, candidate);
-        validation(sb, summary.validation());
+        evidence(sb, candidate, links, language);
+        source(sb, candidate, language);
+        validation(sb, summary.validation(), language);
         if (summary.activeRevision() != null && summary.activeRevision() != revision) {
-            sb.append("Until then, ")
-                    .append(LessonReference.revision(summary.reference(), summary.activeRevision()))
-                    .append(" stays active.\n");
+            sb.append(text(language, "lesson.reply.untilThen",
+                    LessonReference.revision(summary.reference(), summary.activeRevision())))
+                    .append('\n');
         }
-        sb.append("\nActivate with `").append(mention).append(" learning activate ").append(named)
-                .append("`, or turn it down with `").append(mention).append(" learning reject ")
-                .append(named).append("`.");
+        sb.append('\n').append(text(language, "lesson.reply.candidate.next",
+                "`" + mention + " learning activate " + named + "`",
+                "`" + mention + " learning reject " + named + "`"));
         return sb.toString();
     }
 
-    public static String activated(KnowledgeLessonService.Detail detail, String mention) {
+    public static String activated(KnowledgeLessonService.Detail detail, String mention,
+                                   String language) {
         KnowledgeLessonService.Summary summary = detail.summary();
         KnowledgeLessonService.RevisionView active = summary.current();
         StringBuilder sb = new StringBuilder();
-        sb.append("Lesson **").append(summary.currentReference()).append("** activated by ")
-                .append(active.activatedBy()).append(" as maintainer-curated guidance.\n\n");
+        sb.append(text(language, "lesson.reply.activated", summary.currentReference(),
+                active.activatedBy())).append("\n\n");
         quote(sb, active.text());
         sb.append('\n');
-        scope(sb, summary, active);
-        sb.append("\nLater relevant agentic reviews in this scope may receive it. This records a "
-                        + "maintainer's judgement, not a measured improvement. Disable it with `")
-                .append(mention).append(" learning disable ").append(summary.reference())
-                .append("`.");
+        scope(sb, summary, active, language);
+        sb.append('\n').append(text(language, "lesson.reply.activated.next",
+                "`" + mention + " learning disable " + summary.reference() + "`"));
         return sb.toString();
     }
 
     public static String disabled(KnowledgeLessonService.Detail detail, int revision,
-                                  String mention) {
+                                  String mention, String language) {
         String reference = detail.summary().reference();
-        return "Lesson **" + reference + "** disabled (" + LessonReference.revision(reference,
-                revision) + ") — later agentic reviews no longer receive it. Its text, evidence and "
-                + "history are kept: `" + mention + " learning show " + reference + "`.";
+        return text(language, "lesson.reply.disabled", reference,
+                LessonReference.revision(reference, revision),
+                "`" + mention + " learning show " + reference + "`");
     }
 
     public static String rejectedCandidate(KnowledgeLessonService.Detail detail, int revision,
-                                           String mention) {
+                                           String mention, String language) {
         String reference = detail.summary().reference();
-        return "Candidate **" + LessonReference.revision(reference, revision) + "** rejected. "
-                + "Write a new candidate with `" + mention + " learning revise " + reference
-                + " <lesson>`.";
+        return text(language, "lesson.reply.rejectedCandidate",
+                LessonReference.revision(reference, revision),
+                "`" + mention + " learning revise " + reference + " <lesson>`");
     }
 
     public static String list(LessonState filter, KnowledgeLessonService.ListPage page,
                               String botName, String repository, String mention,
-                              FeedbackLinks links) {
-        String header = "Lessons for bot **" + botName + "** in " + repository
-                + (filter == null ? "" : " · " + filter.label() + " only");
+                              FeedbackLinks links, String language) {
+        String header = text(language, "lesson.reply.list.header", botName, repository)
+                + (filter == null ? "" : " · " + text(language, "lesson.reply.list.only",
+                filter.label()));
         if (page.rows().isEmpty()) {
-            return header + ": none.\n\n" + footer(mention);
+            return text(language, "lesson.reply.list.empty", header) + "\n\n"
+                    + footer(mention, language);
         }
         Map<LessonState, List<KnowledgeLessonService.Summary>> groups = new EnumMap<>(LessonState.class);
         for (KnowledgeLessonService.Summary row : page.rows()) {
@@ -139,165 +139,181 @@ public final class LessonReplyRenderer {
             for (KnowledgeLessonService.Summary row : rows) {
                 KnowledgeLessonService.RevisionView current = row.current();
                 sb.append("- **").append(row.currentReference()).append("** · ")
-                        .append(current.repositoryWide() ? "repository-wide"
-                                : "`" + String.join("`, `", current.paths()) + "`")
-                        .append(" · used in ").append(row.usageCount())
-                        .append(row.usageCount() == 1 ? " review" : " reviews");
+                        .append(paths(current, language))
+                        .append(" · ").append(text(language, row.usageCount() == 1
+                                ? "lesson.reply.list.usedInOne" : "lesson.reply.list.usedInMany",
+                                row.usageCount()));
                 if (row.pendingRevision() != null) {
-                    sb.append(" · candidate ").append(LessonReference.revision(row.reference(),
-                            row.pendingRevision())).append(" waiting");
+                    sb.append(" · ").append(text(language, "lesson.reply.list.waiting",
+                            LessonReference.revision(row.reference(), row.pendingRevision())));
                 }
                 sb.append('\n');
                 sb.append("  ").append(firstLine(current.text())).append('\n');
                 List<String> cited = new ArrayList<>();
                 for (KnowledgeLessonService.EvidenceView evidence : current.evidence()) {
-                    cited.add(evidenceLabel(evidence, links));
+                    cited.add(evidenceLabel(evidence, links, language));
                 }
                 if (!cited.isEmpty()) {
-                    sb.append("  Evidence: ").append(String.join(", ", cited)).append('\n');
+                    sb.append("  ").append(text(language, "lesson.reply.evidence",
+                            String.join(", ", cited))).append('\n');
                 }
                 if (!row.validation().valid()) {
-                    sb.append("  ⚠ ").append(String.join("; ", issues(row.validation())))
+                    sb.append("  ⚠ ").append(String.join("; ", issues(row.validation(), language)))
                             .append('\n');
                 }
             }
         }
         if (page.nextCursor() != null) {
-            sb.append("\nNext page: `").append(mention).append(" learning list")
-                    .append(filter == null ? "" : " " + filter.label())
-                    .append(" page: ").append(page.nextCursor()).append("`\n");
+            String command = "`" + mention + " learning list"
+                    + (filter == null ? "" : " " + filter.label())
+                    + " page: " + page.nextCursor() + "`";
+            sb.append('\n').append(text(language, "lesson.reply.nextPage", command)).append('\n');
         }
-        sb.append("\nInspect one with `").append(mention).append(" learning show L…`. Usage counts "
-                + "say how often a lesson was supplied to a review, not whether it helped.");
+        sb.append('\n').append(text(language, "lesson.reply.list.inspect",
+                "`" + mention + " learning show L…`"));
         return sb.toString().trim();
     }
 
     public static String show(KnowledgeLessonService.Detail detail, String botName, String mention,
-                              FeedbackLinks links) {
+                              FeedbackLinks links, String language) {
         KnowledgeLessonService.Summary summary = detail.summary();
         StringBuilder sb = new StringBuilder();
-        sb.append("**").append(summary.reference()).append("** · ").append(summary.state().label())
-                .append(" · bot **").append(botName).append("** · ").append(summary.repoOwner())
-                .append('/').append(summary.repoName()).append(" · agentic-review\n");
+        sb.append(text(language, "lesson.reply.show.header", summary.reference(),
+                summary.state().label(), botName,
+                summary.repoOwner() + "/" + summary.repoName())).append('\n');
         if (summary.activeRevision() != null) {
-            sb.append("Active revision: ").append(LessonReference.revision(summary.reference(),
-                    summary.activeRevision())).append('\n');
+            sb.append(text(language, "lesson.reply.show.activeRevision",
+                    LessonReference.revision(summary.reference(), summary.activeRevision())))
+                    .append('\n');
         }
         if (summary.pendingRevision() != null) {
-            sb.append("Waiting candidate: ").append(LessonReference.revision(summary.reference(),
-                    summary.pendingRevision())).append('\n');
+            sb.append(text(language, "lesson.reply.show.waitingCandidate",
+                    LessonReference.revision(summary.reference(), summary.pendingRevision())))
+                    .append('\n');
         }
-        sb.append("Used in ").append(summary.usageCount())
-                .append(summary.usageCount() == 1 ? " review" : " reviews")
-                .append(" (adoption, not proof of improvement)\n");
-        validation(sb, summary.validation());
+        sb.append(text(language, summary.usageCount() == 1
+                ? "lesson.reply.show.usedInOne" : "lesson.reply.show.usedInMany",
+                summary.usageCount())).append('\n');
+        validation(sb, summary.validation(), language);
         if (summary.current().repositoryWide() && !detail.suggestedPaths().isEmpty()) {
-            sb.append("Suggested narrower scope: `paths: ")
-                    .append(String.join(", ", detail.suggestedPaths())).append("`\n");
+            sb.append(text(language, "lesson.reply.suggestedScope",
+                    String.join(", ", detail.suggestedPaths()))).append('\n');
         }
-        sb.append("\n**Revisions**\n");
+        sb.append("\n**").append(text(language, "lesson.reply.show.revisions")).append("**\n");
         for (KnowledgeLessonService.RevisionView revision : detail.revisions().reversed()) {
             sb.append("\n- **").append(LessonReference.revision(summary.reference(),
                     revision.number())).append("** · ").append(revision.state().label())
-                    .append(" · ").append(revision.repositoryWide() ? "repository-wide"
-                            : "`" + String.join("`, `", revision.paths()) + "`")
-                    .append(" · written by ").append(revision.createdBy()).append(", ")
-                    .append(TIMESTAMP.format(revision.createdAt()));
+                    .append(" · ").append(paths(revision, language))
+                    .append(" · ").append(text(language, "lesson.reply.show.writtenBy",
+                            revision.createdBy(), TIMESTAMP.format(revision.createdAt())));
             if (revision.activationProvenance() != null) {
-                sb.append(" · activated by ").append(revision.activatedBy()).append(" (")
-                        .append(revision.activationProvenance().name().toLowerCase(Locale.ROOT)
-                                .replace('_', '-')).append(')');
+                sb.append(" · ").append(text(language, "lesson.reply.show.activatedBy",
+                        revision.activatedBy(), revision.activationProvenance().name()
+                                .toLowerCase(Locale.ROOT).replace('_', '-')));
             }
             sb.append('\n');
             sb.append("  > ").append(revision.text().replace("\n", "\n  > ")).append('\n');
             List<String> cited = new ArrayList<>();
             for (KnowledgeLessonService.EvidenceView evidence : revision.evidence()) {
-                cited.add(evidenceLabel(evidence, links));
+                cited.add(evidenceLabel(evidence, links, language));
             }
             if (!cited.isEmpty()) {
-                sb.append("  Evidence: ").append(String.join(", ", cited)).append('\n');
+                sb.append("  ").append(text(language, "lesson.reply.evidence",
+                        String.join(", ", cited))).append('\n');
             }
         }
         if (!detail.history().isEmpty()) {
-            sb.append("\n**History**\n");
+            sb.append("\n**").append(text(language, "lesson.reply.show.history")).append("**\n");
             for (KnowledgeLessonService.HistoryEntry entry : detail.history()) {
+                String event = entry.type().label() + (entry.revision() == null ? ""
+                        : " " + LessonReference.revision(summary.reference(), entry.revision()));
                 sb.append("- ").append(TIMESTAMP.format(entry.at())).append(" · ")
-                        .append(entry.type().label());
-                if (entry.revision() != null) {
-                    sb.append(' ').append(LessonReference.revision(summary.reference(),
-                            entry.revision()));
-                }
-                sb.append(" by ").append(entry.actor());
+                        .append(text(language, "lesson.reply.by", event, entry.actor()));
                 if (entry.detail() != null && !entry.detail().isBlank()) {
                     sb.append(" — ").append(firstLine(entry.detail()));
                 }
                 sb.append('\n');
             }
         }
-        sb.append("\nList all lessons with `").append(mention).append(" learning list`.");
+        sb.append('\n').append(text(language, "lesson.reply.show.listAll",
+                "`" + mention + " learning list`"));
         return sb.toString();
     }
 
     // ------------------------------------------------------------------ parts
 
     private static void scope(StringBuilder sb, KnowledgeLessonService.Summary summary,
-                              KnowledgeLessonService.RevisionView revision) {
-        sb.append("Scope: agentic reviews of ").append(summary.repoOwner()).append('/')
-                .append(summary.repoName()).append(" by this bot");
+                              KnowledgeLessonService.RevisionView revision, String language) {
+        String repository = summary.repoOwner() + "/" + summary.repoName();
         if (revision.repositoryWide()) {
-            sb.append(" — **every path of the repository** (no `paths:` restriction)\n");
+            sb.append(text(language, "lesson.reply.scope.repositoryWide", repository));
         } else {
-            sb.append(", only for changes matching `").append(String.join("`, `", revision.paths()))
-                    .append("`\n");
+            sb.append(text(language, "lesson.reply.scope.paths", repository,
+                    "`" + String.join("`, `", revision.paths()) + "`"));
         }
+        sb.append('\n');
+    }
+
+    private static String paths(KnowledgeLessonService.RevisionView revision, String language) {
+        return revision.repositoryWide() ? text(language, "lesson.reply.repositoryWide")
+                : "`" + String.join("`, `", revision.paths()) + "`";
     }
 
     private static void evidence(StringBuilder sb, KnowledgeLessonService.RevisionView revision,
-                                 FeedbackLinks links) {
+                                 FeedbackLinks links, String language) {
         List<String> cited = new ArrayList<>();
         for (KnowledgeLessonService.EvidenceView evidence : revision.evidence()) {
             String verdict = evidence.verdict() == null ? "" : " " + evidence.verdict().token();
-            cited.add(evidenceLabel(evidence, links) + " — `" + evidence.targetReference() + "`"
-                    + verdict + (evidence.actor() == null ? "" : " by " + evidence.actor()));
+            String label = evidenceLabel(evidence, links, language) + " — `"
+                    + evidence.targetReference() + "`" + verdict;
+            cited.add(evidence.actor() == null ? label
+                    : text(language, "lesson.reply.by", label, evidence.actor()));
         }
-        sb.append("Evidence: ").append(cited.isEmpty() ? "none" : String.join("; ", cited))
-                .append('\n');
+        sb.append(text(language, "lesson.reply.evidence", cited.isEmpty()
+                ? text(language, "lesson.reply.none") : String.join("; ", cited))).append('\n');
     }
 
-    private static void source(StringBuilder sb, KnowledgeLessonService.RevisionView revision) {
+    private static void source(StringBuilder sb, KnowledgeLessonService.RevisionView revision,
+                               String language) {
         List<String> parts = new ArrayList<>();
         if (revision.category() != null) {
-            parts.add("category `" + revision.category() + "`");
+            parts.add(text(language, "lesson.reply.source.category", revision.category()));
         }
         if (revision.sourceCommitSha() != null) {
-            parts.add("written against commit `" + shortSha(revision.sourceCommitSha()) + "`");
+            parts.add(text(language, "lesson.reply.source.commit",
+                    shortSha(revision.sourceCommitSha())));
         }
         if (revision.recheckAfter() != null) {
-            parts.add("recheck after " + DAY.format(revision.recheckAfter()));
+            parts.add(text(language, "lesson.reply.source.recheck",
+                    DAY.format(revision.recheckAfter())));
         }
         if (!parts.isEmpty()) {
-            sb.append("Source: ").append(String.join(" · ", parts)).append('\n');
+            sb.append(text(language, "lesson.reply.source", String.join(" · ", parts)))
+                    .append('\n');
         }
     }
 
-    private static void validation(StringBuilder sb, KnowledgeLessonService.Validation validation) {
+    private static void validation(StringBuilder sb, KnowledgeLessonService.Validation validation,
+                                   String language) {
         if (validation.valid()) {
-            sb.append("Validation: no open issues\n");
+            sb.append(text(language, "lesson.reply.validation.ok")).append('\n');
             return;
         }
-        sb.append("Validation: ⚠ ").append(String.join("; ", issues(validation))).append('\n');
+        sb.append(text(language, "lesson.reply.validation.issues",
+                String.join("; ", issues(validation, language)))).append('\n');
     }
 
-    private static List<String> issues(KnowledgeLessonService.Validation validation) {
+    private static List<String> issues(KnowledgeLessonService.Validation validation,
+                                       String language) {
         List<String> all = new ArrayList<>(validation.issues());
         for (String conflict : validation.conflicts()) {
-            all.add("possible conflict: " + conflict);
+            all.add(text(language, "lesson.reply.validation.conflict", conflict));
         }
         return all;
     }
 
     private static String evidenceLabel(KnowledgeLessonService.EvidenceView evidence,
-                                        FeedbackLinks links) {
+                                        FeedbackLinks links, String language) {
         String reference = link(evidence.feedbackReference(), evidence.prNumber() == null ? null
                 : links.comment(evidence.prNumber(), evidence.commentKind(), evidence.commentId()));
         StringBuilder sb = new StringBuilder(reference);
@@ -306,15 +322,19 @@ public final class LessonReplyRenderer {
                     links.pullRequest(evidence.prNumber()))).append(')');
         }
         if (evidence.state() == null) {
-            sb.append(" _(deleted)_");
+            sb.append(" _(").append(text(language, "lesson.reply.deleted")).append(")_");
         } else if (!evidence.effective()) {
-            sb.append(" _(").append(evidence.state().name().toLowerCase(Locale.ROOT));
-            if (evidence.supersededBy() != null) {
-                sb.append(" by ").append(evidence.supersededBy());
-            }
-            sb.append(")_");
+            String state = evidence.state().name().toLowerCase(Locale.ROOT);
+            sb.append(" _(").append(evidence.supersededBy() == null ? state
+                    : text(language, "lesson.reply.by", state, evidence.supersededBy()))
+                    .append(")_");
         }
         return sb.toString();
+    }
+
+    /** Arguments go in as strings: MessageFormat would group a count of 1000 as {@code 1,000}. */
+    private static String text(String language, String key, Object... args) {
+        return LocalizedText.of(key, args).in(language);
     }
 
     private static KnowledgeLessonService.RevisionView revisionOf(KnowledgeLessonService.Detail detail,

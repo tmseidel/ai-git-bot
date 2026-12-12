@@ -9,6 +9,7 @@ import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.ReviewCommentProperties;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -148,10 +149,8 @@ public class AgentReviewService {
         } catch (Exception e) {
             log.error("Agentic review failed for PR #{} in {}/{}: {}", prNumber, owner, repo,
                     e.getMessage(), e);
-            postErrorComment(owner, repo, prNumber, "Agentic Review",
-                    "The review could not be completed because of an error. "
-                            + "This is usually a transient issue with the AI provider. "
-                            + "Please try again later.", e);
+            postErrorComment(owner, repo, prNumber, "review.agent.stage.agenticReview",
+                    "review.error.reviewFailed", e);
             return ReviewResult.FAILED;
         }
     }
@@ -190,9 +189,8 @@ public class AgentReviewService {
         } catch (Exception e) {
             log.error("Publishing agentic review {} failed for PR #{} in {}/{}: {}",
                     result.reference(), prNumber, owner, repo, e.getMessage(), e);
-            postErrorComment(owner, repo, prNumber, "Agentic Review",
-                    "The review was prepared but could not be posted. This is usually a transient "
-                            + "issue with the Git provider. Please try again later.", e);
+            postErrorComment(owner, repo, prNumber, "review.agent.stage.agenticReview",
+                    "review.error.publicationFailed", e);
             return ReviewResult.FAILED;
         }
     }
@@ -276,63 +274,73 @@ public class AgentReviewService {
             // the person who asked is told why nothing came and that asking again will work.
             log.warn("Clarification for PR #{} in {}/{} withheld: {}", prNumber, owner, repo,
                     e.reason());
-            postNotice(owner, repo, prNumber, "Clarification",
-                    "This question was not answered because the repository guidance given to the "
-                            + "answer changed while it ran ("
-                                    + TextSupport.abbreviate(TextSupport.nullToEmpty(e.reason()), 300) + "). "
-                            + "Ask again to get an answer based on the current lessons.");
+            postNotice(owner, repo, prNumber, "review.agent.stage.clarification",
+                    text("review.notice.clarificationWithheld",
+                            TextSupport.abbreviate(TextSupport.nullToEmpty(e.reason()), 300)));
             throw e;
         } catch (WorkflowCancelledException e) {
             throw e;
         } catch (Exception e) {
             log.error("Clarification failed for PR #{} in {}/{}: {}", prNumber, owner, repo,
                     e.getMessage(), e);
-            postErrorComment(owner, repo, prNumber, "Clarification",
-                    "The clarification could not be completed because of an error. "
-                            + "This is usually a transient issue with the AI provider. "
-                            + "Please try again later.", e);
+            postErrorComment(owner, repo, prNumber, "review.agent.stage.clarification",
+                    "review.error.clarificationFailed", e);
             return ReviewResult.FAILED;
         }
     }
 
     private String formatClarification(String answer) {
+        String heading = "## 🤖 " + text("review.followUp.title") + "\n\n";
         String footer = commentProperties.getClarificationFooter();
         if (footer == null || footer.isBlank()) {
-            return "## 🤖 Follow-up\n\n" + answer;
+            return heading + answer;
         }
-        return "## 🤖 Follow-up\n\n" + answer + "\n\n---\n\n" + footer.strip();
+        return heading + answer + "\n\n---\n\n" + footer.strip();
+    }
+
+    /** A fixed text in the bot's response language (#687); English when it has none. */
+    private String text(String key, Object... args) {
+        return BotLanguages.text(bot == null ? null : bot.getLanguage(), key, args);
     }
 
     /** A plain one-line notice on the pull request; a failure to post it is logged only. */
-    private void postNotice(String owner, String repo, Long prNumber, String stage, String message) {
+    private void postNotice(String owner, String repo, Long prNumber, String stageKey,
+                            String message) {
         if (owner == null || repo == null || prNumber == null) {
             return;
         }
         try {
             repositoryClient.postPullRequestComment(owner, repo, prNumber,
-                    "ℹ️ **AI Agent (" + stage + ")**: " + message);
+                    "ℹ️ **" + text("review.agent.heading", text(stageKey)) + "**: " + message);
         } catch (RuntimeException postError) {
             log.warn("Failed to post notice on PR #{} in {}/{}: {}",
                     prNumber, owner, repo, postError.getMessage());
         }
     }
 
+    /**
+     * @param stageKey   message key of the stage named in the heading
+     * @param messageKey message key of the explanation for the reader
+     */
     private void postErrorComment(String owner, String repo, Long prNumber,
-                                  String stage, String userMessage, Throwable error) {
+                                  String stageKey, String messageKey, Throwable error) {
         if (owner == null || repo == null || prNumber == null) {
             return;
         }
         String reason = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
         String body = String.format("""
-                ⚠️ **AI Agent (%s)**: %s
+                ⚠️ **%s**: %s
 
-                Error details:
+                %s
                 ```
                 %s
                 ```
 
-                _Check the bot logs for the full stack trace._
-                """, stage, userMessage, TextSupport.abbreviate(TextSupport.nullToEmpty(reason), 1500));
+                _%s_
+                """, text("review.agent.heading", text(stageKey)), text(messageKey),
+                text("review.error.details"),
+                TextSupport.abbreviate(TextSupport.nullToEmpty(reason), 1500),
+                text("review.error.checkLogs"));
         try {
             repositoryClient.postPullRequestComment(owner, repo, prNumber, body);
         } catch (RuntimeException postError) {

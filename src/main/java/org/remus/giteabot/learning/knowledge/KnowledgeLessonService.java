@@ -1,6 +1,7 @@
 package org.remus.giteabot.learning.knowledge;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.feedback.LessonsCitingFeedback;
 import org.remus.giteabot.learning.feedback.WorkflowFeedbackRepository;
 import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
@@ -246,7 +247,7 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
             WorkflowFeedback feedback = feedbackRepository.findByReference(feedbackReference)
                     .filter(record -> sameRepository(scope, record))
                     .orElseThrow(() -> new LessonRejectedException("unknown-feedback",
-                            "No feedback " + feedbackReference + " is available here."));
+                            LocalizedText.of("feedback.rejected.unknownFeedback", feedbackReference)));
             requireSupporting(feedback);
 
             ReviewRecord review = reviewRepository.findById(feedback.getReviewId()).orElse(null);
@@ -300,8 +301,8 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
             List<String> nextPaths = paths == null ? previousPaths : paths;
             if (nextText.equals(latest.getText()) && nextPaths.equals(previousPaths)) {
                 throw new LessonRejectedException("unchanged",
-                        "That is exactly " + LessonReference.revision(lesson.getReference(),
-                                latest.getRevisionNumber()) + "; nothing to revise.");
+                        LocalizedText.of("lesson.rejected.unchanged", LessonReference.revision(
+                                lesson.getReference(), latest.getRevisionNumber())));
             }
             int number = latest.getRevisionNumber() + 1;
             String nextReference = LessonReference.revision(lesson.getReference(), number);
@@ -344,29 +345,28 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
             KnowledgeLessonRevision revision = requireRevision(lesson, revisionNumber);
             String named = LessonReference.revision(lesson.getReference(), revisionNumber);
             if (revisionNumber != lesson.getLatestRevision()) {
-                throw new LessonRejectedException("obsolete-revision", named + " is obsolete: the "
-                        + "current revision is " + LessonReference.revision(lesson.getReference(),
-                        lesson.getLatestRevision()) + ". Read it with `learning show "
-                        + lesson.getReference() + "` and activate that one.");
+                throw new LessonRejectedException("obsolete-revision", LocalizedText.of(
+                        "lesson.rejected.obsoleteRevision", named, LessonReference.revision(
+                                lesson.getReference(), lesson.getLatestRevision()),
+                        lesson.getReference()));
             }
             switch (revision.getState()) {
                 case ACTIVE -> throw new LessonRejectedException("already-active",
-                        named + " is already active.");
-                case STALE -> throw new LessonRejectedException("stale", named + " is stale: its "
-                        + "source no longer holds. Revise it to write a current candidate.");
-                case REJECTED -> throw new LessonRejectedException("rejected", named + " was "
-                        + "rejected. Revise the lesson to propose it again.");
+                        LocalizedText.of("lesson.rejected.alreadyActive", named));
+                case STALE -> throw new LessonRejectedException("stale",
+                        LocalizedText.of("lesson.rejected.stale", named));
+                case REJECTED -> throw new LessonRejectedException("rejected",
+                        LocalizedText.of("lesson.rejected.rejected", named));
                 case SUPERSEDED -> throw new LessonRejectedException("obsolete-revision",
-                        named + " was superseded.");
+                        LocalizedText.of("lesson.rejected.superseded", named));
                 case CANDIDATE, DISABLED -> {
                     // activatable
                 }
             }
             List<EvidenceView> evidence = read(List.of(revision), false).evidence(revision);
             if (evidence.stream().noneMatch(EvidenceView::effective)) {
-                throw new LessonRejectedException("unsupported", named + " has no effective "
-                        + "evidence left (" + describe(evidence) + "). Propose a lesson from current "
-                        + "feedback instead.");
+                throw new LessonRejectedException("unsupported", LocalizedText.of(
+                        "lesson.rejected.unsupported", named, describe(evidence)));
             }
             Integer previous = lesson.getActiveRevision();
             if (previous != null && previous != revisionNumber) {
@@ -409,12 +409,12 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
             KnowledgeLesson lesson = requireInScope(scope, lessonReference);
             if (lesson.getActiveRevision() == null) {
                 throw lesson.getState() == LessonState.DISABLED
-                        ? new LessonRejectedException("already-disabled",
-                                lesson.getReference() + " is already disabled.")
-                        : new LessonRejectedException("not-active", lesson.getReference()
-                                + " is not active (" + lesson.getState().label() + "). Turn down a "
-                                + "candidate with `learning reject " + LessonReference.revision(
-                                lesson.getReference(), lesson.getLatestRevision()) + "`.");
+                        ? new LessonRejectedException("already-disabled", LocalizedText.of(
+                                "lesson.rejected.alreadyDisabled", lesson.getReference()))
+                        : new LessonRejectedException("not-active", LocalizedText.of(
+                                "lesson.rejected.notActive", lesson.getReference(),
+                                lesson.getState().label(), LessonReference.revision(
+                                        lesson.getReference(), lesson.getLatestRevision())));
             }
             int activeNumber = lesson.getActiveRevision();
             end(requireRevision(lesson, activeNumber), LessonState.DISABLED, who);
@@ -448,10 +448,11 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
             KnowledgeLessonRevision revision = requireRevision(lesson, revisionNumber);
             String named = LessonReference.revision(lesson.getReference(), revisionNumber);
             if (revision.getState() != LessonState.CANDIDATE) {
-                throw new LessonRejectedException("not-candidate", named + " is "
-                        + revision.getState().label() + ", not a candidate."
-                        + (revision.getState() == LessonState.ACTIVE
-                        ? " Use `learning disable " + lesson.getReference() + "` instead." : ""));
+                throw new LessonRejectedException("not-candidate", revision.getState() == LessonState.ACTIVE
+                        ? LocalizedText.of("lesson.rejected.notCandidateActive", named,
+                                revision.getState().label(), lesson.getReference())
+                        : LocalizedText.of("lesson.rejected.notCandidate", named,
+                                revision.getState().label()));
             }
             end(revision, LessonState.REJECTED, who);
             if (lesson.getActiveRevision() == null) {
@@ -708,8 +709,7 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         if (source == null || !source.isIdentifiable()) {
             // Without a comment identity a redelivery could not be told apart from a new command.
             throw new LessonRejectedException("unidentifiable-source",
-                    "This command could not be attributed to a specific comment, so nothing was "
-                            + "changed.");
+                    LocalizedText.of("lesson.rejected.unidentifiableSource"));
         }
         TransactionTemplate attempt = new TransactionTemplate(transactionManager);
         attempt.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -726,8 +726,7 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
             return winner.orElseThrow(() -> {
                 log.info("Lesson command lost a concurrent change: {}", conflict.getMessage());
                 return new LessonRejectedException("concurrent-change",
-                        "The lesson was changed by another command at the same moment, so nothing was "
-                                + "changed. Check its current state with `learning show` and try again.");
+                        LocalizedText.of("lesson.rejected.concurrentChange"));
             });
         }
     }
@@ -805,16 +804,15 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
 
     private KnowledgeLesson requireInScope(FeedbackScope scope, String lessonReference) {
         return findInScope(scope, lessonReference).orElseThrow(() -> new LessonRejectedException(
-                "unknown-lesson", "No lesson " + lessonReference + " is available here."));
+                "unknown-lesson", LocalizedText.of("lesson.rejected.unknownLesson", lessonReference)));
     }
 
     private KnowledgeLessonRevision requireRevision(KnowledgeLesson lesson, int number) {
         return revisionRepository.findByLessonIdAndRevisionNumber(lesson.getId(), number)
-                .orElseThrow(() -> new LessonRejectedException("unknown-revision",
-                        LessonReference.revision(lesson.getReference(), number)
-                                + " does not exist; the latest revision is "
-                                + LessonReference.revision(lesson.getReference(),
-                                lesson.getLatestRevision()) + "."));
+                .orElseThrow(() -> new LessonRejectedException("unknown-revision", LocalizedText.of(
+                        "lesson.rejected.unknownRevision",
+                        LessonReference.revision(lesson.getReference(), number),
+                        LessonReference.revision(lesson.getReference(), lesson.getLatestRevision()))));
     }
 
     private static boolean inScope(FeedbackScope scope, KnowledgeLesson lesson) {
@@ -836,12 +834,13 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
 
     private static void requireSupporting(WorkflowFeedback feedback) {
         if (feedback.getState() == FeedbackState.RETRACTED) {
-            throw new LessonRejectedException("retracted-feedback", feedback.getReference()
-                    + " was retracted, so it cannot support a lesson.");
+            throw new LessonRejectedException("retracted-feedback", LocalizedText.of(
+                    "lesson.rejected.retractedFeedback", feedback.getReference()));
         }
         if (feedback.getState() == FeedbackState.SUPERSEDED) {
-            throw new LessonRejectedException("superseded-feedback", feedback.getReference()
-                    + " was replaced by " + feedback.getSupersededBy() + "; propose from that one.");
+            throw new LessonRejectedException("superseded-feedback", LocalizedText.of(
+                    "lesson.rejected.supersededFeedback", feedback.getReference(),
+                    feedback.getSupersededBy()));
         }
     }
 
@@ -849,7 +848,7 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         String normalized = actor == null ? null : actor.trim();
         if (normalized == null || normalized.isEmpty()) {
             throw new LessonRejectedException("unknown-actor",
-                    "This command could not be attributed to a commenter, so nothing was changed.");
+                    LocalizedText.of("lesson.rejected.unknownActor"));
         }
         return normalized;
     }
@@ -858,14 +857,12 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         String trimmed = text == null ? "" : text.trim();
         if (trimmed.isEmpty()) {
             throw new LessonRejectedException("missing-text",
-                    "Write the lesson after the reference, for example `learning propose FB31 "
-                            + "Before reporting a missing permission check, inspect the enclosing "
-                            + "security filter.`");
+                    LocalizedText.of("lesson.rejected.missingText"));
         }
         if (trimmed.length() > MAX_LESSON_CHARS) {
             // A cut-off rule can lose the qualification that made it right; refuse instead.
-            throw new LessonRejectedException("text-too-long", "A lesson is at most "
-                    + MAX_LESSON_CHARS + " characters; this one has " + trimmed.length() + ".");
+            throw new LessonRejectedException("text-too-long", LocalizedText.of(
+                    "lesson.rejected.textTooLong", MAX_LESSON_CHARS, trimmed.length()));
         }
         return trimmed;
     }
