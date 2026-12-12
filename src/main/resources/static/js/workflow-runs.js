@@ -63,6 +63,26 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // A run's Tools view: an HTML fragment rendered (and escaped) by the server, loaded when first shown.
+    page.addEventListener('show.bs.tab', function (event) {
+        const pane = document.querySelector(event.target.dataset.bsTarget);
+        if (!pane || !pane.dataset.toolsUrl || pane.dataset.loaded) {
+            return;
+        }
+        pane.dataset.loaded = 'true';
+        load(pane.dataset.toolsUrl)
+            .then(function (response) { return response.text(); })
+            .then(function (html) {
+                pane.innerHTML = html;
+                formatLocale(pane);
+            })
+            .catch(function () {
+                // Let a later click try again.
+                delete pane.dataset.loaded;
+                pane.firstElementChild.textContent = pane.dataset.failed;
+            });
+    });
+
     // Interaction details modal: its content is an HTML fragment rendered (and escaped) by the server.
     const modal = document.getElementById('interactionModal');
     if (modal) {
