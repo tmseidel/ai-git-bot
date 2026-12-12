@@ -140,8 +140,9 @@ public class AgentReviewWorkflow implements PrWorkflow {
         WorkflowResult result = switch (reviewed) {
             case POSTED -> WorkflowResult.success("Agentic review posted");
             case NO_DIFF -> WorkflowResult.skipped("No diff to review");
-            // Generated and stored, but deliberately not posted. Not a failure: a head that moved
-            // during the review is the normal reason, and the stored review stays available.
+            // Generated and stored, but deliberately not posted. Not a failure: the stored review
+            // stays available. A head that moved during the review cancels the run instead
+            // (HeadMovedException), so it never ends here as a success-like skip.
             case SUPPRESSED -> WorkflowResult.skipped(
                     "Agentic review stored but not posted (suppressed or already published; "
                             + "see the review log for the reason)");

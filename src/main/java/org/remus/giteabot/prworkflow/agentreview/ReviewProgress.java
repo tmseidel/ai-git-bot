@@ -22,6 +22,9 @@ import java.util.function.Consumer;
 @Slf4j
 final class ReviewProgress implements Consumer<ProgressUpdate> {
 
+    /** How the tracked run ended, shown as the comment's last activity. */
+    enum Status { COMPLETED, FAILED, CANCELLED }
+
     /** Activity updates are at least 15 seconds apart; the first activity and terminal state are immediate. */
     private static final Duration UPDATE_INTERVAL = Duration.ofSeconds(15);
     /** Uses an explicit UTC timezone and omits fractional seconds for readability. */
@@ -104,8 +107,16 @@ final class ReviewProgress implements Consumer<ProgressUpdate> {
     }
 
     void finish(boolean success) {
+        finish(success ? Status.COMPLETED : Status.FAILED);
+    }
+
+    void finish(Status status) {
         if (commentId != null) {
-            activity = text(success ? "completed" : "failed");
+            activity = text(switch (status) {
+                case COMPLETED -> "completed";
+                case FAILED -> "failed";
+                case CANCELLED -> "cancelled";
+            });
             updateComment(clock.instant());
         }
     }

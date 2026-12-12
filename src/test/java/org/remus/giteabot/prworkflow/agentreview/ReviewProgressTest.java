@@ -169,6 +169,19 @@ class ReviewProgressTest {
     }
 
     @Test
+    void aCancelledRunSaysSoInsteadOfCompleted() {
+        RepositoryApiClient client = mock(RepositoryApiClient.class);
+        when(client.postPullRequestComment(eq("owner"), eq("repo"), eq(1L), anyString())).thenReturn(CommentId.NumericCommentId.of(42L));
+        ReviewProgress progress = new ReviewProgress(client, "owner", "repo", 1L, Clock.systemUTC());
+        progress.start();
+
+        progress.finish(ReviewProgress.Status.CANCELLED);
+
+        verify(client).updatePullRequestComment(eq("owner"), eq("repo"), eq(1L), eq(CommentId.NumericCommentId.of(42L)),
+                argThat(body -> body.contains("- Latest activity: Cancelled")));
+    }
+
+    @Test
     void formatsLongElapsedTimeWithoutAssumingTheServersTimezone() {
         RepositoryApiClient client = mock(RepositoryApiClient.class);
         when(client.postPullRequestComment(anyString(), anyString(), anyLong(), anyString())).thenReturn(CommentId.NumericCommentId.of(42L));

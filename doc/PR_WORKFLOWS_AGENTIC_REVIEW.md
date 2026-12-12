@@ -90,6 +90,18 @@ The model submits findings individually and sets the assessment once; the
 comment is built from those records, not from a prose reply. A reply written as
 text is not published.
 
+### New commits during a review
+
+Right before publishing, the bot compares the pull request's current head with
+the commit it reviewed. When commits were pushed in between, the review no
+longer describes the pull request, so it is stored but not posted, and no formal
+decision is submitted. Instead the bot posts a short notice as a review comment
+naming both commits — which also answers a pending review request for the bot —
+and the workflow run ends as **Cancelled**; the progress comment, when enabled,
+says *Cancelled* as well. No new review starts by itself: request one once the
+pull request is ready (or let **Run workflow when PR head is updated** review
+the new commits).
+
 ## Asking about a finding
 
 A follow-up (`@bot clarify …`, or a plain mention) answers questions about a

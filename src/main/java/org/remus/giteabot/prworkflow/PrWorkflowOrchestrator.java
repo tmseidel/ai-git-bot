@@ -261,8 +261,13 @@ public class PrWorkflowOrchestrator {
             auditRun.fail("Cancelled: " + cancelled.getMessage());
             try {
                 runService.appendStep(run.getId(), "cancelled", "INFO", cancelled.getMessage());
+                // A superseded run is already CANCELLED (complete() leaves terminal runs alone); a
+                // workflow that cancels itself (e.g. the PR head moved, #692) is still RUNNING.
+                runService.complete(run.getId(), PrWorkflowRunStatus.CANCELLED,
+                        "Cancelled: " + truncateForSummary(cancelled.getMessage()));
             } catch (RuntimeException persistErr) {
-                log.warn("Failed to append cancellation step: {}", persistErr.getMessage());
+                log.warn("Failed to persist the cancellation of run id={}: {}", run.getId(),
+                        persistErr.getMessage());
             }
             metrics.recordRun(workflow.key(), PrWorkflowRunStatus.CANCELLED,
                     Duration.between(startInstant, Instant.now()));

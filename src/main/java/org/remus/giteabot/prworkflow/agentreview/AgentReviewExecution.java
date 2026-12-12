@@ -79,12 +79,15 @@ public class AgentReviewExecution {
      * @param reference the finalized {@code O<n>} reference when {@code outcome == FINALIZED}
      * @param reviewedHeadSha the webhook's head, resolved when abbreviated by Bitbucket, if known
      * @param guidance  learned guidance the run received, or {@code null}; publication rechecks it
+     * @param progress  the run's progress comment, still open, when the review was finalized with
+     *                  progress enabled: only publication knows whether the run completed or was
+     *                  cancelled, so the caller finishes it; {@code null} otherwise
      */
     public record Result(Outcome outcome, Long reviewId, String reference, String reviewedHeadSha,
-                         LearnedGuidance guidance) {
+                         LearnedGuidance guidance, ReviewProgress progress) {
 
         public Result(Outcome outcome, Long reviewId, String reference, String reviewedHeadSha) {
-            this(outcome, reviewId, reference, reviewedHeadSha, null);
+            this(outcome, reviewId, reference, reviewedHeadSha, null, null);
         }
 
         public boolean finalized() {
@@ -193,7 +196,9 @@ public class AgentReviewExecution {
         ReviewProgress progress = options.enableProgressComments()
                 ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC(),
                 language()) : null;
-        boolean finalized = false;
+        // Set once the finalized result hands the open progress comment to the publishing caller.
+        boolean handedOver = false;
+        ReviewProgress.Status progressEnd = ReviewProgress.Status.FAILED;
         try {
             if (progress != null) {
                 progress.start();
@@ -231,11 +236,12 @@ public class AgentReviewExecution {
                 reviewService.closeDraft(draft.reviewId(), ReviewState.FAILED);
                 return new Result(Outcome.FAILED, draft.reviewId(), null, null);
             }
-            finalized = true;
             captureSnapshot(payload, request, reference, systemPrompt, diff, options, bundle);
+            handedOver = true;
             return new Result(Outcome.FINALIZED, draft.reviewId(), reference, request.headSha(),
-                    guidance);
+                    guidance, progress);
         } catch (WorkflowCancelledException e) {
+            progressEnd = ReviewProgress.Status.CANCELLED;
             reviewService.closeDraft(draft.reviewId(), ReviewState.CANCELLED);
             log.warn("Agentic review for PR #{} was cancelled; its draft stays incomplete", prNumber);
             throw e;
@@ -244,8 +250,8 @@ public class AgentReviewExecution {
             throw e;
         } finally {
             linkWorkflowRun(draft.reviewId());
-            if (progress != null) {
-                progress.finish(finalized);
+            if (progress != null && !handedOver) {
+                progress.finish(progressEnd);
             }
         }
     }
@@ -301,7 +307,7 @@ public class AgentReviewExecution {
         ReviewProgress progress = enableProgressComments
                 ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC(),
                 language()) : null;
-        boolean completed = false;
+        ReviewProgress.Status progressEnd = ReviewProgress.Status.FAILED;
         try {
             if (progress != null) {
                 progress.start();
@@ -344,11 +350,14 @@ public class AgentReviewExecution {
                 log.warn("Clarification for PR #{} produced no answer", prNumber);
                 return new Answer(AnswerOutcome.FAILED, null);
             }
-            completed = true;
+            progressEnd = ReviewProgress.Status.COMPLETED;
             return new Answer(AnswerOutcome.ANSWERED, answer);
+        } catch (WorkflowCancelledException e) {
+            progressEnd = ReviewProgress.Status.CANCELLED;
+            throw e;
         } finally {
             if (progress != null) {
-                progress.finish(completed);
+                progress.finish(progressEnd);
             }
         }
     }
