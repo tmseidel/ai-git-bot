@@ -346,11 +346,13 @@ Bots are the core entities that connect an AI provider with a Git provider. Navi
 
 The Workflow runs page (`/workflow-runs`, menu **Analysis/Reports**) shows what the bot did with the AI: one entry per triggered workflow (a review, a Writer Agent run, …), each with its AI interactions (rounds) and the tool calls the model requested. Runs that made no AI request are listed too, with zero rounds and tokens: for example a run that was skipped because only ignored files changed, a run that failed before its first AI call, or a CVE impact run while it waits for the CI scan.
 
+The page has two tabs: **Runs** lists the runs, and **Tool usage** sums up the tool calls of the runs that match the filters (see [Tool usage](#tool-usage)). Switching tabs keeps the filters.
+
 ### Run list
 
 Each run shows its **state** (Succeeded, Error, Running or Queued), its **workflow type**, the **bot**, what **triggered** it (the repository and a link to the pull request or issue in the Git provider), when it **started**, its **duration**, the number of **rounds**, its **tool calls** (with the number that failed) and its **tokens in / out**. Runs are sorted by start, newest first; click **Started** to reverse the order. **Rows per page** and the page links work as elsewhere in the app.
 
-<img src="screenshots/workflow-runs/run-list.png" alt="Workflow runs — filters and a run expanded to its rounds" width="700"/>
+<img src="screenshots/workflow-runs/run-list.png" alt="Workflow runs — the Runs tab with its filters and a run expanded to its rounds" width="700"/>
 
 A run is **Queued** while it waits for a free slot of its AI integration's [parallel worker limit](#parallel-worker-limit). It has no rounds and no duration yet; once it gets a slot it becomes Running, and its details show how long it was **queued for**. That time is not part of the run's duration. Runs that get a slot right away never show as Queued.
 
@@ -359,7 +361,11 @@ Two warnings are shown next to the state:
 - **Round limit reached**: an agent loop of the run ran out of rounds while the model still wanted to call tools, so the result may be incomplete.
 - **Output truncated**: a round ended because the model hit its output token limit.
 
-Click the chevron in front of a run (or **Expand all** / **Collapse all**) to see its details: the run ID, the AI and Git integrations, the cache write/read tokens and cache hit rate, the time spent in the model and in tools, and the rounds table. Each row of the rounds table is one request to the AI provider; when the provider was unavailable and the request was retried, the retries appear as indented *attempt* rows of the same round. Failed requests are highlighted red, a request still in progress blue, and rounds with a warning yellow.
+Click the chevron in front of a run (or **Expand all** / **Collapse all**) to see its details: the run ID, the AI and Git integrations, the cache write/read tokens and cache hit rate, the time spent in the model and in tools, and two views you can switch between: **Rounds** and **Tools**. Each row of the rounds table is one request to the AI provider; when the provider was unavailable and the request was retried, the retries appear as indented *attempt* rows of the same round. Failed requests are highlighted red, a request still in progress blue, and rounds with a warning yellow.
+
+**Tools** shows the run's tool calls grouped by source: the bot's **built-in tools**, or an **MCP server**. Each source row has its totals, and below it is one row per tool with the number of **calls**, how many **failed** (and their share), the **total time**, its **share** of the run's tool time, and the **min**, **avg** and **max** time of one call. Sources and tools are sorted by total time, longest first. Click the **max** time to open the round with the slowest call, where you can see its arguments. Click the number of failed calls to see the tool's error messages, most frequent first, each with how often it occurred. **Latest** opens the most recent round with that error. Up to five messages are listed per tool, and the rest are counted.
+
+<img src="screenshots/workflow-runs/run-tools.png" alt="Workflow runs — the Tools view of a run, with built-in and MCP tools and the error of a failed call" width="700"/>
 
 <img src="screenshots/workflow-runs/run-with-failed-round.png" alt="Workflow runs — a run whose last round failed" width="700"/>
 
@@ -370,6 +376,17 @@ Times and numbers are shown in your browser's time zone and in the interface lan
 ### Filters
 
 Filter by **Workflow run ID**, **Project**, **PR / issue number**, **Workflow type**, **Bot** and **State** (the state buttons show how many runs match the other filters). The **Project** and **Bot** lists have a search box: type part of a name to narrow them down. **Only runs with warnings** keeps the runs with one of the warnings above; **Only runs with failed AI calls** keeps the runs where a request to the AI provider failed and was not retried successfully, whatever the run's own state. **Started from** / **Started until** restrict the runs by their start, in your browser's time zone. All filters are part of the page's address, so a filtered list can be bookmarked or shared.
+
+### Tool usage
+
+The **Tool usage** tab shows the same table as a run's **Tools** view, but for all runs that match the filters. Use it to see which tools and MCP servers the bot relies on, how slow they are and how often they fail. You can narrow it down to one bot, project, workflow type or time range. The header shows how many runs match, how many tool calls they made, how many failed, and the total tool time. Two extra columns compare the runs:
+
+- **Runs**: how many runs called the tool, and their share of the runs that match the filters.
+- **Calls / run**: the average number of calls in the runs that called the tool.
+
+<img src="screenshots/workflow-runs/tool-usage.png" alt="Workflow runs — the Tool usage tab across all matching runs" width="700"/>
+
+As in a run's **Tools** view, the **max** time opens the round with the slowest call, and the failed calls open the tool's error messages. Tools called from inside a program run by `execute-code` are not listed on their own: their time counts toward that one `execute-code` call.
 
 ### AI interaction details
 

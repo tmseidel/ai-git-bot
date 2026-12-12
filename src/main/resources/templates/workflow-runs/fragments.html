@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!-- Page title and the tabs; the filters carry over when switching tabs. actions: the tab's buttons
+     next to the title, or ~{} for none. -->
+<div th:fragment="header(tab, actions)">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="mb-0"><i class="bi bi-graph-up" aria-hidden="true"></i> <span th:text="#{nav.workflowRuns}">Workflow runs</span></h2>
+        <div th:replace="${actions}"></div>
+    </div>
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item" th:each="t : ${ {'runs', 'tools'} }">
+            <a class="nav-link" th:classappend="${tab == t} ? 'active'" th:attr="aria-current=${tab == t} ? 'page' : null"
+               th:href="|@{${t == 'runs' ? '/workflow-runs' : '/workflow-runs/tools'}}?${filter.with('page', null)}|"
+               th:text="${#messages.msg('workflowRuns.tab.' + t)}">tab</a>
+        </li>
+    </ul>
+</div>
+
+<!-- Filters: kept in the query string, so links can open a pre-filtered list. Shared by both
+     tabs; base is the tab's path, so the state links and Reset stay on the tab. -->
+<form th:fragment="filters(base)" method="get" th:action="@{${base}}" class="mb-4 d-flex flex-column gap-2" id="runFilters">
+    <input type="hidden" name="tz" id="filterTz" th:value="${filter.tz}"/>
+    <input type="hidden" name="size" th:value="${filter.size}"/>
+    <input type="hidden" name="dir" th:value="${filter.dir}"/>
+    <input type="hidden" name="state" th:value="${filter.selectedState()}"/>
+    <div class="row g-2 align-items-end">
+        <div class="col-auto" style="width: 11rem;">
+            <label for="filterRunId" class="form-label mb-0 small" th:text="#{workflowRuns.filter.runId}">Workflow run ID</label>
+            <input type="number" min="1" class="form-control form-control-sm" id="filterRunId" name="runId" th:value="${filter.runId}"/>
+        </div>
+        <div class="col-auto" style="width: 14rem;">
+            <label for="filterProject" class="form-label mb-0 small" th:text="#{workflowRuns.filter.project}">Project</label>
+            <select class="form-select form-select-sm" id="filterProject" name="project" data-searchable>
+                <option value="" th:text="#{workflowRuns.filter.allProjects}">All projects</option>
+                <option th:each="p : ${options.projects}" th:value="${p}" th:text="${p}"
+                        th:selected="${p == filter.project}">owner/repo</option>
+            </select>
+        </div>
+        <div class="col-auto" style="width: 9rem;">
+            <label for="filterNumber" class="form-label mb-0 small" th:text="#{workflowRuns.filter.number}">PR / issue number</label>
+            <input type="number" min="1" class="form-control form-control-sm" id="filterNumber" name="number" th:value="${filter.number}"/>
+        </div>
+        <div class="col-auto" style="width: 13rem;">
+            <label for="filterType" class="form-label mb-0 small" th:text="#{workflowRuns.filter.type}">Workflow type</label>
+            <select class="form-select form-select-sm" id="filterType" name="type">
+                <option value="" th:text="#{workflowRuns.filter.allTypes}">All types</option>
+                <option th:each="t : ${options.workflowTypes}" th:value="${t}"
+                        th:text="${#messages.msgOrNull('workflow.' + t + '.name') ?: t}"
+                        th:selected="${t == filter.type}">type</option>
+            </select>
+        </div>
+        <div class="col-auto" style="width: 11rem;">
+            <label for="filterBot" class="form-label mb-0 small" th:text="#{workflowRuns.filter.bot}">Bot</label>
+            <select class="form-select form-select-sm" id="filterBot" name="bot" data-searchable>
+                <option value="" th:text="#{workflowRuns.filter.allBots}">All bots</option>
+                <option th:each="b : ${options.bots}" th:value="${b.id}" th:text="${b.name}"
+                        th:selected="${b.id == filter.bot}">bot</option>
+            </select>
+        </div>
+        <th:block th:replace="~{fragments/searchable-select :: assets}"></th:block>
+    </div>
+    <div class="row g-2 align-items-end">
+        <div class="col-auto">
+            <span class="form-label mb-0 small d-block" id="filterStateLabel" th:text="#{workflowRuns.filter.state}">State</span>
+            <div class="btn-group btn-group-sm" role="group" aria-labelledby="filterStateLabel">
+                <a th:href="|@{${base}}?${filter.with('state', null)}|"
+                   th:with="selected=${filter.selectedState()?.name()}"
+                   th:class="${selected == null} ? 'btn btn-secondary' : 'btn btn-outline-secondary'"
+                   th:attr="aria-current=${selected == null} ? 'true' : null">
+                    <span th:text="#{workflowRuns.state.ALL}">All</span>
+                    <span class="badge text-bg-secondary ms-1"
+                          th:text="${allCount}">0</span>
+                </a>
+                <a th:each="s : ${ {'SUCCEEDED', 'ERROR', 'RUNNING', 'QUEUED'} }"
+                   th:with="selected=${filter.selectedState()?.name()}"
+                   th:href="|@{${base}}?${filter.with('state', s)}|"
+                   th:class="${selected == s} ? 'btn btn-secondary' : 'btn btn-outline-secondary'"
+                   th:attr="aria-current=${selected == s} ? 'true' : null">
+                    <span th:text="${#messages.msg('workflowRuns.state.' + s)}">State</span>
+                    <span class="badge text-bg-secondary ms-1"
+                          th:text="${stateCounts.get(T(org.remus.giteabot.workflowrun.model.RunStatus).valueOf(s))}">0</span>
+                </a>
+            </div>
+        </div>
+        <div class="col-auto pb-1 me-2">
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="filterWarnings" name="warnings" value="true"
+                       th:checked="${filter.warnings}"/>
+                <label class="form-check-label small" for="filterWarnings" th:text="#{workflowRuns.filter.onlyWarnings}">Only runs with warnings</label>
+            </div>
+        </div>
+        <div class="col-auto pb-1 me-2">
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="filterFailedCalls" name="failedCalls" value="true"
+                       th:checked="${filter.failedCalls}"/>
+                <label class="form-check-label small" for="filterFailedCalls" th:text="#{workflowRuns.filter.onlyFailedCalls}">Only runs with failed AI calls</label>
+            </div>
+        </div>
+        <div class="col-auto" style="width: 13rem;">
+            <label for="filterFrom" class="form-label mb-0 small" th:text="#{workflowRuns.filter.startedFrom}">Started from</label>
+            <input type="datetime-local" class="form-control form-control-sm" id="filterFrom" name="from" th:value="${filter.from}"/>
+        </div>
+        <div class="col-auto" style="width: 13rem;">
+            <label for="filterTo" class="form-label mb-0 small" th:text="#{workflowRuns.filter.startedUntil}">Started until</label>
+            <input type="datetime-local" class="form-control form-control-sm" id="filterTo" name="to" th:value="${filter.to}"/>
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="bi bi-funnel" aria-hidden="true"></i> <span th:text="#{button.filter}">Filter</span>
+            </button>
+            <a th:href="@{${base}}" class="btn btn-outline-secondary btn-sm" th:text="#{button.reset}">Reset</a>
+        </div>
+    </div>
+</form>
+
+<!-- A chevron in a button that opens something (a run, a tool's errors) turns when it is open. -->
+<style th:fragment="chevronStyles">
+    [aria-expanded] > .bi-chevron-right { display: inline-block; transition: transform 0.2s ease-in-out; }
+    [aria-expanded="true"] > .bi-chevron-right { transform: rotate(90deg); }
+</style>
+
+<!--
+  Tool calls by source and tool (one run, or every run matching the filters).
+  usage:      a ToolUsage
+  prefix:     unique per table on the page, for the ids of the error rows
+  acrossRuns: adds the columns that compare runs (runs that called the tool, calls per run)
+-->
+<th:block th:fragment="toolTable(usage, prefix, acrossRuns)">
+    <p th:if="${usage.empty}" class="text-secondary small mb-0"
+       th:text="${acrossRuns} ? #{workflowRuns.toolUsage.none} : #{workflowRuns.toolUsage.noneInRun}">No tool calls.</p>
+    <div th:unless="${usage.empty}" class="table-responsive" th:with="columns=${acrossRuns ? 10 : 8}">
+        <table class="table table-sm align-middle mb-0 border tool-usage-table">
+            <thead>
+            <tr class="small">
+                <th th:text="#{workflowRuns.toolUsage.column.tool}">Tool</th>
+                <th class="text-end" th:text="#{workflowRuns.toolUsage.column.calls}">Calls</th>
+                <th th:if="${acrossRuns}" class="text-end" th:title="#{workflowRuns.toolUsage.column.runsHint}"
+                    th:text="#{workflowRuns.toolUsage.column.runs}">Runs</th>
+                <th th:if="${acrossRuns}" class="text-end" th:title="#{workflowRuns.toolUsage.column.callsPerRunHint}"
+                    th:text="#{workflowRuns.toolUsage.column.callsPerRun}">Calls / run</th>
+                <th class="text-end" th:text="#{workflowRuns.toolUsage.column.failed}">Failed</th>
+                <th class="text-end" th:text="#{workflowRuns.toolUsage.column.total}">Total time</th>
+                <th class="text-end" th:title="#{workflowRuns.toolUsage.column.shareHint}"
+                    th:text="#{workflowRuns.toolUsage.column.share}">Share</th>
+                <th class="text-end" th:text="#{workflowRuns.toolUsage.column.min}">Min</th>
+                <th class="text-end" th:text="#{workflowRuns.toolUsage.column.avg}">Avg</th>
+                <th class="text-end" th:title="#{workflowRuns.toolUsage.column.maxHint}"
+                    th:text="#{workflowRuns.toolUsage.column.max}">Max</th>
+            </tr>
+            </thead>
+            <tbody th:each="s, sourceIter : ${usage.sources}">
+            <!-- The source: the bot's built-in tools or one MCP server, with its totals -->
+            <tr class="table-active small fw-semibold">
+                <td>
+                    <i th:class="${s.builtIn} ? 'bi bi-box' : 'bi bi-plug'" aria-hidden="true"></i>
+                    <span th:text="${s.builtIn} ? #{workflowRuns.toolUsage.source.builtIn} : #{workflowRuns.toolUsage.source.mcp(${s.source})}">Built-in tools</span>
+                </td>
+                <td class="text-end" th:data-number="${s.calls()}" th:text="${s.calls()}">0</td>
+                <td th:if="${acrossRuns}"></td>
+                <td th:if="${acrossRuns}"></td>
+                <td class="text-end text-nowrap">
+                    <th:block th:if="${s.failed() > 0}">
+                        <span class="text-danger-emphasis" th:data-number="${s.failed()}" th:text="${s.failed()}">0</span>
+                        <span class="text-secondary fw-normal">(<span th:data-percent="${s.failureRate()}" th:text="${s.failureRate()}">0</span>)</span>
+                    </th:block>
+                    <span th:if="${s.failed() == 0}" class="text-secondary fw-normal">0</span>
+                </td>
+                <td class="text-end text-nowrap" th:data-duration-ms="${s.durationMs()}" th:text="|${s.durationMs()} ms|">0 ms</td>
+                <td class="text-end text-nowrap" th:with="share=${usage.timeShare(s.durationMs())}">
+                    <span th:if="${share != null}" th:data-percent="${share}" th:text="${share}">0</span>
+                </td>
+                <td class="text-end text-nowrap" th:data-duration-ms="${s.minMs()}" th:text="|${s.minMs()} ms|">0 ms</td>
+                <td class="text-end text-nowrap" th:data-duration-ms="${s.avgMs()}" th:text="|${s.avgMs()} ms|">0 ms</td>
+                <td class="text-end text-nowrap" th:data-duration-ms="${s.maxMs()}" th:text="|${s.maxMs()} ms|">0 ms</td>
+            </tr>
+            <th:block th:each="t, toolIter : ${s.tools}" th:with="errorsId=|${prefix}-errors-${sourceIter.index}-${toolIter.index}|">
+                <tr>
+                    <td class="ps-4"><code th:text="${t.toolName}">read_file</code></td>
+                    <td class="text-end" th:data-number="${t.calls}" th:text="${t.calls}">0</td>
+                    <td th:if="${acrossRuns}" class="text-end text-nowrap">
+                        <span th:data-number="${t.runs}" th:text="${t.runs}">0</span>
+                        <span class="text-secondary small">(<span th:data-percent="${usage.runShare(t.runs)}" th:text="${usage.runShare(t.runs)}">0</span>)</span>
+                    </td>
+                    <td th:if="${acrossRuns}" class="text-end" th:data-number="${t.callsPerRun()}" th:text="${t.callsPerRun()}">0</td>
+                    <td class="text-end text-nowrap">
+                        <button th:if="${t.failed > 0}" type="button" class="btn btn-link btn-sm p-0 link-danger text-decoration-none"
+                                data-bs-toggle="collapse" th:data-bs-target="|#${errorsId}|" aria-expanded="false"
+                                th:attr="aria-controls=${errorsId}" th:title="#{workflowRuns.toolUsage.showErrors(${t.toolName})}">
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                            <span th:data-number="${t.failed}" th:text="${t.failed}">0</span>
+                            <span class="text-secondary small">(<span th:data-percent="${t.failureRate()}" th:text="${t.failureRate()}">0</span>)</span>
+                        </button>
+                        <span th:if="${t.failed == 0}" class="text-secondary">0</span>
+                    </td>
+                    <td class="text-end text-nowrap" th:data-duration-ms="${t.durationMs}" th:text="|${t.durationMs} ms|">0 ms</td>
+                    <td class="text-end text-nowrap" th:with="share=${usage.timeShare(t.durationMs)}">
+                        <span th:if="${share != null}" th:data-percent="${share}" th:text="${share}">0</span>
+                    </td>
+                    <td class="text-end text-nowrap" th:data-duration-ms="${t.minMs}" th:text="|${t.minMs} ms|">0 ms</td>
+                    <td class="text-end text-nowrap" th:data-duration-ms="${t.avgMs()}" th:text="|${t.avgMs()} ms|">0 ms</td>
+                    <td class="text-end text-nowrap">
+                        <!-- The slowest call: opens the round that requested it, with the call's arguments -->
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none"
+                                data-bs-toggle="modal" data-bs-target="#interactionModal"
+                                th:data-interaction-url="@{/workflow-runs/interactions/{id}(id=${t.slowestInteractionId})}"
+                                th:title="#{workflowRuns.toolUsage.column.maxHint}">
+                            <span th:data-duration-ms="${t.maxMs}" th:text="|${t.maxMs} ms|">0 ms</span>
+                        </button>
+                    </td>
+                </tr>
+                <!-- The tool's errors, most frequent first; each opens the round of its latest occurrence -->
+                <tr th:if="${t.failed > 0}" th:id="${errorsId}" class="collapse">
+                    <td th:colspan="${columns}" class="ps-5 bg-body-tertiary">
+                        <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
+                            <li th:each="e : ${t.errors}" class="d-flex align-items-start gap-2">
+                                <span class="badge text-bg-danger flex-shrink-0" th:text="#{workflowRuns.toolUsage.errorCount(${e.count})}">2×</span>
+                                <span class="text-break flex-grow-1">
+                                    <span th:if="${e.message != null}" th:text="${e.message}">error</span>
+                                    <em th:if="${e.message == null}" class="text-secondary" th:text="#{workflowRuns.toolUsage.noErrorMessage}">No error message</em>
+                                </span>
+                                <button type="button" class="btn btn-outline-primary btn-sm py-0 flex-shrink-0"
+                                        data-bs-toggle="modal" data-bs-target="#interactionModal"
+                                        th:data-interaction-url="@{/workflow-runs/interactions/{id}(id=${e.latestInteractionId})}"
+                                        th:title="#{workflowRuns.toolUsage.latestHint}">
+                                    <i class="bi bi-eye" aria-hidden="true"></i> <span th:text="#{workflowRuns.toolUsage.latest}">Latest</span>
+                                </button>
+                            </li>
+                            <li th:if="${t.otherErrors > 0}" class="text-secondary"
+                                th:text="#{workflowRuns.toolUsage.otherErrors(${t.otherErrors})}">Other error messages: 2</li>
+                        </ul>
+                    </td>
+                </tr>
+            </th:block>
+            </tbody>
+        </table>
+    </div>
+</th:block>
+
+<!-- Interaction details: one modal for the page; its content is the fragment served by
+     /workflow-runs/interactions/{id} (workflow-runs/interaction.html) -->
+<div th:fragment="interactionModal" class="modal fade" id="interactionModal" tabindex="-1" aria-hidden="true" aria-labelledby="interactionModalTitle"
+     th:data-loading="#{workflowRuns.details.loading}" th:data-failed="#{workflowRuns.details.loadFailed}">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="interactionModalTitle" th:text="#{workflowRuns.details.loading}">Loading…</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" th:aria-label="#{button.close}"></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>

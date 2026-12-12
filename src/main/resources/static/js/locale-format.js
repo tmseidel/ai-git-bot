@@ -21,6 +21,7 @@
             formats = {
                 number: new Intl.NumberFormat(locale),
                 percent: new Intl.NumberFormat(locale, {style: 'percent', maximumFractionDigits: 1}),
+                milliseconds: unit('millisecond', 0),
                 seconds: unit('second', 1),
                 wholeSeconds: unit('second', 0),
                 minutes: unit('minute', 0),
@@ -32,8 +33,14 @@
         return formats;
     }
 
-    /** Under a minute to a tenth of a second ("12.3 s"), else in whole seconds ("2 min 5 s"). */
+    /**
+     * Under a second in whole milliseconds ("340 ms"), under a minute to a tenth of a second
+     * ("12.3 s"), else in whole seconds ("2 min 5 s").
+     */
     function formatDuration(ms, f) {
+        if (ms < 1000) {
+            return f.milliseconds.format(Math.round(ms));
+        }
         const tenths = Math.round(ms / 100);
         if (tenths < 600) {
             return f.seconds.format(tenths / 10);
