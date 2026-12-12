@@ -7,13 +7,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.gitea.GiteaApiClient;
 import org.remus.giteabot.repository.model.GitTransport;
+import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.repository.model.SshEndpoint;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -241,7 +244,7 @@ class GiteaSshSetupServiceTest {
     void cleanup_expiredTokenCanUseReplacementForSameOwner() {
         prepareCleanup();
         when(client.getCurrentUserId()).thenThrow(new HttpClientErrorException(HttpStatus.UNAUTHORIZED));
-        when(repositoryPlatformFactory.createApiClient(integration, "new-token")).thenReturn(replacement);
+        when(repositoryPlatformFactory.createPlatform(integration, "new-token")).thenReturn(platformOver(replacement));
         when(replacement.getCurrentUserId()).thenReturn(17L);
         when(replacement.getSshKeyIdsByTitle(TITLE)).thenReturn(List.of(42L));
         assertNotNull(service.removeManagedKey(integration, "new-token"));
@@ -252,7 +255,7 @@ class GiteaSshSetupServiceTest {
     void cleanup_wrongReplacementOwnerCannotDeleteKeys() {
         prepareCleanup();
         when(client.getCurrentUserId()).thenThrow(new HttpClientErrorException(HttpStatus.FORBIDDEN));
-        when(repositoryPlatformFactory.createApiClient(integration, "new-token")).thenReturn(replacement);
+        when(repositoryPlatformFactory.createPlatform(integration, "new-token")).thenReturn(platformOver(replacement));
         when(replacement.getCurrentUserId()).thenReturn(18L);
         assertNull(service.removeManagedKey(integration, "new-token"));
         verify(replacement, never()).deleteSshKey(anyLong());
@@ -263,7 +266,7 @@ class GiteaSshSetupServiceTest {
         prepareCleanup();
         when(client.getSshKeyIdsByTitle(TITLE)).thenThrow(new IllegalStateException("unavailable"));
         assertNull(service.removeManagedKey(integration, "new-token"));
-        verify(repositoryPlatformFactory, never()).createApiClient(any(), anyString());
+        verify(repositoryPlatformFactory, never()).createPlatform(any(), anyString());
     }
 
     @Test
@@ -314,5 +317,12 @@ class GiteaSshSetupServiceTest {
         integration.setSshRemoteKeyTitle(TITLE);
         when(repositoryPlatformFactory.getApiClient(integration)).thenReturn(client);
         when(client.getCurrentUserId()).thenReturn(17L);
+    }
+
+    /** A platform serving {@code client}, as the factory builds one for a replacement token. */
+    private static RepositoryPlatform platformOver(GiteaApiClient client) {
+        return new RepositoryPlatform("https://gitea.example.com", "https://gitea.example.com",
+                new HttpCredentials(null, "token"), null, client, Duration.ofMinutes(5), false) {
+        };
     }
 }

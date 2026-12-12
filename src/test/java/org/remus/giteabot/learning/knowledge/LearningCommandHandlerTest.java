@@ -84,7 +84,7 @@ class LearningCommandHandlerTest {
         bot.setGitIntegration(integration);
         lenient().when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repositoryClient);
         lenient().when(repositoryPlatformFactory.getPlatform(any())).thenReturn(platform);
-        lenient().when(platform.getUser(any())).thenReturn(new RepositoryUser("7", "ai_bot", null, null));
+        lenient().when(platform.getUser(any())).thenReturn(new RepositoryUser("7", "ai_bot", null, null, null));
         lenient().when(authorizationService.canContribute(any(), anyString())).thenReturn(true);
         curated("alex");
     }

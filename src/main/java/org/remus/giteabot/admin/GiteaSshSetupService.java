@@ -139,7 +139,8 @@ public class GiteaSshSetupService {
                     throw e;
                 }
                 deleteTrackedRemoteKeys(requireGiteaClient(
-                        repositoryPlatformFactory.createApiClient(integration, replacementToken)), integration, verifyOnly);
+                                repositoryPlatformFactory.createPlatform(integration, replacementToken).getClient()),
+                        integration, verifyOnly);
             }
             return true;
         } catch (RuntimeException e) {

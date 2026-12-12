@@ -560,7 +560,7 @@ class AzureDevopsApiClientTest {
      */
     private static AzureDevopsApiClient clientVotingAs(RestClient.Builder builder, String identityId) {
         AzureDevopsPlatform platform = mock(AzureDevopsPlatform.class);
-        when(platform.getUser("contoso")).thenReturn(new RepositoryUser(identityId, "bot@contoso.com", null, null));
+        when(platform.getUser("contoso")).thenReturn(new RepositoryUser(identityId, "bot@contoso.com", null, null, null));
         AzureDevopsApiClient client = new AzureDevopsApiClient(builder.build(), URL, null);
         client.bindPlatform(platform);
         return client;
@@ -597,7 +597,7 @@ class AzureDevopsApiClientTest {
 
         RepositoryUser user = new AzureDevopsApiClient(builder.build(), base, null).getAuthenticatedUser(owner);
 
-        assertEquals(new RepositoryUser("guid-1", "bot@contoso.com", "AI Bot", "bot@example.com"), user);
+        assertEquals(new RepositoryUser("guid-1", "bot@contoso.com", "AI Bot", "bot@example.com", null), user);
         server.verify();
     }
 

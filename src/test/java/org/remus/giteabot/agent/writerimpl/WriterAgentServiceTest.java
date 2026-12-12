@@ -79,7 +79,7 @@ class WriterAgentServiceTest {
         private static final String OWNER = "Test";
         private static final String REPO = "my-repo";
         private static final long ISSUE = 12L;
-        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null);
+        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null, null);
         private static final String READY_ANSWER = """
                 {"qualityAssessment":"ok","revisedIssueDraft":"## Goal\\nDo it","assumptions":[],"openQuestions":[],"readyToCreate":true}
                 """;
@@ -272,7 +272,7 @@ class WriterAgentServiceTest {
         private static final String OWNER = "Test";
         private static final String REPO = "my-repo";
         private static final long ISSUE = 99L;
-        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null);
+        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null, null);
         private static final String READY_ANSWER = """
                 {"qualityAssessment":"ok","revisedIssueDraft":"## Goal\\nDo it","assumptions":[],"openQuestions":[],"readyToCreate":true}
                 """;

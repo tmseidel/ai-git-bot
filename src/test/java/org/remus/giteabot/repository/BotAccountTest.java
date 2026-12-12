@@ -21,24 +21,24 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class CachedRepositoryUserTest {
+class BotAccountTest {
 
     private static final Instant START = Instant.parse("2026-10-27T10:00:00Z");
-    private static final RepositoryUser BOT = new RepositoryUser("17", "ai_bot", "AI Bot", "bot@example.com");
+    private static final RepositoryUser BOT = new RepositoryUser("17", "ai_bot", "AI Bot", "bot@example.com", null);
 
     @Mock private RepositoryApiClient client;
 
     private final MutableClock clock = new MutableClock(START);
-    private CachedRepositoryUser user;
+    private BotAccount user;
 
     @BeforeEach
     void setUp() {
-        user = new CachedRepositoryUser(client::getAuthenticatedUser, Duration.ofMinutes(10), clock);
+        user = new BotAccount(client::getAuthenticatedUser, Duration.ofMinutes(10), clock);
     }
 
     @Test
     void cachesTheUserUntilTheTtlExpires() {
-        when(client.getAuthenticatedUser("owner")).thenReturn(BOT, new RepositoryUser("17", "renamed", null, "bot@example.com"));
+        when(client.getAuthenticatedUser("owner")).thenReturn(BOT, new RepositoryUser("17", "renamed", null, "bot@example.com", null));
 
         assertEquals(BOT, user.get("owner"));
         clock.advance(Duration.ofMinutes(9));
@@ -66,7 +66,7 @@ class CachedRepositoryUserTest {
         clock.advance(Duration.ofMinutes(11));
         user.get("owner");
 
-        clock.advance(CachedRepositoryUser.RETRY_DELAY.minusSeconds(1));
+        clock.advance(BotAccount.RETRY_DELAY.minusSeconds(1));
         assertEquals(BOT, user.get("owner"));
         verify(client, times(2)).getAuthenticatedUser("owner");
 
@@ -99,7 +99,8 @@ class CachedRepositoryUserTest {
     @Test
     void platform_sharesOneUserAcrossOwners() {
         // The account is the same everywhere; only the first lookup decides where it is asked.
-        when(client.getAuthenticatedUser("contoso")).thenReturn(BOT);
+        // TestPlatforms answers for any owner, so that answer is the one every owner gets.
+        when(client.getAuthenticatedUser(anyString())).thenReturn(BOT);
         RepositoryPlatform platform = TestPlatforms.of(client);
 
         assertEquals(BOT, platform.getUser("contoso"));

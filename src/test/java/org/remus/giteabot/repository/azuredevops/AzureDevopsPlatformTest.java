@@ -4,21 +4,24 @@ import org.junit.jupiter.api.Test;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.SshCredentials;
-import org.springframework.web.client.RestClient;
 
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
 
 class AzureDevopsPlatformTest {
 
     private static AzureDevopsPlatform platform(String cloneUrl) {
         return new AzureDevopsPlatform("https://dev.azure.com", cloneUrl,
-                new HttpCredentials(null, "ado_pat"), null,
-                new AzureDevopsApiClient(RestClient.builder().build(), "https://dev.azure.com", null), TestPlatforms.USER_TTL, false);
+                new HttpCredentials(null, "ado_pat"), null, client(), TestPlatforms.USER_TTL, false);
+    }
+
+    private static AzureDevopsApiClient client() {
+        return mock(AzureDevopsApiClient.class);
     }
 
     @Test
@@ -61,7 +64,7 @@ class AzureDevopsPlatformTest {
     void getRepositoryRemote_rejectsSsh() {
         AzureDevopsPlatform platform = new AzureDevopsPlatform("https://dev.azure.com", "https://dev.azure.com",
                 new HttpCredentials(null, "ado_pat"), () -> new SshCredentials("key", "known-hosts"),
-                new AzureDevopsApiClient(RestClient.builder().build(), "https://dev.azure.com", null), TestPlatforms.USER_TTL, false);
+                client(), TestPlatforms.USER_TTL, false);
 
         assertThrows(IllegalStateException.class,
                 () -> platform.getRepositoryRemote("contoso", "MyProject/my-service"));
