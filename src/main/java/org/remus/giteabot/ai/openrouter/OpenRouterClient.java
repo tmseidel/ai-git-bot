@@ -73,7 +73,7 @@ public final class OpenRouterClient extends AbstractAiClient {
                     .body(request)
                     .retrieve().body(OpenRouterResponse.class);
         } catch (RestClientException e) {
-            throw sanitizeError(e);
+            throw sanitizeError(e, OpenRouterErrorDetails.of(e));
         }
         if (response == null) {
             throw new RestClientException("OpenRouter returned an empty response");
@@ -97,13 +97,17 @@ public final class OpenRouterClient extends AbstractAiClient {
     }
 
     private RestClientException completionError(OpenRouterResponse.Error error) {
+        OpenRouterErrorDetails details = OpenRouterErrorDetails.from(error);
         if (error != null && error.httpStatus() >= 400 && error.httpStatus() < 600) {
-            return sanitizeError(httpError(HttpStatusCode.valueOf(error.httpStatus()), error.message(), HttpHeaders.EMPTY));
+            return sanitizeError(httpError(HttpStatusCode.valueOf(error.httpStatus()), error.message(),
+                    OpenRouterErrorDetails.NONE, HttpHeaders.EMPTY), details);
         }
-        return new RestClientException("OpenRouter returned a completion error");
+        String described = details.describe();
+        return new RestClientException("OpenRouter returned a completion error"
+                + (described.isEmpty() ? "" : " (" + described + ")"));
     }
 
-    private RestClientException sanitizeError(RestClientException error) {
+    private RestClientException sanitizeError(RestClientException error, OpenRouterErrorDetails details) {
         Throwable cause = NestedExceptionUtils.getMostSpecificCause(error);
         if (error instanceof ResourceAccessException || cause instanceof SocketTimeoutException || cause instanceof SocketException) {
             return new ResourceAccessException("OpenRouter transport failure");
@@ -111,19 +115,28 @@ public final class OpenRouterClient extends AbstractAiClient {
         if (error instanceof RestClientResponseException http) {
             // Only fixed categories reach retries, logs and audit storage; original bodies/causes stay private.
             String category = "request failed";
-            if (error instanceof HttpClientErrorException clientError && isPromptTooLongError(clientError)) {
+            if (error instanceof HttpClientErrorException clientError
+                    && (details.isContextLengthExceeded() || isPromptTooLongError(clientError))) {
                 category = "maximum context length";
-            } else if (isProviderUnavailableError(error)) {
+            } else if (details.isProviderCapacityError(http.getStatusCode()) || isProviderUnavailableError(error)) {
                 category = "provider overloaded";
             }
-            return httpError(http.getStatusCode(), category, retryAfterOnly(http.getResponseHeaders()));
+            return httpError(http.getStatusCode(), category, details, retryAfterOnly(http.getResponseHeaders()));
         }
         return new RestClientException("OpenRouter request failed");
     }
 
-    private RestClientResponseException httpError(HttpStatusCode status, String description, HttpHeaders headers) {
+    /**
+     * Builds the error that retries, logs and audit storage see. The body holds only {@code description} (a fixed
+     * category once sanitized), so body-based classification stays unchanged; the message adds the filtered
+     * {@link OpenRouterErrorDetails} so operators can tell which provider failed and why.
+     */
+    private RestClientResponseException httpError(HttpStatusCode status, String description,
+                                                  OpenRouterErrorDetails details, HttpHeaders headers) {
         byte[] body = description == null ? new byte[0] : description.getBytes(StandardCharsets.UTF_8);
-        String message = "OpenRouter request failed (HTTP " + status.value() + ")";
+        String described = details.describe();
+        String message = "OpenRouter request failed (HTTP " + status.value()
+                + (described.isEmpty() ? "" : ", " + described) + ")";
         return status.is4xxClientError()
                 ? HttpClientErrorException.create(message, status, "", headers, body, StandardCharsets.UTF_8)
                 : HttpServerErrorException.create(message, status, "", headers, body, StandardCharsets.UTF_8);

@@ -98,7 +98,7 @@ record OpenRouterResponse(String id, String model, List<Choice> choices,
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Error(JsonNode code, String message) {
+    record Error(JsonNode code, String message, JsonNode metadata) {
         int httpStatus() {
             return code != null && code.isIntegralNumber() ? code.asInt() : 0;
         }
