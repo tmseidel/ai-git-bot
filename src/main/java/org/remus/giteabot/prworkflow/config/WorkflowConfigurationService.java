@@ -5,7 +5,6 @@ import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
-import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
 import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
 import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
@@ -118,19 +117,8 @@ public class WorkflowConfigurationService {
     public WorkflowConfiguration cloneConfiguration(Long sourceId) {
         WorkflowConfiguration source = configurationRepository.findById(sourceId)
                 .orElseThrow(() -> new IllegalArgumentException("Workflow configuration not found"));
-        WorkflowConfiguration clone = new WorkflowConfiguration();
+        WorkflowConfiguration clone = source.copy();
         clone.setName(CopyNames.unique(source.getName(), configurationRepository::existsByName));
-        clone.setKind(source.getKind());
-        clone.setDefaultEntry(false);
-        List<WorkflowSelection> clonedSelections = new ArrayList<>();
-        for (WorkflowSelection original : source.getSelectedWorkflows()) {
-            WorkflowSelection copy = new WorkflowSelection();
-            copy.setConfiguration(clone);
-            copy.setWorkflowKey(original.getWorkflowKey());
-            copy.replaceParams(original.getParamsMap());
-            clonedSelections.add(copy);
-        }
-        clone.setSelectedWorkflows(clonedSelections);
         return clone;
     }
 

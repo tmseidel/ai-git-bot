@@ -264,4 +264,53 @@ class BotControllerTest {
         assertEquals("mvn", response.getBody().getFirst().get("toolName"));
         assertEquals("VALIDATION", response.getBody().getFirst().get("toolKind"));
     }
+
+    @Test
+    void clone_opensTheCopyInEditMode() {
+        BotService botService = mock(BotService.class);
+        Bot clone = new Bot();
+        clone.setId(42L);
+        when(botService.cloneBot(7L)).thenReturn(clone);
+        BotController controller = newController(botService, mock(McpConfigurationService.class),
+                mock(McpToolSelectionService.class), mock(BotToolConfigurationService.class),
+                mock(BotToolSelectionService.class));
+        RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+        String view = controller.clone(7L, redirect);
+
+        assertEquals("redirect:/bots/42/edit", view);
+        assertEquals("Bot cloned. The copy is disabled and has its own webhook URL: register it with your "
+                + "Git provider, then enable the bot.", redirect.getFlashAttributes().get("success"));
+    }
+
+    @Test
+    void clone_unknownBot_redirectsWithAnError() {
+        BotService botService = mock(BotService.class);
+        when(botService.cloneBot(7L)).thenThrow(new IllegalArgumentException("Bot not found"));
+        BotController controller = newController(botService, mock(McpConfigurationService.class),
+                mock(McpToolSelectionService.class), mock(BotToolConfigurationService.class),
+                mock(BotToolSelectionService.class));
+        RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+        String view = controller.clone(7L, redirect);
+
+        assertEquals("redirect:/bots", view);
+        assertEquals("Bot not found", redirect.getFlashAttributes().get("error"));
+    }
+
+    @Test
+    void clone_saveFailure_redirectsWithAGenericError() {
+        BotService botService = mock(BotService.class);
+        when(botService.cloneBot(7L)).thenThrow(new IllegalStateException("SQL: duplicate key bots_name_key"));
+        BotController controller = newController(botService, mock(McpConfigurationService.class),
+                mock(McpToolSelectionService.class), mock(BotToolConfigurationService.class),
+                mock(BotToolSelectionService.class));
+        RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+        String view = controller.clone(7L, redirect);
+
+        assertEquals("redirect:/bots", view);
+        assertEquals("Could not create a copy. The application log has the details.",
+                redirect.getFlashAttributes().get("error"));
+    }
 }

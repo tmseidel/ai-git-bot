@@ -147,6 +147,38 @@ public class Bot {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    /**
+     * Returns an unsaved copy of this bot's configuration under the same name: every
+     * configuration reference, trigger switch, filter, language and the user whitelist.
+     *
+     * <p>Left out are the identity ({@code id}, timestamps), the webhook ({@code webhookSecret},
+     * so the copy gets a webhook path of its own on save, and the encrypted
+     * {@code webhookSigningSecret}, which a save would encrypt a second time) and the activity
+     * counters and last error. The copy is disabled, so it stays inert until its own webhook is
+     * registered.</p>
+     */
+    public Bot copy() {
+        Bot copy = new Bot();
+        copy.setName(name);
+        copy.setSystemPrompt(systemPrompt);
+        copy.setMcpConfiguration(mcpConfiguration);
+        copy.setToolConfiguration(toolConfiguration);
+        copy.setWorkflowConfiguration(workflowConfiguration);
+        copy.setIssueWorkflowConfiguration(issueWorkflowConfiguration);
+        copy.setDeploymentTarget(deploymentTarget);
+        copy.setUserWhitelist(userWhitelist);
+        copy.setEnabled(false);
+        copy.setAiIntegration(aiIntegration);
+        copy.setGitIntegration(gitIntegration);
+        copy.setRunOnPrCreation(runOnPrCreation);
+        copy.setRunOnPrUpdate(runOnPrUpdate);
+        copy.setRunOnIssueCreation(runOnIssueCreation);
+        copy.setBranchFilter(branchFilter);
+        copy.setSourceBranchFilter(sourceBranchFilter);
+        copy.setLanguage(language);
+        return copy;
+    }
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();

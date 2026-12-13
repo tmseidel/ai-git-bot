@@ -74,6 +74,22 @@ public class WorkflowConfiguration {
     @EqualsAndHashCode.Exclude
     private List<WorkflowSelection> selectedWorkflows = new ArrayList<>();
 
+    /**
+     * Returns an unsaved deep copy of this configuration under the same name and kind, with a
+     * copy of every workflow selection and its parameters. Left out are the identity ({@code id},
+     * timestamps) and the default flag: there is only one default entry per kind, so a copy is
+     * always a custom one.
+     */
+    public WorkflowConfiguration copy() {
+        WorkflowConfiguration copy = new WorkflowConfiguration();
+        copy.setName(name);
+        copy.setKind(kind);
+        for (WorkflowSelection selection : selectedWorkflows) {
+            copy.getSelectedWorkflows().add(selection.copyFor(copy));
+        }
+        return copy;
+    }
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();

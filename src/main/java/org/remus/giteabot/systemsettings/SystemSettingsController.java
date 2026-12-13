@@ -164,18 +164,8 @@ public class SystemSettingsController {
     public String cloneForm(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
         return systemPromptService.findById(id)
                 .map(source -> {
-                    SystemPrompt clone = new SystemPrompt();
+                    SystemPrompt clone = source.copy();
                     clone.setName(systemPromptService.copyName(source.getName()));
-                    clone.setReviewSystemPrompt(source.getReviewSystemPrompt());
-                    clone.setReviewAgentSystemPrompt(source.getReviewAgentSystemPrompt());
-                    clone.setIssueAgentSystemPrompt(source.getIssueAgentSystemPrompt());
-                    clone.setWriterAgentSystemPrompt(source.getWriterAgentSystemPrompt());
-                    clone.setE2ePlannerSystemPrompt(source.getE2ePlannerSystemPrompt());
-                    clone.setE2eAuthorSystemPrompt(source.getE2eAuthorSystemPrompt());
-                    clone.setE2eRunnerSystemPrompt(source.getE2eRunnerSystemPrompt());
-                    clone.setUnitTestAuthorSystemPrompt(source.getUnitTestAuthorSystemPrompt());
-                    clone.setReadmeSyncSystemPrompt(source.getReadmeSyncSystemPrompt());
-                    clone.setI18nCoverageSystemPrompt(source.getI18nCoverageSystemPrompt());
                     model.addAttribute("systemPrompt", clone);
                     model.addAttribute("activeNav", "system-settings");
                     return "system-settings/form";

@@ -10,7 +10,6 @@ import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -149,18 +148,8 @@ public class BotToolConfigurationService {
     public BotToolConfiguration cloneConfiguration(Long sourceId) {
         BotToolConfiguration source = configurationRepository.findById(sourceId)
                 .orElseThrow(() -> new IllegalArgumentException("Tool configuration not found"));
-        BotToolConfiguration clone = new BotToolConfiguration();
+        BotToolConfiguration clone = source.copy();
         clone.setName(CopyNames.unique(source.getName(), configurationRepository::existsByName));
-        clone.setDefaultEntry(false);
-        List<BotToolSelection> clonedSelections = new ArrayList<>();
-        for (BotToolSelection original : source.getSelectedTools()) {
-            BotToolSelection copy = new BotToolSelection();
-            copy.setConfiguration(clone);
-            copy.setToolName(original.getToolName());
-            copy.setToolKind(original.getToolKind());
-            clonedSelections.add(copy);
-        }
-        clone.setSelectedTools(clonedSelections);
         return clone;
     }
 

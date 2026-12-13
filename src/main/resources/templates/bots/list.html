@@ -61,6 +61,11 @@
                                 </td>
                                 <td>
                                     <div class="btn-group-with-gap btn-group-sm">
+                                        <form th:action="@{/bots/{id}/clone(id=${bot.id})}" method="post" class="d-inline">
+                                            <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                                <i class="bi bi-files"></i> <span th:text="#{button.clone}">Clone</span>
+                                            </button>
+                                        </form>
                                         <a th:href="@{/bots/{id}/edit(id=${bot.id})}"
                                            class="btn btn-outline-primary">
                                             <i class="bi bi-pencil"></i> <span th:text="#{button.edit}">Edit</span>

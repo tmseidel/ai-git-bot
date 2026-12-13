@@ -158,6 +158,35 @@ public class AiIntegration {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    /**
+     * Returns an unsaved copy of this integration under the same name, with every setting and
+     * the API key. The key stays the stored ciphertext; it is never decrypted or re-encrypted.
+     * Left out are only the identity ({@code id}) and the timestamps.
+     */
+    public AiIntegration copy() {
+        AiIntegration copy = new AiIntegration();
+        copy.setName(name);
+        copy.setProviderType(providerType);
+        copy.setApiUrl(apiUrl);
+        copy.setApiKey(apiKey);
+        copy.setApiVersion(apiVersion);
+        copy.setModel(model);
+        copy.setMaxTokens(maxTokens);
+        copy.setUseLegacyToolCalling(useLegacyToolCalling);
+        copy.setPromptCachingEnabled(promptCachingEnabled);
+        copy.setContextWindowTokens(contextWindowTokens);
+        copy.setParallelWorkerLimit(parallelWorkerLimit);
+        copy.setModelFlavor(modelFlavor);
+        copy.setPriceInputPerMtok(priceInputPerMtok);
+        copy.setPriceOutputPerMtok(priceOutputPerMtok);
+        copy.setPriceCacheWritePerMtok(priceCacheWritePerMtok);
+        copy.setPriceCacheReadPerMtok(priceCacheReadPerMtok);
+        copy.setOpenRouterRegion(openRouterRegion);
+        copy.setOpenRouterDataCollection(openRouterDataCollection);
+        copy.setOpenRouterZdr(openRouterZdr);
+        return copy;
+    }
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();

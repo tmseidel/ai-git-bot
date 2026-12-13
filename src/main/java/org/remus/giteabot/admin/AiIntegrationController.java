@@ -156,6 +156,28 @@ public class AiIntegrationController {
                 ? "flash.aiWorkerLimitOutOfRange" : "flash.aiNumericFieldsInvalid";
     }
 
+    /**
+     * Creates a copy of the integration and opens it in edit mode: the stored API
+     * key is carried over, so usually only the name and the model need changing.
+     */
+    @PostMapping("/{id}/clone")
+    public String clone(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        try {
+            AiIntegration clone = aiIntegrationService.cloneIntegration(id);
+            redirectAttributes.addFlashAttribute("success", messageSource.getMessage(
+                    "flash.aiCloned", null, LocaleContextHolder.getLocale()));
+            return "redirect:/ai-integrations/" + clone.getId() + "/edit";
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.aiNotFound", null, LocaleContextHolder.getLocale()));
+        } catch (Exception e) {
+            log.error("Failed to clone AI Integration {}", id, e);
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.cloneFailed", null, LocaleContextHolder.getLocale()));
+        }
+        return "redirect:/ai-integrations";
+    }
+
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable Long id, RedirectAttributes redirectAttributes) {
         try {
