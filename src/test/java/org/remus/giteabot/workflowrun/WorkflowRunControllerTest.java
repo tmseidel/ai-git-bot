@@ -50,6 +50,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -113,6 +114,20 @@ class WorkflowRunControllerTest {
                 .andExpect(content().string(containsString("/workflow-runs/interactions/101")))
                 .andExpect(content().string(containsString("id=\"interactionModal\"")))
                 .andExpect(content().string(containsString("Only runs with failed AI calls")));
+    }
+
+    @Test
+    void listOffersAnOptInAutoRefreshAndMarksWhatItReplaces() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<label class=\"small text-nowrap mb-0\" for=\"autoRefreshInterval\">Auto refresh</label>")))
+                // off until the user picks an interval; the browser restores the choice
+                .andExpect(content().string(containsString("<option value=\"0\" selected=\"selected\">Off</option>")))
+                .andExpect(content().string(matchesPattern("(?s).*<option value=\"10\">10 s</option>.*<option value=\"60\">60 s</option>.*")))
+                .andExpect(content().string(containsString("id=\"runsCard\"")))
+                .andExpect(content().string(containsString("id=\"runStates\"")));
     }
 
     @Test

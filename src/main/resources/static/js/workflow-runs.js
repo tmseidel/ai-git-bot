@@ -1,6 +1,7 @@
 /*
- * Workflow runs page: run toggles, copy buttons and the interaction details
- * modal. The modal's content is an HTML fragment the server renders and escapes; the raw payloads
+ * Workflow runs page: run toggles, copy buttons, the opt-in auto refresh and the interaction details
+ * modal. The auto refresh swaps in the run list and state counts of the same page, rendered by the
+ * server. The modal's content is an HTML fragment the server renders and escapes; the raw payloads
  * are JSON and only ever set with textContent (untrusted content).
  */
 document.addEventListener('DOMContentLoaded', function () {
@@ -18,7 +19,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Run toggles, Expand all / Collapse all
+    // Run toggles, Expand all / Collapse all; delegated, as an auto refresh replaces the rows.
     function setExpanded(toggle, expanded) {
         const detail = document.getElementById(toggle.getAttribute('aria-controls'));
         toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
@@ -27,22 +28,26 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    const toggles = page.querySelectorAll('.run-toggle');
-    toggles.forEach(function (toggle) {
-        toggle.addEventListener('click', function () {
+    function runToggles() {
+        return page.querySelectorAll('.run-toggle');
+    }
+
+    page.addEventListener('click', function (event) {
+        const toggle = event.target.closest('.run-toggle');
+        if (toggle) {
             setExpanded(toggle, toggle.getAttribute('aria-expanded') !== 'true');
-        });
+        }
     });
     const expandAll = document.getElementById('expandAllRuns');
     const collapseAll = document.getElementById('collapseAllRuns');
     if (expandAll) {
         expandAll.addEventListener('click', function () {
-            toggles.forEach(function (toggle) { setExpanded(toggle, true); });
+            runToggles().forEach(function (toggle) { setExpanded(toggle, true); });
         });
     }
     if (collapseAll) {
         collapseAll.addEventListener('click', function () {
-            toggles.forEach(function (toggle) { setExpanded(toggle, false); });
+            runToggles().forEach(function (toggle) { setExpanded(toggle, false); });
         });
     }
 
@@ -54,8 +59,20 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    // A request that hangs (server gone, network down) fails after LOAD_TIMEOUT_MS. Redirects are not
+    // followed: the only one here is to the login page after the session expired (with OAuth login,
+    // on to the identity provider), so it fails too.
+    const LOAD_TIMEOUT_MS = 30000;
+
     function load(url, signal) {
-        return fetch(url, {signal: signal}).then(function (response) {
+        const timeout = AbortSignal.timeout(LOAD_TIMEOUT_MS);
+        return fetch(url, {
+            signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+            redirect: 'manual'
+        }).then(function (response) {
+            if (response.type === 'opaqueredirect') {
+                throw new Error('session expired');
+            }
             if (!response.ok) {
                 throw new Error('HTTP ' + response.status);
             }
@@ -63,24 +80,28 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // A run's Tools view: an HTML fragment rendered (and escaped) by the server, loaded when first shown.
+    // A run's Tools view: an HTML fragment rendered (and escaped) by the server, loaded when first
+    // shown. The auto refresh loads it again in place, so what it shows stays until the update arrives.
+    function loadTools(pane) {
+        pane.dataset.loaded = 'true';
+        return load(pane.dataset.toolsUrl)
+            .then(function (response) { return response.text(); })
+            .then(function (html) {
+                pane.innerHTML = html;
+                formatLocale(pane);
+            });
+    }
+
     page.addEventListener('show.bs.tab', function (event) {
         const pane = document.querySelector(event.target.dataset.bsTarget);
         if (!pane || !pane.dataset.toolsUrl || pane.dataset.loaded) {
             return;
         }
-        pane.dataset.loaded = 'true';
-        load(pane.dataset.toolsUrl)
-            .then(function (response) { return response.text(); })
-            .then(function (html) {
-                pane.innerHTML = html;
-                formatLocale(pane);
-            })
-            .catch(function () {
-                // Let a later click try again.
-                delete pane.dataset.loaded;
-                pane.firstElementChild.textContent = pane.dataset.failed;
-            });
+        loadTools(pane).catch(function () {
+            // Let a later click try again.
+            delete pane.dataset.loaded;
+            pane.firstElementChild.textContent = pane.dataset.failed;
+        });
     });
 
     // Interaction details modal: its content is an HTML fragment rendered (and escaped) by the server.
@@ -138,6 +159,124 @@ document.addEventListener('DOMContentLoaded', function () {
                 .catch(function () {
                     fields.forEach(function (el) { el.textContent = section.dataset.failed; });
                 });
+        });
+    }
+    // Auto refresh (opt-in): reloads the run list and the state counts in place every few seconds,
+    // keeping the filters, the page and the expanded runs. The interval select's first entry, 0, is
+    // off; the browser keeps the choice.
+    const refreshInterval = document.getElementById('autoRefreshInterval');
+    const refreshFailed = document.getElementById('autoRefreshFailed');
+    if (refreshInterval) {
+        const storageKey = 'workflowRuns.autoRefresh';
+        const regions = ['runsCard', 'runStates'];
+        let timer = null;
+        let refreshing = false;
+
+        function seconds() {
+            return Number(refreshInterval.value);
+        }
+
+        try {
+            const stored = String(Number(localStorage.getItem(storageKey)));
+            if (refreshInterval.querySelector('option[value="' + stored + '"]')) {
+                refreshInterval.value = stored;
+            }
+        } catch (e) {
+            // Storage unavailable: keep the default (off).
+        }
+
+        function schedule() {
+            clearTimeout(timer);
+            timer = seconds() > 0 ? setTimeout(tick, seconds() * 1000) : null;
+        }
+
+        // Not while a details dialog is open, or while a select or field in what would be replaced is
+        // in use or a keyboard user's focus is there. The focus a mouse click leaves on a button does
+        // not count: it would pause the refresh until the user clicks elsewhere.
+        function canRefresh() {
+            const active = document.activeElement;
+            const inRegion = active && regions.some(function (id) { return active.closest('#' + id); });
+            return !refreshing && !(modal && modal.classList.contains('show'))
+                && !(inRegion && active.matches('select, input, :focus-visible'));
+        }
+
+        function tick() {
+            if (document.hidden) {
+                return; // resumed by visibilitychange
+            }
+            if (!canRefresh()) {
+                schedule();
+                return;
+            }
+            refreshing = true;
+            load(window.location.href)
+                .then(function (response) { return response.text(); })
+                .then(function (html) {
+                    const fresh = new DOMParser().parseFromString(html, 'text/html');
+                    if (!regions.every(function (id) { return fresh.getElementById(id); })) {
+                        throw new Error('unexpected page');
+                    }
+                    const expanded = new Set(Array.from(page.querySelectorAll('.run-toggle[aria-expanded="true"]'))
+                        .map(function (toggle) { return toggle.getAttribute('aria-controls'); }));
+                    // A run's active tab (Rounds or Tools) is shown again. A Tools view on screen is
+                    // moved across as it is, then loaded again in place.
+                    const activeTabs = Array.from(page.querySelectorAll('[data-bs-toggle="pill"].active'))
+                        .map(function (tab) { return tab.dataset.bsTarget; });
+                    const shownTools = Array.from(page.querySelectorAll('[data-tools-url].active[data-loaded]'));
+                    regions.forEach(function (id) {
+                        const region = fresh.getElementById(id);
+                        document.getElementById(id).replaceWith(region);
+                        formatLocale(region);
+                    });
+                    runToggles().forEach(function (toggle) {
+                        setExpanded(toggle, expanded.has(toggle.getAttribute('aria-controls')));
+                    });
+                    shownTools.forEach(function (pane) {
+                        const replacement = document.getElementById(pane.id);
+                        if (replacement) {
+                            replacement.replaceWith(pane);
+                        }
+                    });
+                    activeTabs.forEach(function (target) {
+                        const tab = page.querySelector('[data-bs-toggle="pill"][data-bs-target="' + target + '"]');
+                        if (tab && !tab.classList.contains('active')) {
+                            bootstrap.Tab.getOrCreateInstance(tab).show();
+                        }
+                    });
+                    refreshFailed.classList.add('d-none');
+                    // The next refresh waits for these.
+                    return Promise.all(shownTools.filter(function (pane) { return pane.isConnected; })
+                        .map(function (pane) {
+                            return loadTools(pane).catch(function () {
+                                // Keeps what it showed; the next refresh tries again.
+                            });
+                        }));
+                })
+                .catch(function () {
+                    refreshFailed.classList.remove('d-none');
+                })
+                .finally(function () {
+                    refreshing = false;
+                    schedule();
+                });
+        }
+
+        schedule();
+        refreshInterval.addEventListener('change', function () {
+            try {
+                localStorage.setItem(storageKey, refreshInterval.value);
+            } catch (e) {
+                // Storage unavailable: the choice lasts until the page is left.
+            }
+            refreshFailed.classList.add('d-none');
+            schedule();
+        });
+        // Back on a tab that was hidden: show the current state right away.
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden && seconds() > 0) {
+                clearTimeout(timer);
+                tick();
+            }
         });
     }
 });

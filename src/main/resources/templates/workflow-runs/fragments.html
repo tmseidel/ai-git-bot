@@ -64,7 +64,7 @@
     <div class="row g-2 align-items-end">
         <div class="col-auto">
             <span class="form-label mb-0 small d-block" id="filterStateLabel" th:text="#{workflowRuns.filter.state}">State</span>
-            <div class="btn-group btn-group-sm" role="group" aria-labelledby="filterStateLabel">
+            <div class="btn-group btn-group-sm" role="group" aria-labelledby="filterStateLabel" id="runStates">
                 <a th:href="|@{${base}}?${filter.with('state', null)}|"
                    th:with="selected=${filter.selectedState()?.name()}"
                    th:class="${selected == null} ? 'btn btn-secondary' : 'btn btn-outline-secondary'"

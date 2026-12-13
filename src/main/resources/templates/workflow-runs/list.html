@@ -20,7 +20,7 @@
 
         <form th:replace="~{workflow-runs/fragments :: filters('/workflow-runs')}"></form>
 
-        <div class="card">
+        <div class="card" id="runsCard">
             <div class="card-header d-flex justify-content-between align-items-center gap-2">
                 <div>
                     <h5 class="mb-0" th:text="#{nav.workflowRuns}">Workflow runs</h5>
@@ -277,8 +277,19 @@
     </div>
 
     <!-- The run list's actions next to the page title. -->
-    <div th:fragment="runActions">
-        <button type="button" class="btn btn-outline-secondary btn-sm me-2" id="expandAllRuns">
+    <div th:fragment="runActions" class="d-flex align-items-center flex-wrap gap-2">
+        <!-- Opt-in: off by default; the browser keeps the choice (workflow-runs.js) -->
+        <div class="d-flex align-items-center gap-2 me-2" id="autoRefresh">
+            <span class="small text-danger-emphasis d-none" id="autoRefreshFailed" role="status"
+                  th:text="#{workflowRuns.autoRefresh.failed}">Refresh failed</span>
+            <label class="small text-nowrap mb-0" for="autoRefreshInterval" th:text="#{workflowRuns.autoRefresh}">Auto refresh</label>
+            <select class="form-select form-select-sm w-auto" id="autoRefreshInterval">
+                <option value="0" selected="selected" th:text="#{workflowRuns.autoRefresh.off}">Off</option>
+                <option th:each="n : ${ {5, 10, 30, 60} }" th:value="${n}"
+                        th:text="#{workflowRuns.autoRefresh.seconds(${n})}">10 s</option>
+            </select>
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="expandAllRuns">
             <i class="bi bi-arrows-expand" aria-hidden="true"></i> <span th:text="#{page.systemSettings.expandAll}">Expand all</span>
         </button>
         <button type="button" class="btn btn-outline-secondary btn-sm" id="collapseAllRuns">
