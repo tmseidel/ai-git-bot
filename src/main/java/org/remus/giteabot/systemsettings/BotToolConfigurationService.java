@@ -6,6 +6,7 @@ import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.remus.giteabot.systemsettings.entity.BotToolSelection;
+import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -149,7 +150,7 @@ public class BotToolConfigurationService {
         BotToolConfiguration source = configurationRepository.findById(sourceId)
                 .orElseThrow(() -> new IllegalArgumentException("Tool configuration not found"));
         BotToolConfiguration clone = new BotToolConfiguration();
-        clone.setName(uniqueCopyName(source.getName()));
+        clone.setName(CopyNames.unique(source.getName(), configurationRepository::existsByName));
         clone.setDefaultEntry(false);
         List<BotToolSelection> clonedSelections = new ArrayList<>();
         for (BotToolSelection original : source.getSelectedTools()) {
@@ -176,16 +177,6 @@ public class BotToolConfigurationService {
         }
         selectionRepository.deleteByConfigurationId(id);
         configurationRepository.delete(configuration);
-    }
-
-    private String uniqueCopyName(String baseName) {
-        String candidate = "Copy of " + baseName;
-        int suffix = 2;
-        while (configurationRepository.existsByName(candidate)) {
-            candidate = "Copy of " + baseName + " (" + suffix + ")";
-            suffix++;
-        }
-        return candidate;
     }
 }
 

@@ -165,7 +165,7 @@ public class SystemSettingsController {
         return systemPromptService.findById(id)
                 .map(source -> {
                     SystemPrompt clone = new SystemPrompt();
-                    clone.setName("Copy of " + source.getName());
+                    clone.setName(systemPromptService.copyName(source.getName()));
                     clone.setReviewSystemPrompt(source.getReviewSystemPrompt());
                     clone.setReviewAgentSystemPrompt(source.getReviewAgentSystemPrompt());
                     clone.setIssueAgentSystemPrompt(source.getIssueAgentSystemPrompt());

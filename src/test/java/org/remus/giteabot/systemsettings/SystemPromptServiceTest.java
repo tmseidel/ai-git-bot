@@ -165,4 +165,11 @@ class SystemPromptServiceTest {
         systemPrompt.setI18nCoverageSystemPrompt("i18n-coverage");
         return systemPrompt;
     }
+
+    @Test
+    void copyName_skipsNamesThatAreTaken() {
+        when(systemPromptRepository.existsByName("Copy of Default")).thenReturn(true);
+
+        assertEquals("Copy of Default (2)", systemPromptService.copyName("Default"));
+    }
 }
