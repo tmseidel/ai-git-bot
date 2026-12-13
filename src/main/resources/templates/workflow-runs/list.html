@@ -126,11 +126,13 @@
                                     <div class="d-flex flex-wrap align-items-center gap-4 small">
                                         <span><span class="text-secondary" th:text="#{workflowRuns.cacheWrite}">Cache write</span> <span th:data-number="${r.cacheCreationInputTokens}" th:text="${r.cacheCreationInputTokens}">0</span></span>
                                         <span><span class="text-secondary" th:text="#{workflowRuns.cacheRead}">Cache read</span> <span th:data-number="${r.cacheReadInputTokens}" th:text="${r.cacheReadInputTokens}">0</span></span>
-                                        <span th:title="#{workflowRuns.cacheHitRateHint}"><span class="text-secondary" th:text="#{workflowRuns.cacheHitRate}">Cache hit rate</span>
+                                        <span><span class="text-secondary" th:text="#{workflowRuns.cacheHitRate}">Cache hit rate</span> <i th:replace="~{workflow-runs/list :: infoIcon(#{workflowRuns.cacheHitRateHint})}"></i>
                                             <span th:if="${r.cacheHitRate() != null}" th:data-percent="${r.cacheHitRate()}" th:text="${r.cacheHitRate()}">0</span><span th:if="${r.cacheHitRate() == null}">—</span></span>
                                         <span><span class="text-secondary" th:text="#{workflowRuns.time}">Time</span>
                                             <span class="legend-dot split-model" aria-hidden="true"></span><span th:text="#{workflowRuns.model}">Model</span> <span th:data-duration-ms="${r.modelTimeMs}" th:text="|${r.modelTimeMs} ms|">0 ms</span> ·
                                             <span class="legend-dot split-tools" aria-hidden="true"></span><span th:text="#{workflowRuns.tools}">Tools</span> <span th:data-duration-ms="${r.toolTimeMs}" th:text="|${r.toolTimeMs} ms|">0 ms</span></span>
+                                        <span><span class="text-secondary" th:text="#{workflowRuns.outputSpeed}">Output speed</span> <i th:replace="~{workflow-runs/list :: infoIcon(#{workflowRuns.outputSpeedHint})}"></i>
+                                            <th:block th:replace="~{workflow-runs/list :: outputSpeed(${r.outputTokensPerSecond()}, true)}"></th:block></span>
                                     </div>
                                     <ul class="nav nav-pills small mb-2" role="tablist">
                                         <li class="nav-item" role="presentation">
@@ -160,13 +162,14 @@
                                             <th class="text-end" th:text="#{workflowRuns.round.duration}">Duration</th>
                                             <th class="text-end" th:text="#{workflowRuns.round.tools}">Tools</th>
                                             <th class="text-end" th:text="#{workflowRuns.round.tokens}">Tokens in / out</th>
+                                            <th class="text-end text-nowrap"><span th:text="#{workflowRuns.round.outputSpeed}">Tokens/s</span> <i th:replace="~{workflow-runs/list :: infoIcon(#{workflowRuns.outputSpeedHint})}"></i></th>
                                             <th th:text="#{workflowRuns.round.stopReason}">Stop reason / error</th>
                                             <th><span class="visually-hidden" th:text="#{workflowRuns.round.actions}">Actions</span></th>
                                         </tr>
                                         </thead>
                                         <tbody>
                                         <tr th:if="${r.attempts.isEmpty()}">
-                                            <td colspan="7" class="text-secondary small" th:text="#{workflowRuns.round.none}">No AI requests so far.</td>
+                                            <td colspan="8" class="text-secondary small" th:text="#{workflowRuns.round.none}">No AI requests so far.</td>
                                         </tr>
                                         <tr th:each="a : ${r.attempts}"
                                             th:class="${a.failed} ? 'table-danger' : (${a.running} ? 'table-info' : (${a.truncated or a.roundLimit} ? 'table-warning' : ''))">
@@ -194,6 +197,9 @@
                                                     <span th:data-number="${a.row.outputTokens}" th:text="${a.row.outputTokens}">0</span>
                                                 </th:block>
                                                 <span th:if="${a.failed || a.running}">—</span>
+                                            </td>
+                                            <td class="text-end text-nowrap">
+                                                <th:block th:replace="~{workflow-runs/list :: outputSpeed(${a.row.outputTokensPerSecond()}, false)}"></th:block>
                                             </td>
                                             <td>
                                                 <span th:if="${a.running}" class="text-info-emphasis">
@@ -306,5 +312,17 @@
         <span th:if="${state == 'RUNNING'}" class="badge text-bg-primary"><i class="bi bi-hourglass-split" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.RUNNING}">Running</span></span>
         <span th:if="${state == 'QUEUED'}" class="badge text-bg-secondary"><i class="bi bi-clock" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.QUEUED}">Queued</span></span>
     </th:block>
+
+    <!-- The output speed (tokens/s, one decimal, localized by data-decimal), with the unit if asked; "—" without a value. -->
+    <th:block th:fragment="outputSpeed(value, withUnit)">
+        <th:block th:if="${value != null}"><span th:data-decimal="${value}" th:text="${#numbers.formatDecimal(value, 1, 1)}">0</span><span
+                th:if="${withUnit}" class="text-secondary small" th:text="| #{workflowRuns.tokensPerSecondUnit}|"> tokens/s</span></th:block><span
+            th:if="${value == null}">—</span>
+    </th:block>
+
+    <!-- An info icon explaining a figure in a tooltip (set up in layout.html). Bootstrap gives the icon
+         its accessible name from the title when it sets the tooltip up. -->
+    <i th:fragment="infoIcon(text)" class="bi bi-info-circle text-secondary" tabindex="0" role="img"
+       data-bs-toggle="tooltip" th:title="${text}"></i>
 </body>
 </html>

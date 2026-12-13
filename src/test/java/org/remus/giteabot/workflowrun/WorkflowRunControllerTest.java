@@ -217,6 +217,34 @@ class WorkflowRunControllerTest {
         assertThat(html).contains("so far").doesNotContain("ended").doesNotContain("split-model");
     }
 
+    /** 10 output tokens in 2 s; the failed attempt's 500 ms are left out of the run's figure. */
+    @Test
+    void listShowsTheEstimatedOutputSpeedPerAttemptAndPerRun() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+
+        String html = mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("Output speed").contains("Tokens/s");
+        // The disclaimer sits in an info icon's tooltip: once in the run's details, once in the rounds table.
+        assertThat(html.split("can read noticeably lower", -1)).hasSize(3);
+        // Info icons: the output speed in the run's details and the rounds table, and the cache hit rate.
+        assertThat(html.split("class=\"bi bi-info-circle text-secondary\" tabindex=\"0\"", -1)).hasSize(4);
+        assertThat(Pattern.compile("data-decimal=\"5\\.0\"").matcher(html).results().count()).isEqualTo(2);
+    }
+
+    @Test
+    void interactionDetailsShowTheEstimatedOutputSpeed() throws Exception {
+        when(queryService.interactionDetails(101L)).thenReturn(Optional.of(details()));
+
+        mockMvc.perform(get("/workflow-runs/interactions/101").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Output speed")))
+                .andExpect(content().string(containsString("data-decimal=\"5.0\"")))
+                .andExpect(content().string(containsString("data-bs-toggle=\"tooltip\"")));
+    }
+
     /** Links are form-encoded: a plain "+" in the query would reach the server as a space. */
     @Test
     void listLinksKeepAPlusInTheTimeZone() throws Exception {

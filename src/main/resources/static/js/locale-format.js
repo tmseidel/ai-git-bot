@@ -6,6 +6,7 @@
  *
  *   <time datetime="2026-11-20T08:30:00Z" data-format="datetime|date|time">
  *   <span data-duration-ms="1234">   <span data-number="42">   <span data-percent="0.5">
+ *   <span data-decimal="12.34"> (to one decimal place)
  */
 (function () {
     let formats;
@@ -20,6 +21,7 @@
             };
             formats = {
                 number: new Intl.NumberFormat(locale),
+                decimal: new Intl.NumberFormat(locale, {maximumFractionDigits: 1}),
                 percent: new Intl.NumberFormat(locale, {style: 'percent', maximumFractionDigits: 1}),
                 milliseconds: unit('millisecond', 0),
                 seconds: unit('second', 1),
@@ -73,6 +75,9 @@
         });
         root.querySelectorAll('[data-number]').forEach(function (el) {
             el.textContent = f.number.format(Number(el.dataset.number));
+        });
+        root.querySelectorAll('[data-decimal]').forEach(function (el) {
+            el.textContent = f.decimal.format(Number(el.dataset.decimal));
         });
         root.querySelectorAll('[data-percent]').forEach(function (el) {
             el.textContent = f.percent.format(Number(el.dataset.percent));

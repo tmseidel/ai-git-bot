@@ -14,6 +14,8 @@
     <style>
         /* Labels never wrap. Below xl the menu collapses; between xl and xxl the entries (in every locale) fit only without the brand text and with tighter links. */
         .navbar .navbar-nav .nav-link, .navbar form .btn { white-space: nowrap; }
+        /* Tooltip triggers (e.g. info icons) show the hand: they react to hovering. */
+        [data-bs-toggle="tooltip"] { cursor: pointer; }
         @media (min-width: 1200px) and (max-width: 1399.98px) {
             .navbar-brand span { display: none; }
             .navbar-expand-xl .navbar-nav .nav-link { padding-left: .35rem; padding-right: .35rem; font-size: .9375rem; }
@@ -176,6 +178,10 @@
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Tooltips on every page, also for content added later (e.g. a modal's loaded content).
+        new bootstrap.Tooltip(document.body, {selector: '[data-bs-toggle="tooltip"]'});
+    </script>
     <script th:src="@{/js/collapsible-sections.js}"></script>
     <script th:inline="javascript">
         window.giteabotTourVersion = /*[[${appVersion}]]*/ 'dev';
