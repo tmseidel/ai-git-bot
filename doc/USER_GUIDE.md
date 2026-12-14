@@ -356,7 +356,7 @@ The page has two tabs: **Runs** lists the runs, and **Tool usage** sums up the t
 
 Each run shows its **state** (Succeeded, Error, Running or Queued), its **workflow type**, the **bot**, what **triggered** it (the repository and a link to the pull request or issue in the Git provider), when it **started**, its **duration**, the number of **rounds**, its **tool calls** (with the number that failed) and its **tokens in / out**. Runs are sorted by start, newest first; click **Started** to reverse the order. **Rows per page** and the page links work as elsewhere in the app.
 
-Choose an interval under **Auto refresh** at the top of the Runs tab to keep the list current without reloading it: every 5, 10, 30 or 60 seconds the runs and the state counts are updated (**Off**, the default, turns it off again), keeping your filters, the page you are on and the runs you expanded. It pauses while the browser tab is in the background or a details dialog is open, and catches up as soon as you come back. The browser remembers your choice. If an update fails, for example because you were signed out, **Refresh failed** is shown next to it until the next update succeeds. Each update counts as activity, so you are not signed out for inactivity while the page refreshes itself in a visible tab.
+Choose an interval under **Auto refresh** at the top of the page to keep the list current without reloading it: every 5, 10, 30 or 60 seconds the runs and the state counts are updated (**Off**, the default, turns it off again), keeping your filters, the page you are on and the runs you expanded. It pauses while the browser tab is in the background or a details dialog is open, and catches up as soon as you come back. The browser remembers your choice. If an update fails, for example because you were signed out, **Refresh failed** is shown next to it until the next update succeeds. Each update counts as activity, so you are not signed out for inactivity while the page refreshes itself in a visible tab.
 
 <img src="screenshots/workflow-runs/run-list.png" alt="Workflow runs — the Runs tab with its filters and a run expanded to its rounds" width="700"/>
 
@@ -389,6 +389,8 @@ The **Tool usage** tab shows the same table as a run's **Tools** view, but for a
 
 - **Runs**: how many runs called the tool, and their share of the runs that match the filters.
 - **Calls / run**: the average number of calls in the runs that called the tool.
+
+**Auto refresh** works here as on the Runs tab: the table and the state counts are updated, and error lists you opened stay open. Both tabs share the interval you choose.
 
 <img src="screenshots/workflow-runs/tool-usage.png" alt="Workflow runs — the Tool usage tab across all matching runs" width="700"/>
 

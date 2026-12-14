@@ -1,8 +1,9 @@
 /*
  * Workflow runs page: run toggles, copy buttons, the opt-in auto refresh and the interaction details
- * modal. The auto refresh swaps in the run list and state counts of the same page, rendered by the
- * server. The modal's content is an HTML fragment the server renders and escapes; the raw payloads
- * are JSON and only ever set with textContent (untrusted content).
+ * modal. The auto refresh swaps in the parts of the same page marked data-refresh-region (the run
+ * list or the tool usage, and the state counts), rendered by the server. The modal's content is
+ * an HTML fragment the server renders and escapes; the raw payloads are JSON and only ever set
+ * with textContent (untrusted content).
  */
 document.addEventListener('DOMContentLoaded', function () {
     const page = document.getElementById('workflowRunsPage');
@@ -80,6 +81,25 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // Open tool error lists, keyed by table and tool: a row's id is its position, which shifts when
+    // the tools are ordered differently after a reload.
+    function openToolErrors(root) {
+        return new Set(Array.from(root.querySelectorAll('[data-tool-errors].show'))
+            .map(function (row) { return row.dataset.toolErrors; }));
+    }
+
+    function restoreToolErrors(root, open) {
+        root.querySelectorAll('[data-tool-errors]').forEach(function (row) {
+            if (open.has(row.dataset.toolErrors)) {
+                row.classList.add('show');
+                root.querySelectorAll('[aria-controls="' + row.id + '"]').forEach(function (toggle) {
+                    toggle.classList.remove('collapsed');
+                    toggle.setAttribute('aria-expanded', 'true');
+                });
+            }
+        });
+    }
+
     // A run's Tools view: an HTML fragment rendered (and escaped) by the server, loaded when first
     // shown. The auto refresh loads it again in place, so what it shows stays until the update arrives.
     function loadTools(pane) {
@@ -87,8 +107,10 @@ document.addEventListener('DOMContentLoaded', function () {
         return load(pane.dataset.toolsUrl)
             .then(function (response) { return response.text(); })
             .then(function (html) {
+                const open = openToolErrors(pane);
                 pane.innerHTML = html;
                 formatLocale(pane);
+                restoreToolErrors(pane, open);
             });
     }
 
@@ -161,14 +183,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
         });
     }
-    // Auto refresh (opt-in): reloads the run list and the state counts in place every few seconds,
-    // keeping the filters, the page and the expanded runs. The interval select's first entry, 0, is
-    // off; the browser keeps the choice.
+    // Auto refresh (opt-in): reloads the page's refresh regions in place every few seconds, keeping
+    // the filters, the page, the expanded runs and the open tool error lists. The interval select's
+    // first entry, 0, is off; the browser keeps the choice, shared by both tabs.
     const refreshInterval = document.getElementById('autoRefreshInterval');
     const refreshFailed = document.getElementById('autoRefreshFailed');
     if (refreshInterval) {
         const storageKey = 'workflowRuns.autoRefresh';
-        const regions = ['runsCard', 'runStates'];
+        const regions = Array.from(page.querySelectorAll('[data-refresh-region]'))
+            .map(function (region) { return region.id; });
         let timer = null;
         let refreshing = false;
 
@@ -195,7 +218,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // not count: it would pause the refresh until the user clicks elsewhere.
         function canRefresh() {
             const active = document.activeElement;
-            const inRegion = active && regions.some(function (id) { return active.closest('#' + id); });
+            const inRegion = active && active.closest('[data-refresh-region]');
             return !refreshing && !(modal && modal.classList.contains('show'))
                 && !(inRegion && active.matches('select, input, :focus-visible'));
         }
@@ -218,6 +241,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                     const expanded = new Set(Array.from(page.querySelectorAll('.run-toggle[aria-expanded="true"]'))
                         .map(function (toggle) { return toggle.getAttribute('aria-controls'); }));
+                    const openErrors = openToolErrors(page);
                     // A run's active tab (Rounds or Tools) is shown again. A Tools view on screen is
                     // moved across as it is, then loaded again in place.
                     const activeTabs = Array.from(page.querySelectorAll('[data-bs-toggle="pill"].active'))
@@ -243,6 +267,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             bootstrap.Tab.getOrCreateInstance(tab).show();
                         }
                     });
+                    restoreToolErrors(page, openErrors);
                     refreshFailed.classList.add('d-none');
                     // The next refresh waits for these.
                     return Promise.all(shownTools.filter(function (pane) { return pane.isConnected; })

@@ -126,8 +126,8 @@ class WorkflowRunControllerTest {
                 // off until the user picks an interval; the browser restores the choice
                 .andExpect(content().string(containsString("<option value=\"0\" selected=\"selected\">Off</option>")))
                 .andExpect(content().string(matchesPattern("(?s).*<option value=\"10\">10 s</option>.*<option value=\"60\">60 s</option>.*")))
-                .andExpect(content().string(containsString("id=\"runsCard\"")))
-                .andExpect(content().string(containsString("id=\"runStates\"")));
+                .andExpect(content().string(containsString("id=\"runsCard\" data-refresh-region")))
+                .andExpect(content().string(containsString("id=\"runStates\" data-refresh-region")));
     }
 
     @Test
@@ -434,7 +434,13 @@ class WorkflowRunControllerTest {
                 .andExpect(content().string(containsString("action=\"/workflow-runs/tools\"")))
                 .andExpect(content().string(containsString("href=\"/workflow-runs/tools?bot=1&amp;state=SUCCEEDED")))
                 .andExpect(content().string(containsString("href=\"/workflow-runs?bot=1")))
-                .andExpect(content().string(not(containsString("id=\"expandAllRuns\""))));
+                .andExpect(content().string(not(containsString("id=\"expandAllRuns\""))))
+                // auto refresh updates the tool usage and the state counts here
+                .andExpect(content().string(containsString("id=\"autoRefreshInterval\"")))
+                .andExpect(content().string(containsString("id=\"toolUsageCard\" data-refresh-region")))
+                .andExpect(content().string(containsString("id=\"runStates\" data-refresh-region")))
+                // an open error list is found again by its tool, whatever its position after a refresh
+                .andExpect(content().string(containsString("data-tool-errors=\"all/jira/get_issue\"")));
         // the matching runs are taken from the state counts rather than counted again
         ArgumentCaptor<WorkflowRunFilter> filter = ArgumentCaptor.forClass(WorkflowRunFilter.class);
         verify(queryService).toolUsage(filter.capture(), eq(1L));
