@@ -23,8 +23,7 @@ public class GoogleAiProviderMetadata implements AiProviderMetadata {
     public static final List<String> SUGGESTED_MODELS = List.of(
             "gemini-4-carbon",
             "gemini-4-neon",
-            "gemini-4-hydrogen",
-            "gemini-4-argon"
+            "gemini-4-hydrogen"
     );
     private final ObjectProvider<RestClient.Builder> restClientBuilder;
 
