@@ -20,7 +20,7 @@
 
         <form th:replace="~{workflow-runs/fragments :: filters('/workflow-runs')}"></form>
 
-        <div class="card">
+        <div class="card" id="runsCard" data-refresh-region>
             <div class="card-header d-flex justify-content-between align-items-center gap-2">
                 <div>
                     <h5 class="mb-0" th:text="#{nav.workflowRuns}">Workflow runs</h5>

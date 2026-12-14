@@ -2,12 +2,15 @@
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <body>
 
-<!-- Page title and the tabs; the filters carry over when switching tabs. actions: the tab's buttons
-     next to the title, or ~{} for none. -->
+<!-- Page title, auto refresh and the tabs; the filters carry over when switching tabs. actions: the
+     tab's buttons next to the title, or ~{} for none. -->
 <div th:fragment="header(tab, actions)">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2 class="mb-0"><i class="bi bi-graph-up" aria-hidden="true"></i> <span th:text="#{nav.workflowRuns}">Workflow runs</span></h2>
-        <div th:replace="${actions}"></div>
+        <div class="d-flex align-items-center flex-wrap gap-3">
+            <div th:replace="~{workflow-runs/fragments :: autoRefresh}"></div>
+            <div th:replace="${actions}"></div>
+        </div>
     </div>
     <ul class="nav nav-tabs mb-3">
         <li class="nav-item" th:each="t : ${ {'runs', 'tools'} }">
@@ -16,6 +19,19 @@
                th:text="${#messages.msg('workflowRuns.tab.' + t)}">tab</a>
         </li>
     </ul>
+</div>
+
+<!-- Auto refresh (in the header). Opt-in: off by default; the browser keeps the
+     choice (workflow-runs.js), which replaces the elements marked data-refresh-region. -->
+<div th:fragment="autoRefresh" class="d-flex align-items-center gap-2" id="autoRefresh">
+    <span class="small text-danger-emphasis d-none" id="autoRefreshFailed" role="status"
+          th:text="#{workflowRuns.autoRefresh.failed}">Refresh failed</span>
+    <label class="small text-nowrap mb-0" for="autoRefreshInterval" th:text="#{workflowRuns.autoRefresh}">Auto refresh</label>
+    <select class="form-select form-select-sm w-auto" id="autoRefreshInterval">
+        <option value="0" selected="selected" th:text="#{workflowRuns.autoRefresh.off}">Off</option>
+        <option th:each="n : ${ {5, 10, 30, 60} }" th:value="${n}"
+                th:text="#{workflowRuns.autoRefresh.seconds(${n})}">10 s</option>
+    </select>
 </div>
 
 <!-- Filters: kept in the query string, so links can open a pre-filtered list. Shared by both
@@ -64,7 +80,7 @@
     <div class="row g-2 align-items-end">
         <div class="col-auto">
             <span class="form-label mb-0 small d-block" id="filterStateLabel" th:text="#{workflowRuns.filter.state}">State</span>
-            <div class="btn-group btn-group-sm" role="group" aria-labelledby="filterStateLabel">
+            <div class="btn-group btn-group-sm" role="group" aria-labelledby="filterStateLabel" id="runStates" data-refresh-region>
                 <a th:href="|@{${base}}?${filter.with('state', null)}|"
                    th:with="selected=${filter.selectedState()?.name()}"
                    th:class="${selected == null} ? 'btn btn-secondary' : 'btn btn-outline-secondary'"
@@ -211,7 +227,8 @@
                     </td>
                 </tr>
                 <!-- The tool's errors, most frequent first; each opens the round of its latest occurrence -->
-                <tr th:if="${t.failed > 0}" th:id="${errorsId}" class="collapse">
+                <tr th:if="${t.failed > 0}" th:id="${errorsId}" class="collapse"
+                    th:data-tool-errors="|${prefix}/${s.source}/${t.toolName}|">
                     <td th:colspan="${columns}" class="ps-5 bg-body-tertiary">
                         <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
                             <li th:each="e : ${t.errors}" class="d-flex align-items-start gap-2">
