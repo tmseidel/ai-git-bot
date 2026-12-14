@@ -40,10 +40,10 @@ PR Review**.
 | Setting | Type | Default | What it controls |
 |---|---|---|---|
 | `enableProgressComments` | boolean | `false` | Create and update one progress comment per review or clarification. Supported by GitHub, Gitea, GitLab, and Bitbucket Cloud. The *Latest activity* line names what each finished round did — files inspected, findings recorded, assessment set, review completed — and the counter covers every tool call, not just inspection. Updates are at least 15 seconds apart, except the first round that records tool calls and the final state, which are written immediately. |
-| `enableFormalReviewDecision` | boolean | `false` | Let the bot approve or request changes, not just comment. The decision is computed from the stored findings and the thresholds below — it is never asked of the model. |
-| `blockerThreshold` | integer | *(empty)* | Maximum allowed `BLOCKER` findings for a formal `APPROVE`. Empty means ignored. |
-| `mediumThreshold` | integer | *(empty)* | Maximum allowed `MEDIUM` findings for a formal `APPROVE`. Empty means ignored. |
-| `lowThreshold` | integer | *(empty)* | Maximum allowed `LOW` findings for a formal `APPROVE`. Empty means ignored. |
+| `enableFormalReviewDecision` | boolean | `false` | Let the bot approve or request changes, not just comment. It requests changes as soon as a severity has more findings than its threshold below, and approves otherwise; with none of the severity thresholds set it only comments. The decision is computed from the stored findings — it is never asked of the model. See [Formal review decision](#formal-review-decision). |
+| `blockerThreshold` | integer | *(empty)* | Maximum allowed `BLOCKER` findings for an approval, otherwise changes are requested. `0` requests changes on any `BLOCKER` finding. Empty means `BLOCKER` findings are not counted. |
+| `mediumThreshold` | integer | *(empty)* | Maximum allowed `MEDIUM` findings for an approval, otherwise changes are requested. `0` requests changes on any `MEDIUM` finding. Empty means `MEDIUM` findings are not counted. |
+| `lowThreshold` | integer | *(empty)* | Maximum allowed `LOW` findings for an approval, otherwise changes are requested. `0` requests changes on any `LOW` finding. Empty means `LOW` findings are not counted. |
 | `feedbackEnabled` | boolean | `false` | Accept `@bot feedback …` commands on this bot's reviews, and keep the evidence a review was produced from (task, diff, prompt, revisions) so that feedback can later be analysed against what the bot actually saw. With this off, feedback commands are consumed silently when they name a target and left to their ordinary routing otherwise, and no snapshot is kept; reviews are created identically. Snapshot size and retention are instance-wide settings ([Deployment](DEPLOYMENT.md#agentic-review-feedback-and-lessons-optional)). |
 | `learningMode` | enum | `OFF` | `OFF` or `CURATED`. With `CURATED`, learning maintainers write lessons from feedback and activate them through `@bot learning …` comments, and active lessons that apply to the change are added to each review's opening message; see [Lessons](WORKFLOW_LESSONS.md). Stored lessons are kept when the mode is switched off. |
 | `learningMaintainers` | text | *(empty)* | Git accounts allowed to manage lessons, one per line. Empty means nobody; permission to give feedback does not include it. |
@@ -160,7 +160,7 @@ shorten those lines to get shorter reviews.
 2. Tick **Agentic PR Review** and adjust its settings if you like.
 3. To let the bot approve / request changes, tick **Enable formal review
    decision** and set at least one severity threshold (for example, **Blocker
-   must be less or equal = 0**). The decision is computed from the reported
+   findings allowed = 0**). The decision is computed from the reported
    findings, so no prompt is involved.
 
 It only runs for bots that have it explicitly enabled — it never replaces or

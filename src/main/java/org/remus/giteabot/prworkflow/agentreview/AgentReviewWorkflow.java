@@ -53,24 +53,32 @@ public class AgentReviewWorkflow implements PrWorkflow {
                         "Enable formal review decision",
                         WorkflowParamField.ParamType.BOOLEAN, false,
                         "false",
-                        "When enabled, the bot posts approve or request-changes, computed from the "
-                                + "stored findings and the thresholds below. The model is never asked "
-                                + "to decide."),
+                        "Approve the pull request or request changes, not just comment. Changes "
+                                + "are requested as soon as a severity has more findings than its "
+                                + "limit below; otherwise the pull request is approved. With none of the "
+                                + "severity limits set, or when the review is inconclusive, the bot "
+                                + "only comments."),
                 new WorkflowParamField(AgentReviewParam.BLOCKER_THRESHOLD,
-                        "Blocker must be less or equal",
+                        "Blocker findings allowed",
                         WorkflowParamField.ParamType.INTEGER, false,
                         null,
-                        "Maximum allowed BLOCKER findings for a formal APPROVE. Leave empty to ignore."),
+                        "Changes are requested when the review has more BLOCKER findings than "
+                                + "this; 0 means any BLOCKER finding requests changes. Leave empty to "
+                                + "ignore BLOCKER findings."),
                 new WorkflowParamField(AgentReviewParam.MEDIUM_THRESHOLD,
-                        "Medium must be less or equal",
+                        "Medium findings allowed",
                         WorkflowParamField.ParamType.INTEGER, false,
                         null,
-                        "Maximum allowed MEDIUM findings for a formal APPROVE. Leave empty to ignore."),
+                        "Changes are requested when the review has more MEDIUM findings than "
+                                + "this; 0 means any MEDIUM finding requests changes. Leave empty to "
+                                + "ignore MEDIUM findings."),
                 new WorkflowParamField(AgentReviewParam.LOW_THRESHOLD,
-                        "Low must be less or equal",
+                        "Low findings allowed",
                         WorkflowParamField.ParamType.INTEGER, false,
                         null,
-                        "Maximum allowed LOW findings for a formal APPROVE. Leave empty to ignore."),
+                        "Changes are requested when the review has more LOW findings than "
+                                + "this; 0 means any LOW finding requests changes. Leave empty to "
+                                + "ignore LOW findings."),
                 new WorkflowParamField(AgentReviewParam.FEEDBACK_ENABLED,
                         "Collect review feedback",
                         WorkflowParamField.ParamType.BOOLEAN, false,
