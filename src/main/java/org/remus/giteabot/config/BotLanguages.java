@@ -60,7 +60,8 @@ public final class BotLanguages {
         }
         String language = languageName(normalized);
         return "Response language: write every text meant for people (review comments and their "
-                + "fields, summaries, explanations, answers, issue and pull request descriptions) in "
+                + "fields, summaries, explanations, answers, the notes you write before or between tool "
+                + "calls, issue and pull request descriptions) in "
                 + language + ". Keep code, identifiers, file paths, commands and fixed tokens such as "
                 + "BLOCKER, MEDIUM and LOW unchanged; code comments and commit messages follow the "
                 + "repository's existing conventions.";

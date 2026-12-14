@@ -216,6 +216,23 @@ class WriterAgentServiceTest {
         }
 
         @Test
+        void theStatusCommentsArePostedInTheBotsResponseLanguage() {
+            WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
+                    promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
+                    new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
+                    null, null, null, null, 200_000, null, whitelist(""), "pl");
+
+            service.handleIssueAssigned(assignmentPayload());
+
+            // The assignment notice comes from the service, the result notice from the strategy
+            // the service creates: both get the bot's language.
+            verify(repositoryClient).postIssueComment(OWNER, REPO, ISSUE,
+                    "🤖 **AI Technical Writer**: " + BotLanguages.text("pl", "notice.writerAgent.assigned"));
+            verify(repositoryClient).postIssueComment(OWNER, REPO, ISSUE,
+                    "🤖 **AI Technical Writer**: " + BotLanguages.text("pl", "notice.writerAgent.issueCreated", "99"));
+        }
+
+        @Test
         void anAiFailureIsReportedInTheBotsResponseLanguage() {
             when(aiClient.chat(any(), anyString(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));

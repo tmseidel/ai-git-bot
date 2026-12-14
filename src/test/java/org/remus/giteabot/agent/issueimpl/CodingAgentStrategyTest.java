@@ -6,6 +6,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.agent.loop.AgentRunContext;
+import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.loop.LoopOutcome;
 import org.remus.giteabot.agent.loop.StepDecision;
 import org.remus.giteabot.agent.loop.ToolingMode;
@@ -21,6 +22,7 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolDefinition;
@@ -89,7 +91,7 @@ class CodingAgentStrategyTest {
         return new CodingAgentStrategy("sys", promptBuilder, responseParser, notificationService,
                 sessionService, branchSwitcher, toolRouter, toolCatalog,
                 agentConfig, null, McpToolCatalog.empty(), null,
-                (owner, repo, branch, files, tools, ws) -> "fetched-context");
+                (owner, repo, branch, files, tools, ws) -> "fetched-context", null);
     }
 
     private static ChatTurn textTurn(String text, StopReason reason) {
@@ -230,7 +232,7 @@ class CodingAgentStrategyTest {
         CodingAgentStrategy strategy = new CodingAgentStrategy("sys", promptBuilder, responseParser,
                 notificationService, sessionService, branchSwitcher, toolRouter,
                 toolCatalog, agentConfig, orchestration, catalog, null,
-                (a, b, c, d, e, f) -> "ctx");
+                (a, b, c, d, e, f) -> "ctx", null);
 
         String response = """
                 ```json
@@ -267,6 +269,29 @@ class CodingAgentStrategyTest {
 
         assertThat(d).isInstanceOf(StepDecision.Finish.class);
         assertThat(((StepDecision.Finish) d).outcome().success()).isTrue();
+    }
+
+    @Test
+    void step_nativeBlankTurnAfterWorkspaceChanges_usesTheFallbackSummaryInTheBotLanguage() {
+        when(workspace.hasUncommittedChanges()).thenReturn(true);
+        ctx.setToolingMode(ToolingMode.NATIVE);
+        ChatTurn blank = new ChatTurn("", List.of(), StopReason.END_TURN, 0L, 0L);
+
+        StepDecision english = newStrategy().step(ctx, blank, 1);
+        StepDecision polish = new CodingAgentStrategy("sys", promptBuilder, responseParser, notificationService,
+                sessionService, branchSwitcher, toolRouter, toolCatalog,
+                agentConfig, null, McpToolCatalog.empty(), null,
+                (owner, repo, branch, files, tools, ws) -> "fetched-context", "pl").step(ctx, blank, 1);
+
+        assertThat(summaryOf(english)).isEqualTo("Implementation produced workspace changes.");
+        assertThat(summaryOf(polish))
+                .isEqualTo(BotLanguages.text("pl", "notice.codingAgent.workspaceChangedSummary"))
+                .isNotEqualTo(summaryOf(english));
+    }
+
+    private static String summaryOf(StepDecision decision) {
+        assertThat(decision).isInstanceOf(StepDecision.Finish.class);
+        return ((ImplementationPlan) ((StepDecision.Finish) decision).outcome().payload()).getSummary();
     }
 
     @Test

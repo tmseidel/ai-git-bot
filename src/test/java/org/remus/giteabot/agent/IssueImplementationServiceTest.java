@@ -20,6 +20,7 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.mcp.McpOrchestrationService;
@@ -856,6 +857,124 @@ class IssueImplementationServiceTest {
 
         verify(workspace).commitAndPush(eq("ai-agent/issue-42"),
                 anyString(), eq(false));
+    }
+
+    // ---- response language (#689) ----
+
+    @Test
+    void handleIssueAssigned_inBotLanguage_postsTheStatusCommentsInThatLanguage() {
+        WebhookPayload payload = createIssuePayload();
+        when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
+        when(workspaceService.prepareWorkspace(eq(repositoryPlatform), any(), any(), any(), any()))
+                .thenReturn(WorkspaceResult.failure("git clone failed"));
+
+        serviceInLanguage("pl").handleIssueAssigned(payload);
+
+        verify(repositoryClient).postIssueComment("testowner", "testrepo", 42L,
+                "🤖 **AI Agent**: " + BotLanguages.text("pl", "notice.codingAgent.assigned"));
+        verify(repositoryClient).postIssueComment("testowner", "testrepo", 42L,
+                "⚠️ **AI Agent**: " + BotLanguages.text("pl", "notice.codingAgent.workspaceFailed", "git clone failed"));
+        verify(repositoryClient, never()).postIssueComment(any(), any(), any(), contains("Failed to prepare workspace"));
+    }
+
+    @Test
+    void handleIssueAssigned_inBotLanguage_postsTheAnswerCommentInThatLanguage() {
+        WebhookPayload payload = createIssuePayload();
+        when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
+        when(repositoryClient.getRepositoryTree("testowner", "testrepo", "main")).thenReturn(List.of());
+        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
+        when(workspaceService.prepareWorkspace(eq(repositoryPlatform), any(), any(), any(), any()))
+                .thenReturn(WorkspaceResult.success(workspace));
+        when(workspace.hasUncommittedChanges()).thenReturn(false);
+        when(aiClient.supportsNativeTools()).thenReturn(true);
+        String answer = "docker-compose.yaml starts with version, services, then the ollama service.";
+        doReturn(new ChatTurn(answer, List.of(), StopReason.END_TURN, 100L, 20L))
+                .when(aiClient).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
+
+        serviceInLanguage("pl").handleIssueAssigned(payload);
+
+        verify(repositoryClient).postIssueComment("testowner", "testrepo", 42L,
+                "🤖 **AI Agent**: " + BotLanguages.text("pl", "notice.codingAgent.answerIntro") + "\n\n"
+                        + answer + "\n\n---\n*" + BotLanguages.text("pl", "notice.codingAgent.answerNoPr") + "*");
+    }
+
+    @Test
+    void handleIssueAssigned_pullRequestBodyKeepsTheClosingKeywordAndTranslatesTheRest() {
+        WebhookPayload payload = createIssuePayload();
+        stubLegacyRunThatOpensAPullRequest();
+
+        serviceInLanguage("pl").handleIssueAssigned(payload);
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).createPullRequest(eq("testowner"), eq("testrepo"), anyString(), body.capture(),
+                eq("ai-agent/issue-42"), eq("main"));
+        assertThat(body.getValue())
+                .startsWith("Fixes #42")
+                .contains("## " + BotLanguages.text("pl", "notice.codingAgent.summary") + "\n\nImplemented the feature")
+                .endsWith("---\n*" + BotLanguages.text("pl", "notice.codingAgent.prFooter") + "*\n")
+                .doesNotContain("## Summary")
+                .doesNotContain("automatically generated");
+        // The run's first user message repeats the language instruction: the agent's notes
+        // between tool calls are posted and otherwise follow the English task text.
+        ArgumentCaptor<String> kickoff = ArgumentCaptor.forClass(String.class);
+        verify(aiClient).chat(anyList(), kickoff.capture(), eq(List.of()), anyString(), anyInt());
+        assertThat(kickoff.getValue()).endsWith("\n\n" + BotLanguages.promptInstruction("pl"));
+    }
+
+    @Test
+    void handleIssueAssigned_withoutLanguage_pullRequestBodyAndKickoffStayEnglish() {
+        WebhookPayload payload = createIssuePayload();
+        stubLegacyRunThatOpensAPullRequest();
+
+        service.handleIssueAssigned(payload);
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).createPullRequest(eq("testowner"), eq("testrepo"), anyString(), body.capture(),
+                eq("ai-agent/issue-42"), eq("main"));
+        assertThat(body.getValue()).isEqualTo(String.format("Fixes #42%n%n") + "## Summary\n\nImplemented the feature\n\n"
+                + "\n---\n*This PR was automatically generated by the AI implementation agent. "
+                + "Please review carefully before merging.*\n");
+        ArgumentCaptor<String> kickoff = ArgumentCaptor.forClass(String.class);
+        verify(aiClient).chat(anyList(), kickoff.capture(), eq(List.of()), anyString(), anyInt());
+        assertThat(kickoff.getValue()).doesNotContain("Response language");
+    }
+
+    /** A legacy-mode run that writes a file, passes the build and opens a pull request. */
+    private void stubLegacyRunThatOpensAPullRequest() {
+        when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
+        when(repositoryClient.getRepositoryTree("testowner", "testrepo", "main")).thenReturn(List.of());
+        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
+        when(workspaceService.prepareWorkspace(eq(repositoryPlatform), any(), any(), any(), any()))
+                .thenReturn(WorkspaceResult.success(workspace));
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("""
+                        ```json
+                        {
+                          "summary": "Implemented the feature",
+                          "runTools": [
+                            {"id": "w1", "tool": "write-file", "args": ["src/Feature.java", "public class Feature {}"]},
+                            {"id": "m1", "tool": "mvn", "args": ["compile", "-q", "-B"]}
+                          ]
+                        }
+                        ```
+                        """));
+        when(toolExecutionService.executeFileTool(eq(workspace), eq("write-file"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "File written: src/Feature.java", ""));
+        when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "BUILD SUCCESS", ""));
+        when(workspace.commitAndPush(eq("ai-agent/issue-42"), anyString(), eq(true))).thenReturn(true);
+        when(repositoryClient.createPullRequest(eq("testowner"), eq("testrepo"), anyString(), anyString(),
+                eq("ai-agent/issue-42"), eq("main"))).thenReturn(1L);
+    }
+
+    private IssueImplementationService serviceInLanguage(String language) {
+        AgentConfigProperties agentConfig = new AgentConfigProperties();
+        agentConfig.setEnabled(true);
+        agentConfig.setMaxFiles(10);
+        agentConfig.setBranchPrefix("ai-agent/");
+        IssueImplementationContext context = new IssueImplementationContext(
+                repositoryPlatform, aiClient, null, null, null, McpToolCatalog.empty(), null, 200_000, language);
+        return new IssueImplementationService(context, collaborators(agentConfig));
     }
 
     // ---- answer-only completion (issue #418) ----

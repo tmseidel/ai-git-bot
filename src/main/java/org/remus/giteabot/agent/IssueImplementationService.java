@@ -60,6 +60,8 @@ import java.util.Set;
 public class IssueImplementationService {
 
     private static final String AGENT_PROMPT_NAME = "agent";
+    /** The agent's display name in its comments; not translated (#689). */
+    private static final String AGENT_NAME = "AI Agent";
 
     private final RepositoryPlatform repositoryPlatform;
     private final RepositoryApiClient repositoryClient;
@@ -82,7 +84,7 @@ public class IssueImplementationService {
     private final AgentPromptBuilder promptBuilder;
     private final IssueNotificationService notificationService;
     private final AgentErrorNotificationService errorNotificationService;
-    /** The bot's response language (#688) for the internal-error notice. */
+    /** The bot's response language (#688, #689) for the agent's fixed comment texts. */
     private final String language;
     private final BranchSwitcher branchSwitcher;
     private final AgentToolRouter toolRouter;
@@ -113,8 +115,9 @@ public class IssueImplementationService {
 
         this.responseParser = new AiResponseParser();
         this.promptBuilder = new AgentPromptBuilder(agentConfig != null ? agentConfig.getContext() : null);
-        this.notificationService = new IssueNotificationService(this.repositoryPlatform, responseParser, toolCatalog);
         this.language = context.language();
+        this.notificationService = new IssueNotificationService(this.repositoryPlatform, responseParser, toolCatalog,
+                language);
         this.errorNotificationService = new AgentErrorNotificationService(this.repositoryClient, language);
         this.branchSwitcher = new BranchSwitcher(toolExecutionService);
         this.toolRouter = new AgentToolRouter(toolExecutionService, toolCatalog, this.mcpOrchestrationService,
@@ -141,8 +144,7 @@ public class IssueImplementationService {
         if (existingSession != null) {
             if (existingSession.getSessionType() != AgentSession.AgentSessionType.CODING) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
-                        "🤖 **AI Agent**: A technical-writer session already exists for this issue. "
-                                + "Please clone the issue if you want the coding agent to implement it separately.");
+                        agentComment("notice.codingAgent.writerSessionExists"));
             }
             log.info("Session already exists for issue #{}, skipping initial implementation", issueNumber);
             return;
@@ -154,7 +156,7 @@ public class IssueImplementationService {
             String issueCommentsContext = fetchIssueCommentsContext(owner, repo, issueNumber);
 
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    "🤖 **AI Agent**: I've been assigned to this issue. Analyzing repository structure...");
+                    agentComment("notice.codingAgent.assigned"));
 
             // Determine base branch
             String baseBranch;
@@ -172,7 +174,7 @@ public class IssueImplementationService {
             if (!wsResult.success()) {
                 sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
-                        "⚠️ **AI Agent**: Failed to prepare workspace: " + wsResult.error());
+                        workspaceFailedComment(wsResult));
                 return;
             }
             try (Workspace workspace = wsResult.workspace()) {
@@ -182,7 +184,7 @@ public class IssueImplementationService {
             log.error("Failed to implement issue #{} in {}: {}", issueNumber, repoFullName, e.getMessage());
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
-                    "AI Agent",
+                    AGENT_NAME,
                     BotLanguages.text(language, "notice.agentError.retryWithDetails"), e);
             throw e;
         }
@@ -213,6 +215,7 @@ public class IssueImplementationService {
                 issueTitle, issueBody, issueCommentsContext, treeContext,
                 "(no files preloaded — request more via `requestFiles`/`requestTools` or "
                         + "use context tools like `cat`, `rg`, `find`, `tree` if you need to inspect specific files)");
+        implementationPrompt = withLanguageInstruction(implementationPrompt);
 
         // Tool listings are now part of the system prompt (rendered dynamically
         // by SystemPromptAssembler in LEGACY mode / advertised via the function-calling
@@ -238,11 +241,7 @@ public class IssueImplementationService {
         if (!implementationSucceeded) {
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    """
-                    🤖 **AI Agent**: I was unable to produce a valid implementation for this issue. \
-                    The issue may be too complex or ambiguous for automated implementation.
-
-                    You can mention me in a comment to provide more details or clarification.""");
+                    agentComment("notice.codingAgent.implementationFailed"));
             return;
         }
 
@@ -263,8 +262,7 @@ public class IssueImplementationService {
                     issueNumber, reflection.feedback());
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    "🤖 **AI Agent (Critic)**: I reviewed my own implementation and decided not to "
-                            + "open a PR. Reason: " + reflection.feedback());
+                    criticComment("notice.codingAgent.criticAbort", reflection.feedback()));
             return;
         }
         if (reflection.outcome() == ReflectionResult.Outcome.ITERATE) {
@@ -272,8 +270,7 @@ public class IssueImplementationService {
                     issueNumber, reflection.feedback());
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    "🤖 **AI Agent (Critic)**: My implementation needs another iteration. "
-                            + "Mention me to retry. Feedback: " + reflection.feedback());
+                    criticComment("notice.codingAgent.criticIterate", reflection.feedback()));
             return;
         }
 
@@ -283,7 +280,7 @@ public class IssueImplementationService {
         if (!pushed) {
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    "🤖 **AI Agent**: Implementation succeeded but pushing the branch failed. Please check the logs.");
+                    agentComment("notice.codingAgent.pushFailed"));
             return;
         }
 
@@ -291,7 +288,7 @@ public class IssueImplementationService {
         ImplementationPlan lastPlan = implementationResult.plan();
         String prTitle = String.format("AI Agent: %s (fixes #%d)", issueTitle, issueNumber);
         String prBody  = promptBuilder.buildPrBody(issueNumber, lastPlan != null ? lastPlan
-                : ImplementationPlan.builder().summary("Automated implementation").build());
+                : ImplementationPlan.builder().summary(automatedImplementationSummary()).build(), language);
         Long prNumber = repositoryClient.createPullRequest(owner, repo, prTitle, prBody,
                 branchName, implementationResult.selectedBranch());
 
@@ -329,7 +326,8 @@ public class IssueImplementationService {
                 mcpOrchestrationService,
                 mcpToolCatalog,
                 allowedBuiltinTools,
-                this::fetchRequestedContext);
+                this::fetchRequestedContext,
+                language);
 
         // Step 7.2 — budgets are now sourced from BudgetConfig. Validation
         // sub-budget is still a hint (the strategy enforces it internally),
@@ -380,8 +378,7 @@ public class IssueImplementationService {
         AgentSession session = sessionOpt.get();
         if (session.getSessionType() != AgentSession.AgentSessionType.CODING) {
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    "🤖 **AI Agent**: This issue is currently owned by a technical-writer session. "
-                            + "Please clone the issue if you want the coding agent to implement it separately.");
+                    agentComment("notice.codingAgent.writerSessionOwnsIssue"));
             return;
         }
 
@@ -407,7 +404,7 @@ public class IssueImplementationService {
                     repositoryPlatform, owner, repo, workingBranch, null);
             if (!wsResult.success()) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
-                        "⚠️ **AI Agent**: Failed to prepare workspace: " + wsResult.error());
+                        workspaceFailedComment(wsResult));
                 return;
             }
             try (Workspace workspace = wsResult.workspace()) {
@@ -416,7 +413,7 @@ public class IssueImplementationService {
         } catch (Exception e) {
             log.error("Failed to handle comment on issue #{}: {}", issueNumber, e.getMessage());
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
-                    "AI Agent",
+                    AGENT_NAME,
                     BotLanguages.text(language, "notice.agentError.retryWithDetails"), e);
             if (session.getStatus() == AgentSession.AgentSessionStatus.UPDATING) {
                 sessionService.setStatus(session,
@@ -446,9 +443,9 @@ public class IssueImplementationService {
         // The specification is not part of the persisted history, so after a compaction a
         // follow-up would carry the whole discussion and no task at all. Re-read the issue the
         // session implements — not the PR the comment may sit on — on every follow-up.
-        String userMessage  = promptBuilder.buildContinuationPrompt(
+        String userMessage  = withLanguageInstruction(promptBuilder.buildContinuationPrompt(
                 session.getIssueTitle(), fetchIssueBody(owner, repo, issueNumber),
-                commentBody, issueCommentsContext);
+                commentBody, issueCommentsContext));
 
         log.info("Requesting AI to continue implementation for issue #{}", issueNumber);
         // The branch, the commit and the context belong to the issue; the replies stay on the
@@ -476,8 +473,7 @@ public class IssueImplementationService {
         if (!success) {
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.PR_CREATED);
             repositoryClient.postIssueComment(owner, repo, threadNumber,
-                    "🤖 **AI Agent**: Validation failed and I couldn't fix the issues. " +
-                    "Please check the tool output above and provide more guidance.");
+                    agentComment("notice.codingAgent.followUpValidationFailed"));
             return;
         }
 
@@ -491,7 +487,7 @@ public class IssueImplementationService {
         boolean pushed = workspace.commitAndPush(branchName, commitMessage, createNew);
         if (!pushed) {
             repositoryClient.postIssueComment(owner, repo, threadNumber,
-                    "🤖 **AI Agent**: Tool execution succeeded but pushing changes failed.");
+                    agentComment("notice.codingAgent.followUpPushFailed"));
             return;
         }
 
@@ -503,7 +499,7 @@ public class IssueImplementationService {
         if (prNumber == null) {
             String prTitle = String.format("AI Agent: %s (fixes #%d)", session.getIssueTitle(), issueNumber);
             String prBody = promptBuilder.buildPrBody(issueNumber, latestPlan != null ? latestPlan
-                    : ImplementationPlan.builder().summary("Automated implementation").build());
+                    : ImplementationPlan.builder().summary(automatedImplementationSummary()).build(), language);
             prNumber = repositoryClient.createPullRequest(owner, repo, prTitle, prBody,
                     branchName, createNew ? selectedContextBranch : defaultBranch);
             sessionService.setPrNumber(session, prNumber);
@@ -516,6 +512,37 @@ public class IssueImplementationService {
     }
 
     // ---- helpers ---------------------------------------------------------
+
+    /** {@code 🤖 **AI Agent**: <text>} in the bot's language. */
+    private String agentComment(String key) {
+        return "🤖 **" + AGENT_NAME + "**: " + BotLanguages.text(language, key);
+    }
+
+    /** {@code 🤖 **AI Agent (Critic)**: <text>}; the critic's feedback is the model's own text. */
+    private String criticComment(String key, String feedback) {
+        return "🤖 **" + AGENT_NAME + " (Critic)**: "
+                + BotLanguages.text(language, key, String.valueOf(feedback));
+    }
+
+    private String automatedImplementationSummary() {
+        return BotLanguages.text(language, "notice.codingAgent.automatedImplementation");
+    }
+
+    /**
+     * Repeats the bot's response-language instruction at the end of the run's first user message.
+     * The system prompt already carries it, but the agent's notes between tool calls are posted
+     * as progress comments and otherwise follow the English task text (#689). Without a
+     * language the message is unchanged.
+     */
+    private String withLanguageInstruction(String userMessage) {
+        String instruction = BotLanguages.promptInstruction(language);
+        return instruction == null ? userMessage : userMessage + "\n\n" + instruction;
+    }
+
+    private String workspaceFailedComment(WorkspaceResult wsResult) {
+        return "⚠️ **" + AGENT_NAME + "**: "
+                + BotLanguages.text(language, "notice.codingAgent.workspaceFailed", String.valueOf(wsResult.error()));
+    }
 
     /**
      * Body of the issue a session implements, for the follow-up prompt. Best effort: a provider

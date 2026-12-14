@@ -23,6 +23,7 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -74,7 +76,7 @@ class WriterAgentStrategyTest {
         ctx.setToolingMode(ToolingMode.NATIVE);
         strategy = new WriterAgentStrategy("sys", new WriterPromptBuilder(), new WriterResponseParser(),
                 sessionService, repositoryClient, branchSwitcher, toolRouter, mcpToolCatalog,
-                catalog, Set.of(), MAX_TOOL_ROUNDS);
+                catalog, Set.of(), MAX_TOOL_ROUNDS, null);
     }
 
     @Test
@@ -104,7 +106,7 @@ class WriterAgentStrategyTest {
     void aProgramReachesTheSandboxNotItsArgumentObject() {
         WriterAgentStrategy withRealCatalog = new WriterAgentStrategy("sys", new WriterPromptBuilder(),
                 new WriterResponseParser(), sessionService, repositoryClient, branchSwitcher, toolRouter,
-                mcpToolCatalog, new ToolCatalog(new AgentConfigProperties()), Set.of(), MAX_TOOL_ROUNDS);
+                mcpToolCatalog, new ToolCatalog(new AgentConfigProperties()), Set.of(), MAX_TOOL_ROUNDS, null);
         when(branchSwitcher.apply(any(), anyString(), anyList(), any()))
                 .thenAnswer(inv -> new BranchSwitcher.Result("main", "main", inv.getArgument(2)));
         when(toolRouter.execute(eq(AgentToolRouter.Mode.WRITER), any()))
@@ -278,6 +280,39 @@ class WriterAgentStrategyTest {
         verify(repositoryClient).postIssueComment(eq("o"), eq("r"), eq(ISSUE_NUMBER),
                 contains("need more context"));
         verify(sessionService).setStatus(any(), eq(AgentSession.AgentSessionStatus.IN_PROGRESS));
+    }
+
+    // ---- response language (#689) ----
+
+    @Test
+    void botLanguage_writerCommentsArePostedInThatLanguage() {
+        WriterAgentStrategy polish = polishStrategy();
+        when(repositoryClient.createIssue(eq("o"), eq("r"), anyString(), anyString())).thenReturn(42L);
+
+        polish.step(ctx, ChatTurn.text(finalAnswer()), 1);
+        polish.onBudgetExhausted(ctx);
+
+        verify(repositoryClient).postIssueComment("o", "r", ISSUE_NUMBER,
+                "🤖 **AI Technical Writer**: " + BotLanguages.text("pl", "notice.writerAgent.issueCreated", "42"));
+        verify(repositoryClient).postIssueComment("o", "r", ISSUE_NUMBER,
+                "⚠️ **AI Technical Writer**: " + BotLanguages.text("pl", "notice.writerAgent.needMoreContext"));
+    }
+
+    @Test
+    void botLanguage_clarifyingQuestionCommentIsPostedInThatLanguage() {
+        polishStrategy().step(ctx, ChatTurn.text(clarifyingAnswer()), 1);
+
+        verify(repositoryClient).postIssueComment(eq("o"), eq("r"), eq(ISSUE_NUMBER), argThat(comment ->
+                comment.startsWith("🤖 **AI Technical Writer**\n\n")
+                        && comment.contains(BotLanguages.text("pl", "notice.writerAgent.questionsIntro"))
+                        && comment.contains("Which component owns the runtime?")
+                        && !comment.contains("I need the issue author")));
+    }
+
+    private WriterAgentStrategy polishStrategy() {
+        return new WriterAgentStrategy("sys", new WriterPromptBuilder(), new WriterResponseParser(),
+                sessionService, repositoryClient, branchSwitcher, toolRouter, mcpToolCatalog,
+                catalog, Set.of(), MAX_TOOL_ROUNDS, "pl");
     }
 
     private static StepDecision.ContinueWithToolResults assertContinueWithResults(StepDecision decision) {
