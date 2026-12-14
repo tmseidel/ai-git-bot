@@ -54,6 +54,7 @@ public class CodeReviewServiceFactory {
         return new CodeReviewService(repoClient, aiClient, sessionService,
                 owner -> repositoryPlatformFactory.getPlatform(bot.getGitIntegration()).getUser(owner),
                 reviewConfig, sessionPromptKey, bot.getSystemPrompt().getReviewSystemPrompt(),
-                maxDiffCharsPerChunk, maxDiffChunks, retryTruncatedChunkChars, excludedFilePatterns);
+                maxDiffCharsPerChunk, maxDiffChunks, retryTruncatedChunkChars, excludedFilePatterns,
+                bot.getLanguage());
     }
 }

@@ -3,12 +3,14 @@ package org.remus.giteabot.ai;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.config.AiRetryProperties;
+import org.remus.giteabot.config.BotLanguages;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -193,5 +195,45 @@ class ProviderRetryCommentNotifierTest {
         String longMessage = "x".repeat(900);
         assertEquals(500,
                 ProviderRetryCommentNotifier.snippet(new IllegalStateException(longMessage)).length());
+    }
+
+    @Test
+    void noticesOfABotWithResponseLanguage_areWrittenInThatLanguage() {
+        AiRetryContext.install(new AiRetryContext.Notice("agentic-review", "pl", posted::add));
+
+        notifier.retryScheduled(scheduledEvent(4));
+        notifier.retriesExhausted(exhaustedEvent());
+
+        assertEquals(2, posted.size());
+        assertThat(posted.getFirst())
+                .startsWith("⏳ **" + BotLanguages.text("pl", "notice.retry.scheduled.title") + "**")
+                .contains(BotLanguages.text("pl", "notice.retry.scheduled.paused"))
+                .contains(BotLanguages.text("pl", "notice.retry.scheduled.backoff", "10s → 20s → 40s → 1m"))
+                .contains(BotLanguages.text("pl", "notice.retry.providerError",
+                        "`503 Service Unavailable: high demand`"))
+                .contains("_" + BotLanguages.text("pl", "notice.retry.workflow", "`agentic-review`") + "_")
+                .doesNotContain("automatic retry scheduled", "Next attempt", "Backoff between attempts",
+                        "Provider error", "Workflow:");
+        assertThat(posted.get(1))
+                .startsWith("⚠️ **" + BotLanguages.text("pl", "notice.retry.exhausted.title") + "**")
+                .contains("```\n503 Service Unavailable: high demand\n```")
+                .contains(BotLanguages.text("pl", "notice.retry.exhausted.next"))
+                .doesNotContain("automatic retries exhausted", "stayed unavailable", "No further retry");
+    }
+
+    @Test
+    void singleAttemptPlan_followsTheLanguage() {
+        assertEquals(BotLanguages.text("pl", "notice.retry.singleAttempt"),
+                ProviderRetryCommentNotifier.schedule(List.of(), "pl"));
+        assertThat(ProviderRetryCommentNotifier.schedule(List.of(), "pl")).isNotEqualTo("(single attempt)");
+    }
+
+    @Test
+    void missingErrorFiller_followsTheLanguage() {
+        assertEquals(BotLanguages.text("pl", "notice.retry.unknownError"),
+                ProviderRetryCommentNotifier.snippet(null, "pl"));
+        assertThat(ProviderRetryCommentNotifier.snippet(null, "pl")).isNotEqualTo("unknown error");
+        assertEquals("IllegalStateException",
+                ProviderRetryCommentNotifier.snippet(new IllegalStateException(), "pl"));
     }
 }

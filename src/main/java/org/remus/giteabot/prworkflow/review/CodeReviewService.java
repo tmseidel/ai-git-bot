@@ -6,6 +6,7 @@ import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.ReviewConfigProperties;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -35,11 +36,6 @@ import java.util.function.Function;
 @Slf4j
 public class CodeReviewService {
 
-    static final String EMPTY_REVIEW = "⚠️ *The review feedback was empty or could not be generated.*";
-    static final String EMPTY_RESPONSE = "⚠️ *The response was empty or could not be generated.*";
-    static final String TOKEN_BUDGET_HINT = "_The model used its entire token budget without producing visible "
-            + "output (typical for reasoning models). Increase the max tokens setting of this AI integration._";
-
     static final int MAX_DIFF_CHARS_FOR_CONTEXT = 60000;
 
     private final RepositoryApiClient repositoryClient;
@@ -54,13 +50,15 @@ public class CodeReviewService {
     private final int maxDiffChunks;
     private final int retryTruncatedChunkChars;
     private final GlobSet excludedFiles;
+    /** The bot's response language (#688): the fixed texts of posted comments; {@code null} = English. */
+    private final String language;
 
     public CodeReviewService(RepositoryApiClient repositoryClient, AiClient aiClient,
                              SessionService sessionService, Function<String, RepositoryUser> botAccount,
                              ReviewConfigProperties reviewConfig,
                              String sessionPromptKey, String reviewSystemPrompt,
                              int maxDiffCharsPerChunk, int maxDiffChunks, int retryTruncatedChunkChars,
-                             String excludedFilePatterns) {
+                             String excludedFilePatterns, String language) {
         if (sessionPromptKey == null || sessionPromptKey.isBlank()) {
             throw new IllegalArgumentException("Session prompt key is required");
         }
@@ -79,6 +77,20 @@ public class CodeReviewService {
         this.retryTruncatedChunkChars = retryTruncatedChunkChars;
         this.excludedFiles = GlobSet.ofValid(Globs.splitList(excludedFilePatterns),
                 problem -> log.warn("Ignoring excluded file pattern. {}", problem));
+        this.language = language;
+    }
+
+    /** A fixed text of a posted comment in the bot's response language. */
+    private String text(String key, Object... args) {
+        return BotLanguages.text(language, key, args);
+    }
+
+    private String emptyReview() {
+        return "⚠️ *" + text("review.classic.emptyReview") + "*";
+    }
+
+    private String emptyResponse() {
+        return "⚠️ *" + text("review.classic.emptyResponse") + "*";
     }
 
     /**
@@ -133,7 +145,7 @@ public class CodeReviewService {
                         review.substring(0, Math.min(review.length(), 500)));
 
                 if (review == null || review.isBlank()) {
-                    review = EMPTY_REVIEW;
+                    review = emptyReview();
                 }
 
                 // Store a summary user message and the review in the session
@@ -152,7 +164,7 @@ public class CodeReviewService {
                 log.debug("LLM request [chat/update] for PR #{}: history size={}, modelInput length={}, systemPrompt length={}",
                         prNumber, history.size(), modelInput.length(),
                         systemPrompt != null ? systemPrompt.length() : 0);
-                review = ask(history, modelInput, systemPrompt, EMPTY_REVIEW);
+                review = ask(history, modelInput, systemPrompt, emptyReview());
                 log.debug("LLM response [chat/update] for PR #{}: length={}, preview='{}'",
                         prNumber, review.length(), review.substring(0, Math.min(review.length(), 500)));
 
@@ -217,7 +229,7 @@ public class CodeReviewService {
                     systemPrompt != null ? systemPrompt.length() : 0);
             log.debug("LLM request [chat/botCommand] user message: '{}'",
                     commentBody.substring(0, Math.min(commentBody.length(), 500)));
-            String response = ask(history, messageForAi, systemPrompt, EMPTY_RESPONSE);
+            String response = ask(history, messageForAi, systemPrompt, emptyResponse());
             log.debug("LLM response [chat/botCommand] for PR #{}: length={}, preview='{}'",
                     prNumber, response.length(), response.substring(0, Math.min(response.length(), 500)));
 
@@ -367,7 +379,7 @@ public class CodeReviewService {
                 systemPrompt != null ? systemPrompt.length() : 0);
         log.debug("LLM request [chat/inline] user message: '{}'",
                 contextMessage.substring(0, Math.min(contextMessage.length(), 500)));
-        String response = ask(history, contextMessage, systemPrompt, EMPTY_RESPONSE);
+        String response = ask(history, contextMessage, systemPrompt, emptyResponse());
         log.debug("LLM response [chat/inline] for file '{}': length={}, preview='{}'",
                 filePath, response.length(), response.substring(0, Math.min(response.length(), 500)));
 
@@ -551,13 +563,13 @@ public class CodeReviewService {
     }
 
     String formatReviewComment(String review) {
-        return "## 🤖 AI Code Review\n\n" + review +
-                "\n\n---\n*Automated review by AI Git Bot*";
+        return "## 🤖 " + text("review.classic.title") + "\n\n" + review
+                + "\n\n---\n*" + text("review.classic.footer") + "*";
     }
 
     String formatBotResponse(String response) {
-        return "## 🤖 Bot Response\n\n" + response +
-                "\n\n---\n*Response by AI Git Bot*";
+        return "## 🤖 " + text("review.classic.responseTitle") + "\n\n" + response
+                + "\n\n---\n*" + text("review.classic.responseFooter") + "*";
     }
 
     private String buildPrSummaryMessage(String prTitle, String prBody) {
@@ -657,7 +669,7 @@ public class CodeReviewService {
                         systemPrompt, additionalContext);
 
                 if (totalChunks > 1) {
-                    reviews.add("### Diff chunk " + chunkNumber + "/" + totalChunks + "\n" + review);
+                    reviews.add(chunkHeading(chunkNumber, totalChunks) + "\n" + review);
                 } else {
                     reviews.add(review);
                 }
@@ -666,8 +678,8 @@ public class CodeReviewService {
                 lastException = e;
                 log.warn("Review failed for chunk {}/{}: {}", chunkNumber, totalChunks, e.getMessage());
                 if (totalChunks > 1) {
-                    reviews.add("### Diff chunk " + chunkNumber + "/" + totalChunks
-                            + "\n_Review for this chunk failed: " + e.getMessage() + "_");
+                    reviews.add(chunkHeading(chunkNumber, totalChunks)
+                            + "\n_" + text("review.classic.chunkFailed", String.valueOf(e.getMessage())) + "_");
                 }
             }
         }
@@ -677,15 +689,19 @@ public class CodeReviewService {
         }
 
         if (failedChunks > 0) {
-            reviews.add("**Note:** " + failedChunks + " of " + chunkingResult.chunks().size()
-                    + " diff chunk(s) could not be reviewed due to API errors.");
+            reviews.add(text("review.classic.chunksFailed", String.valueOf(failedChunks),
+                    String.valueOf(chunkingResult.chunks().size())));
         }
 
         if (chunkingResult.wasTruncated()) {
-            reviews.add("**Warning:** review is incomplete because the diff was truncated after " + maxDiffChunks + " chunks.");
+            reviews.add(text("review.classic.truncated", String.valueOf(maxDiffChunks)));
         }
 
         return String.join("\n\n", reviews);
+    }
+
+    private String chunkHeading(int chunkNumber, int totalChunks) {
+        return "### " + text("review.classic.chunk", String.valueOf(chunkNumber), String.valueOf(totalChunks));
     }
 
     private String reviewSingleChunk(String prTitle, String prBody, String diffChunk, int chunkNumber, int totalChunks,
@@ -713,7 +729,7 @@ public class CodeReviewService {
                                              String systemPrompt, String additionalContext) {
         String userMessage = buildUserMessage(prTitle, prBody, diffChunk, chunkNumber, totalChunks,
                 isRetry, additionalContext);
-        return ask(List.of(), userMessage, systemPrompt, EMPTY_REVIEW);
+        return ask(List.of(), userMessage, systemPrompt, emptyReview());
     }
 
     /**
@@ -725,7 +741,9 @@ public class CodeReviewService {
         if (!answer.assistantText().isBlank()) {
             return answer.assistantText();
         }
-        return answer.stopReason() == StopReason.MAX_TOKENS ? emptyAnswer + "\n\n" + TOKEN_BUDGET_HINT : emptyAnswer;
+        return answer.stopReason() == StopReason.MAX_TOKENS
+                ? emptyAnswer + "\n\n_" + text("review.classic.tokenBudgetHint") + "_"
+                : emptyAnswer;
     }
 
     ChunkingResult splitDiffIntoChunks(String diff) {

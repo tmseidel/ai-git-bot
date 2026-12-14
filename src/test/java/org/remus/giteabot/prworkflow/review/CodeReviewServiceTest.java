@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.StopReason;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.ReviewConfigProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.RepositoryApiClient;
@@ -25,6 +26,7 @@ import org.remus.giteabot.session.entity.ReviewSession;
 import java.util.List;
 import java.util.function.Function;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -58,6 +60,10 @@ class CodeReviewServiceTest {
 
     private static final String TEST_PROMPT = "test prompt";
     private static final String SESSION_PROMPT_KEY = "system-prompt:1";
+    /** The English texts a bot without a response language posts, byte for byte. */
+    private static final String EMPTY_REVIEW = "⚠️ *The review feedback was empty or could not be generated.*";
+    private static final String TOKEN_BUDGET_HINT = "_The model used its entire token budget without producing visible "
+            + "output (typical for reasoning models). Increase the max tokens setting of this AI integration._";
 
     /** The account the bot's integration authenticates as, whatever the owner. */
     private static final Function<String, RepositoryUser> BOT_ACCOUNT =
@@ -69,7 +75,7 @@ class CodeReviewServiceTest {
     void setUp() {
         codeReviewService = new CodeReviewService(repositoryClient, aiClient,
                 sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
-                120000, 8, 60000, "");
+                120000, 8, 60000, "", null);
     }
 
     @Test
@@ -109,8 +115,8 @@ class CodeReviewServiceTest {
 
         ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
         verify(repositoryClient).postReviewComment(eq("testowner"), eq("testrepo"), eq(1L), comment.capture());
-        assertTrue(comment.getValue().contains(CodeReviewService.EMPTY_REVIEW));
-        assertEquals(hint, comment.getValue().contains(CodeReviewService.TOKEN_BUDGET_HINT));
+        assertTrue(comment.getValue().contains(EMPTY_REVIEW));
+        assertEquals(hint, comment.getValue().contains(TOKEN_BUDGET_HINT));
     }
 
     @Test
@@ -153,7 +159,7 @@ class CodeReviewServiceTest {
     void reviewPullRequest_excludedFilePatterns_stripsMatchingFilesFromDiff() {
         codeReviewService = new CodeReviewService(repositoryClient, aiClient,
                 sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
-                120000, 8, 60000, "package-lock.json, *.min.js");
+                120000, 8, 60000, "package-lock.json, *.min.js", null);
         WebhookPayload payload = createTestPayload();
         ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
 
@@ -216,7 +222,7 @@ class CodeReviewServiceTest {
     void reviewPullRequest_withConfiguredSystemPrompt_usesBotPrompt() {
         codeReviewService = new CodeReviewService(repositoryClient, aiClient,
                 sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, "Configured review prompt",
-                120000, 8, 60000, "");
+                120000, 8, 60000, "", null);
         WebhookPayload payload = createTestPayload();
         ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
 
@@ -807,7 +813,7 @@ class CodeReviewServiceTest {
                 sessionService, owner -> {
                     throw new IllegalStateException("provider down");
                 }, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
-                120000, 8, 60000, "");
+                120000, 8, 60000, "", null);
         WebhookPayload payload = createReviewSubmittedPayload();
         GiteaReview review = new GiteaReview();
         review.setId(10L);
@@ -822,6 +828,51 @@ class CodeReviewServiceTest {
 
         verify(sessionService, never()).getOrCreateSession(any(), any(), any(), any());
         verify(aiClient, never()).chat(anyList(), anyString(), eq(List.of()), anyString(), any());
+    }
+
+    @Test
+    void reviewPullRequest_botWithResponseLanguage_postsTheFixedTextsInThatLanguage() {
+        codeReviewService = new CodeReviewService(repositoryClient, aiClient,
+                sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
+                12, 2, 60000, "", "pl");
+        WebhookPayload payload = createTestPayload();
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY)).thenReturn(session);
+        when(sessionService.addMessage(any(), anyString(), anyString())).thenReturn(session);
+        // Three lines of 10 characters in chunks of at most 12: two chunks, the rest is cut off.
+        when(repositoryClient.getPullRequestDiff("testowner", "testrepo", 1L))
+                .thenReturn("aaaaaaaaaa\nbbbbbbbbbb\ncccccccccc");
+        when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
+                .thenReturn(new ChatTurn("", List.of(), StopReason.MAX_TOKENS, 0L, 0L))
+                .thenThrow(new IllegalStateException("HTTP 500"));
+
+        codeReviewService.reviewPullRequest(payload, null);
+
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postReviewComment(eq("testowner"), eq("testrepo"), eq(1L), comment.capture());
+        assertThat(comment.getValue())
+                .startsWith("## 🤖 " + BotLanguages.text("pl", "review.classic.title") + "\n\n")
+                .contains("### " + BotLanguages.text("pl", "review.classic.chunk", "1", "2"))
+                .contains("⚠️ *" + BotLanguages.text("pl", "review.classic.emptyReview") + "*")
+                .contains("_" + BotLanguages.text("pl", "review.classic.tokenBudgetHint") + "_")
+                .contains("_" + BotLanguages.text("pl", "review.classic.chunkFailed", "HTTP 500") + "_")
+                .contains(BotLanguages.text("pl", "review.classic.chunksFailed", "1", "2"))
+                .contains(BotLanguages.text("pl", "review.classic.truncated", "2"))
+                .endsWith("\n\n---\n*" + BotLanguages.text("pl", "review.classic.footer") + "*")
+                .doesNotContain("AI Code Review", "Diff chunk", "could not be generated", "token budget",
+                        "could not be reviewed", "review is incomplete", "Automated review");
+    }
+
+    @Test
+    void formatBotResponse_botWithResponseLanguage_usesThatLanguage() {
+        codeReviewService = new CodeReviewService(repositoryClient, aiClient,
+                sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
+                120000, 8, 60000, "", "pl");
+
+        assertThat(codeReviewService.formatBotResponse("odpowiedź"))
+                .isEqualTo("## 🤖 " + BotLanguages.text("pl", "review.classic.responseTitle") + "\n\nodpowiedź"
+                        + "\n\n---\n*" + BotLanguages.text("pl", "review.classic.responseFooter") + "*")
+                .doesNotContain("Bot Response", "Response by");
     }
 
     private WebhookPayload createTestPayload() {

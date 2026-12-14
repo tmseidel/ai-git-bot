@@ -36,7 +36,7 @@ public class WorkflowRetryNotices {
             return;
         }
         resolveClient(bot, workflowKey).ifPresent(client ->
-                AiRetryContext.install(new AiRetryContext.Notice(workflowKey,
+                AiRetryContext.install(new AiRetryContext.Notice(workflowKey, bot.getLanguage(),
                         body -> client.postPullRequestComment(owner, repoName, prNumber, body))));
     }
 
@@ -47,7 +47,7 @@ public class WorkflowRetryNotices {
             return;
         }
         resolveClient(bot, workflowKey).ifPresent(client ->
-                AiRetryContext.install(new AiRetryContext.Notice(workflowKey,
+                AiRetryContext.install(new AiRetryContext.Notice(workflowKey, bot.getLanguage(),
                         body -> client.postIssueComment(owner, repoName, issueNumber, body))));
     }
 

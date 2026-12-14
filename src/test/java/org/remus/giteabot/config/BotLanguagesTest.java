@@ -87,7 +87,7 @@ class BotLanguagesTest {
             }
             Properties translated = bundle("messages_" + option.code() + ".properties");
             for (String key : english.stringPropertyNames()) {
-                if (!key.matches("(review|feedback|lesson|prWorkflow)\\..*")
+                if (!key.matches("(review|feedback|lesson|prWorkflow|notice)\\..*")
                         || !translated.containsKey(key)) {
                     continue;
                 }
