@@ -95,4 +95,13 @@ public class WorkflowSelection {
             params.add(new WorkflowSelectionParam(this, entry.getKey(), entry.getValue()));
         }
     }
+
+    /** Returns an unsaved copy of this selection and its parameters that belongs to {@code owner}. */
+    public WorkflowSelection copyFor(WorkflowConfiguration owner) {
+        WorkflowSelection copy = new WorkflowSelection();
+        copy.setConfiguration(owner);
+        copy.setWorkflowKey(workflowKey);
+        copy.replaceParams(getParamsMap());
+        return copy;
+    }
 }

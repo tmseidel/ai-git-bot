@@ -10,6 +10,7 @@ import org.remus.giteabot.ai.AiProviderRegistry;
 import org.remus.giteabot.ai.openrouter.OpenRouterDataCollection;
 import org.remus.giteabot.ai.openrouter.OpenRouterProviderMetadata;
 import org.remus.giteabot.ai.openrouter.OpenRouterRegion;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
@@ -405,5 +406,36 @@ class AiIntegrationControllerTest {
                 .andExpect(jsonPath("$.steps[0].status").value("FAILED"));
 
         verifyNoInteractions(connectionTestService);
+    }
+
+    @Test
+    void clone_opensTheCopyInEditMode() throws Exception {
+        AiIntegration clone = new AiIntegration();
+        clone.setId(99L);
+        when(aiIntegrationService.cloneIntegration(7L)).thenReturn(clone);
+
+        mockMvc.perform(post("/ai-integrations/7/clone").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/ai-integrations/99/edit"))
+                .andExpect(flash().attributeExists("success"));
+    }
+
+    @Test
+    void clone_unknownIntegration_redirectsWithAnError() throws Exception {
+        when(aiIntegrationService.cloneIntegration(7L))
+                .thenThrow(new IllegalArgumentException("AI integration not found"));
+
+        mockMvc.perform(post("/ai-integrations/7/clone").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/ai-integrations"))
+                .andExpect(flash().attributeExists("error"));
+    }
+
+    @Test
+    void clone_saveFailure_redirectsWithAnErrorInsteadOfAnErrorPage() throws Exception {
+        when(aiIntegrationService.cloneIntegration(7L))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint"));
+
+        mockMvc.perform(post("/ai-integrations/7/clone").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/ai-integrations"))
+                .andExpect(flash().attribute("error", "Could not create a copy. The application log has the details."));
     }
 }

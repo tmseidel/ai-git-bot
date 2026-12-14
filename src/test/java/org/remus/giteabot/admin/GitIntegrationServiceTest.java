@@ -14,6 +14,7 @@ import org.remus.giteabot.repository.model.GitTransport;
 import org.remus.giteabot.repository.model.RepositoryType;
 
 import java.util.Optional;
+import org.remus.giteabot.repository.model.PostReviewAction;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -624,5 +625,127 @@ class GitIntegrationServiceTest {
         integration.setSshRemoteKeyOwnerId(null);
         integration.setSshRemoteKeyTitle("title");
         assertTrue(integration.hasManagedSshKeyTracking());
+    }
+
+    @Test
+    void cloneIntegration_copiesTheCredentialsOfAManuallyEnteredSshKey() {
+        GitIntegration source = new GitIntegration();
+        source.setId(7L);
+        source.setName("Gitea");
+        source.setProviderType(RepositoryType.GITEA);
+        source.setUrl("https://gitea.example.com");
+        source.setTransport(GitTransport.SSH);
+        source.setToken("stored-token-ciphertext");
+        source.setSshPrivateKey("stored-key-ciphertext");
+        source.setSshKnownHosts("|1|abcdefghijklmnop|qrstuvwxyz012345 ssh-ed25519 AAAA");
+        source.setPostReviewAction(PostReviewAction.APPROVE);
+        source.setFullClone(true);
+        when(gitIntegrationRepository.findById(7L)).thenReturn(Optional.of(source));
+        when(gitIntegrationRepository.saveAndFlush(any(GitIntegration.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        GitIntegrationService.ClonedGitIntegration result = gitIntegrationService.cloneIntegration(7L);
+        GitIntegration clone = result.integration();
+
+        assertNotSame(source, clone);
+        assertNull(clone.getId());
+        assertEquals("Copy of Gitea", clone.getName());
+        assertEquals(RepositoryType.GITEA, clone.getProviderType());
+        assertEquals("https://gitea.example.com", clone.getUrl());
+        assertEquals(PostReviewAction.APPROVE, clone.getPostReviewAction());
+        assertTrue(clone.isFullClone());
+        assertEquals("stored-token-ciphertext", clone.getToken());
+        assertEquals(GitTransport.SSH, clone.getTransport());
+        assertEquals("stored-key-ciphertext", clone.getSshPrivateKey());
+        assertEquals(source.getSshKnownHosts(), clone.getSshKnownHosts());
+        assertFalse(result.sshSetupRequired());
+        assertFalse(clone.isDeletionPending());
+        assertNull(clone.getLockVersion());
+        verify(encryptionService, never()).encrypt(anyString());
+    }
+
+    @Test
+    void cloneIntegration_doesNotShareAManagedSshKey() {
+        GitIntegration source = new GitIntegration();
+        source.setId(7L);
+        source.setName("Gitea");
+        source.setProviderType(RepositoryType.GITEA);
+        source.setUrl("https://gitea.example.com");
+        source.setTransport(GitTransport.SSH);
+        source.setToken("stored-token-ciphertext");
+        source.setSshPrivateKey("stored-key-ciphertext");
+        source.setSshKnownHosts("|1|abcdefghijklmnop|qrstuvwxyz012345 ssh-ed25519 AAAA");
+        source.setSshRemoteKeyId(12L);
+        source.setSshRemoteKeyOwnerId(3L);
+        source.setSshRemoteKeyTitle("bot-key");
+        source.setSshCleanupVerified(true);
+        when(gitIntegrationRepository.findById(7L)).thenReturn(Optional.of(source));
+        when(gitIntegrationRepository.saveAndFlush(any(GitIntegration.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        GitIntegrationService.ClonedGitIntegration result = gitIntegrationService.cloneIntegration(7L);
+        GitIntegration clone = result.integration();
+
+        // The managed key is revoked with the source, so the copy falls back to HTTP with the token.
+        assertEquals(GitTransport.HTTP, clone.getTransport());
+        assertNull(clone.getSshPrivateKey());
+        assertNull(clone.getSshKnownHosts());
+        assertEquals("stored-token-ciphertext", clone.getToken());
+        assertFalse(clone.hasManagedSshKeyTracking());
+        assertFalse(clone.isSshCleanupVerified());
+        assertTrue(result.sshSetupRequired());
+    }
+
+    @Test
+    void cloneIntegration_ofAPendingSetupMarkerOnHttp_needsNoSshSetup() {
+        GitIntegration source = new GitIntegration();
+        source.setId(7L);
+        source.setName("Gitea");
+        source.setTransport(GitTransport.HTTP);
+        source.setSshRemoteKeyTitle("pending-marker");
+        when(gitIntegrationRepository.findById(7L)).thenReturn(Optional.of(source));
+        when(gitIntegrationRepository.saveAndFlush(any(GitIntegration.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertFalse(gitIntegrationService.cloneIntegration(7L).sshSetupRequired());
+    }
+
+    @Test
+    void cloneIntegration_disambiguatesTheCopyName() {
+        GitIntegration source = new GitIntegration();
+        source.setId(7L);
+        source.setName("Gitea");
+        when(gitIntegrationRepository.findById(7L)).thenReturn(Optional.of(source));
+        when(gitIntegrationRepository.existsByName("Copy of Gitea")).thenReturn(true);
+        when(gitIntegrationRepository.saveAndFlush(any(GitIntegration.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        GitIntegration clone = gitIntegrationService.cloneIntegration(7L).integration();
+
+        assertEquals("Copy of Gitea (2)", clone.getName());
+    }
+
+    @Test
+    void cloneIntegration_refusesAnIntegrationBeingDeleted() {
+        GitIntegration source = new GitIntegration();
+        source.setId(7L);
+        source.setDeletionPending(true);
+        when(gitIntegrationRepository.findById(7L)).thenReturn(Optional.of(source));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> gitIntegrationService.cloneIntegration(7L));
+
+        assertTrue(ex.getMessage().contains("deletion is pending"));
+        verify(gitIntegrationRepository, never()).saveAndFlush(any(GitIntegration.class));
+    }
+
+    @Test
+    void cloneIntegration_unknownId_throws() {
+        when(gitIntegrationRepository.findById(404L)).thenReturn(Optional.empty());
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> gitIntegrationService.cloneIntegration(404L));
+
+        assertTrue(ex.getMessage().contains("not found"));
     }
 }

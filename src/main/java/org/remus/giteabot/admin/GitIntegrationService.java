@@ -10,6 +10,7 @@ import org.remus.giteabot.repository.model.GitTransport;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.repository.model.SshEndpoint;
 import org.remus.giteabot.util.TextSupport;
+import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -118,6 +119,35 @@ public class GitIntegrationService {
 
         return gitIntegrationRepository.saveAndFlush(current);
     }
+
+    /**
+     * Persists a {@link GitIntegration#copy() copy} of the given integration under a free
+     * {@code "Copy of …"} name, so a variant can be created without retyping the form. The
+     * caller opens the copy in edit mode, where blank credential fields keep the copied ones.
+     *
+     * @throws IllegalArgumentException if no integration has the given id
+     * @throws IllegalStateException    if the source is being deleted
+     */
+    public ClonedGitIntegration cloneIntegration(Long sourceId) {
+        GitIntegration source = gitIntegrationRepository.findById(sourceId)
+                .orElseThrow(() -> new IllegalArgumentException("Git Integration not found"));
+        if (source.isDeletionPending()) {
+            throw new IllegalStateException("Git Integration deletion is pending");
+        }
+        GitIntegration clone = source.copy();
+        clone.setName(CopyNames.unique(source.getName(), gitIntegrationRepository::existsByName));
+        // copy() only changes the transport when it leaves out a managed SSH key.
+        boolean sshSetupRequired = clone.getTransport() != source.getTransport();
+        return new ClonedGitIntegration(gitIntegrationRepository.saveAndFlush(clone), sshSetupRequired);
+    }
+
+    /**
+     * A saved copy of a Git integration.
+     *
+     * @param sshSetupRequired whether the source used SSH with a managed key that was not copied,
+     *                         so the copy runs on HTTP until its own SSH key is set up
+     */
+    public record ClonedGitIntegration(GitIntegration integration, boolean sshSetupRequired) { }
 
     public void deleteById(Long id) {
         beginDelete(id).ifPresent(integration -> completeDelete(id, integration.getLockVersion()));

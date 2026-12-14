@@ -8,6 +8,7 @@ import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
+import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -123,6 +124,21 @@ public class BotService {
             return null;
         }
         return encryptionService.decrypt(secret);
+    }
+
+    /**
+     * Persists a {@link Bot#copy() copy} of the given bot under a free {@code "Copy of …"} name,
+     * so a variant (for example the same setup against another AI integration) can be created
+     * without retyping the form. {@link #save(Bot)} gives the copy its own webhook secret.
+     *
+     * @throws IllegalArgumentException if no bot has the given id
+     */
+    public Bot cloneBot(Long sourceId) {
+        Bot source = botRepository.findByIdWithIntegrations(sourceId)
+                .orElseThrow(() -> new IllegalArgumentException("Bot not found"));
+        Bot clone = source.copy();
+        clone.setName(CopyNames.unique(source.getName(), botRepository::existsByName));
+        return save(clone);
     }
 
     public void deleteById(Long id) {

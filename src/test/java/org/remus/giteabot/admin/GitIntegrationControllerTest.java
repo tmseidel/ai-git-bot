@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.admin.model.GitConnectionTestResult;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.remus.giteabot.repository.RepositoryPlatform;
@@ -687,5 +688,54 @@ class GitIntegrationControllerTest {
         integration.setSshRemoteKeyOwnerId(17L);
         integration.setSshRemoteKeyTitle("unique-title");
         return integration;
+    }
+
+    @Test
+    void clone_opensTheCopyInEditMode() throws Exception {
+        GitIntegration clone = new GitIntegration();
+        clone.setId(99L);
+        when(gitIntegrationService.cloneIntegration(7L))
+                .thenReturn(new GitIntegrationService.ClonedGitIntegration(clone, false));
+
+        mockMvc.perform(post("/git-integrations/7/clone").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/git-integrations/99/edit"))
+                .andExpect(flash().attributeExists("success"))
+                .andExpect(flash().attributeCount(1));
+    }
+
+    @Test
+    void clone_ofAManagedSshKey_warnsThatTheCopyNeedsItsOwnSetup() throws Exception {
+        GitIntegration clone = new GitIntegration();
+        clone.setId(99L);
+        when(gitIntegrationService.cloneIntegration(7L))
+                .thenReturn(new GitIntegrationService.ClonedGitIntegration(clone, true));
+
+        mockMvc.perform(post("/git-integrations/7/clone").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/git-integrations/99/edit"))
+                .andExpect(flash().attributeExists("success"))
+                .andExpect(flash().attribute("warning", "The copy uses HTTP: the automatically set-up SSH key "
+                        + "belongs to the original. Run the SSH setup on the copy to use SSH."));
+    }
+
+    @Test
+    void clone_ofAnIntegrationBeingDeleted_saysSo() throws Exception {
+        when(gitIntegrationService.cloneIntegration(7L))
+                .thenThrow(new IllegalStateException("Git Integration deletion is pending"));
+
+        mockMvc.perform(post("/git-integrations/7/clone").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/git-integrations"))
+                .andExpect(flash().attribute("error",
+                        "This Git Integration is being deleted and cannot be copied."));
+    }
+
+    @Test
+    void clone_saveFailure_keepsTheExceptionMessageOffThePage() throws Exception {
+        when(gitIntegrationService.cloneIntegration(7L))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint"));
+
+        mockMvc.perform(post("/git-integrations/7/clone").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/git-integrations"))
+                .andExpect(flash().attribute("error",
+                        "Could not create a copy. The application log has the details."));
     }
 }

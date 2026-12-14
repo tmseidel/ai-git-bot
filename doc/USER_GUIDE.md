@@ -213,6 +213,10 @@ Every save requires a registered **Provider Type**. Missing, blank or unknown pr
 
 Empty, non-numeric or overflowing token/worker-limit fields show a validation flash message without saving the integration. Worker-limit-only errors keep the specific `0`–`20` message. Malformed OpenRouter region, data-collection or boolean values still return HTTP 400; submitted credentials are not included in these validation messages.
 
+### Cloning an AI Integration
+
+Click the **Clone** button on the integration's row to create a variant, for example the same provider account with a different model. The copy is saved straight away as **Copy of …** (with a number when that name is taken) and opens in edit mode. It keeps every setting of the original, including the stored API key, so usually only the name and the model need changing; leave the API Key field blank to keep the key.
+
 ### Deleting an AI Integration
 
 Click the **Delete** button on the integration's row. You'll be asked to confirm. Note: You cannot delete an integration that is in use by a bot.
@@ -320,6 +324,8 @@ The account's profile page also tells the bot **where users reach the provider**
 
 Edit and delete operations work the same as AI Integrations.
 
+Click **Clone** on an integration's row to save a copy as **Copy of …** and open it in edit mode. The copy keeps the provider, URL, token, review action and clone settings, and an SSH key you entered yourself. An SSH key from the automatic Gitea SSH setup is not copied, because it belongs to the original and is removed when the original is deleted or set up again: the copy uses HTTP until you run the SSH setup on it. An integration that is being deleted cannot be cloned.
+
 ## Managing Bots
 
 Bots are the core entities that connect an AI provider with a Git provider. Navigate to **Bots** from the dashboard or navbar.
@@ -345,6 +351,16 @@ Bots are the core entities that connect an AI provider with a Git provider. Navi
    - **User Whitelist** *(optional)*: Restrict AI-spending interactions to a set of Git usernames. This is recommended for public repositories: without a whitelist, anyone who mentions the bot in a pull request conversation comment can trigger it. See [PR Workflows → Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for who may trigger the bot from which kind of comment.
    - **Enabled**: Whether the bot is active
 3. Click **Save**
+
+### Cloning a Bot
+
+Click **Clone** on a bot's row to create a variant, for example the same setup against another AI integration. The copy is saved straight away as **Copy of …** and opens in edit mode. It keeps the integrations, system prompt, MCP, tool, workflow and deployment settings, the trigger switches, branch filters, response language and user whitelist. It does not keep:
+
+- **Its webhook**: the copy has its own webhook URL, so it receives no events until you register that URL with your Git provider.
+- **The webhook signing secret**: set one for the copy's webhook if you use signature verification.
+- **Its activity**: call counts, token counts and the last error start empty.
+
+The copy starts **disabled**. Enable it once its webhook is registered.
 
 ## Workflow runs
 

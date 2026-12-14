@@ -245,6 +245,36 @@ public class GitIntegrationController {
         }
     }
 
+    /**
+     * Creates a copy of the integration and opens it in edit mode: the stored token and a manually
+     * entered SSH key are carried over, so usually only the name needs changing.
+     */
+    @PostMapping("/{id}/clone")
+    public String clone(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        try {
+            GitIntegrationService.ClonedGitIntegration clone = gitIntegrationService.cloneIntegration(id);
+            redirectAttributes.addFlashAttribute("success", messageSource.getMessage(
+                    "flash.gitCloned", null, LocaleContextHolder.getLocale()));
+            if (clone.sshSetupRequired()) {
+                redirectAttributes.addFlashAttribute("warning", messageSource.getMessage(
+                        "flash.gitClonedSshSetupRequired", null, LocaleContextHolder.getLocale()));
+            }
+            return "redirect:/git-integrations/" + clone.integration().getId() + "/edit";
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.gitNotFound", null, LocaleContextHolder.getLocale()));
+        } catch (IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.gitCloneDeletionPending", null, LocaleContextHolder.getLocale()));
+        } catch (Exception e) {
+            // Like the other failures here, the exception's message stays out of the log and the page.
+            log.error("Failed to clone Git Integration {} ({})", id, e.getClass().getSimpleName());
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.cloneFailed", null, LocaleContextHolder.getLocale()));
+        }
+        return "redirect:/git-integrations";
+    }
+
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable Long id, RedirectAttributes redirectAttributes) {
         try {

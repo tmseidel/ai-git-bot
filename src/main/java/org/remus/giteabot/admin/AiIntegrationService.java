@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiProviderMetadata;
 import org.remus.giteabot.ai.AiProviderRegistry;
+import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,6 +102,22 @@ public class AiIntegrationService {
     public void deleteById(Long id) {
         aiIntegrationRepository.deleteById(id);
         concurrencyLimiter.forget(id);
+    }
+
+    /**
+     * Persists an {@link AiIntegration#copy() exact copy} of the given integration, stored API
+     * key included, under a free {@code "Copy of …"} name, so a variant (for example the same
+     * account with a different model) can be created without retyping the form. The caller opens
+     * the saved copy in edit mode, where a blank key field keeps the copied key.
+     *
+     * @throws IllegalArgumentException if no integration has the given id
+     */
+    public AiIntegration cloneIntegration(Long sourceId) {
+        AiIntegration source = aiIntegrationRepository.findById(sourceId)
+                .orElseThrow(() -> new IllegalArgumentException("AI integration not found"));
+        AiIntegration clone = source.copy();
+        clone.setName(CopyNames.unique(source.getName(), aiIntegrationRepository::existsByName));
+        return aiIntegrationRepository.save(clone);
     }
 
     public String decryptApiKey(AiIntegration integration) {

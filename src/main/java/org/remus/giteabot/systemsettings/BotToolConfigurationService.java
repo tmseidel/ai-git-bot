@@ -6,10 +6,10 @@ import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.remus.giteabot.systemsettings.entity.BotToolSelection;
+import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -148,18 +148,8 @@ public class BotToolConfigurationService {
     public BotToolConfiguration cloneConfiguration(Long sourceId) {
         BotToolConfiguration source = configurationRepository.findById(sourceId)
                 .orElseThrow(() -> new IllegalArgumentException("Tool configuration not found"));
-        BotToolConfiguration clone = new BotToolConfiguration();
-        clone.setName(uniqueCopyName(source.getName()));
-        clone.setDefaultEntry(false);
-        List<BotToolSelection> clonedSelections = new ArrayList<>();
-        for (BotToolSelection original : source.getSelectedTools()) {
-            BotToolSelection copy = new BotToolSelection();
-            copy.setConfiguration(clone);
-            copy.setToolName(original.getToolName());
-            copy.setToolKind(original.getToolKind());
-            clonedSelections.add(copy);
-        }
-        clone.setSelectedTools(clonedSelections);
+        BotToolConfiguration clone = source.copy();
+        clone.setName(CopyNames.unique(source.getName(), configurationRepository::existsByName));
         return clone;
     }
 
@@ -176,16 +166,6 @@ public class BotToolConfigurationService {
         }
         selectionRepository.deleteByConfigurationId(id);
         configurationRepository.delete(configuration);
-    }
-
-    private String uniqueCopyName(String baseName) {
-        String candidate = "Copy of " + baseName;
-        int suffix = 2;
-        while (configurationRepository.existsByName(candidate)) {
-            candidate = "Copy of " + baseName + " (" + suffix + ")";
-            suffix++;
-        }
-        return candidate;
     }
 }
 

@@ -83,6 +83,35 @@ public class GitIntegration {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    /**
+     * Returns an unsaved copy of this integration under the same name. The token and a manually
+     * entered SSH key are copied as their stored ciphertext and are never decrypted or
+     * re-encrypted.
+     *
+     * <p>Left out are the identity ({@code id}, {@code lockVersion}, timestamps), the deletion
+     * state and the managed-SSH-key tracking. A key from the automatic Gitea SSH setup is not
+     * copied either: it is registered on the provider for this row alone and is revoked when this
+     * row is deleted, set up again or switched to HTTP, which would leave a copy sharing it unable
+     * to fetch. Such a copy uses HTTP instead.</p>
+     */
+    public GitIntegration copy() {
+        GitIntegration copy = new GitIntegration();
+        copy.setName(name);
+        copy.setProviderType(providerType);
+        copy.setUrl(url);
+        copy.setToken(token);
+        copy.setPostReviewAction(postReviewAction);
+        copy.setFullClone(fullClone);
+        if (hasManagedSshKeyTracking()) {
+            copy.setTransport(GitTransport.HTTP);
+        } else {
+            copy.setTransport(transport);
+            copy.setSshPrivateKey(sshPrivateKey);
+            copy.setSshKnownHosts(sshKnownHosts);
+        }
+        return copy;
+    }
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();

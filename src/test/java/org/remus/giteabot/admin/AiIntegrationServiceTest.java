@@ -15,6 +15,7 @@ import org.remus.giteabot.ai.AiProviderMetadata;
 import org.remus.giteabot.ai.AiProviderRegistry;
 import org.remus.giteabot.ai.ollama.OllamaProviderMetadata;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -227,5 +228,78 @@ class AiIntegrationServiceTest {
         verify(concurrencyLimiter).forget(1L);
 
         verify(aiIntegrationRepository).deleteById(1L);
+    }
+
+    @Test
+    void cloneIntegration_copiesTheConfigurationAndTheEncryptedKey() {
+        AiIntegration source = new AiIntegration();
+        source.setId(7L);
+        source.setName("GPT-4o");
+        source.setProviderType(AiProviderType.OPENAI);
+        source.setApiUrl("https://api.openai.com");
+        source.setApiKey("stored-ciphertext");
+        source.setApiVersion("2024-01-01");
+        source.setModel("gpt-4o");
+        source.setMaxTokens(8000);
+        source.setContextWindowTokens(128_000);
+        source.setModelFlavor("no_reasoning");
+        source.setParallelWorkerLimit(3);
+        source.setPromptCachingEnabled(false);
+        source.setUseLegacyToolCalling(true);
+        source.setPriceInputPerMtok(new BigDecimal("2.5"));
+        source.setPriceOutputPerMtok(new BigDecimal("10"));
+        when(aiIntegrationRepository.findById(7L)).thenReturn(Optional.of(source));
+        when(aiIntegrationRepository.save(any(AiIntegration.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AiIntegration clone = aiIntegrationService.cloneIntegration(7L);
+
+        assertNotSame(source, clone);
+        assertNull(clone.getId());
+        assertEquals("Copy of GPT-4o", clone.getName());
+        assertEquals(AiProviderType.OPENAI, clone.getProviderType());
+        assertEquals("https://api.openai.com", clone.getApiUrl());
+        assertEquals("gpt-4o", clone.getModel());
+        assertEquals("2024-01-01", clone.getApiVersion());
+        assertEquals(8000, clone.getMaxTokens());
+        assertEquals(128_000, clone.getContextWindowTokens());
+        assertEquals("no_reasoning", clone.getModelFlavor());
+        assertEquals(3, clone.getParallelWorkerLimit());
+        assertFalse(clone.isPromptCachingEnabled());
+        assertTrue(clone.isUseLegacyToolCalling());
+        assertEquals(new BigDecimal("2.5"), clone.getPriceInputPerMtok());
+        assertEquals(new BigDecimal("10"), clone.getPriceOutputPerMtok());
+        // The key is carried over as ciphertext: decrypting and re-encrypting a
+        // working credential would corrupt it.
+        assertEquals("stored-ciphertext", clone.getApiKey());
+        verify(encryptionService, never()).encrypt(anyString());
+        verify(encryptionService, never()).decrypt(anyString());
+    }
+
+    @Test
+    void cloneIntegration_disambiguatesTheCopyName() {
+        AiIntegration source = new AiIntegration();
+        source.setId(7L);
+        source.setName("GPT-4o");
+        when(aiIntegrationRepository.findById(7L)).thenReturn(Optional.of(source));
+        when(aiIntegrationRepository.existsByName("Copy of GPT-4o")).thenReturn(true);
+        when(aiIntegrationRepository.existsByName("Copy of GPT-4o (2)")).thenReturn(true);
+        when(aiIntegrationRepository.save(any(AiIntegration.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AiIntegration clone = aiIntegrationService.cloneIntegration(7L);
+
+        assertEquals("Copy of GPT-4o (3)", clone.getName());
+    }
+
+    @Test
+    void cloneIntegration_unknownId_throws() {
+        when(aiIntegrationRepository.findById(404L)).thenReturn(Optional.empty());
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> aiIntegrationService.cloneIntegration(404L));
+
+        assertTrue(ex.getMessage().contains("not found"));
+        verify(aiIntegrationRepository, never()).save(any(AiIntegration.class));
     }
 }

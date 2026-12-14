@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.systemsettings.entity.SystemPrompt;
+import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,12 @@ public class SystemPromptService {
     @Transactional(readOnly = true)
     public Optional<SystemPrompt> findDefault() {
         return systemPromptRepository.findByDefaultEntryTrue();
+    }
+
+    /** A free {@code "Copy of …"} name for a copy of the prompt entry with the given name. */
+    @Transactional(readOnly = true)
+    public String copyName(String sourceName) {
+        return CopyNames.unique(sourceName, systemPromptRepository::existsByName);
     }
 
     public SystemPrompt save(SystemPrompt systemPrompt) {

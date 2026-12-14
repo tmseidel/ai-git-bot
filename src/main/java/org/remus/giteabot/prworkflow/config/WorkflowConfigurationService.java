@@ -5,8 +5,8 @@ import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
-import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
 import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
+import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -117,19 +117,8 @@ public class WorkflowConfigurationService {
     public WorkflowConfiguration cloneConfiguration(Long sourceId) {
         WorkflowConfiguration source = configurationRepository.findById(sourceId)
                 .orElseThrow(() -> new IllegalArgumentException("Workflow configuration not found"));
-        WorkflowConfiguration clone = new WorkflowConfiguration();
-        clone.setName(uniqueCopyName(source.getName()));
-        clone.setKind(source.getKind());
-        clone.setDefaultEntry(false);
-        List<WorkflowSelection> clonedSelections = new ArrayList<>();
-        for (WorkflowSelection original : source.getSelectedWorkflows()) {
-            WorkflowSelection copy = new WorkflowSelection();
-            copy.setConfiguration(clone);
-            copy.setWorkflowKey(original.getWorkflowKey());
-            copy.replaceParams(original.getParamsMap());
-            clonedSelections.add(copy);
-        }
-        clone.setSelectedWorkflows(clonedSelections);
+        WorkflowConfiguration clone = source.copy();
+        clone.setName(CopyNames.unique(source.getName(), configurationRepository::existsByName));
         return clone;
     }
 
@@ -147,16 +136,6 @@ public class WorkflowConfigurationService {
         }
         selectionRepository.deleteByConfigurationId(id);
         configurationRepository.delete(configuration);
-    }
-
-    private String uniqueCopyName(String baseName) {
-        String candidate = "Copy of " + baseName;
-        int suffix = 2;
-        while (configurationRepository.existsByName(candidate)) {
-            candidate = "Copy of " + baseName + " (" + suffix + ")";
-            suffix++;
-        }
-        return candidate;
     }
 }
 
