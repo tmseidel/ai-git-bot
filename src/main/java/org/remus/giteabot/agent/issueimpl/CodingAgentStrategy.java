@@ -22,6 +22,7 @@ import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
 
@@ -65,6 +66,8 @@ public final class CodingAgentStrategy implements AgentStrategy {
     private final McpToolCatalog mcpToolCatalog;
     private final Set<String> allowedBuiltinTools;
     private final ContextFetcher fetchContext;
+    /** The bot's response language (#689) for the fallback plan summary; {@code null} is English. */
+    private final String language;
 
     private final int maxToolRounds;
     private final int maxRetries;
@@ -122,7 +125,8 @@ public final class CodingAgentStrategy implements AgentStrategy {
                                McpOrchestrationService mcpOrchestrationService,
                                McpToolCatalog mcpToolCatalog,
                                Set<String> allowedBuiltinTools,
-                               ContextFetcher contextFetcher) {
+                               ContextFetcher contextFetcher,
+                               String language) {
         this.systemPrompt = systemPrompt;
         this.promptBuilder = promptBuilder;
         this.responseParser = responseParser;
@@ -136,6 +140,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
         this.mcpToolCatalog = mcpToolCatalog;
         this.allowedBuiltinTools = allowedBuiltinTools;
         this.fetchContext = contextFetcher;
+        this.language = language;
         this.maxRetries =  agentConfig.getBudget().getMaxValidationRetries();
         this.maxToolRounds = agentConfig.getValidation().getMaxToolExecutions();
         this.maxContextRounds = agentConfig.getBudget().getMaxContextRounds();
@@ -292,7 +297,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
                 }
                 ImplementationPlan plan = ImplementationPlan.builder()
                         .summary(turn.assistantText() == null || turn.assistantText().isBlank()
-                                ? "Implementation produced workspace changes."
+                                ? BotLanguages.text(language, "notice.codingAgent.workspaceChangedSummary")
                                 : turn.assistantText())
                         .toolRequests(remaining)
                         .build();
@@ -337,7 +342,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
         if (ctx.workspace().hasUncommittedChanges()) {
             ImplementationPlan plan = ImplementationPlan.builder()
                     .summary(turn.assistantText() == null || turn.assistantText().isBlank()
-                            ? "Implementation produced workspace changes."
+                            ? BotLanguages.text(language, "notice.codingAgent.workspaceChangedSummary")
                             : turn.assistantText())
                     .build();
             sessionService.recordPlan(ctx.session(), plan.getSummary(), turn.assistantText());

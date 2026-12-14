@@ -215,6 +215,7 @@ public class IssueImplementationService {
                 issueTitle, issueBody, issueCommentsContext, treeContext,
                 "(no files preloaded — request more via `requestFiles`/`requestTools` or "
                         + "use context tools like `cat`, `rg`, `find`, `tree` if you need to inspect specific files)");
+        implementationPrompt = withLanguageInstruction(implementationPrompt);
 
         // Tool listings are now part of the system prompt (rendered dynamically
         // by SystemPromptAssembler in LEGACY mode / advertised via the function-calling
@@ -287,7 +288,7 @@ public class IssueImplementationService {
         ImplementationPlan lastPlan = implementationResult.plan();
         String prTitle = String.format("AI Agent: %s (fixes #%d)", issueTitle, issueNumber);
         String prBody  = promptBuilder.buildPrBody(issueNumber, lastPlan != null ? lastPlan
-                : ImplementationPlan.builder().summary("Automated implementation").build());
+                : ImplementationPlan.builder().summary(automatedImplementationSummary()).build(), language);
         Long prNumber = repositoryClient.createPullRequest(owner, repo, prTitle, prBody,
                 branchName, implementationResult.selectedBranch());
 
@@ -325,7 +326,8 @@ public class IssueImplementationService {
                 mcpOrchestrationService,
                 mcpToolCatalog,
                 allowedBuiltinTools,
-                this::fetchRequestedContext);
+                this::fetchRequestedContext,
+                language);
 
         // Step 7.2 — budgets are now sourced from BudgetConfig. Validation
         // sub-budget is still a hint (the strategy enforces it internally),
@@ -441,9 +443,9 @@ public class IssueImplementationService {
         // The specification is not part of the persisted history, so after a compaction a
         // follow-up would carry the whole discussion and no task at all. Re-read the issue the
         // session implements — not the PR the comment may sit on — on every follow-up.
-        String userMessage  = promptBuilder.buildContinuationPrompt(
+        String userMessage  = withLanguageInstruction(promptBuilder.buildContinuationPrompt(
                 session.getIssueTitle(), fetchIssueBody(owner, repo, issueNumber),
-                commentBody, issueCommentsContext);
+                commentBody, issueCommentsContext));
 
         log.info("Requesting AI to continue implementation for issue #{}", issueNumber);
         // The branch, the commit and the context belong to the issue; the replies stay on the
@@ -497,7 +499,7 @@ public class IssueImplementationService {
         if (prNumber == null) {
             String prTitle = String.format("AI Agent: %s (fixes #%d)", session.getIssueTitle(), issueNumber);
             String prBody = promptBuilder.buildPrBody(issueNumber, latestPlan != null ? latestPlan
-                    : ImplementationPlan.builder().summary("Automated implementation").build());
+                    : ImplementationPlan.builder().summary(automatedImplementationSummary()).build(), language);
             prNumber = repositoryClient.createPullRequest(owner, repo, prTitle, prBody,
                     branchName, createNew ? selectedContextBranch : defaultBranch);
             sessionService.setPrNumber(session, prNumber);
@@ -520,6 +522,21 @@ public class IssueImplementationService {
     private String criticComment(String key, String feedback) {
         return "🤖 **" + AGENT_NAME + " (Critic)**: "
                 + BotLanguages.text(language, key, String.valueOf(feedback));
+    }
+
+    private String automatedImplementationSummary() {
+        return BotLanguages.text(language, "notice.codingAgent.automatedImplementation");
+    }
+
+    /**
+     * Repeats the bot's response-language instruction at the end of the run's first user message.
+     * The system prompt already carries it, but the agent's notes between tool calls are posted
+     * as progress comments and otherwise follow the English task text (#689). Without a
+     * language the message is unchanged.
+     */
+    private String withLanguageInstruction(String userMessage) {
+        String instruction = BotLanguages.promptInstruction(language);
+        return instruction == null ? userMessage : userMessage + "\n\n" + instruction;
     }
 
     private String workspaceFailedComment(WorkspaceResult wsResult) {
