@@ -77,7 +77,9 @@ public class ReviewPublisher {
     /** What a delivery attempt did. Nothing posted is not the same as something failed. */
     public enum PublicationOutcome {
         PUBLISHED,
-        /** Deliberately not posted: the run was cancelled or the stored review is missing. */
+        /** Deliberately not posted: the run was cancelled before publication. */
+        CANCELLED,
+        /** Not posted because the stored review is missing; nothing was cancelled. */
         SUPPRESSED,
         /**
          * Deliberately not posted: commits were pushed while the review ran, so it describes a
@@ -106,6 +108,11 @@ public class ReviewPublisher {
 
         static Publication published() {
             return new Publication(PublicationOutcome.PUBLISHED, null);
+        }
+
+        static Publication cancelled() {
+            return new Publication(PublicationOutcome.CANCELLED,
+                    "the run was cancelled before publication");
         }
 
         static Publication suppressed(String reason) {
@@ -241,7 +248,7 @@ public class ReviewPublisher {
      */
     private static Publication suppression(PublicationRequest request) {
         if (request.cancelled() != null && request.cancelled().getAsBoolean()) {
-            return Publication.suppressed("the run was cancelled before publication");
+            return Publication.cancelled();
         }
         if (request.expectedHeadSha() == null || request.expectedHeadSha().isBlank()
                 || request.currentHeadSha() == null) {

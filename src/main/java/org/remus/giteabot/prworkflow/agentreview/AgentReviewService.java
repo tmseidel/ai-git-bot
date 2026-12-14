@@ -60,8 +60,8 @@ public class AgentReviewService {
         POSTED,
         NO_DIFF,
         /**
-         * The review was generated and stored but deliberately not posted — the run was cancelled or
-         * the review had already been published. Distinguishing this from {@link #FAILED} keeps a
+         * The review was generated and stored but deliberately not posted — the run was cancelled, the
+         * review had already been published or an earlier delivery is unresolved. Distinguishing this from {@link #FAILED} keeps a
          * correct suppression from looking like a broken workflow run. A head that moved during the
          * review cancels the run instead ({@link HeadMovedException}).
          */
@@ -137,9 +137,9 @@ public class AgentReviewService {
                             learningSettings == null
                                     ? AgentReviewLearningSettings.DISABLED : learningSettings));
             progress = result.progress();
-            ReviewResult reviewResult = switch (result.outcome()) {
-                case NO_DIFF -> ReviewResult.NO_DIFF;
-                case FAILED -> ReviewResult.FAILED;
+            Completion completion = switch (result.outcome()) {
+                case NO_DIFF -> new Completion(ReviewResult.NO_DIFF, ReviewProgress.Status.COMPLETED);
+                case FAILED -> new Completion(ReviewResult.FAILED, ReviewProgress.Status.FAILED);
                 case FINALIZED -> publish(owner, repo, prNumber, result,
                         enableFormalDecision, severityThresholds, learningSettings);
             };
@@ -151,12 +151,8 @@ public class AgentReviewService {
                             + " was not published: " + reason, reason);
                 });
             }
-            progressEnd = switch (reviewResult) {
-                case POSTED, NO_DIFF -> ReviewProgress.Status.COMPLETED;
-                case SUPPRESSED -> ReviewProgress.Status.CANCELLED;
-                case FAILED -> ReviewProgress.Status.FAILED;
-            };
-            return reviewResult;
+            progressEnd = completion.progress();
+            return completion.result();
         } catch (WorkflowCancelledException e) {
             progressEnd = ReviewProgress.Status.CANCELLED;
             throw e;
@@ -173,10 +169,18 @@ public class AgentReviewService {
         }
     }
 
-    private ReviewResult publish(String owner, String repo, Long prNumber,
-                                 AgentReviewExecution.Result result, boolean enableFormalDecision,
-                                 SeverityThresholds thresholds,
-                                 AgentReviewLearningSettings learningSettings) {
+    /**
+     * How a review run ended: the result for the workflow and the state its progress comment shows.
+     * A review that was not posted is only reported as cancelled when the run itself was cancelled;
+     * one already on the pull request or blocked by an unresolved delivery completed.
+     */
+    private record Completion(ReviewResult result, ReviewProgress.Status progress) {
+    }
+
+    private Completion publish(String owner, String repo, Long prNumber,
+                               AgentReviewExecution.Result result, boolean enableFormalDecision,
+                               SeverityThresholds thresholds,
+                               AgentReviewLearningSettings learningSettings) {
         try {
             ReviewPublisher.Publication publication = publisher.publish(
                     new ReviewPublisher.PublicationRequest(
@@ -192,11 +196,16 @@ public class AgentReviewService {
                                             mention(owner), result.reference(), bot.getLanguage())
                                     : null));
             return switch (publication.outcome()) {
-                case PUBLISHED -> ReviewResult.POSTED;
+                case PUBLISHED -> new Completion(ReviewResult.POSTED, ReviewProgress.Status.COMPLETED);
+                case CANCELLED -> {
+                    log.warn("Agentic review {} was not published: {}", result.reference(),
+                            publication.reason());
+                    yield new Completion(ReviewResult.SUPPRESSED, ReviewProgress.Status.CANCELLED);
+                }
                 case SUPPRESSED, UNRESOLVED -> {
                     log.warn("Agentic review {} was not published: {}", result.reference(),
                             publication.reason());
-                    yield ReviewResult.SUPPRESSED;
+                    yield new Completion(ReviewResult.SUPPRESSED, ReviewProgress.Status.COMPLETED);
                 }
                 case HEAD_MOVED -> {
                     log.warn("Agentic review {} was not published: {}", result.reference(),
@@ -209,7 +218,7 @@ public class AgentReviewService {
                 case ALREADY_PUBLISHED -> {
                     log.info("Agentic review {} was not published again: {}", result.reference(),
                             publication.reason());
-                    yield ReviewResult.SUPPRESSED;
+                    yield new Completion(ReviewResult.SUPPRESSED, ReviewProgress.Status.COMPLETED);
                 }
             };
         } catch (WorkflowCancelledException e) {
@@ -219,7 +228,7 @@ public class AgentReviewService {
                     result.reference(), prNumber, owner, repo, e.getMessage(), e);
             postErrorComment(owner, repo, prNumber, "review.agent.stage.agenticReview",
                     "review.error.publicationFailed", e);
-            return ReviewResult.FAILED;
+            return new Completion(ReviewResult.FAILED, ReviewProgress.Status.FAILED);
         }
     }
 

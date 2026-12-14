@@ -180,7 +180,7 @@ class ReviewPublisherTest {
         var published = publisher.publish(plainRequest("head", "head", () -> true));
 
         assertThat(published.outcome())
-                .isEqualTo(ReviewPublisher.PublicationOutcome.SUPPRESSED);
+                .isEqualTo(ReviewPublisher.PublicationOutcome.CANCELLED);
         assertThat(published.reason()).contains("cancelled");
         verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
         verify(publicationService).finish(1L, ReviewPublicationState.SUPPRESSED, null);

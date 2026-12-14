@@ -457,6 +457,33 @@ class AgentReviewCompletionTest {
                 any(), argThat(body -> body.contains("- Latest activity: Completed")));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ReviewPublicationState.class, names = {"PUBLISHED", "UNCERTAIN"})
+    void aReviewBlockedByAnEarlierDeliveryCompletesInsteadOfReportingACancellation(
+            ReviewPublicationState earlierState) {
+        when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
+        ReviewPublication earlier = new ReviewPublication();
+        earlier.setState(earlierState);
+        when(publicationRepository.findByReviewIdOrderByRenderRevisionAsc(anyLong()))
+                .thenReturn(List.of(earlier));
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
+                .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
+
+        assertThat(service.reviewPullRequest(payload, false,
+                new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true,
+                AgentReviewLearningSettings.DISABLED))
+                .isEqualTo(AgentReviewService.ReviewResult.SUPPRESSED);
+
+        // Nothing was cancelled: the review is on the pull request or awaits a person's check.
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+        verify(repositoryClient).updatePullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                eq(CommentId.NumericCommentId.of(42L)),
+                argThat(body -> body.contains("- Latest activity: Completed")));
+        verify(repositoryClient, never()).updatePullRequestComment(anyString(), anyString(), anyLong(),
+                any(), argThat(body -> body.contains("- Latest activity: Cancelled")));
+    }
+
     @Test
     void aHeadMovedNoticeThatCannotBePostedStillCancelsTheRun() {
         when(repositoryClient.getPullRequestHeadSha("owner", "repo", 1L)).thenReturn("moved-head");
