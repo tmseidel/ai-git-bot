@@ -336,6 +336,26 @@ class PrWorkflowOrchestratorTest {
     }
 
     @Test
+    void aWorkflowThatCancelsItselfEndsItsRunAsCancelled() {
+        when(runService.start(anyLong(), any(), any(), anyLong(), any()))
+                .thenReturn(runWithId(16L));
+        lenient().when(runService.isActive(anyLong())).thenReturn(true);
+        when(runService.getById(16L)).thenReturn(runWithIdAndStatus(16L, PrWorkflowRunStatus.CANCELLED));
+
+        PrWorkflowOrchestrator orchestrator = newOrchestrator(
+                throwingWorkflow(new WorkflowCancelledException("the pull request head moved")));
+        Bot bot = new Bot();
+        withIntegrations(bot);
+        bot.setId(1L);
+        PrWorkflowRun result = orchestrator.run(bot, pullRequestPayload("o", "r", 16), "test-wf");
+
+        // Not superseded, so nothing else ends the run: without this it would stay RUNNING (#692).
+        verify(runService).complete(eq(16L), eq(PrWorkflowRunStatus.CANCELLED),
+                eq("Cancelled: the pull request head moved"));
+        assertEquals(PrWorkflowRunStatus.CANCELLED, result.getStatus());
+    }
+
+    @Test
     void runReportsCancelledMetricWhenSupersededDuringExecution() {
         when(runService.start(anyLong(), any(), any(), anyLong(), any()))
                 .thenReturn(runWithId(7L));

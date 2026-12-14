@@ -53,7 +53,8 @@ public class ReviewPublisher {
 
     /**
      * Everything one delivery needs. {@code expectedHeadSha} pins the revision the review describes;
-     * a moved head suppresses the publication instead of posting a stale review.
+     * a moved head stops the publication ({@link PublicationOutcome#HEAD_MOVED}) instead of posting
+     * a stale review.
      */
     public record PublicationRequest(
             RepositoryApiClient client,
@@ -76,8 +77,15 @@ public class ReviewPublisher {
     /** What a delivery attempt did. Nothing posted is not the same as something failed. */
     public enum PublicationOutcome {
         PUBLISHED,
-        /** Deliberately not posted: the review no longer describes the pull request. */
+        /** Deliberately not posted: the run was cancelled before publication. */
+        CANCELLED,
+        /** Not posted because the stored review is missing; nothing was cancelled. */
         SUPPRESSED,
+        /**
+         * Deliberately not posted: commits were pushed while the review ran, so it describes a
+         * revision the pull request no longer has.
+         */
+        HEAD_MOVED,
         /** Already on the pull request; a second copy would duplicate it. */
         ALREADY_PUBLISHED,
         /**
@@ -88,16 +96,32 @@ public class ReviewPublisher {
     }
 
     /**
-     * @param reason why nothing was posted, for the run log; {@code null} when it was published
+     * @param reason        why nothing was posted, for the run log; {@code null} when it was published
+     * @param currentHeadSha the pull request's head at publication time when it had moved
+     *                       ({@link PublicationOutcome#HEAD_MOVED}); {@code null} otherwise
      */
-    public record Publication(PublicationOutcome outcome, String reason) {
+    public record Publication(PublicationOutcome outcome, String reason, String currentHeadSha) {
+
+        public Publication(PublicationOutcome outcome, String reason) {
+            this(outcome, reason, null);
+        }
 
         static Publication published() {
             return new Publication(PublicationOutcome.PUBLISHED, null);
         }
 
+        static Publication cancelled() {
+            return new Publication(PublicationOutcome.CANCELLED,
+                    "the run was cancelled before publication");
+        }
+
         static Publication suppressed(String reason) {
             return new Publication(PublicationOutcome.SUPPRESSED, reason);
+        }
+
+        static Publication headMoved(String expectedHeadSha, String currentHeadSha) {
+            return new Publication(PublicationOutcome.HEAD_MOVED, "the pull request head moved from "
+                    + expectedHeadSha + " to " + currentHeadSha, currentHeadSha);
         }
 
         public boolean isPublished() {
@@ -151,11 +175,11 @@ public class ReviewPublisher {
         }
         ReviewPublication publication = start.publication();
 
-        String suppression = suppressionReason(request);
+        Publication suppression = suppression(request);
         if (suppression != null) {
             publicationService.finish(publication.getId(), ReviewPublicationState.SUPPRESSED, null);
-            log.info("Agentic review {} suppressed: {}", review.reference(), suppression);
-            return Publication.suppressed(suppression);
+            log.info("Agentic review {} suppressed: {}", review.reference(), suppression.reason());
+            return suppression;
         }
 
         PostReviewAction action = request.enableFormalDecision()
@@ -222,9 +246,9 @@ public class ReviewPublisher {
      * moved head both mean the review no longer describes the pull request it would be posted on:
      * the record stays stored, the delivery is suppressed.
      */
-    private static String suppressionReason(PublicationRequest request) {
+    private static Publication suppression(PublicationRequest request) {
         if (request.cancelled() != null && request.cancelled().getAsBoolean()) {
-            return "the run was cancelled before publication";
+            return Publication.cancelled();
         }
         if (request.expectedHeadSha() == null || request.expectedHeadSha().isBlank()
                 || request.currentHeadSha() == null) {
@@ -232,7 +256,7 @@ public class ReviewPublisher {
         }
         String current = request.currentHeadSha().get();
         if (current != null && !current.isBlank() && !current.equals(request.expectedHeadSha())) {
-            return "the pull request head moved from " + request.expectedHeadSha() + " to " + current;
+            return Publication.headMoved(request.expectedHeadSha(), current);
         }
         return null;
     }

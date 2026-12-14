@@ -180,7 +180,7 @@ class ReviewPublisherTest {
         var published = publisher.publish(plainRequest("head", "head", () -> true));
 
         assertThat(published.outcome())
-                .isEqualTo(ReviewPublisher.PublicationOutcome.SUPPRESSED);
+                .isEqualTo(ReviewPublisher.PublicationOutcome.CANCELLED);
         assertThat(published.reason()).contains("cancelled");
         verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
         verify(publicationService).finish(1L, ReviewPublicationState.SUPPRESSED, null);
@@ -195,8 +195,9 @@ class ReviewPublisherTest {
         var published = publisher.publish(plainRequest("head-a", "head-b", () -> false));
 
         assertThat(published.outcome())
-                .isEqualTo(ReviewPublisher.PublicationOutcome.SUPPRESSED);
-        assertThat(published.reason()).contains("head");
+                .isEqualTo(ReviewPublisher.PublicationOutcome.HEAD_MOVED);
+        assertThat(published.reason()).contains("head moved from head-a to head-b");
+        assertThat(published.currentHeadSha()).isEqualTo("head-b");
         verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
         verify(publicationService).finish(1L, ReviewPublicationState.SUPPRESSED, null);
     }
@@ -230,7 +231,7 @@ class ReviewPublisherTest {
         var result = publisher.publish(request);
 
         if (headMoved) {
-            assertThat(result.outcome()).isEqualTo(ReviewPublisher.PublicationOutcome.SUPPRESSED);
+            assertThat(result.outcome()).isEqualTo(ReviewPublisher.PublicationOutcome.HEAD_MOVED);
             verifyNoInteractions(repositoryClient);
             verify(publicationService).finish(1L, ReviewPublicationState.SUPPRESSED, null);
         } else {

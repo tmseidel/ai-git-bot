@@ -424,6 +424,83 @@ class AgentReviewCompletionTest {
                 argThat(body -> body.contains("- Latest activity: Completed")));
     }
 
+    @Test
+    void aHeadMovedDuringTheReviewCancelsTheRunWithANoticeInsteadOfTheReview() {
+        when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
+        when(repositoryClient.getPullRequestHeadSha("owner", "repo", 1L))
+                .thenReturn("0123456789abcdef0123456789abcdef01234567");
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
+                .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
+
+        assertThatThrownBy(() -> service.reviewPullRequest(payload, true,
+                new AgentReviewService.SeverityThresholds(0, null, null), 1L, null, true,
+                AgentReviewLearningSettings.DISABLED))
+                .isInstanceOf(HeadMovedException.class)
+                .isInstanceOf(WorkflowCancelledException.class)
+                .hasMessageContaining("O1234 was not published")
+                .hasMessageContaining("head moved");
+
+        // Stored, not posted: no review, no formal decision.
+        assertThat(draft().state()).isEqualTo(ReviewState.FINALIZED);
+        assertThat(publications.values()).singleElement().satisfies(publication ->
+                assertThat(publication.getState()).isEqualTo(ReviewPublicationState.SUPPRESSED));
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+        // The notice goes out as a review comment, which answers a pending review request.
+        verify(repositoryClient).postReviewComment(eq("owner"), eq("repo"), eq(1L), argThat(body ->
+                body.contains("Review cancelled") && body.contains("`head-sha` → `0123456789ab`")
+                        && !body.contains("AI Review · O1234")));
+        verify(repositoryClient).updatePullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                eq(CommentId.NumericCommentId.of(42L)),
+                argThat(body -> body.contains("- Latest activity: Cancelled")));
+        verify(repositoryClient, never()).updatePullRequestComment(anyString(), anyString(), anyLong(),
+                any(), argThat(body -> body.contains("- Latest activity: Completed")));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ReviewPublicationState.class, names = {"PUBLISHED", "UNCERTAIN"})
+    void aReviewBlockedByAnEarlierDeliveryCompletesInsteadOfReportingACancellation(
+            ReviewPublicationState earlierState) {
+        when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
+        ReviewPublication earlier = new ReviewPublication();
+        earlier.setState(earlierState);
+        when(publicationRepository.findByReviewIdOrderByRenderRevisionAsc(anyLong()))
+                .thenReturn(List.of(earlier));
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
+                .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
+
+        assertThat(service.reviewPullRequest(payload, false,
+                new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true,
+                AgentReviewLearningSettings.DISABLED))
+                .isEqualTo(AgentReviewService.ReviewResult.SUPPRESSED);
+
+        // Nothing was cancelled: the review is on the pull request or awaits a person's check.
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+        verify(repositoryClient).updatePullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                eq(CommentId.NumericCommentId.of(42L)),
+                argThat(body -> body.contains("- Latest activity: Completed")));
+        verify(repositoryClient, never()).updatePullRequestComment(anyString(), anyString(), anyLong(),
+                any(), argThat(body -> body.contains("- Latest activity: Cancelled")));
+    }
+
+    @Test
+    void aHeadMovedNoticeThatCannotBePostedStillCancelsTheRun() {
+        when(repositoryClient.getPullRequestHeadSha("owner", "repo", 1L)).thenReturn("moved-head");
+        doThrow(new IllegalStateException("comment denied")).when(repositoryClient)
+                .postReviewComment(anyString(), anyString(), anyLong(), anyString());
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
+                .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
+
+        assertThatThrownBy(() -> service.reviewPullRequest(payload, false, null, 1L, null, false,
+                AgentReviewLearningSettings.DISABLED))
+                .isInstanceOf(HeadMovedException.class);
+
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+        verify(repositoryClient, never()).postPullRequestComment(anyString(), anyString(), anyLong(),
+                contains("⚠️"));
+    }
+
     @ParameterizedTest
     @CsvSource({"false, false", "true, false", "true, true"})
     void comparesBitbucketWebhookAndApiHeadsAfterResolvingForkCommits(boolean moved, boolean abbreviatedCurrent) {
@@ -470,18 +547,23 @@ class AgentReviewCompletionTest {
             server.expect(ExpectedCount.times(2), requestTo(forkCommits + newPrefix)).andExpect(method(HttpMethod.GET))
                     .andRespond(withSuccess(bitbucketCommit(newSha, "contributor/fork"), MediaType.APPLICATION_JSON));
         }
-        if (!moved) {
-            server.expect(requestTo(pr + "/comments")).andExpect(method(HttpMethod.POST))
-                    .andRespond(withSuccess());
-        }
+        // The review when the head held; the head-moved notice otherwise (#692).
+        server.expect(requestTo(pr + "/comments")).andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess());
         when(workspaceService.preparePullRequestWorkspace(bitbucketPlatform, "owner", "repo",
                 "feature", 1L, PullRequestWorkspaceMode.READ_ONLY)).thenReturn(WorkspaceResult.success(workspace));
         when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(bitbucket.reviewPullRequest(payload, false, null, 1L, null, false,
-                new AgentReviewLearningSettings(true)))
-                .isEqualTo(moved ? AgentReviewService.ReviewResult.SUPPRESSED : AgentReviewService.ReviewResult.POSTED);
+        if (moved) {
+            assertThatThrownBy(() -> bitbucket.reviewPullRequest(payload, false, null, 1L, null, false,
+                    new AgentReviewLearningSettings(true)))
+                    .isInstanceOf(HeadMovedException.class);
+        } else {
+            assertThat(bitbucket.reviewPullRequest(payload, false, null, 1L, null, false,
+                    new AgentReviewLearningSettings(true)))
+                    .isEqualTo(AgentReviewService.ReviewResult.POSTED);
+        }
         assertThat(publications.get(1L).getState())
                 .isEqualTo(moved ? ReviewPublicationState.SUPPRESSED : ReviewPublicationState.PUBLISHED);
         assertThat(storedReviews.get(1L).getBaseSha()).isEqualTo(baseSha);
