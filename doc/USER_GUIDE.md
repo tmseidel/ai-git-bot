@@ -69,10 +69,10 @@ AI Integrations define connections to AI providers. Navigate to **AI Integration
      
      | Provider | Default API URL | Suggested Models |
      |----------|-----------------|------------------|
-     | Anthropic | `https://api.anthropic.com` | claude-fable-5-1, claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5 |
-     | OpenAI | `https://api.openai.com` | gpt-6-astra, gpt-6.1-sol, gpt-6-luna |
-     | OpenRouter | `https://openrouter.ai/api` | `openrouter/auto`, `deepseek/deepseek-v4.1-flash`, `z-ai/glm-5.3-flash`, `xiaomi/mimo-v2.6-flash` |
-     | Google Gemini | `https://generativelanguage.googleapis.com` | gemini-4-argon, gemini-3.8-flash, gemini-3.5-flash-lite |
+     | Anthropic | `https://api.anthropic.com` | claude-fable-5-2, claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5 |
+     | OpenAI | `https://api.openai.com` | gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna |
+     | OpenRouter | `https://openrouter.ai/api` | `openrouter/auto`, `tencent/hy4-flash`, `deepseek/deepseek-v4.1-flash-1017`, `z-ai/glm-5.3-flash` |
+     | Google Gemini | `https://generativelanguage.googleapis.com` | gemini-4-carbon, gemini-4-neon, gemini-4-hydrogen, gemini-4-argon |
      | Ollama | `http://localhost:11434` | *(user-configured)* |
      | llama.cpp | `http://localhost:8081` | *(user-configured)* |
      
@@ -94,12 +94,12 @@ Diff chunking for reviews (**Max diff chars per chunk**, **Max diff chunks**, **
 #### Anthropic
 - Requires an API key
 - API version defaults to `2023-06-01` if not specified
-- Suggested models: claude-fable-5-1 (most capable), claude-opus-5-5, claude-sonnet-5-5 (balanced), claude-haiku-5-5 (fastest)
+- Suggested models: claude-fable-5-2 (most capable), claude-opus-5-5, claude-sonnet-5-5 (balanced), claude-haiku-5-5 (fastest)
 
 #### OpenAI
 - Requires an API key
 - Compatible with OpenAI API proxies by changing the API URL
-- Suggested models: gpt-6-astra (flagship), gpt-6.1-sol (balanced), gpt-6-luna (fastest)
+- Suggested models: gpt-6.2-astra (flagship), gpt-6.2-sol (balanced), gpt-6.1-terra, gpt-6-luna (most efficient)
 - **Model Flavor** (this provider only): `Standard` sends no extra request fields. `No reasoning effort` sends `reasoning_effort: "none"` — use it when a gateway in front of the model (e.g. for `gpt-6-luna`) injects a default `reasoning_effort` and the provider rejects function tools on `/v1/chat/completions`
 
 #### OpenRouter
@@ -119,8 +119,8 @@ Diff chunking for reviews (**Max diff chars per chunk**, **Max diff chunks**, **
 #### Google AI
 - Requires a Gemini API key from Google AI Studio; the key is encrypted at rest when `APP_ENCRYPTION_KEY` is configured
 - Uses the Gemini REST API at `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
-- Suggested models: gemini-4-argon (most capable), gemini-3.8-flash, gemini-3.5-flash-lite (fastest)
-- Enter model names without the `models/` prefix (for example, `gemini-3.8-flash`) or with the prefix if copied from Google documentation
+- Suggested models: gemini-4-carbon (most capable), gemini-4-neon, gemini-4-hydrogen, gemini-4-argon
+- Enter model names without the `models/` prefix (for example, `gemini-4-carbon`) or with the prefix if copied from Google documentation
 - Leave **API Version** blank; the integration currently targets the Gemini REST `v1beta` API surface
 - Invalid API keys or model names are returned as Google AI request failures with the provider's error message; API keys are sent in the `x-goog-api-key` header and are not included in logged URLs
 
@@ -148,7 +148,7 @@ Configure OpenAI-compatible providers in **AI Integrations → New Integration**
 | **API Key** | Enter the provider API key. For local tools that do not enforce authentication, enter a placeholder value such as `local` if the server accepts or ignores it. |
 | **API Version** | Leave blank. This field is only used for Anthropic integrations. |
 | **Model** | Enter the provider's exact model identifier, including any provider-specific prefix. |
-| **Model Flavor** | Keep the default `Standard` unless the selected model rejects function tools because of an injected `reasoning_effort` (see Troubleshooting). Select `No reasoning effort` for reasoning models such as `gpt-6-luna` used through a gateway that injects a default `reasoning_effort`. Only use it with models that accept `reasoning_effort: "none"` (`gpt-6.1-sol` does not). The field is only shown for providers that offer flavors. |
+| **Model Flavor** | Keep the default `Standard` unless the selected model rejects function tools because of an injected `reasoning_effort` (see Troubleshooting). Select `No reasoning effort` for reasoning models such as `gpt-6-luna` used through a gateway that injects a default `reasoning_effort`. Only use it with models that accept `reasoning_effort: "none"` (`gpt-6.2-sol` does not). The field is only shown for providers that offer flavors. |
 | **Max Tokens** and chunk limits | Start with the defaults, then reduce chunk limits if the selected model has a smaller context window. |
 
 Documented examples:
