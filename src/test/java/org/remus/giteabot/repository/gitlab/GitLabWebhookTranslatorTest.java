@@ -12,7 +12,6 @@ import org.remus.giteabot.event.TestBotAccounts;
 import org.remus.giteabot.event.model.WebhookEvent;
 import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
-import org.remus.giteabot.repository.model.PostReviewAction;
 
 import java.util.HashMap;
 import java.util.List;
@@ -178,10 +177,13 @@ class GitLabWebhookTranslatorTest {
     }
 
     @Test
-    void mergeRequestApprovedByTheBotAsReviewer_isAReviewRequestNotFromTheBot() {
-        // GitLab's re-request of a review shows up as the bot's own approval.
-        Map<String, Object> payload = mergeRequestPayload("approved", List.of(user("ai_bot")), null);
-        payload.put("user", user("ai_bot"));
+    void mergeRequestUpdateWhenTheBotsReviewIsRerequested_isPrReviewerAdded() {
+        // As GitLab 18.8 sends it: the bot stays in the list, only the re-request marks it.
+        Map<String, Object> changes = Map.of("reviewers", Map.of(
+                "previous", List.of(reviewer("ai_bot", "approved", false)),
+                "current", List.of(reviewer("ai_bot", "unreviewed", true))));
+        Map<String, Object> payload = mergeRequestPayload("update",
+                List.of(reviewer("ai_bot", "unreviewed", false)), changes);
 
         WebhookEvent event = translate("Merge Request Hook", payload);
 
@@ -191,18 +193,25 @@ class GitLabWebhookTranslatorTest {
     }
 
     @Test
-    void mergeRequestApprovedByTheBotAfterItsConfiguredApprove_isIgnored() {
-        bot.getGitIntegration().setPostReviewAction(PostReviewAction.APPROVE);
-        Map<String, Object> payload = mergeRequestPayload("approved", List.of(user("ai_bot")), null);
-        payload.put("user", user("ai_bot"));
+    void mergeRequestUpdateWhenAnotherReviewIsRerequested_isIgnored() {
+        Map<String, Object> changes = Map.of("reviewers", Map.of(
+                "previous", List.of(reviewer("ai_bot", "reviewed", false), reviewer("human", "approved", false)),
+                "current", List.of(reviewer("ai_bot", "reviewed", false), reviewer("human", "unreviewed", true))));
 
-        assertEquals(WebhookEventKind.IGNORED, translate("Merge Request Hook", payload).kind());
+        WebhookEvent event = translate("Merge Request Hook",
+                mergeRequestPayload("update", List.of(user("ai_bot"), user("human")), changes));
+
+        assertEquals(WebhookEventKind.IGNORED, event.kind());
     }
 
-    @Test
-    void mergeRequestApprovedByAHuman_isIgnored() {
-        assertEquals(WebhookEventKind.IGNORED, translate("Merge Request Hook",
-                mergeRequestPayload("approved", List.of(user("ai_bot")), null)).kind());
+    @ParameterizedTest
+    @CsvSource({"ai_bot", "human"})
+    void mergeRequestApproved_isIgnoredWhoeverApproved(String approver) {
+        // An approval never asks for a review, not even the bot's own one echoing back.
+        Map<String, Object> payload = mergeRequestPayload("approved", List.of(user("ai_bot")), null);
+        payload.put("user", user(approver));
+
+        assertEquals(WebhookEventKind.IGNORED, translate("Merge Request Hook", payload).kind());
     }
 
     // ---- Notes ----
@@ -364,5 +373,10 @@ class GitLabWebhookTranslatorTest {
 
     private Map<String, Object> user(String username) {
         return Map.of("id", "id-" + username, "username", username, "name", username);
+    }
+
+    private Map<String, Object> reviewer(String username, String state, boolean reRequested) {
+        return Map.of("id", "id-" + username, "username", username, "name", username,
+                "state", state, "re_requested", reRequested);
     }
 }

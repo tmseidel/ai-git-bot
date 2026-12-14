@@ -132,7 +132,7 @@ In the bot's web UI:
      - For gitlab.com: `https://gitlab.com`
      - For self-managed: `https://gitlab.yourdomain.com`
     - Enter the Personal Access Token you created above
-    - Leave **Post-review Action** as **None** unless you explicitly want the bot to approve the MR or post a request-changes note after each review
+    - Leave **Post-review Action** as **None** unless you explicitly want the bot to approve the MR or request changes after each review
     - The bot's username is read from GitLab with the token (e.g., `ai-code-reviewer`). It is used to detect and ignore the bot's own actions, and the mention alias is derived as `@ai-code-reviewer`
     - Click **Save**
 
@@ -141,7 +141,7 @@ In the bot's web UI:
 ## Review Workflow
 
 - First review: create the merge request with the bot already listed as a reviewer, or add the bot as a reviewer after opening the MR.
-- Re-review: re-request the bot as reviewer, or comment with the bot mention and an explicit re-review request (anyone may; with a **User Whitelist**, only listed users), for example `@ai-code-reviewer please review this again`.
+- Re-review: use **Re-request review** on the bot in the MR's reviewer list, or comment with the bot mention and an explicit re-review request (anyone may; with a **User Whitelist**, only listed users), for example `@ai-code-reviewer please review this again`.
 - New commits: pushing to the MR runs another review only when **Run workflow when PR head is updated** is enabled on the bot. Otherwise re-request the bot when you want a fresh review.
 - Comments: a MR comment or inline code comment that mentions the bot is answered whoever wrote it, a "review again" request included. With a **User Whitelist** on the bot, the commenter must be listed.
 - **Public repositories:** without a **User Whitelist**, anyone who can comment can make the bot run its PR workflows (a "review again" request, slash commands) and spend AI tokens. Set a whitelist on bots that serve repositories where people you don't trust can comment. See [User Whitelist](USER_GUIDE.md#per-bot-user-whitelist-token-spend-guard).
@@ -151,8 +151,8 @@ In the bot's web UI:
 GitLab integrations support the optional **Post-review Action** setting:
 
 - **None** (default): post the AI review only.
-- **Approve merge request**: call GitLab's approve endpoint after the AI review is posted.
-- **Request changes**: post a request-changes note after the AI review is posted.
+- **Approve merge request**: approve the merge request after the AI review is posted.
+- **Request changes**: set the bot's review to **Requested changes** after the AI review is posted. GitLab only allows this while the bot is a reviewer of the merge request; otherwise only the review is posted.
 
 Existing integrations default to **None** after migration.
 

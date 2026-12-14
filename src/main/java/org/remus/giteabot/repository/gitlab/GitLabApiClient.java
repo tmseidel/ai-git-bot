@@ -262,12 +262,18 @@ public class GitLabApiClient implements RepositoryApiClient {
                     .retrieve()
                     .toBodilessEntity();
         } else if (action == PostReviewAction.REQUEST_CHANGES) {
+            // GitLab's REST API has no request-changes endpoint; a note holding only the
+            // /request_changes quick action sets the reviewer state and posts no comment. GitLab
+            // applies it only while the bot is a reviewer of the merge request.
             log.info("Requesting changes on MR !{} in {}/{}", pullNumber, owner, repo);
             String projectPath = encodeProjectPath(owner, repo);
-            gitlabRestClient.post()
-                    .uri("/api/v4/projects/{projectPath}/merge_requests/{iid}/request_changes", projectPath, pullNumber)
+            Map<?, ?> response = gitlabRestClient.post()
+                    .uri("/api/v4/projects/{projectPath}/merge_requests/{iid}/notes", projectPath, pullNumber)
+                    .body(Map.of("body", "/request_changes"))
                     .retrieve()
-                    .toBodilessEntity();
+                    .body(Map.class);
+            log.info("GitLab answered the change request on MR !{} in {}/{}: {}", pullNumber, owner, repo,
+                    response == null ? null : response.get("summary"));
         }
     }
 
