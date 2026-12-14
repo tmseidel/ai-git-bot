@@ -23,6 +23,7 @@ import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
@@ -38,6 +39,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -343,6 +345,53 @@ class IssueTriageServiceTest {
                 contains("could not prepare the read-only repository context"));
         verifyNoInteractions(aiClient);
         verify(repoClient, never()).assignIssue(anyString(), anyString(), any(), anyString());
+    }
+
+    // ---- response language (#689) ----
+
+    @Test
+    void botLanguage_routingAndAssignmentErrorCommentsArePostedInThatLanguage() {
+        bot.setLanguage("pl");
+        when(aiClient.supportsNativeTools()).thenReturn(true);
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
+                .thenReturn(toolTurn("assign_issue", "{\"name\":\"Alice\",\"reason\":\"Frontend work\"}"));
+        doThrow(new IllegalArgumentException("User 'Alice' is not assignable on owner/repo"))
+                .when(repoClient).assignIssue("owner", "repo", 42L, "Alice");
+
+        assertThrows(TriageRoutingException.class, () -> service.triage(bot, payload, PARAMS));
+
+        ArgumentCaptor<String> comments = ArgumentCaptor.forClass(String.class);
+        verify(repoClient, times(2)).postIssueComment(eq("owner"), eq("repo"), eq(42L), comments.capture());
+        assertThat(comments.getAllValues()).containsExactly(
+                BotLanguages.text("pl", "notice.triage.routing", "Frontend work", "`Alice`"),
+                BotLanguages.text("pl", "notice.triage.assignFailed", "`Alice`"));
+        assertThat(comments.getAllValues()).noneMatch(comment -> comment.contains("Issue triage"));
+    }
+
+    @Test
+    void botLanguage_noAssignmentCommentIsPostedInThatLanguage() {
+        bot.setLanguage("pl");
+        when(aiClient.supportsNativeTools()).thenReturn(false);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("{\"assignment\":\"none\",\"reason\":\"Cannot determine the domain\"}"));
+
+        service.triage(bot, payload, PARAMS);
+
+        verify(repoClient).postIssueComment("owner", "repo", 42L,
+                BotLanguages.text("pl", "notice.triage.noAssignment", "Cannot determine the domain"));
+    }
+
+    @Test
+    void botLanguage_workspaceFailureIsPostedInThatLanguage() {
+        bot.setLanguage("pl");
+        when(workspaceService.prepareWorkspace(eq(platform), anyString(), anyString(),
+                anyString(), any()))
+                .thenReturn(WorkspaceResult.failure("disk full"));
+
+        assertThrows(TriageRoutingException.class, () -> service.triage(bot, payload, PARAMS));
+
+        verify(repoClient).postIssueComment("owner", "repo", 42L,
+                BotLanguages.text("pl", "notice.triage.workspaceFailed", "disk full"));
     }
 
     @Test

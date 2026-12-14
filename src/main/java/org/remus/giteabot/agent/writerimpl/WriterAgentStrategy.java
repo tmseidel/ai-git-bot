@@ -20,6 +20,7 @@ import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
@@ -74,6 +75,8 @@ public final class WriterAgentStrategy implements AgentStrategy {
     private final ToolCatalog catalog;
     private final Set<String> allowedBuiltinTools;
     private final int maxToolRounds;
+    /** The bot's response language (#689) for the writer's comments; {@code null} posts English. */
+    private final String language;
 
     /**
      * One-shot guard so a NATIVE model that narrates in prose (no JSON answer)
@@ -205,8 +208,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
         if (plan.hasContextRequests() && writerRound > maxToolRounds) {
             sessionService.setStatus(ctx.session(), AgentSession.AgentSessionStatus.IN_PROGRESS);
             repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                    "⚠️ **AI Technical Writer**: I need more context before I can continue. "
-                            + "Please add more details and mention me again.");
+                    writerComment("⚠️", "notice.writerAgent.needMoreContext"));
             return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
         }
 
@@ -227,7 +229,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
         if (plan.hasQuestions() || !plan.isReadyToCreate()) {
             sessionService.setStatus(ctx.session(), AgentSession.AgentSessionStatus.IN_PROGRESS);
             repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                    promptBuilder.buildClarifyingQuestionComment(plan));
+                    promptBuilder.buildClarifyingQuestionComment(plan, language));
             return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
         }
 
@@ -237,14 +239,12 @@ public final class WriterAgentStrategy implements AgentStrategy {
         if (createdIssueNumber == null) {
             sessionService.setStatus(ctx.session(), AgentSession.AgentSessionStatus.FAILED);
             repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                    "⚠️ **AI Technical Writer**: I drafted the improved issue, but creating it failed. "
-                            + "Please check the repository provider response and try again.");
+                    writerComment("⚠️", "notice.writerAgent.createIssueFailed"));
             return new StepDecision.Finish(LoopOutcome.fail(ctx.baseBranch()));
         }
         sessionService.setGeneratedIssueNumber(ctx.session(), createdIssueNumber);
         repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                "🤖 **AI Technical Writer**: Created improved issue #" + createdIssueNumber
-                        + " from this discussion.");
+                writerComment("🤖", "notice.writerAgent.issueCreated", String.valueOf(createdIssueNumber)));
         return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
     }
 
@@ -265,9 +265,13 @@ public final class WriterAgentStrategy implements AgentStrategy {
     private LoopOutcome giveUp(AgentRunContext ctx) {
         sessionService.setStatus(ctx.session(), AgentSession.AgentSessionStatus.IN_PROGRESS);
         repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                "⚠️ **AI Technical Writer**: I need more context before I can continue. "
-                        + "Please add more details and mention me again.");
+                writerComment("⚠️", "notice.writerAgent.needMoreContext"));
         return LoopOutcome.success(ctx.baseBranch(), null);
+    }
+
+    /** {@code <icon> **AI Technical Writer**: <text>} in the bot's language. */
+    private String writerComment(String icon, String key, Object... args) {
+        return icon + " **" + WriterAgentService.AGENT_NAME + "**: " + BotLanguages.text(language, key, args);
     }
 
     /**

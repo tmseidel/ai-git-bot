@@ -45,6 +45,8 @@ import java.util.function.Predicate;
 public class WriterAgentService {
 
     private static final String WRITER_PROMPT_NAME = "writer";
+    /** The writer's display name in its comments; not translated (#689). */
+    static final String AGENT_NAME = "AI Technical Writer";
     /**
      * Default values, overridable via {@code AgentConfigProperties.writer.*}. They
      * are kept as constants so unit tests that construct the service without a
@@ -79,7 +81,7 @@ public class WriterAgentService {
      * whitelist is empty.
      */
     private final Predicate<String> commenterAllowed;
-    /** The bot's response language (#688) for the internal-error notice. */
+    /** The bot's response language (#688, #689) for the writer's fixed comment texts. */
     private final String language;
 
     public WriterAgentService(RepositoryPlatform repositoryPlatform,
@@ -139,8 +141,7 @@ public class WriterAgentService {
         if (existingSession != null) {
             if (existingSession.getSessionType() != AgentSession.AgentSessionType.WRITER) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
-                        "🤖 **AI Technical Writer**: A coding-agent session already exists for this issue. "
-                                + "Please clone the issue if you want the writer agent to draft a separate improved issue.");
+                        writerComment("🤖", "notice.writerAgent.codingSessionExists"));
             }
             log.info("Session already exists for issue #{} in {}/{}", issueNumber, owner, repo);
             return;
@@ -156,15 +157,15 @@ public class WriterAgentService {
             sessionService.setBranchName(session, baseBranch);
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.UPDATING);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    "🤖 **AI Technical Writer**: I've been assigned and will review this issue for completeness.");
+                    writerComment("🤖", "notice.writerAgent.assigned"));
 
             WorkspaceResult wsResult = workspaceService.prepareWorkspace(
                     repositoryPlatform, owner, repo, baseBranch, null);
             if (!wsResult.success()) {
                 sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
-                        "⚠️ **AI Technical Writer**: Failed to prepare read-only repository context: "
-                                + wsResult.error());
+                        writerComment("⚠️", "notice.writerAgent.workspaceFailed",
+                                String.valueOf(wsResult.error())));
                 return;
             }
             try (Workspace workspace = wsResult.workspace()) {
@@ -200,8 +201,7 @@ public class WriterAgentService {
         AgentSession session = sessionOpt.get();
         if (session.getSessionType() != AgentSession.AgentSessionType.WRITER) {
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    "🤖 **AI Technical Writer**: A coding-agent session already exists for this issue. "
-                            + "Please clone the issue if you want the writer agent to draft a separate improved issue.");
+                    writerComment("🤖", "notice.writerAgent.codingSessionExists"));
             return;
         }
         if (session.getStatus() == AgentSession.AgentSessionStatus.ISSUE_CREATED) {
@@ -241,8 +241,8 @@ public class WriterAgentService {
             if (!wsResult.success()) {
                 sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
-                        "⚠️ **AI Technical Writer**: Failed to prepare read-only repository context: "
-                                + wsResult.error());
+                        writerComment("⚠️", "notice.writerAgent.workspaceFailed",
+                                String.valueOf(wsResult.error())));
                 return;
             }
             try (Workspace workspace = wsResult.workspace()) {
@@ -271,7 +271,8 @@ public class WriterAgentService {
                 mcpToolCatalog,
                 toolCatalog,
                 allowedBuiltinTools,
-                maxToolRounds());
+                maxToolRounds(),
+                language);
         // The historic loop ran for-each `round in 0..maxToolRounds` (inclusive), i.e. one extra
         // iteration beyond the context-round limit so the AI gets a chance to produce a
         // terminal answer after exhausting context. Two extra iterations are needed: round
@@ -445,8 +446,13 @@ public class WriterAgentService {
             sessionService.setStatus(session, targetStatus);
         }
         errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
-                "AI Technical Writer",
+                AGENT_NAME,
                 BotLanguages.text(language, "notice.agentError.retryWithContext"), e);
+    }
+
+    /** {@code <icon> **AI Technical Writer**: <text>} in the bot's language. */
+    private String writerComment(String icon, String key, Object... args) {
+        return icon + " **" + AGENT_NAME + "**: " + BotLanguages.text(language, key, args);
     }
 
     /**
