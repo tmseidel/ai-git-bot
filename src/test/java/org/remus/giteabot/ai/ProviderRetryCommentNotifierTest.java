@@ -227,4 +227,13 @@ class ProviderRetryCommentNotifierTest {
                 ProviderRetryCommentNotifier.schedule(List.of(), "pl"));
         assertThat(ProviderRetryCommentNotifier.schedule(List.of(), "pl")).isNotEqualTo("(single attempt)");
     }
+
+    @Test
+    void missingErrorFiller_followsTheLanguage() {
+        assertEquals(BotLanguages.text("pl", "notice.retry.unknownError"),
+                ProviderRetryCommentNotifier.snippet(null, "pl"));
+        assertThat(ProviderRetryCommentNotifier.snippet(null, "pl")).isNotEqualTo("unknown error");
+        assertEquals("IllegalStateException",
+                ProviderRetryCommentNotifier.snippet(new IllegalStateException(), "pl"));
+    }
 }

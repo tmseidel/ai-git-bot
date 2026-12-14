@@ -41,7 +41,7 @@ public class AgentErrorNotificationService {
 
     String sanitizeErrorMessage(Exception exception) {
         if (exception == null || exception.getMessage() == null || exception.getMessage().isBlank()) {
-            return "unknown internal error";
+            return BotLanguages.text(language, "notice.agentError.unknownError");
         }
         return exception.getMessage()
                 .replace('`', '\'')

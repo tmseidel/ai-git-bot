@@ -45,6 +45,20 @@ class AgentErrorNotificationServiceTest {
     }
 
     @Test
+    void postInternalErrorComment_botWithResponseLanguage_usesLocalizedFallbackForMissingMessage() {
+        AgentErrorNotificationService service = new AgentErrorNotificationService(repositoryClient, "pl");
+
+        service.postInternalErrorComment("owner", "repo", 42L,
+                "AI Agent", "retry", new RuntimeException((String) null));
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postIssueComment(eq("owner"), eq("repo"), eq(42L), body.capture());
+        assertThat(body.getValue())
+                .contains("`" + BotLanguages.text("pl", "notice.agentError.unknownError") + "`")
+                .doesNotContain("unknown internal error");
+    }
+
+    @Test
     void postInternalErrorComment_botWithResponseLanguage_writesTheNoticeInThatLanguage() {
         AgentErrorNotificationService service = new AgentErrorNotificationService(repositoryClient, "pl");
 

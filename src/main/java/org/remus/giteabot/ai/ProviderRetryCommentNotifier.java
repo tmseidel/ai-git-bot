@@ -84,7 +84,7 @@ public class ProviderRetryCommentNotifier implements ProviderRetryNotifier {
                         TIMESTAMP.format(next), String.valueOf(delaySeconds(event.delay()))) + "\n"
                 + "- " + waitOrigin(event, language) + "\n"
                 + "- " + BotLanguages.text(language, "notice.retry.providerError",
-                        "`" + snippet(event.error()) + "`") + "\n\n"
+                        "`" + snippet(event.error(), language) + "`") + "\n\n"
                 + workflowLine(notice);
     }
 
@@ -106,7 +106,7 @@ public class ProviderRetryCommentNotifier implements ProviderRetryNotifier {
                 + BotLanguages.text(language, "notice.retry.exhausted.attempts",
                         String.valueOf(event.attempt()), schedule(event.plannedDelays(), language),
                         TIMESTAMP.format(Instant.now())) + "\n\n"
-                + "```\n" + snippet(event.error()) + "\n```\n\n"
+                + "```\n" + snippet(event.error(), language) + "\n```\n\n"
                 + BotLanguages.text(language, "notice.retry.exhausted.next") + "\n\n"
                 + workflowLine(notice);
     }
@@ -148,8 +148,15 @@ public class ProviderRetryCommentNotifier implements ProviderRetryNotifier {
 
     /** Single-line, Markdown-safe excerpt of the provider error. */
     static String snippet(Throwable error) {
+        return snippet(error, null);
+    }
+
+    /** The excerpt; only the filler for a missing error depends on the language. */
+    static String snippet(Throwable error, String language) {
         if (error == null || error.getMessage() == null || error.getMessage().isBlank()) {
-            return error == null ? "unknown error" : error.getClass().getSimpleName();
+            return error == null
+                    ? BotLanguages.text(language, "notice.retry.unknownError")
+                    : error.getClass().getSimpleName();
         }
         String flat = error.getMessage().replace('\n', ' ').replace('\r', ' ').replace('`', '\'').strip();
         return flat.length() <= MAX_ERROR_CHARS ? flat : flat.substring(0, MAX_ERROR_CHARS - 1) + "…";
