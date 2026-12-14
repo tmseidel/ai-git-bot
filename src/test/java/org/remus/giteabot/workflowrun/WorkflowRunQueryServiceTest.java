@@ -14,6 +14,7 @@ import org.remus.giteabot.workflowrun.model.FilterOptions;
 import org.remus.giteabot.workflowrun.model.InteractionDetails;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.remus.giteabot.workflowrun.model.RunView;
+import org.remus.giteabot.workflowrun.model.ToolUsage;
 import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -53,6 +54,7 @@ class WorkflowRunQueryServiceTest {
     private WorkflowRun review;
     private WorkflowRun writer;
     private WorkflowRun running;
+    private AiInteraction reviewToolRound;
 
     @BeforeEach
     void seed() {
@@ -71,6 +73,7 @@ class WorkflowRunQueryServiceTest {
                 T0.plusSeconds(1), 2_000L, "TOOL_USE", 100, 10, 50, 0));
         toolCall(withTools, 1, "github", true, 300, null);
         toolCall(withTools, 2, "built-in", false, 100, "no such file");
+        reviewToolRound = withTools;
         interactionRepository.save(interaction(review, 2, 1, RunStatus.SUCCEEDED, T0.plusSeconds(4), 3_000L,
                 "MAX_TOKENS", 200, 20, 0, 150));
 
@@ -294,6 +297,101 @@ class WorkflowRunQueryServiceTest {
         assertThat(exported).containsExactly(running.getId(), tie.getId(), writer.getId(), review.getId());
     }
 
+    @Test
+    void toolUsageOfOneRunGroupsItsCallsBySourceAndTool() {
+        ToolUsage reviewUsage = service.toolUsageOfRun(review.getId());
+
+        assertThat(reviewUsage.runs()).isEqualTo(1);
+        assertThat(reviewUsage.calls()).isEqualTo(2);
+        assertThat(reviewUsage.durationMs()).isEqualTo(400);
+        assertThat(reviewUsage.sources()).extracting(ToolUsage.SourceUsage::source)
+                .containsExactly("github", "built-in");
+        ToolUsage.ToolStats failing = reviewUsage.sources().getLast().tools().getFirst();
+        assertThat(failing.toolName()).isEqualTo("tool-2");
+        assertThat(failing.failed()).isEqualTo(1);
+        assertThat(failing.errors()).singleElement().satisfies(error -> {
+            assertThat(error.message()).isEqualTo("no such file");
+            assertThat(error.latestInteractionId()).isEqualTo(reviewToolRound.getId());
+        });
+        assertThat(failing.slowestInteractionId()).isEqualTo(reviewToolRound.getId());
+
+        // The writer and the running run have no tool calls.
+        assertThat(service.toolUsageOfRun(writer.getId()).isEmpty()).isTrue();
+    }
+
+    @Test
+    void toolUsageAcrossRunsCoversEveryRunMatchingTheFilters() {
+        AiInteraction writerRound = interactionRepository.save(interaction(writer, 2, 1, RunStatus.SUCCEEDED,
+                T0.plusSeconds(3_610), 500L, "TOOL_USE", 10, 5, 0, 0));
+        toolCall(writerRound, 1, "github", "tool-1", true, 900, null);
+        toolCall(writerRound, 2, "github", "tool-1", false, 50, null);
+
+        ToolUsage all = service.toolUsage(filter(), 3);
+        assertThat(all.runs()).isEqualTo(3);
+        assertThat(all.calls()).isEqualTo(4);
+        assertThat(all.sources().getFirst().source()).isEqualTo("github");
+        ToolUsage.ToolStats github = all.sources().getFirst().tools().getFirst();
+        assertThat(github.calls()).isEqualTo(3);
+        assertThat(github.runs()).isEqualTo(2);
+        assertThat(github.callsPerRun()).isEqualTo(1.5);
+        assertThat(github.minMs()).isEqualTo(50);
+        assertThat(github.avgMs()).isEqualTo(417);
+        assertThat(github.maxMs()).isEqualTo(900);
+        assertThat(github.slowestInteractionId()).isEqualTo(writerRound.getId());
+        assertThat(github.errors()).singleElement().satisfies(error -> assertThat(error.message()).isNull());
+        assertThat(all.runShare(github.runs())).isEqualTo(2.0 / 3);
+
+        // Plain filters, and those that are subqueries, narrow the runs the calls are taken from.
+        ToolUsage ownerRepo = service.toolUsage(new WorkflowRunFilter(null, "owner/repo", null, null, null, null,
+                false, false, null, null), 2);
+        assertThat(ownerRepo.runs()).isEqualTo(2);
+        assertThat(ownerRepo.calls()).isEqualTo(2);
+        ToolUsage withWarnings = service.toolUsage(new WorkflowRunFilter(null, null, null, null, null, null,
+                true, false, null, null), 1);
+        assertThat(withWarnings.sources()).flatExtracting(ToolUsage.SourceUsage::tools)
+                .extracting(ToolUsage.ToolStats::durationMs).containsExactly(300L, 100L);
+        ToolUsage noRuns = service.toolUsage(new WorkflowRunFilter(null, "no-slash", null, null, null, null,
+                false, false, null, null), 0);
+        assertThat(noRuns.isEmpty()).isTrue();
+    }
+
+    @Test
+    void toolErrorsAreCountedPerMessageMostFrequentFirstAndCapped() {
+        AiInteraction early = interactionRepository.save(interaction(running, 2, 1, RunStatus.SUCCEEDED,
+                T0.plusSeconds(7_210), 100L, "TOOL_USE", 0, 0, 0, 0));
+        AiInteraction late = interactionRepository.save(interaction(running, 3, 1, RunStatus.SUCCEEDED,
+                T0.plusSeconds(7_220), 100L, "TOOL_USE", 0, 0, 0, 0));
+        int sequence = 0;
+        // "timeout" three times, "not found" twice (once in the late round), then single messages.
+        for (AiInteraction round : List.of(early, early, late)) {
+            toolCall(round, ++sequence, "jira", "get_issue", false, 70, "timeout");
+        }
+        toolCall(early, ++sequence, "jira", "get_issue", false, 70, "not found");
+        toolCall(late, ++sequence, "jira", "get_issue", false, 70, "not found");
+        toolCall(early, ++sequence, "jira", "get_issue", false, 70, null);
+        for (int i = 0; i < 4; i++) {
+            toolCall(late, ++sequence, "jira", "get_issue", false, 70, "error " + i);
+        }
+        // The two slowest calls take equally long: the earlier round is linked.
+        toolCall(late, ++sequence, "jira", "get_issue", true, 90, null);
+        toolCall(early, ++sequence, "jira", "get_issue", true, 90, null);
+
+        ToolUsage.ToolStats getIssue = service.toolUsageOfRun(running.getId()).sources().getFirst().tools().getFirst();
+
+        assertThat(getIssue.calls()).isEqualTo(12);
+        assertThat(getIssue.failed()).isEqualTo(10);
+        assertThat(getIssue.maxMs()).isEqualTo(90);
+        assertThat(getIssue.slowestInteractionId()).isEqualTo(early.getId());
+        assertThat(getIssue.errors()).hasSize(ToolUsage.MAX_ERRORS_PER_TOOL);
+        assertThat(getIssue.errors().get(0)).isEqualTo(new ToolUsage.ToolError("timeout", 3, late.getId()));
+        assertThat(getIssue.errors().get(1)).isEqualTo(new ToolUsage.ToolError("not found", 2, late.getId()));
+        // Single occurrences: the most recent first, so the message without text (early round) is cut.
+        assertThat(getIssue.errors().subList(2, 5)).extracting(ToolUsage.ToolError::count)
+                .containsOnly(1L);
+        assertThat(getIssue.errors()).extracting(ToolUsage.ToolError::message).doesNotContainNull();
+        assertThat(getIssue.otherErrors()).isEqualTo(2);
+    }
+
     private List<Long> ids(WorkflowRunFilter filter) {
         return service.findRuns(filter, 0, 20, false).getContent().stream().map(r -> r.run().getId()).toList();
     }
@@ -342,11 +440,16 @@ class WorkflowRunQueryServiceTest {
 
     private void toolCall(AiInteraction interaction, int sequence, String source, boolean success, long durationMs,
                           String error) {
+        toolCall(interaction, sequence, source, "tool-" + sequence, success, durationMs, error);
+    }
+
+    private void toolCall(AiInteraction interaction, int sequence, String source, String toolName, boolean success,
+                          long durationMs, String error) {
         AiToolCall call = new AiToolCall();
         call.setInteraction(interaction);
         call.setSequence(sequence);
         call.setSource(source);
-        call.setToolName("tool-" + sequence);
+        call.setToolName(toolName);
         call.setSuccess(success);
         call.setDurationMs(durationMs);
         call.setErrorMessage(error);

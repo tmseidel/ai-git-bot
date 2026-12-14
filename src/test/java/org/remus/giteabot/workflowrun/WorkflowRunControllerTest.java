@@ -18,6 +18,7 @@ import org.remus.giteabot.workflowrun.model.FilterOptions;
 import org.remus.giteabot.workflowrun.model.InteractionDetails;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.remus.giteabot.workflowrun.model.RunView;
+import org.remus.giteabot.workflowrun.model.ToolUsage;
 import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -44,6 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +54,7 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
@@ -350,6 +353,87 @@ class WorkflowRunControllerTest {
     void theOldUsagePageIsGone() throws Exception {
         mockMvc.perform(get("/usage").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void expandedRunLoadsItsToolsViewOnDemand() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-bs-target=\"#run-42-tools\"")))
+                .andExpect(content().string(containsString("data-tools-url=\"/workflow-runs/42/tools\"")))
+                .andExpect(content().string(not(containsString("tool-usage-table"))));
+    }
+
+    @Test
+    void runToolsFragmentShowsToolsBySourceWithErrorsAndTheSlowestCall() throws Exception {
+        when(queryService.toolUsageOfRun(42L)).thenReturn(ToolUsage.of(List.of(
+                        new ToolUsage.CallGroup("built-in", "read_file", 1L, 0L, 12L, 12L, 12L, 1L),
+                        new ToolUsage.CallGroup("jira", "get_issue", 2L, 1L, 720L, 80L, 640L, 1L)),
+                List.of(new ToolUsage.SlowestCall("built-in", "read_file", 101L),
+                        new ToolUsage.SlowestCall("jira", "get_issue", 102L)),
+                Stream.of(new ToolUsage.ErrorGroup("jira", "get_issue", "401 Unauthorized", 1L, 103L)), 1));
+
+        mockMvc.perform(get("/workflow-runs/42/tools").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Built-in tools")))
+                .andExpect(content().string(containsString("MCP server jira")))
+                .andExpect(content().string(containsString("get_issue")))
+                .andExpect(content().string(containsString("401 Unauthorized")))
+                .andExpect(content().string(containsString("id=\"run-42-errors-0-0\"")))
+                // the slowest get_issue call and the latest 401 open their rounds
+                .andExpect(content().string(containsString("/workflow-runs/interactions/102")))
+                .andExpect(content().string(containsString("/workflow-runs/interactions/103")))
+                // a fragment, and the per-run table does not compare runs
+                .andExpect(content().string(not(containsString("<html"))))
+                .andExpect(content().string(not(containsString("Calls / run"))));
+    }
+
+    @Test
+    void runWithoutToolCallsSaysSoInItsToolsView() throws Exception {
+        when(queryService.toolUsageOfRun(42L)).thenReturn(ToolUsage.none(1));
+
+        mockMvc.perform(get("/workflow-runs/42/tools").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("No tool calls in this run.")));
+    }
+
+    @Test
+    void toolUsageTabAggregatesTheFilteredRunsAndKeepsTheFilters() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+        when(queryService.toolUsage(any(), anyLong())).thenReturn(ToolUsage.of(
+                List.of(new ToolUsage.CallGroup("jira", "get_issue", 2L, 1L, 800L, 300L, 500L, 2L)),
+                List.of(new ToolUsage.SlowestCall("jira", "get_issue", 21L)),
+                Stream.of(new ToolUsage.ErrorGroup("jira", "get_issue", null, 1L, 21L)), 4));
+
+        mockMvc.perform(get("/workflow-runs/tools").param("bot", "1").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("workflow-runs/tools"))
+                .andExpect(content().string(containsString("Runs: 4")))
+                .andExpect(content().string(containsString("Calls / run")))
+                .andExpect(content().string(containsString("No error message")))
+                .andExpect(content().string(containsString("/workflow-runs/interactions/21")))
+                .andExpect(content().string(containsString("id=\"interactionModal\"")))
+                // the filters and the state links stay on this tab; the other tab keeps the filters
+                .andExpect(content().string(containsString("action=\"/workflow-runs/tools\"")))
+                .andExpect(content().string(containsString("href=\"/workflow-runs/tools?bot=1&amp;state=SUCCEEDED")))
+                .andExpect(content().string(containsString("href=\"/workflow-runs?bot=1")))
+                .andExpect(content().string(not(containsString("id=\"expandAllRuns\""))));
+        // the matching runs are taken from the state counts rather than counted again
+        ArgumentCaptor<WorkflowRunFilter> filter = ArgumentCaptor.forClass(WorkflowRunFilter.class);
+        verify(queryService).toolUsage(filter.capture(), eq(1L));
+        assertThat(filter.getValue().botId()).isEqualTo(1L);
+    }
+
+    @Test
+    void toolUsageTabWithoutCallsSaysSo() throws Exception {
+        stubPage(List.of(), false);
+        when(queryService.toolUsage(any(), anyLong())).thenReturn(ToolUsage.none(3));
+
+        mockMvc.perform(get("/workflow-runs/tools").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("No tool calls in the runs matching the filters.")));
     }
 
     private void stubPage(List<RunView> runs, boolean rawPayloads) {

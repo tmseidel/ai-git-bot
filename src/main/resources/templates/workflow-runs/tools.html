@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(#{nav.workflowRuns}, ~{::pageContent})}">
+<body>
+    <div th:fragment="pageContent" id="workflowRunsPage">
+
+        <div th:replace="~{workflow-runs/fragments :: header('tools', ~{})}"></div>
+
+        <style th:replace="~{workflow-runs/fragments :: chevronStyles}"></style>
+
+        <form th:replace="~{workflow-runs/fragments :: filters('/workflow-runs/tools')}"></form>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <h5 class="mb-0" th:text="#{workflowRuns.toolUsage.title}">Tool usage</h5>
+                    <small class="text-secondary" th:text="#{workflowRuns.toolUsage.description}">The tool calls of the runs matching the filters, by source and tool.</small>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <span class="badge text-bg-secondary" th:text="#{workflowRuns.toolUsage.runs(${usage.runs})}">0 runs</span>
+                    <span class="badge text-bg-secondary" th:text="#{workflowRuns.toolUsage.calls(${usage.calls()})}">0 tool calls</span>
+                    <span th:if="${usage.failed() > 0}" class="badge text-bg-danger"
+                          th:text="#{workflowRuns.toolUsage.failedCalls(${usage.failed()})}">0 failed</span>
+                    <span class="badge text-bg-secondary">
+                        <span th:text="#{workflowRuns.tools}">Tools</span>
+                        <span th:data-duration-ms="${usage.durationMs()}" th:text="|${usage.durationMs()} ms|">0 ms</span>
+                    </span>
+                </div>
+            </div>
+            <div class="card-body">
+                <th:block th:replace="~{workflow-runs/fragments :: toolTable(${usage}, 'all', true)}"></th:block>
+            </div>
+        </div>
+
+        <div th:replace="~{workflow-runs/fragments :: interactionModal}"></div>
+
+        <script th:src="@{/js/workflow-runs.js}"></script>
+    </div>
+</body>
+</html>

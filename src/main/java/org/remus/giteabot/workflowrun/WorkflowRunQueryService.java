@@ -1,9 +1,18 @@
 package org.remus.giteabot.workflowrun;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
 import org.remus.giteabot.aiusage.AiToolCallRepository;
+import org.hibernate.jpa.HibernateHints;
+import org.remus.giteabot.aiusage.entity.AiInteraction;
 import org.remus.giteabot.aiusage.entity.AiToolCall;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.aiusage.model.InteractionRow;
@@ -16,6 +25,7 @@ import org.remus.giteabot.workflowrun.model.InteractionDetails;
 import org.remus.giteabot.workflowrun.model.RunExport;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.remus.giteabot.workflowrun.model.RunView;
+import org.remus.giteabot.workflowrun.model.ToolUsage;
 import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -38,6 +48,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The read side of the Workflow runs page. Only facts are stored, so every total (rounds,
@@ -53,6 +64,9 @@ public class WorkflowRunQueryService {
 
     /** Upper bound for requested page sizes, the largest the rows-per-page select offers. */
     public static final int MAX_PAGE_SIZE = 100;
+
+    /** Rows the database sends at a time while the error messages of a scope's tool calls are read. */
+    private static final int ERROR_GROUP_FETCH_SIZE = 500;
 
     /** Runs per batch when exporting — keeps heap bounded however many runs match. */
     private static final int EXPORT_BATCH_SIZE = 50;
@@ -118,6 +132,123 @@ public class WorkflowRunQueryService {
             }
             return RunView.of(run, attempts, triggerUrls.get(run.getId()), now);
         }).toList();
+    }
+
+    /** The tool usage of one run (the run's Tools view, loaded when it is opened). */
+    @Transactional(readOnly = true)
+    public ToolUsage toolUsageOfRun(long runId) {
+        return toolUsage((run, query, cb) -> cb.equal(run.get("id"), runId), 1);
+    }
+
+    /**
+     * The tool usage of all runs matching {@code filter} together.
+     *
+     * @param runs how many runs match {@code filter}, which the caller has already counted
+     */
+    @Transactional(readOnly = true)
+    public ToolUsage toolUsage(WorkflowRunFilter filter, long runs) {
+        if (runs == 0) {
+            return ToolUsage.none(0);
+        }
+        return toolUsage(WorkflowRunSpecifications.matching(filter), runs);
+    }
+
+    /**
+     * The tool calls of the runs matching {@code scope}, aggregated by the database: however many
+     * calls the scope holds, only one row per tool, per slowest round and per distinct error
+     * message is read, and of the error messages only those that are listed are kept.
+     */
+    private ToolUsage toolUsage(Specification<WorkflowRun> scope, long runs) {
+        List<ToolUsage.CallGroup> groups = callGroups(scope);
+        if (groups.isEmpty()) {
+            return ToolUsage.none(runs);
+        }
+        try (Stream<ToolUsage.ErrorGroup> errors = errorGroups(scope)) {
+            return ToolUsage.of(groups, slowestCalls(scope, groups), errors, runs);
+        }
+    }
+
+    /** Calls, failures, durations and runs per source and tool. */
+    private List<ToolUsage.CallGroup> callGroups(Specification<WorkflowRun> scope) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<ToolUsage.CallGroup> query = cb.createQuery(ToolUsage.CallGroup.class);
+        ToolCallScope calls = ToolCallScope.of(query, scope, cb);
+        Path<Long> duration = calls.call().get("durationMs");
+        Expression<Long> failed = cb.sum(cb.<Long>selectCase()
+                .when(cb.isFalse(calls.call().get("success")), 1L).otherwise(0L));
+        query.select(cb.construct(ToolUsage.CallGroup.class, calls.source(), calls.toolName(),
+                        cb.count(calls.call()), failed, cb.sum(duration), cb.min(duration), cb.max(duration),
+                        cb.countDistinct(calls.run().get("id"))))
+                .where(calls.where())
+                .groupBy(calls.source(), calls.toolName());
+        return entityManager.createQuery(query).getResultList();
+    }
+
+    /**
+     * The round of each tool's slowest call, the earliest one on a tie: the calls that took as long
+     * as their tool's maximum in {@code groups}, one condition per tool.
+     */
+    private List<ToolUsage.SlowestCall> slowestCalls(Specification<WorkflowRun> scope,
+                                                     List<ToolUsage.CallGroup> groups) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<ToolUsage.SlowestCall> query = cb.createQuery(ToolUsage.SlowestCall.class);
+        ToolCallScope calls = ToolCallScope.of(query, scope, cb);
+        Predicate atMaximum = cb.or(groups.stream().map(group -> cb.and(
+                cb.equal(calls.source(), group.source()),
+                cb.equal(calls.toolName(), group.toolName()),
+                cb.equal(calls.call().get("durationMs"), group.maxMs()))).toArray(Predicate[]::new));
+        query.select(cb.construct(ToolUsage.SlowestCall.class, calls.source(), calls.toolName(),
+                        cb.min(calls.interaction().<Long>get("id"))))
+                .where(calls.where(), atMaximum)
+                .groupBy(calls.source(), calls.toolName());
+        return entityManager.createQuery(query).getResultList();
+    }
+
+    /**
+     * The failed calls per source, tool and error message, each tool's most frequent message first
+     * (the most recent first among equally frequent ones), as {@link ToolUsage#of} expects them.
+     * Read as a stream with a fetch size: across all runs there can be many distinct messages.
+     */
+    private Stream<ToolUsage.ErrorGroup> errorGroups(Specification<WorkflowRun> scope) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<ToolUsage.ErrorGroup> query = cb.createQuery(ToolUsage.ErrorGroup.class);
+        ToolCallScope calls = ToolCallScope.of(query, scope, cb);
+        Path<String> message = calls.call().get("errorMessage");
+        Expression<Long> count = cb.count(calls.call());
+        Expression<Long> latest = cb.max(calls.interaction().<Long>get("id"));
+        query.select(cb.construct(ToolUsage.ErrorGroup.class, calls.source(), calls.toolName(), message,
+                        count, latest))
+                .where(calls.where(), cb.isFalse(calls.call().get("success")))
+                .groupBy(calls.source(), calls.toolName(), message)
+                .orderBy(cb.asc(calls.source()), cb.asc(calls.toolName()), cb.desc(count), cb.desc(latest));
+        return entityManager.createQuery(query)
+                .setHint(HibernateHints.HINT_FETCH_SIZE, ERROR_GROUP_FETCH_SIZE)
+                .getResultStream();
+    }
+
+    /**
+     * The tool calls of the runs matching a scope, as roots of {@code query}. The run is a second
+     * root rather than a join, so the scope applies to it as it does to the run list, subqueries
+     * included.
+     */
+    private record ToolCallScope(Root<AiToolCall> call, Join<AiToolCall, AiInteraction> interaction,
+                                 Root<WorkflowRun> run, Predicate where) {
+
+        static ToolCallScope of(CriteriaQuery<?> query, Specification<WorkflowRun> scope, CriteriaBuilder cb) {
+            Root<AiToolCall> call = query.from(AiToolCall.class);
+            Join<AiToolCall, AiInteraction> interaction = call.join("interaction");
+            Root<WorkflowRun> run = query.from(WorkflowRun.class);
+            return new ToolCallScope(call, interaction, run, cb.and(cb.equal(interaction.get("workflowRun"), run),
+                    scope.toPredicate(run, query, cb)));
+        }
+
+        Path<String> source() {
+            return call.get("source");
+        }
+
+        Path<String> toolName() {
+            return call.get("toolName");
+        }
     }
 
     /** How many runs match {@code filter} in each state, ignoring the filter's own state. */
