@@ -11,7 +11,6 @@ import org.remus.giteabot.event.model.WebhookEvent;
 import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.model.CommentId;
-import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.util.NumberSupport;
 import org.springframework.stereotype.Component;
@@ -82,7 +81,7 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
             return WebhookEvent.ignored(BotAccountResolver.UNRESOLVED);
         }
         return switch (eventType) {
-            case "Merge Request Hook" -> classifyMergeRequest(bot, identity, payload, attrs);
+            case "Merge Request Hook" -> classifyMergeRequest(identity, payload, attrs);
             case "Note Hook" -> classifyNote(identity, payload, attrs);
             case "Issue Hook" -> classifyIssue(identity, payload, attrs);
             // Required for exhaustiveness only: HANDLED_EVENT_TYPES let nothing else through.
@@ -93,7 +92,7 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
     // ---- Classification ----
 
     @SuppressWarnings("unchecked")
-    private WebhookEvent classifyMergeRequest(Bot bot, BotIdentity identity, Map<String, Object> payload,
+    private WebhookEvent classifyMergeRequest(BotIdentity identity, Map<String, Object> payload,
                                               Map<String, Object> attrs) {
         String gitlabAction = (String) attrs.get("action");
         WebhookPayload webhookPayload = translateMergeRequestPayload(payload, attrs);
@@ -103,7 +102,7 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
             case "reopen" -> WebhookEvent.of(WebhookEventKind.PR_REOPENED, webhookPayload, identity);
             case "update" -> {
                 Map<String, Object> changes = (Map<String, Object>) payload.get("changes");
-                if (botWasAdded(identity, changes, "reviewers")) {
+                if (botWasAdded(identity, changes, "reviewers") || botReviewWasRerequested(identity, changes)) {
                     yield WebhookEvent.of(WebhookEventKind.PR_REVIEWER_ADDED, webhookPayload, identity);
                 }
                 if (botWasAdded(identity, changes, "assignees")) {
@@ -112,28 +111,10 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
                 if (isPush(attrs)) {
                     yield WebhookEvent.of(WebhookEventKind.PR_SYNCHRONIZED, webhookPayload, identity);
                 }
-                yield WebhookEvent.ignored(
-                        "merge request update without a push or the bot being added as reviewer or assignee");
+                yield WebhookEvent.ignored("merge request update without a push or the bot being added or "
+                        + "re-requested as reviewer or added as assignee");
             }
             case "close", "merge" -> WebhookEvent.of(WebhookEventKind.PR_CLOSED, webhookPayload, identity);
-            case "approved" -> {
-                // An "approved" event attributed to the bot while the bot is a reviewer is
-                // treated as GitLab re-requesting a review from it — the one bot-authored
-                // event the bot acts on. When the bot's own post-review action is APPROVE,
-                // the event is just that approval echoing back.
-                if (identity.triggered(webhookPayload)
-                        && identity.isReviewer(webhookPayload)
-                        && !isApprovePostReviewActionConfigured(bot)) {
-                    yield WebhookEvent.builder()
-                            .kind(WebhookEventKind.PR_REVIEWER_ADDED)
-                            .payload(webhookPayload)
-                            .fromBot(false)
-                            .botIsReviewer(true)
-                            .botAlias(identity.alias())
-                            .build();
-                }
-                yield WebhookEvent.ignored("merge request approval");
-            }
             default -> WebhookEvent.ignored("unhandled GitLab merge request action '" + gitlabAction + "'");
         };
     }
@@ -210,6 +191,22 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
         }
         return containsBot(identity, (List<Map<String, Object>>) change.get("current"))
                 && !containsBot(identity, (List<Map<String, Object>>) change.get("previous"));
+    }
+
+    /**
+     * Whether someone re-requested the bot's review. GitLab sends this as an {@code update} whose
+     * {@code changes.reviewers.current} marks the re-requested reviewer with
+     * {@code re_requested: true}; the flag is set only in the hook of the re-request itself.
+     */
+    @SuppressWarnings("unchecked")
+    private boolean botReviewWasRerequested(BotIdentity identity, Map<String, Object> changes) {
+        if (changes == null || !(changes.get("reviewers") instanceof Map<?, ?> change)
+                || !(change.get("current") instanceof List<?> current)) {
+            return false;
+        }
+        return containsBot(identity, ((List<Map<String, Object>>) current).stream()
+                .filter(reviewer -> Boolean.TRUE.equals(reviewer.get("re_requested")))
+                .toList());
     }
 
     private boolean containsBot(BotIdentity identity, List<Map<String, Object>> users) {
@@ -422,12 +419,6 @@ public class GitLabWebhookTranslator implements WebhookTranslator {
             default -> gitlabState;
         };
     }
-
-    private boolean isApprovePostReviewActionConfigured(Bot bot) {
-        return bot.getGitIntegration() != null
-                && bot.getGitIntegration().getPostReviewAction() == PostReviewAction.APPROVE;
-    }
-
 
     @SuppressWarnings("unchecked")
     private WebhookPayload.Owner extractGitLabOwner(Map<String, Object> source, String key) {

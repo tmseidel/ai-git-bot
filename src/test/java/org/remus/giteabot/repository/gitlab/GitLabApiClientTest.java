@@ -18,6 +18,7 @@ import org.remus.giteabot.repository.model.PullRequestHead;
 import org.remus.giteabot.repository.model.PullRequestState;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -33,6 +34,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
@@ -91,10 +93,13 @@ class GitLabApiClientTest {
     }
 
     @Test
-    void postReviewActionRequestChanges_callsGitLabRequestChangesEndpoint() {
-        server.expect(requestTo("https://gitlab.example.com/api/v4/projects/owner%2Frepo/merge_requests/7/request_changes"))
+    void postReviewActionRequestChanges_postsTheRequestChangesQuickAction() {
+        // GitLab has no REST endpoint for it; the quick action sets the reviewer state.
+        server.expect(requestTo("https://gitlab.example.com/api/v4/projects/owner%2Frepo/merge_requests/7/notes"))
                 .andExpect(method(HttpMethod.POST))
-                .andRespond(withSuccess());
+                .andExpect(jsonPath("$.body").value("/request_changes"))
+                .andRespond(withStatus(HttpStatus.ACCEPTED).contentType(MediaType.APPLICATION_JSON).body(
+                        "{\"commands_changes\":{},\"summary\":[\"Changes requested to the current merge request.\"]}"));
 
         client.postReviewAction("owner", "repo", 7L, PostReviewAction.REQUEST_CHANGES);
 
