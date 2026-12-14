@@ -146,7 +146,7 @@ public class AiUsageService implements AuditRun.Sink {
             return;
         }
         run.endAttempt();
-        long durationMs = run.attemptElapsedMs();
+        long durationMs = run.attemptModelTimeMs();
         AuditRun.PendingUsage usage = run.getPendingUsage() != null ? run.getPendingUsage()
                 : new AuditRun.PendingUsage(0, 0, 0, 0, null, null);
         try {

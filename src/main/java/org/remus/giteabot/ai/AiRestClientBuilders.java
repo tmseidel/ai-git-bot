@@ -23,6 +23,10 @@ import org.springframework.web.client.RestClient;
  *
  * <p>Every call returns a builder with a new request factory, so each AI client built from it keeps
  * its own connection pool.</p>
+ *
+ * <p>The builders time every exchange with the provider ({@link ProviderExchangeTimer}): the model
+ * time recorded for an attempt is the time spent waiting for the provider, without the bot's own
+ * bookkeeping around the request.</p>
  */
 @Component
 public class AiRestClientBuilders {
@@ -51,7 +55,7 @@ public class AiRestClientBuilders {
     /** Returns a new builder with the given redirect handling. */
     public RestClient.Builder builder(HttpRedirects redirects) {
         return template.clone()
-                .requestFactory(requestFactoryBuilder.build(settings.withRedirects(redirects)));
+                .requestFactory(new ProviderExchangeTimer(requestFactoryBuilder.build(settings.withRedirects(redirects))));
     }
 
     /**

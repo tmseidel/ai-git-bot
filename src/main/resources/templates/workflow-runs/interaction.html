@@ -104,14 +104,16 @@
             <h6><span th:text="#{workflowRuns.details.tokenUsage}">Token usage</span> <span class="text-secondary fw-normal" th:text="#{workflowRuns.details.thisInteraction}">(this interaction)</span></h6>
             <p th:if="${failed}" class="text-secondary fst-italic border rounded p-3 mb-0 small" style="border-style: dashed !important;"
                th:text="#{workflowRuns.details.tokensNotReported}">Not reported.</p>
-            <div th:unless="${failed}" class="row row-cols-2 row-cols-md-5 g-2">
+            <div th:unless="${failed}" class="row row-cols-2 row-cols-md-3 row-cols-lg-6 g-2">
                 <div class="col"><div class="border rounded px-3 py-2 h-100"><div class="small text-secondary" th:text="#{workflowRuns.details.inputTokens}">Input tokens</div><div class="fs-5" th:data-number="${row.inputTokens}" th:text="${row.inputTokens}">0</div></div></div>
                 <div class="col"><div class="border rounded px-3 py-2 h-100"><div class="small text-secondary" th:text="#{workflowRuns.details.outputTokens}">Output tokens</div><div class="fs-5" th:data-number="${row.outputTokens}" th:text="${row.outputTokens}">0</div></div></div>
                 <div class="col"><div class="border rounded px-3 py-2 h-100"><div class="small text-secondary" th:text="#{workflowRuns.cacheWrite}">Cache write</div><div class="fs-5" th:data-number="${row.cacheCreationInputTokens}" th:text="${row.cacheCreationInputTokens}">0</div></div></div>
                 <div class="col"><div class="border rounded px-3 py-2 h-100"><div class="small text-secondary" th:text="#{workflowRuns.cacheRead}">Cache read</div><div class="fs-5" th:data-number="${row.cacheReadInputTokens}" th:text="${row.cacheReadInputTokens}">0</div></div></div>
-                <div class="col"><div class="border rounded px-3 py-2 h-100"><div class="small text-secondary" th:title="#{workflowRuns.cacheHitRateHint}" th:text="#{workflowRuns.cacheHitRate}">Cache hit rate</div>
+                <div class="col"><div class="border rounded px-3 py-2 h-100"><div class="small text-secondary"><span th:text="#{workflowRuns.cacheHitRate}">Cache hit rate</span> <i th:replace="~{workflow-runs/list :: infoIcon(#{workflowRuns.cacheHitRateHint})}"></i></div>
                     <div class="fs-5" th:if="${details.cacheHitRate() != null}" th:data-percent="${details.cacheHitRate()}" th:text="${details.cacheHitRate()}">0.5</div>
                     <div class="fs-5" th:unless="${details.cacheHitRate() != null}">—</div></div></div>
+                <div class="col"><div class="border rounded px-3 py-2 h-100"><div class="small text-secondary"><span th:text="#{workflowRuns.outputSpeed}">Output speed</span> <i th:replace="~{workflow-runs/list :: infoIcon(#{workflowRuns.outputSpeedHint})}"></i></div>
+                    <div class="fs-5"><th:block th:replace="~{workflow-runs/list :: outputSpeed(${row.outputTokensPerSecond()}, true)}"></th:block></div></div></div>
             </div>
         </div>
 

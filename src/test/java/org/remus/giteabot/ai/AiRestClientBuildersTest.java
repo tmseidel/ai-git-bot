@@ -9,8 +9,12 @@ import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,6 +29,7 @@ class AiRestClientBuildersTest {
     final StubHttpServer server = new StubHttpServer();
 
     private final AtomicInteger requests = new AtomicInteger();
+    private final AtomicReference<String> transferEncoding = new AtomicReference<>();
 
     @BeforeEach
     void startServer() {
@@ -42,6 +47,15 @@ class AiRestClientBuildersTest {
             requests.incrementAndGet();
             exchange.sendResponseHeaders(200, -1);
             exchange.close();
+        });
+        server.createContext("/echo", exchange -> {
+            transferEncoding.set(exchange.getRequestHeaders().getFirst("Transfer-Encoding"));
+            StubHttpServer.drain(exchange);
+            byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
         });
         server.start();
     }
@@ -96,6 +110,35 @@ class AiRestClientBuildersTest {
                 .get().uri(server.baseUrl() + "/redirect").retrieve().toBodilessEntity().getStatusCode();
         assertThat(status.value()).isEqualTo(307);
         assertThat(requests).as("does not follow the redirect").hasValue(1);
+    }
+
+    /** The model time of an attempt is measured on every AI client the builders make. */
+    @Test
+    void timesTheExchangesOfAnAttempt() {
+        RestClient client = aiBuilders(ClientHttpRequestFactoryBuilder.httpComponents()).builder().build();
+        AuditRun run = TestAuditRuns.openUnstored("test", null);
+        try {
+            run.beginAttempt();
+            client.post().uri(server.baseUrl() + "/echo").body(Map.of("prompt", "hi")).retrieve().body(String.class);
+
+            assertThat(run.getAttemptExchangeNanos()).isPositive();
+        } finally {
+            AiAuditContext.clear();
+        }
+    }
+
+    /**
+     * Request bodies are streamed, not held in memory first: agent prompts can be large. A body
+     * buffered before sending would go out with a Content-Length instead of chunked.
+     */
+    @Test
+    void streamsRequestBodies() {
+        RestClient client = aiBuilders(ClientHttpRequestFactoryBuilder.httpComponents()).builder().build();
+
+        client.post().uri(server.baseUrl() + "/echo").body(Map.of("prompt", "x".repeat(100_000)))
+                .retrieve().body(String.class);
+
+        assertThat(transferEncoding).hasValue("chunked");
     }
 
     private static AiRestClientBuilders aiBuilders(ClientHttpRequestFactoryBuilder<?> requestFactoryBuilder) {

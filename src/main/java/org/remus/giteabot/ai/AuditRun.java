@@ -71,6 +71,8 @@ public final class AuditRun implements AutoCloseable {
     private int toolSequence;
     private Instant attemptStartedAt;
     private long attemptStartNanos;
+    /** Time spent in HTTP exchanges with the provider during the current attempt ({@link ProviderExchangeTimer}). */
+    private long attemptExchangeNanos;
     private boolean attemptOpen;
     @Setter
     private PendingUsage pendingUsage;
@@ -105,6 +107,7 @@ public final class AuditRun implements AutoCloseable {
         attempt++;
         attemptStartedAt = Instant.now();
         attemptStartNanos = System.nanoTime();
+        attemptExchangeNanos = 0;
         attemptOpen = true;
         pendingUsage = null;
         attemptPrices = null;
@@ -115,6 +118,21 @@ public final class AuditRun implements AutoCloseable {
     /** Milliseconds since {@link #beginAttempt}. */
     public long attemptElapsedMs() {
         return (System.nanoTime() - attemptStartNanos) / 1_000_000;
+    }
+
+    /** Adds the duration of one HTTP exchange with the provider to the current attempt. */
+    public void addExchangeNanos(long nanos) {
+        attemptExchangeNanos += nanos;
+    }
+
+    /**
+     * The model time of the current attempt: the time spent in HTTP exchanges with the provider, or,
+     * when no exchange was measured (the request failed before it was sent, or the client was not
+     * built from {@link AiRestClientBuilders}, e.g. a test double), the milliseconds since
+     * {@link #beginAttempt}.
+     */
+    public long attemptModelTimeMs() {
+        return attemptExchangeNanos > 0 ? attemptExchangeNanos / 1_000_000 : attemptElapsedMs();
     }
 
     /** Ends the current attempt; the interaction stays current for the tool calls that follow. */
