@@ -153,7 +153,7 @@ or `.gitea/workflows/cve-scan.yml`). The job scans the head commit and
 **uploads the report back to the bot** at `report_url`. Without the upload
 the run waits until the target's timeout.
 
-The job needs only `git`, `curl` and Trivy; neither the bot nor Trivy needs a
+The job needs only `git`, `curl`, `jq` and Trivy; neither the bot nor Trivy needs a
 JDK or a build tool. Projects with a `pom.xml` need one addition, see
 [Maven projects](#maven-projects).
 
@@ -172,26 +172,49 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
-      # Both URLs carry the run secret: keep them out of the log.
+      # Both URLs carry the run secret: keep them out of the log. They are read from the event
+      # file, not written as ${{ inputs.* }} or step env: the runner prints a step's script and
+      # env in the log before ::add-mask:: takes effect. Later steps see them only as ***.
       - name: Mask bot URLs
         run: |
-          echo "::add-mask::${{ inputs.report_url }}"
-          echo "::add-mask::${{ inputs.status_url }}"
+          report_url=$(jq -r '.inputs.report_url' "$GITHUB_EVENT_PATH")
+          status_url=$(jq -r '.inputs.status_url' "$GITHUB_EVENT_PATH")
+          echo "::add-mask::$report_url"
+          echo "::add-mask::$status_url"
+          echo "REPORT_URL=$report_url" >> "$GITHUB_ENV"
+          echo "STATUS_URL=$status_url" >> "$GITHUB_ENV"
 
       # The head commit of a fork PR is not on a branch of this repository: check it out by SHA.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.head_sha }}
           path: head
 
+      # Pinned release asset, verified against its SHA-256; bump version and checksum together.
       - name: Install Trivy
-        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.77.0
+        env:
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          set -eux
+          curl -fsSL -o "$RUNNER_TEMP/trivy.tar.gz" \
+              "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          # No sudo: job containers (e.g. Gitea's act runner) often lack it.
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/bin" trivy
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/trivy" --version
 
       # Trivy downloads its ~140 MB vulnerability DB on every fresh runner; keep it between runs.
+      # One key per day: at most one new cache entry a day, and Trivy updates an older DB itself.
+      - name: Cache key
+        id: trivy-cache
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: ~/.cache/trivy
-          key: cve-scan-trivy-${{ github.run_id }}
+          key: cve-scan-trivy-${{ steps.trivy-cache.outputs.day }}
           restore-keys: cve-scan-trivy-
 
       # Filesystem mode only: the PR's build is never executed.
@@ -201,7 +224,7 @@ jobs:
       # Send the report back to the bot. The run continues once it is stored.
       - name: Upload report to the bot
         run: |
-          curl -fsS -X POST "${{ inputs.report_url }}?basePath=$PWD/head" \
+          curl -fsS -X POST "$REPORT_URL?basePath=$PWD/head" \
                -H "Content-Type: application/sarif+json" \
                --data-binary @/tmp/scan.sarif
 
@@ -209,7 +232,7 @@ jobs:
       - name: Report failure to the bot
         if: failure()
         run: |
-          curl -fsS -X POST "${{ inputs.status_url }}" \
+          curl -fsS -X POST "$STATUS_URL" \
                -H "Content-Type: application/json" \
                -d '{"status":"FAILED","errorMessage":"cve-scan job failed"}'
 ```
@@ -230,12 +253,13 @@ The bot answers the upload with:
 No success callback is needed: the upload wakes the run.
 
 To sign the upload, pass the secret as an extra input
-`"callback_secret": "{callbackSecret}"` (mask it like the URLs) and add the
-HMAC-SHA256 of the body as a header:
+`"callback_secret": "{callbackSecret}"`, read and mask it in the first step
+like the URLs (`CALLBACK_SECRET`), and add the HMAC-SHA256 of the body as a
+header:
 
 ```bash
-sig=$(openssl dgst -sha256 -hmac "${{ inputs.callback_secret }}" -r /tmp/scan.sarif | cut -d' ' -f1)
-curl -fsS -X POST "${{ inputs.report_url }}?basePath=$PWD/head" \
+sig=$(openssl dgst -sha256 -hmac "$CALLBACK_SECRET" -r /tmp/scan.sarif | cut -d' ' -f1)
+curl -fsS -X POST "$REPORT_URL?basePath=$PWD/head" \
      -H "Content-Type: application/sarif+json" \
      -H "X-AI-Bot-Signature: sha256=$sig" \
      --data-binary @/tmp/scan.sarif
@@ -327,7 +351,7 @@ before **Scan**:
 
 ```yaml
       # The default branch the job was dispatched from: merged, trusted code.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: trusted
       - uses: actions/cache@v4
