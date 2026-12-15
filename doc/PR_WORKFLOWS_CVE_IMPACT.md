@@ -269,11 +269,17 @@ affected. For Maven projects, pick one of these.
 If you run a repository proxy (Nexus, Artifactory, Reposilite, …), let Trivy
 fetch the POMs from it instead of Maven Central. The job still needs nothing
 but Trivy (0.73 or newer). Store the proxy URL as the repository or
-organisation variable `MAVEN_MIRROR_URL` and replace the scan step:
+organisation secret `MAVEN_MIRROR_URL` and replace the scan step. Use a secret
+rather than a variable: a proxy reachable from the internet should require a
+read-only token, and Trivy's config file takes it only inside the URL
+(`https://<token-name>:<token-secret>@maven-mirror.example.com/releases/`).
+GitHub masks the secret in the job log.
 
 ```yaml
       # Written by the job, not read from the repository: the PR cannot redirect it.
       - name: Configure Trivy's Maven mirror
+        env:
+          MAVEN_MIRROR_URL: ${{ secrets.MAVEN_MIRROR_URL }}
         run: |
           cat > /tmp/trivy.yaml <<EOF
           scan:
@@ -281,7 +287,7 @@ organisation variable `MAVEN_MIRROR_URL` and replace the scan step:
               mirrors:
                 - source: https://repo.maven.apache.org/maven2/
                   targets:
-                    - ${{ vars.MAVEN_MIRROR_URL }}
+                    - $MAVEN_MIRROR_URL
           EOF
       - name: Scan
         run: trivy fs --config /tmp/trivy.yaml --scanners vuln --format sarif --output /tmp/scan.sarif "$PWD/head"
@@ -294,9 +300,23 @@ set `MAVEN_MIRROR_URL` to `http://reposilite:8080/releases/`. Its settings come
 from `systemtest/reposilite/configuration.shared.json`; the dashboard is on
 http://localhost:8085.
 
-A proxy that needs credentials is better configured as a `<mirror>` with a
-`<server>` entry in `~/.m2/settings.xml`, which Trivy reads as well; a
-config-file mirror can only take credentials inside the URL.
+A proxy for GitHub-hosted runners has to be reachable from the internet, and
+the runners' IP addresses change, so an IP allowlist does not work. Do not run
+it as an open proxy: anyone could then use it, and the many requests would get
+its own IP blocked by Maven Central. A Reposilite set up for this:
+
+- the `releases` repository has `"visibility": "PRIVATE"`, and the job uses a
+  token that may only read it (Reposilite console: `token-generate ci`, then
+  `route-add ci /releases read`);
+- `bruteForceProtection` is enabled, and `web.forwardedIp` is set to
+  `X-Forwarded-For` so the ban hits the client and not the reverse proxy;
+- Reposilite itself listens on localhost only. A reverse proxy with TLS (e.g.
+  Caddy) forwards only `GET` and `HEAD` requests on `/releases/*` and answers
+  everything else, including the dashboard and the REST API, with 404. The
+  dashboard is then reached through an SSH tunnel.
+
+Instead of the config file, Trivy also reads a `<mirror>` with a matching
+`<server>` entry (the credentials) from `~/.m2/settings.xml`.
 
 #### Option 2: fill a cached `~/.m2` with Maven
 
