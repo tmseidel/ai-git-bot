@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Optional;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -235,5 +237,33 @@ class ReadmeSyncServiceTest {
                 contains("unexpected error: OpenRouter request failed (HTTP 429)"));
         verify(repoClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
         verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean(), any(Runnable.class));
+    }
+
+    @Test
+    void postsItsCommentsInTheBotsLanguage() {
+        Bot bot = new Bot();
+        bot.setLanguage("pl");
+        PrWorkflowContext ctx = new PrWorkflowContext(bot, payloadWithoutHeadRef(), 1L, (n, l) -> { }, () -> false);
+
+        ReadmeSyncService.Result result = service.run(
+                new ReadmeSyncService.Request(ctx, GlobSet.of(List.of()), SuiteLifecycleMode.COMMIT_TO_PR, null));
+
+        assertThat(result.summary()).isEqualTo("No include patterns configured");
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(repoClient).postPullRequestComment(eq("acme"), eq("my-repo"), eq(42L), body.capture());
+        assertThat(body.getValue())
+                .contains(BotLanguages.text("pl", "prWorkflow.common.skippedFor", "**PR #42**",
+                        BotLanguages.text("pl", "prWorkflow.readmeSync.noPatterns")))
+                .doesNotContain("Skipped for", "nothing is in scope");
+    }
+
+    @Test
+    void aFailedResultPostsItsReasonInTheBotsLanguageAndKeepsTheEnglishSummary() {
+        ReadmeSyncService.Result result = ReadmeSyncService.Result.failed(
+                LocalizedText.of("prWorkflow.common.pushFailed"));
+
+        assertThat(result.summary()).isEqualTo("git commit/push failed");
+        assertThat(result.posted("pl")).isEqualTo(BotLanguages.text("pl", "prWorkflow.common.pushFailed"));
+        assertThat(ReadmeSyncService.Result.failed("plain").posted("pl")).isEqualTo("plain");
     }
 }

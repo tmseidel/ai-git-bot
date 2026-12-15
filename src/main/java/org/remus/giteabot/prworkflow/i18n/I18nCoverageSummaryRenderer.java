@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.i18n;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.util.TextSupport;
 
@@ -10,31 +11,34 @@ import java.util.List;
  * Renders the Markdown PR comments posted by the {@link I18nCoverageWorkflow} /
  * {@code I18nCoverageService}: the "starting" acknowledgement, the skipped
  * notice, the failure notice and the final completion summary.
+ *
+ * <p>The fixed texts are in the bot's response language ({@code language}, English when
+ * {@code null}); paths, patterns, locales, lifecycle keys and the agent's explanation are quoted as
+ * they are.</p>
  */
 public final class I18nCoverageSummaryRenderer {
-
-    private static final String HEADER = "## 🌍 i18n Coverage";
 
     private I18nCoverageSummaryRenderer() {
     }
 
     public static String renderStarting(long prNumber, List<String> patterns,
-                                        String baselineLocale, SuiteLifecycleMode mode) {
-        return HEADER + "\n\n"
-                + "Checking translation coverage across locale files for **PR #" + prNumber + "**.\n\n"
-                + "- i18n scope: " + renderPatterns(patterns) + "\n"
-                + "- Baseline locale: " + renderBaseline(baselineLocale) + "\n"
-                + "- Lifecycle: `" + mode.key() + "`\n";
+                                        String baselineLocale, SuiteLifecycleMode mode, String language) {
+        return header(language) + "\n\n"
+                + t(language, "prWorkflow.i18nCoverage.checking", "**PR #" + prNumber + "**") + "\n\n"
+                + "- " + t(language, "prWorkflow.i18nCoverage.scope") + ": " + renderPatterns(patterns, language) + "\n"
+                + "- " + t(language, "prWorkflow.i18nCoverage.baselineLocale") + ": "
+                + renderBaseline(baselineLocale, language) + "\n"
+                + "- " + t(language, "prWorkflow.common.lifecycle") + ": `" + mode.key() + "`\n";
     }
 
-    public static String renderSkipped(long prNumber, String reason) {
-        return HEADER + "\n\n"
-                + "Skipped for **PR #" + prNumber + "** — " + reason + "\n";
+    public static String renderSkipped(long prNumber, String reason, String language) {
+        return header(language) + "\n\n"
+                + t(language, "prWorkflow.common.skippedFor", "**PR #" + prNumber + "**", reason) + "\n";
     }
 
-    public static String renderFailed(long prNumber, String reason) {
-        return HEADER + "\n\n"
-                + "❌ i18n coverage could not be completed for **PR #" + prNumber + "**: " + reason + "\n";
+    public static String renderFailed(long prNumber, String reason, String language) {
+        return header(language) + "\n\n"
+                + "❌ " + t(language, "prWorkflow.i18nCoverage.failed", "**PR #" + prNumber + "**", reason) + "\n";
     }
 
     /**
@@ -47,12 +51,13 @@ public final class I18nCoverageSummaryRenderer {
                                           I18nCoverageDetector.Report report,
                                           boolean committed,
                                           String targetDescription,
-                                          String noChangeExplanation) {
-        StringBuilder sb = new StringBuilder(HEADER).append("\n\n");
+                                          String noChangeExplanation,
+                                          String language) {
+        StringBuilder sb = new StringBuilder(header(language)).append("\n\n");
         if (ctx == null || !ctx.touchedAnything()) {
-            sb.append("No translation changes were needed for **PR #").append(prNumber).append("**.");
+            sb.append(t(language, "prWorkflow.i18nCoverage.noChanges", "**PR #" + prNumber + "**"));
             if (report != null && !report.hasGaps()) {
-                sb.append(" All in-scope locale files are in sync with the baseline.");
+                sb.append(' ').append(t(language, "prWorkflow.i18nCoverage.inSync"));
             }
             if (noChangeExplanation != null && !noChangeExplanation.isBlank()) {
                 sb.append("\n\n> ").append(TextSupport.collapseWhitespace(noChangeExplanation));
@@ -61,29 +66,24 @@ public final class I18nCoverageSummaryRenderer {
             return sb.toString();
         }
 
-        sb.append("Translations were updated for **PR #").append(prNumber).append("**");
+        sb.append(t(language, "prWorkflow.i18nCoverage.updated", "**PR #" + prNumber + "**"));
         if (targetDescription != null && !targetDescription.isBlank()) {
             sb.append(' ').append(targetDescription);
         }
         sb.append(".\n\n");
 
         if (report != null && report.hasGaps()) {
-            sb.append("Detected coverage gaps: **").append(report.totalMissingKeys())
-                    .append("** missing key(s), **").append(report.totalStaleKeys())
-                    .append("** stale key(s) across **").append(report.affectedLocaleFileCount())
-                    .append("** locale file(s).\n\n");
+            sb.append(t(language, "prWorkflow.i18nCoverage.gaps", "**" + report.totalMissingKeys() + "**",
+                    "**" + report.totalStaleKeys() + "**", "**" + report.affectedLocaleFileCount() + "**"))
+                    .append("\n\n");
         }
 
-        appendSection(sb, "Added", ctx.created());
-        appendSection(sb, "Updated", ctx.updated());
-        appendSection(sb, "Deleted", ctx.deleted());
+        appendSection(sb, t(language, "prWorkflow.common.added"), ctx.created());
+        appendSection(sb, t(language, "prWorkflow.common.updated"), ctx.updated());
+        appendSection(sb, t(language, "prWorkflow.common.deleted"), ctx.deleted());
 
         if (!committed) {
-            sb.append("""
-                    
-                    > ⚠️ The changes were prepared but could not be committed/pushed — \
-                    see the run log for details.
-                    """);
+            sb.append("\n> ⚠️ ").append(t(language, "prWorkflow.common.notCommitted")).append('\n');
         }
         return sb.toString();
     }
@@ -99,9 +99,18 @@ public final class I18nCoverageSummaryRenderer {
         sb.append('\n');
     }
 
-    private static String renderPatterns(List<String> patterns) {
+    private static String header(String language) {
+        return "## 🌍 " + t(language, "prWorkflow.i18nCoverage.title");
+    }
+
+    /** A fixed text in the bot's language; arguments are passed as strings (no locale number format). */
+    private static String t(String language, String key, Object... args) {
+        return LocalizedText.of(key, args).in(language);
+    }
+
+    private static String renderPatterns(List<String> patterns, String language) {
         if (patterns == null || patterns.isEmpty()) {
-            return "_(none configured)_";
+            return "_(" + t(language, "prWorkflow.common.noneConfigured") + ")_";
         }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < patterns.size(); i++) {
@@ -113,9 +122,9 @@ public final class I18nCoverageSummaryRenderer {
         return sb.toString();
     }
 
-    private static String renderBaseline(String baselineLocale) {
+    private static String renderBaseline(String baselineLocale, String language) {
         return (baselineLocale == null || baselineLocale.isBlank())
-                ? "_(implicit default per family)_"
+                ? "_(" + t(language, "prWorkflow.i18nCoverage.implicitBaseline") + ")_"
                 : "`" + baselineLocale + "`";
     }
 }

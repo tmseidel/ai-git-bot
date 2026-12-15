@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.cveimpact;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactReport;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactRow;
 import org.remus.giteabot.prworkflow.cveimpact.model.CveImpactScanInfo;
@@ -23,10 +24,11 @@ import java.util.stream.Collectors;
  * table and emphasis characters, HTML, and {@code @} (which would mention users). Only
  * {@code http(s)} URLs — already filtered on import — become links. Model reasoning is escaped the
  * same way.</p>
+ *
+ * <p>The fixed texts are in the bot's response language ({@code language}, English when
+ * {@code null}); severity tokens, references and parameter names stay untranslated.</p>
  */
 public final class CveImpactSummaryRenderer {
-
-    static final String HEADER = "## 🛡️ CVE impact";
 
     private static final int MAX_TITLE_CHARS = 120;
     private static final int MAX_REASONING_CHARS = 400;
@@ -34,28 +36,29 @@ public final class CveImpactSummaryRenderer {
     private CveImpactSummaryRenderer() {
     }
 
-    public static String renderSkipped(long prNumber, String reason) {
-        return HEADER + "\n\nSkipped for **PR #" + prNumber + "** — " + reason + "\n";
+    public static String renderSkipped(long prNumber, String reason, String language) {
+        return header(language) + "\n\n"
+                + t(language, "prWorkflow.common.skippedFor", "**PR #" + prNumber + "**", reason) + "\n";
     }
 
-    public static String renderFailed(long prNumber, String reason) {
-        return HEADER + "\n\n❌ The vulnerability check for **PR #" + prNumber + "** could not be completed: "
-                + reason + "\n";
+    public static String renderFailed(long prNumber, String reason, String language) {
+        return header(language) + "\n\n❌ "
+                + t(language, "prWorkflow.cveImpact.failed", "**PR #" + prNumber + "**", reason) + "\n";
     }
 
     /** The line that explains a formal review action (R4); empty for {@code NONE}. */
-    public static String renderDecision(FormalDecision decision) {
-        String threshold = decision.minSeverity() == null ? "any severity"
-                : decision.minSeverity().name().toLowerCase(Locale.ROOT);
+    public static String renderDecision(FormalDecision decision, String language) {
+        String threshold = "*" + (decision.minSeverity() == null ? t(language, "prWorkflow.cveImpact.anySeverity")
+                : decision.minSeverity().name().toLowerCase(Locale.ROOT)) + "*";
+        int blocking = decision.blocking().size();
         return switch (decision.action()) {
-            case REQUEST_CHANGES -> "\n**Changes requested:** " + decision.blocking().size()
-                    + (decision.blocking().size() == 1 ? " finding" : " findings") + " at or above *" + threshold
-                    + "* " + (decision.blocking().size() == 1 ? "is" : "are") + " affected by this change ("
-                    + decision.blocking().stream().map(ref -> "`" + escape(ref) + "`")
-                    .collect(Collectors.joining(", ")) + ").\n";
-            case APPROVE -> "\n**Change request lifted:** no finding at or above *" + threshold
-                    + "* is affected by this change any more. This approval only lifts the earlier vulnerability "
-                    + "check; it is not a review of the pull request.\n";
+            case REQUEST_CHANGES -> "\n**" + t(language, "prWorkflow.cveImpact.changesRequested") + ":** "
+                    + t(language, blocking == 1 ? "prWorkflow.cveImpact.requestChangesOne"
+                            : "prWorkflow.cveImpact.requestChangesMany", blocking, threshold,
+                    decision.blocking().stream().map(ref -> "`" + escape(ref) + "`")
+                            .collect(Collectors.joining(", "))) + "\n";
+            case APPROVE -> "\n**" + t(language, "prWorkflow.cveImpact.changeRequestLifted") + ":** "
+                    + t(language, "prWorkflow.cveImpact.approve", threshold) + "\n";
             case NONE -> "";
         };
     }
@@ -70,18 +73,18 @@ public final class CveImpactSummaryRenderer {
      *
      * @param minSeverity verdicts below it are counted, not listed
      */
-    public static String renderReport(CveImpactReport report, VulnerabilitySeverity minSeverity) {
-        StringBuilder sb = new StringBuilder(HEADER).append("\n\n");
+    public static String renderReport(CveImpactReport report, VulnerabilitySeverity minSeverity, String language) {
+        StringBuilder sb = new StringBuilder(header(language)).append("\n\n");
         sb.append("**PR #").append(report.prNumber()).append("**");
         String tool = toolLabel(report.scan());
         if (tool != null) {
             sb.append(" · ").append(tool);
         }
-        sb.append(" · ").append(commitLabel(report.scan()))
+        sb.append(" · ").append(commitLabel(report.scan(), language))
                 .append(" · `").append(report.outputReference()).append("`\n\n");
-        sb.append(figuresLine(report)).append('\n');
+        sb.append(figuresLine(report, language)).append('\n');
 
-        List<String> warnings = warnings(report.scan());
+        List<String> warnings = warnings(report.scan(), language);
         if (!warnings.isEmpty()) {
             sb.append('\n');
             for (String warning : warnings) {
@@ -104,18 +107,22 @@ public final class CveImpactSummaryRenderer {
             if (rows.isEmpty()) {
                 continue;
             }
-            sb.append("\n### ").append(section.title).append(" (").append(rows.size()).append(")\n\n");
-            sb.append("| Ref | Vulnerability | Severity | Package | Version | Location |\n");
+            sb.append("\n### ").append(t(language, section.titleKey)).append(" (").append(rows.size()).append(")\n\n");
+            sb.append("| ").append(String.join(" | ", t(language, "prWorkflow.cveImpact.columnRef"),
+                    t(language, "prWorkflow.cveImpact.columnVulnerability"),
+                    t(language, "prWorkflow.cveImpact.columnSeverity"), t(language, "prWorkflow.cveImpact.columnPackage"),
+                    t(language, "prWorkflow.cveImpact.columnVersion"), t(language, "prWorkflow.cveImpact.columnLocation")))
+                    .append(" |\n");
             sb.append("|---|---|---|---|---|---|\n");
             for (CveImpactRow row : rows) {
                 sb.append("| `").append(code(row.reference())).append("` | ")
                         .append(vulnerabilityCell(row)).append(" | ")
                         .append(severityOf(row).name()).append(" | ")
                         .append('`').append(code(row.packageName())).append("` | ")
-                        .append(versionCell(row)).append(" | ")
+                        .append(versionCell(row, language)).append(" | ")
                         .append('`').append(code(row.manifestPath())).append("` |\n");
             }
-            appendExplanations(sb, rows);
+            appendExplanations(sb, rows, language);
         }
 
         long notAffected = report.rows().stream()
@@ -123,35 +130,42 @@ public final class CveImpactSummaryRenderer {
         long notAnalysed = report.rows().stream()
                 .filter(r -> r.classification() == ImpactClassification.NOT_ANALYSED).count();
         if (report.rows().isEmpty()) {
-            sb.append(report.totalFindings() == 0 ? "\nNo known vulnerabilities in this commit.\n"
-                    : "\nThe pull request changes no source or manifest file of an affected ecosystem, so no"
-                    + " finding was assessed against the change.\n");
+            sb.append('\n').append(t(language, report.totalFindings() == 0 ? "prWorkflow.cveImpact.noVulnerabilities"
+                    : "prWorkflow.cveImpact.nothingAssessed")).append('\n');
         }
         if (notAffected > 0) {
-            sb.append("\n_Not affected by this change: ").append(notAffected)
-                    .append(notAffected == 1 ? " assessed finding" : " assessed findings").append("._\n");
+            sb.append("\n_").append(t(language, notAffected == 1 ? "prWorkflow.cveImpact.notAffectedOne"
+                    : "prWorkflow.cveImpact.notAffectedMany", notAffected)).append("_\n");
         }
         if (notAnalysed > 0) {
-            sb.append("\n_").append(notAnalysed).append(notAnalysed == 1 ? " further finding" : " further findings")
-                    .append(" related to the change ").append(notAnalysed == 1 ? "was" : "were")
-                    .append(" not assessed: the AI limit (`maxAiFindings`) was reached._\n");
+            sb.append("\n_").append(t(language, notAnalysed == 1 ? "prWorkflow.cveImpact.notAnalysedOne"
+                    : "prWorkflow.cveImpact.notAnalysedMany", notAnalysed, "`maxAiFindings`")).append("_\n");
         }
         if (hidden > 0) {
-            sb.append("\n_").append(hidden).append(hidden == 1 ? " verdict" : " verdicts")
-                    .append(" below the minimum severity (").append(minSeverity.name())
-                    .append(") ").append(hidden == 1 ? "is" : "are").append(" not listed._\n");
+            sb.append("\n_").append(t(language, hidden == 1 ? "prWorkflow.cveImpact.hiddenOne"
+                    : "prWorkflow.cveImpact.hiddenMany", hidden, minSeverity.name())).append("_\n");
         }
         if (report.previousReference() != null) {
-            sb.append("\n_Supersedes the previous result `").append(code(report.previousReference())).append("`._\n");
+            sb.append("\n_").append(t(language, "prWorkflow.cveImpact.supersedes",
+                    "`" + code(report.previousReference()) + "`")).append("_\n");
         }
         return sb.toString();
     }
 
+    private static String header(String language) {
+        return "## 🛡️ " + t(language, "prWorkflow.cveImpact.title");
+    }
+
+    /** A fixed text in the bot's language; arguments are passed as strings (no locale number format). */
+    private static String t(String language, String key, Object... args) {
+        return LocalizedText.of(key, args).in(language);
+    }
+
     /** {@code Vulnerabilities in this commit: 67 findings (critical 2 · high 21 · ...)}. */
-    private static String figuresLine(CveImpactReport report) {
+    private static String figuresLine(CveImpactReport report, String language) {
         int total = report.totalFindings();
-        StringBuilder sb = new StringBuilder("Vulnerabilities in this commit: **").append(total).append("** ")
-                .append(total == 1 ? "finding" : "findings");
+        StringBuilder sb = new StringBuilder(t(language, total == 1 ? "prWorkflow.cveImpact.figuresOne"
+                : "prWorkflow.cveImpact.figuresMany", "**" + total + "**"));
         List<String> parts = new ArrayList<>();
         for (VulnerabilitySeverity severity : VulnerabilitySeverity.values()) {
             Integer count = report.figures().get(severity);
@@ -169,7 +183,7 @@ public final class CveImpactSummaryRenderer {
      * Below a table: why the AI (or the workflow) decided — the reasoning, escaped like report text,
      * and the verified evidence locations.
      */
-    private static void appendExplanations(StringBuilder sb, List<CveImpactRow> rows) {
+    private static void appendExplanations(StringBuilder sb, List<CveImpactRow> rows, String language) {
         List<CveImpactRow> explained = rows.stream()
                 .filter(r -> r.reasoning() != null && !r.reasoning().isBlank())
                 .toList();
@@ -179,7 +193,7 @@ public final class CveImpactSummaryRenderer {
         sb.append('\n');
         for (CveImpactRow row : explained) {
             sb.append("- `").append(code(row.reference())).append("`")
-                    .append(row.decidedBy() == ImpactDecider.AI ? " (AI): " : ": ")
+                    .append(row.decidedBy() == ImpactDecider.AI ? " (" + t(language, "prWorkflow.cveImpact.ai") + "): " : ": ")
                     .append(escape(TextSupport.abbreviate(TextSupport.collapseWhitespace(row.reasoning()),
                             MAX_REASONING_CHARS)));
             if (!row.evidence().isEmpty()) {
@@ -191,49 +205,47 @@ public final class CveImpactSummaryRenderer {
     }
 
     private enum Section {
-        AFFECTED("Affected by this change", ImpactClassification.AFFECTED_BY_CHANGE),
-        MITIGATED("Mitigated by this change", ImpactClassification.MITIGATED_BY_CHANGE),
-        NEEDS_REVIEW("Needs review", ImpactClassification.NEEDS_HUMAN);
+        AFFECTED("prWorkflow.cveImpact.sectionAffected", ImpactClassification.AFFECTED_BY_CHANGE),
+        MITIGATED("prWorkflow.cveImpact.sectionMitigated", ImpactClassification.MITIGATED_BY_CHANGE),
+        NEEDS_REVIEW("prWorkflow.cveImpact.sectionNeedsReview", ImpactClassification.NEEDS_HUMAN);
 
-        private final String title;
+        private final String titleKey;
         private final ImpactClassification classification;
 
-        Section(String title, ImpactClassification classification) {
-            this.title = title;
+        Section(String titleKey, ImpactClassification classification) {
+            this.titleKey = titleKey;
             this.classification = classification;
         }
     }
 
-    private static List<String> warnings(CveImpactScanInfo scan) {
+    private static List<String> warnings(CveImpactScanInfo scan, String language) {
         List<String> warnings = new ArrayList<>();
         if (scan == null) {
             return warnings;
         }
         if (Boolean.FALSE.equals(scan.commitMatches())) {
-            warnings.add("The report names a different commit than `" + shortSha(scan.commitSha())
-                    + "`; it may not describe this pull request.");
+            warnings.add(t(language, "prWorkflow.cveImpact.otherCommit", "`" + shortSha(scan.commitSha()) + "`"));
         }
         if (scan.status() == ScanStatus.PARTIAL) {
-            warnings.add("The report had more findings than the import limit; only the first "
-                    + scan.findingCount() + " were imported.");
+            warnings.add(t(language, "prWorkflow.cveImpact.partial", scan.findingCount()));
         }
         if (scan.skippedCount() > 0) {
-            warnings.add(scan.skippedCount() + " malformed finding(s) of the report were skipped.");
+            warnings.add(t(language, "prWorkflow.cveImpact.malformed", scan.skippedCount()));
         }
         return warnings;
     }
 
-    private static String versionCell(CveImpactRow row) {
+    private static String versionCell(CveImpactRow row, String language) {
         String text = row.version() == null ? "?" : code(row.version());
         if (!row.fixedVersions().isEmpty()) {
-            text += " (fixed in " + code(String.join(", ", row.fixedVersions())) + ")";
+            text += " (" + t(language, "prWorkflow.cveImpact.fixedIn", code(String.join(", ", row.fixedVersions()))) + ")";
         }
         return "`" + text.replace("`", "") + "`";
     }
 
-    private static String commitLabel(CveImpactScanInfo scan) {
+    private static String commitLabel(CveImpactScanInfo scan, String language) {
         if (scan == null) {
-            return "(no scan)";
+            return "(" + t(language, "prWorkflow.cveImpact.noScan") + ")";
         }
         String mark = scan.commitMatches() == null ? "" : scan.commitMatches() ? " ✓" : " ✗";
         String branch = scan.branch() == null || scan.branch().isBlank() ? "" : "`" + code(scan.branch()) + "` @ ";

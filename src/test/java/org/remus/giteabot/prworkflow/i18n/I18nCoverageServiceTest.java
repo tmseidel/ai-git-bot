@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import org.remus.giteabot.config.BotLanguages;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -266,5 +267,33 @@ class I18nCoverageServiceTest {
                 contains("unexpected error: OpenRouter request failed (HTTP 429)"));
         verify(repoClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
         verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
+    }
+
+    @Test
+    void postsItsCommentsInTheBotsLanguage() {
+        Bot bot = new Bot();
+        bot.setLanguage("pl");
+        WebhookPayload payload = new WebhookPayload();
+        WebhookPayload.Repository repository = new WebhookPayload.Repository();
+        repository.setName("my-repo");
+        WebhookPayload.Owner owner = new WebhookPayload.Owner();
+        owner.setLogin("acme");
+        repository.setOwner(owner);
+        payload.setRepository(repository);
+        WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
+        pr.setNumber(42L);
+        payload.setPullRequest(pr);
+        PrWorkflowContext ctx = new PrWorkflowContext(bot, payload, 1L, (n, l) -> { }, () -> false);
+
+        I18nCoverageService.Result result = service.run(new I18nCoverageService.Request(
+                ctx, GlobSet.of(List.of()), null, SuiteLifecycleMode.COMMIT_TO_PR, null));
+
+        assertThat(result.summary()).isEqualTo("No include patterns configured");
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(repoClient).postPullRequestComment(eq("acme"), eq("my-repo"), eq(42L), body.capture());
+        assertThat(body.getValue())
+                .contains(BotLanguages.text("pl", "prWorkflow.i18nCoverage.title"))
+                .contains(BotLanguages.text("pl", "prWorkflow.i18nCoverage.noPatterns"))
+                .doesNotContain("Skipped for", "nothing is in scope");
     }
 }

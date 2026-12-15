@@ -6,6 +6,8 @@ import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
@@ -44,6 +46,9 @@ import java.util.stream.Stream;
  * so no database migration is required — the set of changed documentation
  * files is tracked in the {@link ReadmeSyncToolContext} and the lifecycle
  * promotion is driven off the live workspace diff.</p>
+ *
+ * <p>The comments are posted in the bot's response language; the follow-up PR title and the
+ * commit message stay English.</p>
  */
 @Slf4j
 public class ReadmeSyncService {
@@ -84,13 +89,28 @@ public class ReadmeSyncService {
                           String userGuidance) {
     }
 
-    /** Terminal result the workflow maps onto a {@code WorkflowResult}. */
-    public record Result(Status status, String summary) {
+    /**
+     * Terminal result the workflow maps onto a {@code WorkflowResult}.
+     *
+     * @param reason the failure as posted on the PR, in the bot's language; {@code null} when the
+     *               English {@code summary} is posted as it is
+     */
+    public record Result(Status status, String summary, LocalizedText reason) {
         public enum Status { SUCCESS, FAILED, SKIPPED }
+
+        public Result(Status status, String summary) {
+            this(status, summary, null);
+        }
 
         public static Result success(String s) { return new Result(Status.SUCCESS, s); }
         public static Result failed(String s)  { return new Result(Status.FAILED, s); }
+        public static Result failed(LocalizedText reason) { return new Result(Status.FAILED, reason.english(), reason); }
         public static Result skipped(String s) { return new Result(Status.SKIPPED, s); }
+
+        /** The text posted on the PR for this result. */
+        String posted(String language) {
+            return reason == null ? summary : reason.in(language);
+        }
     }
 
     public Result run(Request request) {
@@ -101,17 +121,19 @@ public class ReadmeSyncService {
         long prNumber = PrPayloadHydrator.resolvePrNumberOrZero(payload);
         String prTitle = payload.getPullRequest() == null ? null : payload.getPullRequest().getTitle();
         String prBody = payload.getPullRequest() == null ? null : payload.getPullRequest().getBody();
+        String language = context.bot() == null ? null : context.bot().getLanguage();
 
         if (request.includeGlobs().isEmpty()) {
             postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderSkipped(prNumber,
-                    "no documentation include patterns are configured — nothing is in scope."));
+                    BotLanguages.text(language, "prWorkflow.readmeSync.noPatterns"), language));
             return Result.skipped("No include patterns configured");
         }
 
         String diff = repositoryClient.getPullRequestDiff(owner, repo, prNumber);
         if (diff == null || diff.isBlank()) {
             postComment(owner, repo, prNumber,
-                    ReadmeSyncSummaryRenderer.renderSkipped(prNumber, "the pull request has no diff."));
+                    ReadmeSyncSummaryRenderer.renderSkipped(prNumber,
+                            BotLanguages.text(language, "prWorkflow.common.noDiff"), language));
             return Result.skipped("No diff");
         }
 
@@ -123,8 +145,7 @@ public class ReadmeSyncService {
             log.warn("readme-sync: could not resolve PR head branch for PR #{} in {}/{} — skipping",
                     prNumber, owner, repo);
             postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderSkipped(prNumber,
-                    "could not determine the pull request's head branch, so the workflow was skipped "
-                            + "to avoid writing documentation to the wrong branch."));
+                    BotLanguages.text(language, "prWorkflow.readmeSync.unresolvedHead"), language));
             return Result.skipped("Unresolved PR head branch");
         }
 
@@ -134,7 +155,7 @@ public class ReadmeSyncService {
                     && workspaceService.isAuthoritativePullRequestFromFork(
                             repositoryClient, owner, repo, headBranch, prNumber)) {
                 postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderFailed(prNumber,
-                        "offer-as-pr is not supported for fork pull requests; no branch was pushed."));
+                        BotLanguages.text(language, "prWorkflow.common.forkOfferNotSupported"), language));
                 return Result.failed("offer-as-pr is not supported for fork pull requests");
             }
             context.requireActive("before preparing readme-sync workspace");
@@ -146,12 +167,13 @@ public class ReadmeSyncService {
                             repositoryPlatform, owner, repo, headBranch, prNumber);
             if (!ws.success()) {
                 postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderFailed(prNumber,
-                        "failed to prepare workspace: " + ws.error()));
+                        BotLanguages.text(language, "prWorkflow.common.workspaceFailed", String.valueOf(ws.error())),
+                        language));
                 return Result.failed("Workspace preparation failed");
             }
             try (Workspace workspace = ws.workspace()) {
                 postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderStarting(
-                        prNumber, request.includeGlobs().patterns(), request.lifecycleMode()));
+                        prNumber, request.includeGlobs().patterns(), request.lifecycleMode(), language));
                 context.appendStep("readme-sync-start",
                         "Checking documentation drift (patterns=" + request.includeGlobs()
                                 + ", lifecycle=" + request.lifecycleMode().key() + ")");
@@ -167,7 +189,7 @@ public class ReadmeSyncService {
 
                 if (!toolContext.touchedAnything()) {
                     postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
-                            prNumber, toolContext, false, null, authored.finalAssistantText()));
+                            prNumber, toolContext, false, null, authored.finalAssistantText(), language));
                     context.appendStep("readme-sync-agent", "No documentation changes needed");
                     return Result.success("No documentation changes needed");
                 }
@@ -184,8 +206,8 @@ public class ReadmeSyncService {
                     log.warn("Aborting readme-sync commit for PR #{}: changed files outside documentation "
                             + "scope {}: {}", prNumber, request.includeGlobs(), offending);
                     postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderFailed(prNumber,
-                            "the agent touched files outside the configured documentation scope "
-                                    + "(" + offending + ") — no changes were committed."));
+                            BotLanguages.text(language, "prWorkflow.readmeSync.outOfScope", String.valueOf(offending)),
+                            language));
                     context.appendStep("readme-sync-commit", "Aborted — out-of-scope files: " + offending);
                     return Result.failed("Out-of-scope files changed");
                 }
@@ -193,31 +215,33 @@ public class ReadmeSyncService {
                 if (request.lifecycleMode() != SuiteLifecycleMode.EPHEMERAL) {
                     generatedDiff = workspace.stagedDiff();
                 }
-                Result result = applyLifecycle(context, owner, repo, prNumber, headBranch, workspace, request, toolContext);
+                Result result = applyLifecycle(context, owner, repo, prNumber, headBranch, workspace, request,
+                        toolContext, language);
                 if (result.status() == Result.Status.FAILED) {
-                    postComment(owner, repo, prNumber,
-                            ReadmeSyncSummaryRenderer.renderFailed(prNumber, result.summary(), generatedDiff));
+                    postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderFailedWithDiff(prNumber,
+                            result.posted(language), generatedDiff, language));
                 }
                 return result;
             }
         } catch (WorkflowCancelledException e) {
             if (generatedDiff != null) {
                 postComment(owner, repo, prNumber,
-                        ReadmeSyncSummaryRenderer.renderFailed(prNumber, e.getMessage(), generatedDiff));
+                        ReadmeSyncSummaryRenderer.renderFailedWithDiff(prNumber, e.getMessage(), generatedDiff, language));
             }
             throw e;
         } catch (RuntimeException e) {
             log.warn("readme-sync workflow failed for PR #{} in {}/{}: {}",
                     prNumber, owner, repo, e.getMessage(), e);
-            postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderFailed(prNumber,
-                    "unexpected error: " + e.getMessage(), generatedDiff));
+            postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderFailedWithDiff(prNumber,
+                    BotLanguages.text(language, "prWorkflow.common.unexpectedError", String.valueOf(e.getMessage())),
+                    generatedDiff, language));
             return Result.failed(e.getMessage());
         }
     }
 
     private Result applyLifecycle(PrWorkflowContext context, String owner, String repo, long prNumber,
                                   String headBranch, Workspace workspace, Request request,
-                                  ReadmeSyncToolContext toolContext) {
+                                  ReadmeSyncToolContext toolContext, String language) {
         SuiteLifecycleMode mode = request.lifecycleMode();
 
         if (mode == SuiteLifecycleMode.EPHEMERAL) {
@@ -225,7 +249,7 @@ public class ReadmeSyncService {
             // workspace; the comment lists what would change.
             postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
                     prNumber, toolContext, false,
-                    "(report-only — not committed)", null));
+                    BotLanguages.text(language, "prWorkflow.common.reportOnly"), null, language));
             context.appendStep("readme-sync-commit", "Report-only (ephemeral) — nothing committed");
             return Result.success(toolContext.changeCount() + " documentation change(s) proposed (report-only)");
         }
@@ -245,26 +269,28 @@ public class ReadmeSyncService {
                     "docs: sync documentation for PR #" + prNumber, true, beforeWrite);
             if (!pushed) {
                 context.appendStep("readme-sync-commit", "commit/push failed for branch " + workBranch);
-                return Result.failed("git commit/push failed");
+                return Result.failed(LocalizedText.of("prWorkflow.common.pushFailed"));
             }
             beforeWrite.run();
             Long followUp;
             try {
                 followUp = repositoryClient.createPullRequest(owner, repo,
                         "Sync documentation for PR #" + prNumber,
-                        "Automated documentation sync for PR #" + prNumber + ".", workBranch, headBranch);
+                        BotLanguages.text(language, "prWorkflow.readmeSync.prBody", String.valueOf(prNumber)),
+                        workBranch, headBranch);
             } catch (RuntimeException e) {
                 log.warn("readme-sync: createPullRequest failed for PR #{}: {}", prNumber, e.getMessage());
                 context.appendStep("readme-sync-commit", "follow-up PR creation failed: " + e.getMessage());
-                return Result.failed("follow-up PR creation failed");
+                return Result.failed(LocalizedText.of("prWorkflow.common.followUpFailed"));
             }
             if (followUp == null) {
                 context.appendStep("readme-sync-commit", "follow-up PR creation returned no PR number");
-                return Result.failed("follow-up PR creation failed");
+                return Result.failed(LocalizedText.of("prWorkflow.common.followUpFailed"));
             }
-            String target = "(follow-up PR #" + followUp + " against `" + headBranch + "`)";
+            String target = BotLanguages.text(language, "prWorkflow.common.followUpTarget",
+                    String.valueOf(followUp), "`" + headBranch + "`");
             postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
-                    prNumber, toolContext, true, target, null));
+                    prNumber, toolContext, true, target, null, language));
             context.appendStep("readme-sync-commit",
                     "offer-as-pr — pushed " + workBranch + ", opened PR #" + followUp);
             return Result.success(toolContext.changeCount() + " documentation change(s) offered as a follow-up PR");
@@ -275,13 +301,14 @@ public class ReadmeSyncService {
                 "docs: sync documentation for PR #" + prNumber, false, beforeWrite);
         if (committed) {
             postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
-                    prNumber, toolContext, true, "and committed to `" + headBranch + "`", null));
+                    prNumber, toolContext, true,
+                    BotLanguages.text(language, "prWorkflow.common.committedTo", "`" + headBranch + "`"), null, language));
         }
         context.appendStep("readme-sync-commit",
                 committed ? "Committed documentation changes to " + headBranch : "Commit skipped / failed");
         return committed
                 ? Result.success(toolContext.changeCount() + " documentation change(s) committed to PR")
-                : Result.failed("git commit/push failed");
+                : Result.failed(LocalizedText.of("prWorkflow.common.pushFailed"));
     }
 
     String buildKickoffMessage(Path workspace, Request request, String prTitle, String prBody, String diff) {

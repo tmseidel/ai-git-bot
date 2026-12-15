@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
 import org.remus.giteabot.prworkflow.PrWorkflowRunService;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
@@ -16,7 +17,8 @@ import org.springframework.stereotype.Component;
  * A {@code cve-impact} run waits for its CI job in memory. After a restart nothing waits for it
  * any more, so on startup every {@code cve-impact} run still in {@code WAITING_DEPLOY} is completed
  * as {@code FAILED}, with a PR comment telling how to resume: {@code @bot cve-impact} re-runs the
- * workflow, which dispatches a new scan.
+ * workflow, which dispatches a new scan. The comment is in the bot's response language; the run
+ * summary stays English.
  */
 @Slf4j
 @Component
@@ -55,8 +57,8 @@ public class CveImpactRestartRecovery {
                         repositoryPlatformFactory.getApiClient(bot.getGitIntegration()).postPullRequestComment(
                                 run.getRepoOwner(), run.getRepoName(), run.getPrNumber(),
                                 CveImpactSummaryRenderer.renderFailed(run.getPrNumber(),
-                                        "the bot restarted while waiting for the CVE scan. Comment "
-                                                + "`@bot cve-impact` to run it again."));
+                                        BotLanguages.text(bot.getLanguage(), "prWorkflow.cveImpact.restarted",
+                                                "`@bot cve-impact`"), bot.getLanguage()));
                     } catch (RuntimeException e) {
                         log.debug("cve-impact: restart notice for PR #{} failed: {}", run.getPrNumber(), e.getMessage());
                     }

@@ -188,6 +188,9 @@ The exact commands are documented on each workflow's own page.
 - If a new push updates the PR while an older run of the same workflow is still
   going, the older run is cancelled so its comments never race against stale
   code.
+- These comments are posted in the bot's **Response Language** when one is set
+  (see [User Guide](USER_GUIDE.md)); status and severity tokens, commands,
+  paths and the test runner's own summary stay as they are.
 
 Run status and steps are also visible in the admin UI where supported, and in
 the application logs.
