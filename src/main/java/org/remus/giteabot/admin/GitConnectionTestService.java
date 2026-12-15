@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.admin.model.GitConnectionTestResult;
 import org.remus.giteabot.repository.OwnerRequiredException;
-import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.util.TextSupport;
 import org.springframework.core.NestedExceptionUtils;
@@ -84,19 +84,22 @@ public class GitConnectionTestService {
             plaintextToken = gitIntegrationService.decryptToken(existing);
         }
 
-        RepositoryApiClient client;
+        RepositoryPlatform platform;
         try {
-            client = repositoryPlatformFactory.createApiClient(candidate, plaintextToken);
+            platform = repositoryPlatformFactory.createPlatform(candidate, plaintextToken);
         } catch (RuntimeException e) {
             return GitConnectionTestResult.failure("test.git.invalidUrl", describe(e), candidate.getUrl());
         }
 
         try {
-            RepositoryUser user = client.getAuthenticatedUser(
-                    TextSupport.isBlank(organization) ? null : organization.trim());
-            log.info("Connection test of {} integration at {} succeeded as '{}'",
-                    candidate.getProviderType(), candidate.getUrl(), user.username());
-            return GitConnectionTestResult.success(user);
+            String owner = TextSupport.isBlank(organization) ? null : organization.trim();
+            RepositoryUser user = platform.getClient().getAuthenticatedUser(owner);
+            // Read from the account just fetched: the platform's own cache stays empty, since the
+            // client is asked directly to keep the provider's exceptions for the error report.
+            String webBaseUrl = platform.webBaseUrlFor(user);
+            log.info("Connection test of {} integration at {} succeeded as '{}', links point at {}",
+                    candidate.getProviderType(), candidate.getUrl(), user.username(), webBaseUrl);
+            return GitConnectionTestResult.success(user, webBaseUrl);
         } catch (OwnerRequiredException e) {
             return GitConnectionTestResult.failure(GitConnectionTestResult.ORGANIZATION_REQUIRED, null);
         } catch (RuntimeException e) {

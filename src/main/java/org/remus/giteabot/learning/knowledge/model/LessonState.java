@@ -1,5 +1,7 @@
 package org.remus.giteabot.learning.knowledge.model;
 
+import java.util.Locale;
+
 /**
  * Lifecycle of a lesson revision, and the summary state of a lesson.
  *
@@ -28,6 +30,6 @@ public enum LessonState {
     REJECTED;
 
     public String label() {
-        return name().toLowerCase(java.util.Locale.ROOT);
+        return name().toLowerCase(Locale.ROOT);
     }
 }

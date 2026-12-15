@@ -3,6 +3,8 @@ package org.remus.giteabot.agent.issueimpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.agent.model.ImplementationPlan;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -217,8 +219,8 @@ class AiResponseParserTest {
                   "runTool": {"tool": "mvn", "args": ["compile", "-q", "-B"]}
                 }
                 """;
-        tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.ObjectMapper();
-        tools.jackson.databind.JsonNode root = mapper.readTree(jsonStr);
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode root = mapper.readTree(jsonStr);
         assertThat(root.has("runTool")).isTrue();
         assertThat(root.get("runTool").has("tool")).isTrue();
         assertThat(root.get("runTool").get("tool").asString()).isEqualTo("mvn");

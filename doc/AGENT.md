@@ -158,6 +158,8 @@ Common issue-agent settings can be set as environment variables or Spring proper
 | `AGENT_TRIAGE_MAX_INITIAL_TREE_FILES` | `agent.triage.max-initial-tree-files` | `100` | Triage | Repository tree entries in the initial triage prompt |
 | `AGENT_WRITER_MAX_TOOL_ROUNDS` | `agent.writer.max-tool-rounds` | `5` | Writer | Repository-context rounds before the wrap-up round requires an answer |
 
+`agent.budget.max-rounds`, `agent.budget.max-tokens-per-call` and `agent.budget.max-history-chars` also apply to every AI PR workflow: agentic review, Full-Stack QA (E2E planner, author and runner), AI unit tests, README sync, i18n coverage and CVE impact. These workflows have no round settings of their own: an agent gets `agent.budget.max-rounds` rounds (agentic review: that many exploration rounds, plus its submission rounds). The one exception is the E2E author, which gets one round per planned journey plus two when the plan has more journeys than `agent.budget.max-rounds`. Every AI call of these workflows passes `agent.budget.max-tokens-per-call`, and their conversation history is compacted once it exceeds `agent.budget.max-history-chars`.
+
 Additional advanced properties include `agent.validation.max-tool-executions`, `agent.validation.tool-timeout-seconds`, `agent.validation.available-tools`, `agent.schema.enforce`, and the opt-in `agent.critic.*` settings. Keep defaults unless you are tuning cost, reliability, or the installed toolchain.
 
 Example Docker Compose environment:
@@ -195,7 +197,7 @@ For **AI Integrations**, **Enable native tool calling** is on by default and rec
 
 ## Model flavors
 
-An **AI Integration** can carry a **model flavor** that tweaks the provider request without changing the model. The field is only shown when the selected provider offers flavors; today that is the OpenAI integration, which offers **Standard** (no extra request fields) and **No reasoning effort** (sends `reasoning_effort: "none"`). The second flavor exists for reasoning models such as `gpt-6-luna` served through a gateway that injects a default `reasoning_effort`: on `/v1/chat/completions` such models refuse native function tools unless `reasoning_effort` is explicitly `none`. Only use it with models that accept `none`; `gpt-6.1-sol`, for example, supports `low` to `max` only. Keep **Standard** unless the provider reports exactly that `400` error. Unknown or blank flavors degrade to **Standard** and never break a workflow.
+An **AI Integration** can carry a **model flavor** that tweaks the provider request without changing the model. The field is only shown when the selected provider offers flavors; today that is the OpenAI integration, which offers **Standard** (no extra request fields) and **No reasoning effort** (sends `reasoning_effort: "none"`). The second flavor exists for reasoning models such as `gpt-6-luna` served through a gateway that injects a default `reasoning_effort`: on `/v1/chat/completions` such models refuse native function tools unless `reasoning_effort` is explicitly `none`. Only use it with models that accept `none`; `gpt-6.2-sol`, for example, supports `low` to `max` only. Keep **Standard** unless the provider reports exactly that `400` error. Unknown or blank flavors degrade to **Standard** and never break a workflow.
 
 Flavors stay a property of the *request shape*, identical for every model of the provider. They deliberately do not encode model-specific reasoning vocabularies — see below.
 

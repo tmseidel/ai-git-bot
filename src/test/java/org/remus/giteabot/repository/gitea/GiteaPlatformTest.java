@@ -20,7 +20,7 @@ class GiteaPlatformTest {
 
     private static GiteaPlatform httpPlatform(String cloneUrl) {
         return new GiteaPlatform("https://gitea.example.com", cloneUrl,
-                new HttpCredentials(null, "gitea-token"), null, new GiteaApiClient(null), null, TestPlatforms.USER_TTL);
+                new HttpCredentials(null, "gitea-token"), null, new GiteaApiClient(null), null, TestPlatforms.USER_TTL, false);
     }
 
     @ParameterizedTest
@@ -48,7 +48,7 @@ class GiteaPlatformTest {
         String knownHosts = "gitea.example.com ssh-ed25519 host-key";
         GiteaPlatform platform = new GiteaPlatform("https://gitea.example.com", "https://gitea.example.com",
                 new HttpCredentials(null, "gitea-token"), () -> new SshCredentials("private-key", knownHosts),
-                new GiteaApiClient(builder.build()), knownHosts, TestPlatforms.USER_TTL);
+                new GiteaApiClient(builder.build()), knownHosts, TestPlatforms.USER_TTL, false);
 
         assertThrows(IllegalStateException.class, () -> platform.getRepositoryRemote("owner", "repo"));
         server.verify();
@@ -58,7 +58,7 @@ class GiteaPlatformTest {
     void getRepositoryRemote_overHttpIgnoresThePinnedHosts() {
         GiteaPlatform platform = new GiteaPlatform("https://gitea.example.com", "https://gitea.example.com",
                 new HttpCredentials(null, "gitea-token"), null, new GiteaApiClient(null),
-                "other.example.com ssh-ed25519 host-key", TestPlatforms.USER_TTL);
+                "other.example.com ssh-ed25519 host-key", TestPlatforms.USER_TTL, false);
 
         assertEquals("https://gitea.example.com/owner/repo.git", platform.getRepositoryRemote("owner", "repo"));
     }

@@ -34,6 +34,9 @@ import java.util.Map;
  *       filename convention such as {@code *_test.go}). Bare production
  *       source roots like {@code src/} are rejected, so the agent can only
  *       add tests, never overwrite application code.</li>
+ *   <li><b>File limit</b> — once the run has written
+ *       {@link UnitTestToolContext#maxTestFiles()} distinct files, a write to a
+ *       new path is refused; rewriting one of those files stays allowed.</li>
  *   <li><b>Pre-commit guard</b> — the executor only ever writes; before the
  *       generated tests are pushed, {@code UnitTestService} re-checks every
  *       changed file against the same {@code UnitTestPathGuard} and aborts the
@@ -97,6 +100,11 @@ public class UnitTestToolExecutor {
                     + "tests, never production code";
         }
 
+        if (!ctx.writtenPaths().contains(normalized) && ctx.writtenPaths().size() >= ctx.maxTestFiles()) {
+            return "ERROR: the limit of " + ctx.maxTestFiles() + " test file(s) per run is reached (maxTestCases); "
+                    + "you may still rewrite " + ctx.writtenPaths() + ", otherwise reply with DONE";
+        }
+
         Path target = WorkspacePaths.resolveInsideWorkspace(ctx.workspace(), normalized);
         try {
             if (target.getParent() != null) {
@@ -106,6 +114,7 @@ public class UnitTestToolExecutor {
         } catch (IOException e) {
             throw new RuntimeException("Failed to write test file '" + path + "': " + e.getMessage(), e);
         }
+        ctx.writtenPaths().add(normalized);
 
         UnitTestCase persisted = caseRepository.findBySuiteAndPath(ctx.suite(), normalized)
                 .map(existing -> {

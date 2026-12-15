@@ -4,11 +4,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
 import org.remus.giteabot.learning.feedback.model.FeedbackScope;
@@ -18,6 +22,7 @@ import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
 import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettingsResolver;
+import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
@@ -27,10 +32,17 @@ import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.remus.giteabot.repository.model.RepositoryUser;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 
+import java.net.SocketTimeoutException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,6 +54,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -77,7 +90,7 @@ class FeedbackCommandHandlerTest {
         bot.setGitIntegration(integration);
         lenient().when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repositoryClient);
         lenient().when(repositoryPlatformFactory.getPlatform(any())).thenReturn(platform);
-        lenient().when(platform.getUser(any())).thenReturn(new RepositoryUser("7", "ai_bot", null, null));
+        lenient().when(platform.getUser(any())).thenReturn(new RepositoryUser("7", "ai_bot", null, null, null));
         lenient().when(learningSettingsResolver.resolve(any(Bot.class)))
                 .thenReturn(new AgentReviewLearningSettings(true));
         lenient().when(authorizationService.canContribute(any(), anyString())).thenReturn(true);
@@ -183,20 +196,65 @@ class FeedbackCommandHandlerTest {
 
         verifyNoInteractions(feedbackService);
         verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L),
-                org.mockito.ArgumentMatchers.contains("is not a verdict"));
+                ArgumentMatchers.contains("is not a verdict"));
     }
 
     @Test
     void aRejectedCommandExplainsWhy() {
         when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new FeedbackRejectedException("unknown-target",
-                        "No review O9999 is available here."));
+                        LocalizedText.of("feedback.rejected.unknownTarget", "O9999")));
 
         handler.tryHandle(bot, payload("@ai_bot feedback O9999 useful"),
                 PullRequestCommentKind.PR_COMMENT, null);
 
         verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L),
-                org.mockito.ArgumentMatchers.contains("No review O9999 is available here."));
+                ArgumentMatchers.contains("No review O9999 is available here."));
+    }
+
+    @Test
+    void withALanguage_theAcknowledgementIsTranslatedButKeepsReferencesAndCommands() {
+        bot.setLanguage("pl");
+        when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new FeedbackService.Recorded("FB7", "O1234-F2",
+                        FeedbackTargetType.FINDING, FeedbackVerdict.INCORRECT, "alice", false));
+
+        handler.tryHandle(bot, payload("@ai_bot feedback O1234-F2 incorrect Authorization is in the filter"),
+                PullRequestCommentKind.PR_COMMENT, null);
+
+        ArgumentCaptor<String> reply = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L), reply.capture());
+        assertThat(reply.getValue())
+                .startsWith(BotLanguages.text("pl", "feedback.reply.recorded", "FB7", "O1234-F2",
+                        "incorrect", "alice"))
+                .contains(BotLanguages.text("pl", "feedback.reply.footer", FeedbackVerdict.tokens()))
+                .contains("`feedback retract <FB…>`")
+                .doesNotContain("Recorded **FB7**")
+                .doesNotContain("Feedback only records your assessment");
+    }
+
+    @Test
+    void withALanguage_helpAndRejectionsAreTranslated() {
+        bot.setLanguage("pl");
+        when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new FeedbackRejectedException("unknown-target",
+                        LocalizedText.of("feedback.rejected.unknownTarget", "O9999")));
+
+        handler.tryHandle(bot, payload("@ai_bot feedback O1234 nonsense"),
+                PullRequestCommentKind.PR_COMMENT, null);
+        handler.tryHandle(bot, payload("@ai_bot feedback O9999 useful"),
+                PullRequestCommentKind.PR_COMMENT, null);
+
+        ArgumentCaptor<String> replies = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient, times(2)).postPullRequestComment(eq("acme"), eq("web"), eq(9L),
+                replies.capture());
+        assertThat(replies.getAllValues().get(0))
+                .startsWith(BotLanguages.text("pl", "feedback.help.notAVerdict", "nonsense",
+                        FeedbackVerdict.tokens()))
+                .doesNotContain("is not a verdict");
+        assertThat(replies.getAllValues().get(1))
+                .startsWith(BotLanguages.text("pl", "feedback.rejected.unknownTarget", "O9999"))
+                .doesNotContain("is available here");
     }
 
     @Test
@@ -216,7 +274,7 @@ class FeedbackCommandHandlerTest {
 
     @Test
     void aRepeatedRetractionDoesNotConfirmTwice() {
-        when(feedbackService.retract(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+        when(feedbackService.retract(any(), any(), any(), ArgumentMatchers.anyBoolean()))
                 .thenReturn(new FeedbackService.Recorded("FB7", "O1234", FeedbackTargetType.OUTPUT,
                         FeedbackVerdict.USEFUL, "alice", true));
 
@@ -248,7 +306,7 @@ class FeedbackCommandHandlerTest {
         // Bitbucket leaves its readable mention in the body after rewriting @{account_id}; the
         // account's username is unrelated (a Bitbucket account is addressed by id, and the display
         // name is what users actually type).
-        when(platform.getUser(any())).thenReturn(new RepositoryUser("{bb-uuid}", "bitbucket-agent", null, null));
+        when(platform.getUser(any())).thenReturn(new RepositoryUser("{bb-uuid}", "bitbucket-agent", null, null, null));
 
         assertThat(handler.tryHandle(bot, payload("@AI_Bot feedback O1234 useful"),
                 PullRequestCommentKind.PR_COMMENT, "@AI_Bot")).isTrue();
@@ -289,7 +347,7 @@ class FeedbackCommandHandlerTest {
     void aRejectionShowsTheMessageWrittenForTheCommenter() {
         when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new FeedbackRejectedException("not-finalized",
-                        "`O1234` is not a finalized review, so there is nothing to judge."));
+                        LocalizedText.of("feedback.rejected.notFinalized", "O1234")));
 
         assertThat(handler.tryHandle(bot, payload("@ai_bot feedback O1234 useful"),
                 PullRequestCommentKind.PR_COMMENT, null)).isTrue();
@@ -313,7 +371,7 @@ class FeedbackCommandHandlerTest {
 
         verify(feedbackService, never()).submit(any(), any(), any(), any(), any(), any());
         ArgumentCaptor<String> replies = ArgumentCaptor.forClass(String.class);
-        verify(repositoryClient, org.mockito.Mockito.times(2))
+        verify(repositoryClient, Mockito.times(2))
                 .postPullRequestComment(eq("acme"), eq("web"), eq(9L), replies.capture());
         assertThat(replies.getAllValues().get(0))
                 .contains("Feedback for **review-bot** on this pull request: none yet.");
@@ -339,8 +397,8 @@ class FeedbackCommandHandlerTest {
     void aRetractionCarriesTheActorsCurrentMaintainerStanding() {
         when(learningSettingsResolver.resolve(any(Bot.class))).thenReturn(
                 new AgentReviewLearningSettings(true,
-                        org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode.CURATED,
-                        java.util.Set.of("alice")));
+                        AgentReviewLearningMode.CURATED,
+                        Set.of("alice")));
         when(feedbackService.retract(any(), eq("FB7"), eq("alice"), eq(true)))
                 .thenReturn(new FeedbackService.Recorded("FB7", "O1234", FeedbackTargetType.OUTPUT,
                         FeedbackVerdict.USEFUL, "bob", false));
@@ -408,11 +466,11 @@ class FeedbackCommandHandlerTest {
         when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
                 .thenReturn(new FeedbackService.Recorded("FB7", "O1234", FeedbackTargetType.OUTPUT,
                         FeedbackVerdict.USEFUL, "alice", false, 50L, FeedbackAcknowledgement.PENDING));
-        doThrow(new org.springframework.web.client.ResourceAccessException("Read timed out",
-                new java.net.SocketTimeoutException()))
-                .doThrow(org.springframework.web.client.HttpClientErrorException.create(
-                        org.springframework.http.HttpStatus.FORBIDDEN, "Forbidden",
-                        org.springframework.http.HttpHeaders.EMPTY, new byte[0], null))
+        doThrow(new ResourceAccessException("Read timed out",
+                new SocketTimeoutException()))
+                .doThrow(HttpClientErrorException.create(
+                        HttpStatus.FORBIDDEN, "Forbidden",
+                        HttpHeaders.EMPTY, new byte[0], null))
                 .when(repositoryClient)
                 .postPullRequestComment(anyString(), anyString(), anyLong(), anyString());
 
@@ -437,8 +495,8 @@ class FeedbackCommandHandlerTest {
         handler.tryHandle(bot, payload("@ai_bot feedback O1234 useful"),
                 PullRequestCommentKind.PR_COMMENT, null);
 
-        verify(repositoryClient, org.mockito.Mockito.times(1)).postPullRequestComment(eq("acme"),
-                eq("web"), eq(9L), org.mockito.ArgumentMatchers.contains("Recorded **FB7**"));
+        verify(repositoryClient, Mockito.times(1)).postPullRequestComment(eq("acme"),
+                eq("web"), eq(9L), ArgumentMatchers.contains("Recorded **FB7**"));
         verify(feedbackService).markAcknowledgement(50L, FeedbackAcknowledgement.POSTED);
     }
 
@@ -460,10 +518,10 @@ class FeedbackCommandHandlerTest {
     void overviewsNameTheBotLinkTheSourceAndCarryTheCursor() {
         GitHubApiClient githubClient = mock(GitHubApiClient.class);
         when(githubClient.getAuthenticatedUser(any()))
-                .thenReturn(new RepositoryUser("7", "ai_bot", null, null));
+                .thenReturn(new RepositoryUser("7", "ai_bot", null, null, null));
         when(repositoryPlatformFactory.getPlatform(any())).thenReturn(new GitHubPlatform(
                 "https://api.github.com", "https://github.com", new HttpCredentials(null, "token"),
-                null, githubClient, Duration.ofMinutes(1)));
+                null, githubClient, Duration.ofMinutes(1), false));
         when(feedbackService.list(any(), eq(true), any(), eq("CURSOR1")))
                 .thenReturn(new FeedbackService.ListPage(List.of(summary("FB31", 12L)), "CURSOR2"));
 
@@ -485,7 +543,7 @@ class FeedbackCommandHandlerTest {
         return new FeedbackService.Summary(1L, reference, "O1234", "O1234-F2",
                 FeedbackTargetType.FINDING, FeedbackVerdict.INCORRECT, FeedbackState.EFFECTIVE,
                 "alice", "because", prNumber, "acme", "web", null,
-                java.time.Instant.parse("2026-11-14T10:00:00Z"), "PR_COMMENT", "777");
+                Instant.parse("2026-11-14T10:00:00Z"), "PR_COMMENT", "777");
     }
 
     private static WebhookPayload payload(String body) {

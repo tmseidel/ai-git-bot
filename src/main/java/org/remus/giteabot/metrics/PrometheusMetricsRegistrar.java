@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 /**
  * Registers Prometheus gauges derived from persisted audit data.
@@ -124,7 +125,7 @@ public class PrometheusMetricsRegistrar {
         return MetricTags.normalise(value).replaceAll("[^a-z0-9_-]", "_");
     }
 
-    private static long safeLong(java.util.function.Supplier<Long> supplier) {
+    private static long safeLong(Supplier<Long> supplier) {
         try {
             return supplier.get();
         } catch (Exception e) {

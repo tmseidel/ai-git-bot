@@ -1,6 +1,7 @@
 package org.remus.giteabot.reviewui;
 
 import jakarta.persistence.EntityManagerFactory;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.admin.BotRepository;
@@ -338,7 +339,7 @@ class ReviewUiIntegrationTest {
                 .andExpect(content().string(containsString("name=\"project\" value=\"" + project + "\"")));
         mockMvc.perform(get("/reviews").param("project", project).with(user("alice")))
                 .andExpect(content().string(containsString("Rows per page")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("class=\"pagination"))));
+                .andExpect(content().string(Matchers.not(containsString("class=\"pagination"))));
     }
 
     // ------------------------------------------------------------------ helpers

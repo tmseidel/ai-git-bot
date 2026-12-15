@@ -14,14 +14,15 @@ public final class ReviewLinkStyles {
     }
 
     /**
-     * @param platform the integration's platform; its clone URL is the credential-free web base,
-     *                 e.g. {@code https://github.com}
+     * @param platform the integration's platform; links point at the web base URL it
+     *                 {@linkplain RepositoryPlatform#findWebBaseUrl() resolves}, i.e. at the
+     *                 address users reach the provider at
      * @param revision commit the review was generated against; {@code null} disables links
      */
     public static ReviewLinkStyle forProvider(RepositoryType type, RepositoryPlatform platform,
                                               String owner, String repo, String revision) {
-        String cloneBaseUrl = platform != null ? platform.getCloneUrl() : null;
-        if (type == null || isEmpty(cloneBaseUrl) || isEmpty(owner) || isEmpty(repo)
+        String webBaseUrl = platform != null ? platform.findWebBaseUrl() : null;
+        if (type == null || isEmpty(webBaseUrl) || isEmpty(owner) || isEmpty(repo)
                 || isEmpty(revision)) {
             return ReviewLinkStyle.NONE;
         }
@@ -29,7 +30,7 @@ public final class ReviewLinkStyles {
             return ref -> platform.getFileWebUrl(owner, repo, revision, ref.path(),
                     ref.startLine(), ref.endLine()).orElse(null);
         }
-        String base = stripTrailingSlash(cloneBaseUrl) + "/" + owner + "/" + repo;
+        String base = stripTrailingSlash(webBaseUrl) + "/" + owner + "/" + repo;
         return ref -> {
             String path = encodePath(ref.path());
             return switch (type) {

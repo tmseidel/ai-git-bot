@@ -11,6 +11,7 @@ import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -150,7 +151,7 @@ class WorkflowConfigurationServiceTest {
         WorkflowSelection sel = new WorkflowSelection();
         sel.setConfiguration(source);
         sel.setWorkflowKey("review");
-        sel.replaceParams(java.util.Map.of("foo", "bar"));
+        sel.replaceParams(Map.of("foo", "bar"));
         source.setSelectedWorkflows(List.of(sel));
 
         when(configurationRepository.findById(5L)).thenReturn(Optional.of(source));
@@ -163,7 +164,7 @@ class WorkflowConfigurationServiceTest {
         assertFalse(clone.isDefaultEntry());
         assertEquals(1, clone.getSelectedWorkflows().size());
         assertEquals("review", clone.getSelectedWorkflows().get(0).getWorkflowKey());
-        assertEquals(java.util.Map.of("foo", "bar"),
+        assertEquals(Map.of("foo", "bar"),
                 clone.getSelectedWorkflows().get(0).getParamsMap());
         assertEquals(clone, clone.getSelectedWorkflows().get(0).getConfiguration());
     }

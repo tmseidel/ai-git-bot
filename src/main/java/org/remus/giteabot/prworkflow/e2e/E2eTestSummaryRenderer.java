@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.e2e;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
 import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
 import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
@@ -10,44 +11,56 @@ import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcome;
 import org.remus.giteabot.prworkflow.e2e.runner.TestSuiteOutcomeStatus;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Renders the Markdown comment posted to the PR at the end of an
  * {@code E2ETestWorkflow} run. Pure / side-effect-free so it can be unit-
  * tested without spinning up Spring; the workflow handles the actual HTTP
  * POST to the repository.
+ *
+ * <p>The fixed texts are in the bot's response language ({@code language}, English when
+ * {@code null}); status tokens, framework and lifecycle keys and commands stay untranslated.</p>
  */
 public final class E2eTestSummaryRenderer {
 
     private E2eTestSummaryRenderer() {
     }
 
-    public static String render(PrTestSuite suite, TestSuiteOutcome outcome, String previewUrl) {
+    public static String render(PrTestSuite suite, TestSuiteOutcome outcome, String previewUrl,
+                                String language) {
         StringBuilder sb = new StringBuilder(512);
-        sb.append("## E2E Test Run for PR #").append(suite.getPrNumber()).append('\n');
+        sb.append("## ").append(t(language, "prWorkflow.e2e.runTitle", suite.getPrNumber())).append('\n');
         sb.append('\n');
-        sb.append("**Framework:** `").append(suite.getFramework().key()).append("`  \n");
+        sb.append("**").append(t(language, "prWorkflow.e2e.framework")).append(":** `")
+                .append(suite.getFramework().key()).append("`  \n");
         if (previewUrl != null && !previewUrl.isBlank()) {
-            sb.append("**Preview environment:** ").append(previewUrl).append("  \n");
+            sb.append("**").append(t(language, "prWorkflow.e2e.previewEnvironment")).append(":** ")
+                    .append(previewUrl).append("  \n");
         }
         if (suite.getSourceTreeRef() != null && !suite.getSourceTreeRef().isBlank()) {
-            sb.append("**Source SHA:** `").append(shortSha(suite.getSourceTreeRef())).append("`  \n");
+            sb.append("**").append(t(language, "prWorkflow.e2e.sourceSha")).append(":** `")
+                    .append(shortSha(suite.getSourceTreeRef())).append("`  \n");
         }
-        sb.append("**Outcome:** ").append(statusEmoji(outcome.status())).append(' ')
+        sb.append("**").append(t(language, "prWorkflow.e2e.outcome")).append(":** ")
+                .append(statusEmoji(outcome.status())).append(' ')
                 .append(outcome.status().name());
         if (outcome.attempted() > 0) {
-            sb.append(" (").append(outcome.attempted() - outcome.failed()).append('/')
-                    .append(outcome.attempted()).append(" passed)");
+            sb.append(" (").append(t(language, "prWorkflow.e2e.passedCount",
+                    outcome.attempted() - outcome.failed(), outcome.attempted())).append(')');
         }
         sb.append("\n\n");
 
         List<PrTestCase> cases = suite.getCases();
         if (cases == null || cases.isEmpty()) {
-            sb.append("_No test cases were generated. ").append(outcome.summary()).append("_\n");
+            sb.append('_').append(t(language, "prWorkflow.e2e.noTestCases")).append(' ')
+                    .append(outcome.summary()).append("_\n");
             return sb.toString();
         }
 
-        sb.append("| Test | Status | Duration |\n");
+        sb.append("| ").append(t(language, "prWorkflow.e2e.columnTest"))
+                .append(" | ").append(t(language, "prWorkflow.common.columnStatus"))
+                .append(" | ").append(t(language, "prWorkflow.e2e.columnDuration")).append(" |\n");
         sb.append("| --- | --- | --- |\n");
         for (PrTestCase tc : cases) {
             sb.append("| `").append(escapePipe(tc.getPath())).append('`');
@@ -65,9 +78,9 @@ public final class E2eTestSummaryRenderer {
         return sb.toString();
     }
 
-    public static String renderSkipped(long prNumber, String reason) {
-        return "## E2E Test Run for PR #" + prNumber + "\n\n"
-                + "⏭️ Skipped — " + reason + "\n";
+    public static String renderSkipped(long prNumber, String reason, String language) {
+        return "## " + t(language, "prWorkflow.e2e.runTitle", prNumber) + "\n\n"
+                + "⏭️ " + t(language, "prWorkflow.e2e.skipped", reason) + "\n";
     }
 
     /**
@@ -78,17 +91,15 @@ public final class E2eTestSummaryRenderer {
      * immediate feedback so the PR thread does not feel stalled.
      */
     public static String renderStarting(long prNumber, E2eTestFramework framework,
-                                        SuiteLifecycleMode lifecycleMode) {
-        return "## E2E Test Run for PR #" + prNumber + "\n\n" +
-                "🤖 **Starting end-to-end test run** — this typically takes " +
-                "several minutes.\n\n" +
-                "- **Framework:** `" + framework.key() + "`\n" +
-                "- **Suite lifecycle:** `" + lifecycleMode.key() + "`\n" +
+                                        SuiteLifecycleMode lifecycleMode, String language) {
+        return "## " + t(language, "prWorkflow.e2e.runTitle", prNumber) + "\n\n" +
+                "🤖 **" + t(language, "prWorkflow.e2e.starting") + "** — "
+                + t(language, "prWorkflow.e2e.startingDuration") + "\n\n" +
+                "- **" + t(language, "prWorkflow.e2e.framework") + ":** `" + framework.key() + "`\n" +
+                "- **" + t(language, "prWorkflow.e2e.suiteLifecycle") + ":** `" + lifecycleMode.key() + "`\n" +
                 '\n' +
-                "I'll deploy a preview environment, generate the test suite " +
-                "and post the results here when the run finishes. " +
-                "Use `@bot rerun-tests` to re-execute or " +
-                "`@bot regenerate-tests <feedback>` to re-plan the suite.\n";
+                t(language, "prWorkflow.e2e.startingNext",
+                        "`@bot rerun-tests`", "`@bot regenerate-tests <feedback>`") + "\n";
     }
 
     /**
@@ -98,20 +109,19 @@ public final class E2eTestSummaryRenderer {
      * re-executed against a fresh deployment.
      */
     public static String renderRerunStarting(long prNumber, E2eTestFramework framework,
-                                             SuiteLifecycleMode lifecycleMode) {
-        return "## E2E Test Re-run for PR #" + prNumber + "\n\n" +
-                "🔄 **Re-running existing test suite** — skipping test generation, " +
-                "re-executing the previously generated tests against a fresh deployment.\n\n" +
-                "- **Framework:** `" + framework.key() + "`\n" +
-                "- **Suite lifecycle:** `" + lifecycleMode.key() + "`\n" +
+                                             SuiteLifecycleMode lifecycleMode, String language) {
+        return "## " + t(language, "prWorkflow.e2e.rerunTitle", prNumber) + "\n\n" +
+                "🔄 **" + t(language, "prWorkflow.e2e.rerunning") + "** — "
+                + t(language, "prWorkflow.e2e.rerunningDetail") + "\n\n" +
+                "- **" + t(language, "prWorkflow.e2e.framework") + ":** `" + framework.key() + "`\n" +
+                "- **" + t(language, "prWorkflow.e2e.suiteLifecycle") + ":** `" + lifecycleMode.key() + "`\n" +
                 '\n' +
-                "Results will be posted here once the run finishes. " +
-                "Use `@bot regenerate-tests <feedback>` to re-plan and regenerate the suite.\n";
+                t(language, "prWorkflow.e2e.rerunNext", "`@bot regenerate-tests <feedback>`") + "\n";
     }
 
-    public static String renderFailed(long prNumber, String reason) {
-        return "## E2E Test Run for PR #" + prNumber + "\n\n"
-                + "❌ Failed — " + reason + "\n";
+    public static String renderFailed(long prNumber, String reason, String language) {
+        return "## " + t(language, "prWorkflow.e2e.runTitle", prNumber) + "\n\n"
+                + "❌ " + t(language, "prWorkflow.e2e.failed", reason) + "\n";
     }
 
     /**
@@ -121,30 +131,31 @@ public final class E2eTestSummaryRenderer {
      * the parent PR thread does not get spammed.
      */
     public static String renderPromotion(SuiteLifecycleMode mode,
-                                         SuitePromotionService.Outcome outcome) {
+                                         SuitePromotionService.Outcome outcome, String language) {
         StringBuilder sb = new StringBuilder(256);
-        sb.append("##  Suite promotion (`").append(mode.key()).append("`)\n\n");
+        sb.append("##  ").append(t(language, "prWorkflow.e2e.promotionTitle"))
+                .append(" (`").append(mode.key()).append("`)\n\n");
+        String message = outcome.message(language);
         switch (outcome.kind()) {
-            case PROMOTED -> sb.append("✅ Opened follow-up PR **#")
-                    .append(outcome.followUpPrNumber())
-                    .append("** on branch `").append(outcome.branch())
-                    .append("` with ").append(outcome.writtenPaths().size())
-                    .append(" generated test file(s).\n");
-            case COMMITTED -> sb.append("✅ Committed ")
-                    .append(outcome.writtenPaths().size())
-                    .append(" generated test file(s) directly onto `")
-                    .append(outcome.branch()).append("`.\n");
+            case PROMOTED -> sb.append("✅ ").append(t(language, "prWorkflow.e2e.promoted",
+                    "**#" + outcome.followUpPrNumber() + "**", "`" + outcome.branch() + "`",
+                    outcome.writtenPaths().size())).append('\n');
+            case COMMITTED -> sb.append("✅ ").append(t(language, "prWorkflow.e2e.committed",
+                    outcome.writtenPaths().size(), "`" + outcome.branch() + "`")).append('\n');
             case ALREADY_PROMOTED -> sb.append("ℹ️ ")
-                    .append(outcome.message() == null ? "Already promoted." : outcome.message())
+                    .append(message == null ? t(language, "prWorkflow.e2e.alreadyPromoted") : message)
                     .append('\n');
-            case SKIPPED -> sb.append("⏭️ Skipped — ")
-                    .append(outcome.message() == null ? "(no reason given)" : outcome.message())
-                    .append('\n');
-            case FAILED -> sb.append("❌ Promotion failed — ")
-                    .append(outcome.message() == null ? "(no reason given)" : outcome.message())
-                    .append('\n');
+            case SKIPPED -> sb.append("⏭️ ").append(t(language, "prWorkflow.e2e.skipped",
+                    message == null ? t(language, "prWorkflow.e2e.noReasonGiven") : message)).append('\n');
+            case FAILED -> sb.append("❌ ").append(t(language, "prWorkflow.e2e.promotionFailed",
+                    message == null ? t(language, "prWorkflow.e2e.noReasonGiven") : message)).append('\n');
         }
         return sb.toString();
+    }
+
+    /** A fixed text in the bot's language; arguments are passed as strings (no locale number format). */
+    private static String t(String language, String key, Object... args) {
+        return LocalizedText.of(key, args).in(language);
     }
 
     private static String statusEmoji(TestSuiteOutcomeStatus status) {
@@ -178,7 +189,7 @@ public final class E2eTestSummaryRenderer {
             return ms + " ms";
         }
         double seconds = ms / 1000.0;
-        return String.format(java.util.Locale.ROOT, "%.2fs", seconds);
+        return String.format(Locale.ROOT, "%.2fs", seconds);
     }
 
     private static String shortSha(String sha) {

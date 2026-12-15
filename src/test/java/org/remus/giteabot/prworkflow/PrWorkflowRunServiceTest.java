@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowStep;
@@ -75,7 +76,7 @@ class PrWorkflowRunServiceTest {
         service.appendStep(10L, "fetch", "INFO", big);
 
         ArgumentCaptor<PrWorkflowStep> cap = ArgumentCaptor.forClass(PrWorkflowStep.class);
-        org.mockito.Mockito.verify(stepRepository).save(cap.capture());
+        Mockito.verify(stepRepository).save(cap.capture());
         assertEquals("fetch", cap.getValue().getName());
         assertEquals("INFO", cap.getValue().getStatus());
         assertEquals(PrWorkflowRunService.MAX_LOG_EXCERPT_CHARS,

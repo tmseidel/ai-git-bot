@@ -26,8 +26,8 @@ public class GiteaPlatform extends RepositoryPlatform {
                          @Nullable Supplier<SshCredentials> sshCredentials,
                          GiteaApiClient client,
                          @Nullable String sshKnownHosts,
-                         Duration userTtl) {
-        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl);
+                         Duration userTtl, boolean fullClone) {
+        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl, fullClone);
         this.giteaClient = client;
         this.sshKnownHosts = sshKnownHosts;
     }

@@ -4,23 +4,11 @@
 <body>
     <div th:fragment="pageContent" id="workflowRunsPage">
 
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2><i class="bi bi-graph-up" aria-hidden="true"></i> <span th:text="#{nav.workflowRuns}">Workflow runs</span></h2>
-            <div>
-                <button type="button" class="btn btn-outline-secondary btn-sm me-2" id="expandAllRuns">
-                    <i class="bi bi-arrows-expand" aria-hidden="true"></i> <span th:text="#{page.systemSettings.expandAll}">Expand all</span>
-                </button>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="collapseAllRuns">
-                    <i class="bi bi-arrows-collapse" aria-hidden="true"></i> <span th:text="#{page.systemSettings.collapseAll}">Collapse all</span>
-                </button>
-            </div>
-        </div>
+        <div th:replace="~{workflow-runs/fragments :: header('runs', ~{workflow-runs/list :: runActions})}"></div>
 
         <style>
             .sort-link { text-decoration: none; color: inherit; }
             .run-toggle { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-            .run-toggle .bi { transition: transform 0.2s ease-in-out; }
-            .run-toggle[aria-expanded="true"] .bi { transform: rotate(90deg); }
             .run-detail-cell { padding-left: 60px !important; }
             .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
             .split-model { background: #0d6efd; }
@@ -28,103 +16,11 @@
             .error-log-pre { white-space: pre-wrap; word-break: break-word; max-height: 24rem; overflow-y: auto; }
             .attempt-cell { padding-left: 1.5rem !important; }
         </style>
+        <style th:replace="~{workflow-runs/fragments :: chevronStyles}"></style>
 
-        <!-- Filters: kept in the query string, so links can open a pre-filtered list -->
-        <form method="get" th:action="@{/workflow-runs}" class="mb-4 d-flex flex-column gap-2" id="runFilters">
-            <input type="hidden" name="tz" id="filterTz" th:value="${filter.tz}"/>
-            <input type="hidden" name="size" th:value="${filter.size}"/>
-            <input type="hidden" name="dir" th:value="${filter.dir}"/>
-            <input type="hidden" name="state" th:value="${filter.selectedState()}"/>
-            <div class="row g-2 align-items-end">
-                <div class="col-auto" style="width: 11rem;">
-                    <label for="filterRunId" class="form-label mb-0 small" th:text="#{workflowRuns.filter.runId}">Workflow run ID</label>
-                    <input type="number" min="1" class="form-control form-control-sm" id="filterRunId" name="runId" th:value="${filter.runId}"/>
-                </div>
-                <div class="col-auto" style="width: 14rem;">
-                    <label for="filterProject" class="form-label mb-0 small" th:text="#{workflowRuns.filter.project}">Project</label>
-                    <select class="form-select form-select-sm" id="filterProject" name="project">
-                        <option value="" th:text="#{workflowRuns.filter.allProjects}">All projects</option>
-                        <option th:each="p : ${options.projects}" th:value="${p}" th:text="${p}"
-                                th:selected="${p == filter.project}">owner/repo</option>
-                    </select>
-                </div>
-                <div class="col-auto" style="width: 9rem;">
-                    <label for="filterNumber" class="form-label mb-0 small" th:text="#{workflowRuns.filter.number}">PR / issue number</label>
-                    <input type="number" min="1" class="form-control form-control-sm" id="filterNumber" name="number" th:value="${filter.number}"/>
-                </div>
-                <div class="col-auto" style="width: 13rem;">
-                    <label for="filterType" class="form-label mb-0 small" th:text="#{workflowRuns.filter.type}">Workflow type</label>
-                    <select class="form-select form-select-sm" id="filterType" name="type">
-                        <option value="" th:text="#{workflowRuns.filter.allTypes}">All types</option>
-                        <option th:each="t : ${options.workflowTypes}" th:value="${t}"
-                                th:text="${#messages.msgOrNull('workflow.' + t + '.name') ?: t}"
-                                th:selected="${t == filter.type}">type</option>
-                    </select>
-                </div>
-                <div class="col-auto" style="width: 11rem;">
-                    <label for="filterBot" class="form-label mb-0 small" th:text="#{workflowRuns.filter.bot}">Bot</label>
-                    <select class="form-select form-select-sm" id="filterBot" name="bot">
-                        <option value="" th:text="#{workflowRuns.filter.allBots}">All bots</option>
-                        <option th:each="b : ${options.bots}" th:value="${b.id}" th:text="${b.name}"
-                                th:selected="${b.id == filter.bot}">bot</option>
-                    </select>
-                </div>
-            </div>
-            <div class="row g-2 align-items-end">
-                <div class="col-auto">
-                    <span class="form-label mb-0 small d-block" id="filterStateLabel" th:text="#{workflowRuns.filter.state}">State</span>
-                    <div class="btn-group btn-group-sm" role="group" aria-labelledby="filterStateLabel">
-                        <a th:href="|@{/workflow-runs}?${filter.with('state', null)}|"
-                           th:with="selected=${filter.selectedState()?.name()}"
-                           th:class="${selected == null} ? 'btn btn-secondary' : 'btn btn-outline-secondary'"
-                           th:attr="aria-current=${selected == null} ? 'true' : null">
-                            <span th:text="#{workflowRuns.state.ALL}">All</span>
-                            <span class="badge text-bg-secondary ms-1"
-                                  th:text="${allCount}">0</span>
-                        </a>
-                        <a th:each="s : ${ {'SUCCEEDED', 'ERROR', 'RUNNING', 'QUEUED'} }"
-                           th:with="selected=${filter.selectedState()?.name()}"
-                           th:href="|@{/workflow-runs}?${filter.with('state', s)}|"
-                           th:class="${selected == s} ? 'btn btn-secondary' : 'btn btn-outline-secondary'"
-                           th:attr="aria-current=${selected == s} ? 'true' : null">
-                            <span th:text="${#messages.msg('workflowRuns.state.' + s)}">State</span>
-                            <span class="badge text-bg-secondary ms-1"
-                                  th:text="${stateCounts.get(T(org.remus.giteabot.workflowrun.model.RunStatus).valueOf(s))}">0</span>
-                        </a>
-                    </div>
-                </div>
-                <div class="col-auto pb-1 me-2">
-                    <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="filterWarnings" name="warnings" value="true"
-                               th:checked="${filter.warnings}"/>
-                        <label class="form-check-label small" for="filterWarnings" th:text="#{workflowRuns.filter.onlyWarnings}">Only runs with warnings</label>
-                    </div>
-                </div>
-                <div class="col-auto pb-1 me-2">
-                    <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="filterFailedCalls" name="failedCalls" value="true"
-                               th:checked="${filter.failedCalls}"/>
-                        <label class="form-check-label small" for="filterFailedCalls" th:text="#{workflowRuns.filter.onlyFailedCalls}">Only runs with failed AI calls</label>
-                    </div>
-                </div>
-                <div class="col-auto" style="width: 13rem;">
-                    <label for="filterFrom" class="form-label mb-0 small" th:text="#{workflowRuns.filter.startedFrom}">Started from</label>
-                    <input type="datetime-local" class="form-control form-control-sm" id="filterFrom" name="from" th:value="${filter.from}"/>
-                </div>
-                <div class="col-auto" style="width: 13rem;">
-                    <label for="filterTo" class="form-label mb-0 small" th:text="#{workflowRuns.filter.startedUntil}">Started until</label>
-                    <input type="datetime-local" class="form-control form-control-sm" id="filterTo" name="to" th:value="${filter.to}"/>
-                </div>
-                <div class="col-auto">
-                    <button type="submit" class="btn btn-primary btn-sm">
-                        <i class="bi bi-funnel" aria-hidden="true"></i> <span th:text="#{button.filter}">Filter</span>
-                    </button>
-                    <a th:href="@{/workflow-runs}" class="btn btn-outline-secondary btn-sm" th:text="#{button.reset}">Reset</a>
-                </div>
-            </div>
-        </form>
+        <form th:replace="~{workflow-runs/fragments :: filters('/workflow-runs')}"></form>
 
-        <div class="card">
+        <div class="card" id="runsCard" data-refresh-region>
             <div class="card-header d-flex justify-content-between align-items-center gap-2">
                 <div>
                     <h5 class="mb-0" th:text="#{nav.workflowRuns}">Workflow runs</h5>
@@ -230,12 +126,34 @@
                                     <div class="d-flex flex-wrap align-items-center gap-4 small">
                                         <span><span class="text-secondary" th:text="#{workflowRuns.cacheWrite}">Cache write</span> <span th:data-number="${r.cacheCreationInputTokens}" th:text="${r.cacheCreationInputTokens}">0</span></span>
                                         <span><span class="text-secondary" th:text="#{workflowRuns.cacheRead}">Cache read</span> <span th:data-number="${r.cacheReadInputTokens}" th:text="${r.cacheReadInputTokens}">0</span></span>
-                                        <span th:title="#{workflowRuns.cacheHitRateHint}"><span class="text-secondary" th:text="#{workflowRuns.cacheHitRate}">Cache hit rate</span>
+                                        <span><span class="text-secondary" th:text="#{workflowRuns.cacheHitRate}">Cache hit rate</span> <i th:replace="~{workflow-runs/list :: infoIcon(#{workflowRuns.cacheHitRateHint})}"></i>
                                             <span th:if="${r.cacheHitRate() != null}" th:data-percent="${r.cacheHitRate()}" th:text="${r.cacheHitRate()}">0</span><span th:if="${r.cacheHitRate() == null}">—</span></span>
                                         <span><span class="text-secondary" th:text="#{workflowRuns.time}">Time</span>
                                             <span class="legend-dot split-model" aria-hidden="true"></span><span th:text="#{workflowRuns.model}">Model</span> <span th:data-duration-ms="${r.modelTimeMs}" th:text="|${r.modelTimeMs} ms|">0 ms</span> ·
                                             <span class="legend-dot split-tools" aria-hidden="true"></span><span th:text="#{workflowRuns.tools}">Tools</span> <span th:data-duration-ms="${r.toolTimeMs}" th:text="|${r.toolTimeMs} ms|">0 ms</span></span>
+                                        <span><span class="text-secondary" th:text="#{workflowRuns.outputSpeed}">Output speed</span> <i th:replace="~{workflow-runs/list :: infoIcon(#{workflowRuns.outputSpeedHint})}"></i>
+                                            <th:block th:replace="~{workflow-runs/list :: outputSpeed(${r.outputTokensPerSecond()}, true)}"></th:block></span>
                                     </div>
+                                    <ul class="nav nav-pills small mb-2" role="tablist">
+                                        <li class="nav-item" role="presentation">
+                                            <button type="button" class="nav-link py-1 px-2 active" data-bs-toggle="pill" role="tab"
+                                                    th:data-bs-target="|#run-${r.run.id}-rounds|" aria-selected="true"
+                                                    th:attr="aria-controls=|run-${r.run.id}-rounds|">
+                                                <span th:text="#{workflowRuns.detail.rounds}">Rounds</span>
+                                                <span class="badge text-bg-secondary ms-1" th:data-number="${r.rounds}" th:text="${r.rounds}">0</span>
+                                            </button>
+                                        </li>
+                                        <li class="nav-item" role="presentation">
+                                            <button type="button" class="nav-link py-1 px-2" data-bs-toggle="pill" role="tab"
+                                                    th:data-bs-target="|#run-${r.run.id}-tools|" aria-selected="false"
+                                                    th:attr="aria-controls=|run-${r.run.id}-tools|">
+                                                <span th:text="#{workflowRuns.detail.tools}">Tools</span>
+                                                <span class="badge text-bg-secondary ms-1" th:data-number="${r.toolCalls}" th:text="${r.toolCalls}">0</span>
+                                            </button>
+                                        </li>
+                                    </ul>
+                                    <div class="tab-content">
+                                    <div class="tab-pane show active" th:id="|run-${r.run.id}-rounds|" role="tabpanel">
                                     <table class="table table-sm table-hover align-middle mb-0 border rounded overflow-hidden">
                                         <thead>
                                         <tr class="small">
@@ -244,11 +162,15 @@
                                             <th class="text-end" th:text="#{workflowRuns.round.duration}">Duration</th>
                                             <th class="text-end" th:text="#{workflowRuns.round.tools}">Tools</th>
                                             <th class="text-end" th:text="#{workflowRuns.round.tokens}">Tokens in / out</th>
+                                            <th class="text-end text-nowrap"><span th:text="#{workflowRuns.round.outputSpeed}">Tokens/s</span> <i th:replace="~{workflow-runs/list :: infoIcon(#{workflowRuns.outputSpeedHint})}"></i></th>
                                             <th th:text="#{workflowRuns.round.stopReason}">Stop reason / error</th>
                                             <th><span class="visually-hidden" th:text="#{workflowRuns.round.actions}">Actions</span></th>
                                         </tr>
                                         </thead>
                                         <tbody>
+                                        <tr th:if="${r.attempts.isEmpty()}">
+                                            <td colspan="8" class="text-secondary small" th:text="#{workflowRuns.round.none}">No AI requests so far.</td>
+                                        </tr>
                                         <tr th:each="a : ${r.attempts}"
                                             th:class="${a.failed} ? 'table-danger' : (${a.running} ? 'table-info' : (${a.truncated or a.roundLimit} ? 'table-warning' : ''))">
                                             <td th:if="${a.firstOfRound}" th:text="${a.row.roundNumber}">1</td>
@@ -275,6 +197,9 @@
                                                     <span th:data-number="${a.row.outputTokens}" th:text="${a.row.outputTokens}">0</span>
                                                 </th:block>
                                                 <span th:if="${a.failed || a.running}">—</span>
+                                            </td>
+                                            <td class="text-end text-nowrap">
+                                                <th:block th:replace="~{workflow-runs/list :: outputSpeed(${a.row.outputTokensPerSecond()}, false)}"></th:block>
                                             </td>
                                             <td>
                                                 <span th:if="${a.running}" class="text-info-emphasis">
@@ -304,6 +229,14 @@
                                         </tr>
                                         </tbody>
                                     </table>
+                                    </div>
+                                    <!-- Loaded when first shown (workflow-runs.js): /workflow-runs/{id}/tools -->
+                                    <div class="tab-pane" th:id="|run-${r.run.id}-tools|" role="tabpanel"
+                                         th:data-tools-url="@{/workflow-runs/{id}/tools(id=${r.run.id})}"
+                                         th:data-failed="#{workflowRuns.toolUsage.loadFailed}">
+                                        <p class="text-secondary small mb-0" th:text="#{workflowRuns.details.loading}">Loading…</p>
+                                    </div>
+                                    </div>
                                 </div>
                             </td>
                         </tr>
@@ -344,21 +277,19 @@
             </div>
         </div>
 
-        <!-- Interaction details: one modal for all rows; its content is the fragment served by
-             /workflow-runs/interactions/{id} (workflow-runs/interaction.html) -->
-        <div class="modal fade" id="interactionModal" tabindex="-1" aria-hidden="true" aria-labelledby="interactionModalTitle"
-             th:data-loading="#{workflowRuns.details.loading}" th:data-failed="#{workflowRuns.details.loadFailed}">
-            <div class="modal-dialog modal-lg modal-dialog-scrollable">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="interactionModalTitle" th:text="#{workflowRuns.details.loading}">Loading…</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" th:aria-label="#{button.close}"></button>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <div th:replace="~{workflow-runs/fragments :: interactionModal}"></div>
 
         <script th:src="@{/js/workflow-runs.js}"></script>
+    </div>
+
+    <!-- The run list's actions next to the page title. -->
+    <div th:fragment="runActions">
+        <button type="button" class="btn btn-outline-secondary btn-sm me-2" id="expandAllRuns">
+            <i class="bi bi-arrows-expand" aria-hidden="true"></i> <span th:text="#{page.systemSettings.expandAll}">Expand all</span>
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="collapseAllRuns">
+            <i class="bi bi-arrows-collapse" aria-hidden="true"></i> <span th:text="#{page.systemSettings.collapseAll}">Collapse all</span>
+        </button>
     </div>
 
     <!-- The run's state and warning badges (the list and the dashboard). -->
@@ -381,5 +312,17 @@
         <span th:if="${state == 'RUNNING'}" class="badge text-bg-primary"><i class="bi bi-hourglass-split" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.RUNNING}">Running</span></span>
         <span th:if="${state == 'QUEUED'}" class="badge text-bg-secondary"><i class="bi bi-clock" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.QUEUED}">Queued</span></span>
     </th:block>
+
+    <!-- The output speed (tokens/s, one decimal, localized by data-decimal), with the unit if asked; "—" without a value. -->
+    <th:block th:fragment="outputSpeed(value, withUnit)">
+        <th:block th:if="${value != null}"><span th:data-decimal="${value}" th:text="${#numbers.formatDecimal(value, 1, 1)}">0</span><span
+                th:if="${withUnit}" class="text-secondary small" th:text="| #{workflowRuns.tokensPerSecondUnit}|"> tokens/s</span></th:block><span
+            th:if="${value == null}">—</span>
+    </th:block>
+
+    <!-- An info icon explaining a figure in a tooltip (set up in layout.html). Bootstrap gives the icon
+         its accessible name from the title when it sets the tooltip up. -->
+    <i th:fragment="infoIcon(text)" class="bi bi-info-circle text-secondary" tabindex="0" role="img"
+       data-bs-toggle="tooltip" th:title="${text}"></i>
 </body>
 </html>

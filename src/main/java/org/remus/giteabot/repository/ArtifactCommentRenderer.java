@@ -1,5 +1,6 @@
 package org.remus.giteabot.repository;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Locale;
@@ -100,8 +101,8 @@ public final class ArtifactCommentRenderer {
                 if (payload[i] == 0) return false;
             }
             try {
-                java.nio.charset.StandardCharsets.UTF_8.newDecoder()
-                        .decode(java.nio.ByteBuffer.wrap(payload, 0, probe));
+                StandardCharsets.UTF_8.newDecoder()
+                        .decode(ByteBuffer.wrap(payload, 0, probe));
                 return true;
             } catch (Exception e) {
                 return false;

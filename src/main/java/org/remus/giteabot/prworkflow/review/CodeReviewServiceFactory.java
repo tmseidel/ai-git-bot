@@ -47,12 +47,14 @@ public class CodeReviewServiceFactory {
         if (bot.getSystemPrompt().getId() == null) {
             throw new IllegalStateException("Bot system prompt must be persisted");
         }
-        AiClient aiClient = aiClientFactory.getClient(bot.getAiIntegration());
+        AiClient aiClient = AiClientFactory.inBotLanguage(
+                aiClientFactory.getClient(bot.getAiIntegration()), bot);
         String sessionPromptKey = "system-prompt:" + bot.getSystemPrompt().getId();
         // Resolved only when needed: most reviews never ask who the bot is.
         return new CodeReviewService(repoClient, aiClient, sessionService,
                 owner -> repositoryPlatformFactory.getPlatform(bot.getGitIntegration()).getUser(owner),
                 reviewConfig, sessionPromptKey, bot.getSystemPrompt().getReviewSystemPrompt(),
-                maxDiffCharsPerChunk, maxDiffChunks, retryTruncatedChunkChars, excludedFilePatterns);
+                maxDiffCharsPerChunk, maxDiffChunks, retryTruncatedChunkChars, excludedFilePatterns,
+                bot.getLanguage());
     }
 }

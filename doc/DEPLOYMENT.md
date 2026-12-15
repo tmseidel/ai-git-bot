@@ -1,6 +1,7 @@
 # Deployment
 
-This guide covers deploying the AI-Git-Bot Gateway using Docker Compose.
+This guide covers deploying the AI-Git-Bot Gateway using Docker Compose, on 
+Kubernetes, and on OpenShift.
 
 ## Prerequisites
 
@@ -195,6 +196,8 @@ The **coding agent** is enabled per coding bot via the web UI. Writer workflows 
 | `AGENT_BUDGET_MAX_VALIDATION_RETRIES` | `10` | Maximum iterations for error correction. |
 | `AGENT_BUDGET_MAX_HISTORY_CHARS` | `180000` | Maximum characters of conversation history kept in context. |
 | `AGENT_BUDGET_MAX_TOOL_RESULT_CHARS` | `8000` | Maximum characters of tool results kept in context. |
+
+`AGENT_BUDGET_MAX_ROUNDS`, `AGENT_BUDGET_MAX_TOKENS_PER_CALL` and `AGENT_BUDGET_MAX_HISTORY_CHARS` also apply to the AI PR workflows: agentic review, Full-Stack QA (E2E), AI unit tests, README sync, i18n coverage and CVE impact. These workflows have no round settings of their own; only an E2E test plan with more journeys than `AGENT_BUDGET_MAX_ROUNDS` gives its author more rounds. The writer and issue triage take their round caps from `AGENT_WRITER_MAX_TOOL_ROUNDS` and `AGENT_TRIAGE_MAX_TOOL_ROUNDS` instead. See [AGENT.md](AGENT.md#configuration-reference).
 
 ### Agent Context (Optional)
 
@@ -540,6 +543,114 @@ Cross-building `arm64` on an `amd64` host requires QEMU
 **slow** — this image compiles and downloads a large toolchain. Prefer building
 each architecture on a native host.
 
+## Kubernetes and OpenShift
+
+The image runs on Kubernetes and OpenShift as it is; the bot itself needs no
+extra configuration there. Only the `execute-code` tool depends on how the pod
+is secured: it runs every program under a separate, unprivileged account and
+switches to that account with `sudo` (see [Dockerfile Details](#dockerfile-details)).
+The restricted defaults of many clusters forbid exactly that switch.
+
+If the pod is too restricted, every `execute-code` call fails with a sandbox
+failure such as:
+
+```
+sandbox slot execute-code-10001 cannot be used: sudo: The "no new privileges" flag is set,
+which prevents sudo from running as root.
+```
+
+No program runs in that case; all other tools keep working. Either give the pod
+the settings below, or leave `execute-code` unselected for the bots on that
+deployment.
+
+### Pod requirements for `execute-code`
+
+| Setting | Required value | Why |
+|---------|----------------|-----|
+| User | `runAsUser: 1000`, `runAsGroup: 1000` (the image's `appuser`) | Only `appuser` may switch to the sandbox accounts. A UID assigned by the cluster has no such permission. The image names its user rather than giving a number, so set the number explicitly when `runAsNonRoot: true` is in force. |
+| `allowPrivilegeEscalation` | `true` or not set | `false` sets the "no new privileges" flag, which stops `sudo` from working (the error above). |
+| Capabilities | Keep `SETUID` and `SETGID` | Without them `sudo` cannot change to the sandbox account. Dropping `ALL` removes them. |
+
+A Deployment that meets them:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-git-bot
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-git-bot
+  template:
+    metadata:
+      labels:
+        app: ai-git-bot
+    spec:
+      serviceAccountName: ai-git-bot
+      hostUsers: false            # optional, see "User namespaces" below
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: ai-git-bot
+          image: tmseidel/ai-git-bot:latest
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: true
+          # env: the same variables as in the Docker Compose template
+```
+
+### User namespaces (recommended)
+
+`sudo` briefly acts as root inside the container while it switches accounts.
+With `hostUsers: false` the pod gets its own
+[user namespace](https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/):
+the UIDs inside the pod, root included, are mapped to unprivileged UIDs on the
+node. A process that escapes the container then has no privileges on the
+node, and capabilities granted to the container do not apply to the node.
+
+User namespaces need Kubernetes 1.33 or later (earlier versions only with the
+`UserNamespacesSupport` feature gate) and a node runtime and kernel that support
+them; check the linked page for the node requirements. They are optional:
+`execute-code` works without them.
+
+### OpenShift
+
+OpenShift admits pods through Security Context Constraints (SCCs). The default
+`restricted-v2` SCC assigns a random UID, forces
+`allowPrivilegeEscalation: false` and drops all capabilities, so it breaks all
+three requirements. The built-in `anyuid` SCC allows them. Grant it to the bot's
+service account with a RoleBinding in the bot's namespace:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ai-git-bot-anyuid
+  namespace: <bot-namespace>
+subjects:
+  - kind: ServiceAccount
+    name: ai-git-bot
+    namespace: <bot-namespace>
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:openshift:scc:anyuid
+```
+
+or, equivalently, `oc adm policy add-scc-to-user anyuid -z ai-git-bot -n <bot-namespace>`.
+
+`anyuid` would also admit a pod running as root. The `runAsNonRoot` and
+`runAsUser: 1000` settings from the Deployment above keep the bot on `appuser`.
+Clusters with their own SCC policy may prefer a custom SCC that permits UID
+1000, privilege escalation and the `SETUID`/`SETGID` capabilities, and nothing
+else; see the
+[OpenShift SCC documentation](https://docs.redhat.com/en/documentation/openshift_container_platform/4.12/html/authentication_and_authorization/managing-pod-security-policies).
+
 ## Database
 
 - PostgreSQL 17 (Alpine) is included in the Docker Compose setup
@@ -607,6 +718,16 @@ scrape_configs:
     metrics_path: '/actuator/prometheus'
     scrape_interval: 30s
 ```
+
+## Software Bill of Materials (SBOM)
+
+Each published image carries signed SBOM attestations (CycloneDX and SPDX) covering the
+OS/toolchain packages and the application's Java dependencies. The application SBOM is also
+available inside the image at `/app/sbom.cdx.json` and, optionally, via `/actuator/sbom`
+(enable with `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info,prometheus,sbom`).
+
+See **[SBOM](SBOM.md)** for how to retrieve the SBOM and the security implications
+of enabling the endpoint.
 
 ## Stopping
 

@@ -61,6 +61,20 @@ public class BotToolConfiguration {
     @EqualsAndHashCode.Exclude
     private List<BotToolSelection> selectedTools = new ArrayList<>();
 
+    /**
+     * Returns an unsaved deep copy of this configuration under the same name, with a copy of
+     * every tool selection. Left out are the identity ({@code id}, timestamps) and the default
+     * flag: there is only one default entry, so a copy is always a custom one.
+     */
+    public BotToolConfiguration copy() {
+        BotToolConfiguration copy = new BotToolConfiguration();
+        copy.setName(name);
+        for (BotToolSelection selection : selectedTools) {
+            copy.getSelectedTools().add(selection.copyFor(copy));
+        }
+        return copy;
+    }
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();

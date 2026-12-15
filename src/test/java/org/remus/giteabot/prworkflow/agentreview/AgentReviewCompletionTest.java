@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.entity.Bot;
@@ -28,6 +29,9 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.LearningProperties;
+import org.remus.giteabot.config.ReviewCommentProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
@@ -51,16 +55,25 @@ import org.remus.giteabot.repository.bitbucket.BitbucketApiClient;
 import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.RepositoryType;
+import org.remus.giteabot.review.structured.PublishedReviewLookup;
 import org.remus.giteabot.review.structured.ReferenceAllocator;
 import org.remus.giteabot.review.structured.ReviewCommentRenderer;
+import org.remus.giteabot.review.structured.ReviewLookupToolExecutor;
+import org.remus.giteabot.review.structured.ReviewPublicationRepository;
+import org.remus.giteabot.review.structured.ReviewPublicationService;
 import org.remus.giteabot.review.structured.ReviewRecordRepository;
+import org.remus.giteabot.review.structured.ReviewSnapshotService;
 import org.remus.giteabot.review.structured.ReviewSubmissionToolExecutor;
 import org.remus.giteabot.review.structured.ReviewToolOperationRepository;
 import org.remus.giteabot.review.structured.ReviewToolOperationService;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
+import org.remus.giteabot.review.structured.WorkflowOutputSnapshotRepository;
+import org.remus.giteabot.review.structured.entity.ReviewPublication;
 import org.remus.giteabot.review.structured.entity.ReviewRecord;
 import org.remus.giteabot.review.structured.entity.ReviewToolOperation;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot;
 import org.remus.giteabot.review.structured.model.DraftSnapshot;
 import org.remus.giteabot.review.structured.model.ReferenceNamespace;
 import org.remus.giteabot.review.structured.model.ReviewPublicationState;
@@ -75,6 +88,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -138,15 +152,15 @@ class AgentReviewCompletionTest {
     @Mock private ReviewRecordRepository reviewRepository;
     @Mock private ReferenceAllocator referenceAllocator;
     @Mock private ReviewToolOperationRepository operationRepository;
-    private final org.remus.giteabot.config.ReviewCommentProperties commentProperties =
-            new org.remus.giteabot.config.ReviewCommentProperties();
-    @Mock private org.remus.giteabot.review.structured.ReviewPublicationRepository publicationRepository;
-    @Mock private org.remus.giteabot.review.structured.WorkflowOutputSnapshotRepository snapshotRepository;
+    private final ReviewCommentProperties commentProperties =
+            new ReviewCommentProperties();
+    @Mock private ReviewPublicationRepository publicationRepository;
+    @Mock private WorkflowOutputSnapshotRepository snapshotRepository;
 
     private final Map<Long, ReviewRecord> storedReviews = new HashMap<>();
-    private final Map<String, org.remus.giteabot.review.structured.entity.WorkflowOutput> storedOutputs = new HashMap<>();
+    private final Map<String, WorkflowOutput> storedOutputs = new HashMap<>();
     private final Map<String, ReviewToolOperation> receipts = new HashMap<>();
-    private final Map<Long, org.remus.giteabot.review.structured.entity.ReviewPublication> publications =
+    private final Map<Long, ReviewPublication> publications =
             new HashMap<>();
 
     @Mock private KnowledgeLessonService lessonService;
@@ -155,6 +169,8 @@ class AgentReviewCompletionTest {
     private AgentReviewLearningSettings currentLearning = CURATED;
 
     private AgentReviewService service;
+    /** Response language of the bot {@link #serviceFor} builds; {@code null} (English) by default. */
+    private String botLanguage;
     private StructuredReviewService reviewService;
     private WebhookPayload payload;
     private AgentConfigProperties config;
@@ -184,7 +200,7 @@ class AgentReviewCompletionTest {
 
         reviewService = new StructuredReviewService(outputRepository, reviewRepository, referenceAllocator);
         lenient().when(outputRepository.save(any())).thenAnswer(invocation -> {
-            org.remus.giteabot.review.structured.entity.WorkflowOutput output = invocation.getArgument(0);
+            WorkflowOutput output = invocation.getArgument(0);
             if (output.getId() == null) {
                 output.setId((long) storedOutputs.size() + 1);
             }
@@ -221,7 +237,7 @@ class AgentReviewCompletionTest {
         });
 
         lenient().when(publicationRepository.save(any())).thenAnswer(invocation -> {
-            org.remus.giteabot.review.structured.entity.ReviewPublication publication = invocation.getArgument(0);
+            ReviewPublication publication = invocation.getArgument(0);
             if (publication.getId() == null) {
                 publication.setId((long) publications.size() + 1);
             }
@@ -233,17 +249,17 @@ class AgentReviewCompletionTest {
         lenient().when(publicationRepository.findByReviewIdOrderByRenderRevisionAsc(anyLong()))
                 .thenAnswer(invocation -> publications.values().stream()
                         .filter(publication -> publication.getReviewId().equals(invocation.getArgument(0)))
-                        .sorted(java.util.Comparator.comparingInt(
-                                org.remus.giteabot.review.structured.entity.ReviewPublication::getRenderRevision))
+                        .sorted(Comparator.comparingInt(
+                                ReviewPublication::getRenderRevision))
                         .toList());
         lenient().when(publicationRepository.findTopByReviewIdOrderByRenderRevisionDesc(anyLong()))
                 .thenAnswer(invocation -> publications.values().stream()
                         .filter(publication -> publication.getReviewId().equals(invocation.getArgument(0)))
-                        .max(java.util.Comparator.comparingInt(
-                                org.remus.giteabot.review.structured.entity.ReviewPublication::getRenderRevision)));
+                        .max(Comparator.comparingInt(
+                                ReviewPublication::getRenderRevision)));
         lenient().when(snapshotRepository.findByReviewId(anyLong())).thenReturn(Optional.empty());
         lenient().when(outputRepository.findByScope(anyLong(), anyLong(), anyString(), anyString(),
-                anyLong(), anyString(), any())).thenReturn(java.util.List.of());
+                anyLong(), anyString(), any())).thenReturn(List.of());
         lenient().when(snapshotRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         service = serviceFor(platform, RepositoryType.GITEA);
@@ -260,17 +276,18 @@ class AgentReviewCompletionTest {
         ToolCatalog catalog = new ToolCatalog(config);
         ReviewSubmissionToolExecutor submissionExecutor = new ReviewSubmissionToolExecutor(
                 reviewService, new ReviewToolOperationService(operationRepository));
-        org.remus.giteabot.review.structured.ReviewPublicationService publicationService =
-                new org.remus.giteabot.review.structured.ReviewPublicationService(publicationRepository,
+        ReviewPublicationService publicationService =
+                new ReviewPublicationService(publicationRepository,
                         outputRepository, reviewRepository);
-        org.remus.giteabot.review.structured.ReviewSnapshotService snapshotService =
-                new org.remus.giteabot.review.structured.ReviewSnapshotService(snapshotRepository,
-                        outputRepository, reviewRepository, new org.remus.giteabot.config.LearningProperties());
+        ReviewSnapshotService snapshotService =
+                new ReviewSnapshotService(snapshotRepository,
+                        outputRepository, reviewRepository, new LearningProperties());
         ReviewPublisher publisher = new ReviewPublisher(reviewService, publicationService,
-                new ReviewCommentRenderer(new org.remus.giteabot.config.ReviewCommentProperties()), eventHooks);
+                new ReviewCommentRenderer(new ReviewCommentProperties()), eventHooks);
 
         Bot bot = new Bot();
         bot.setId(3L);
+        bot.setLanguage(botLanguage);
         GitIntegration git = new GitIntegration();
         git.setId(7L);
         git.setProviderType(type);
@@ -282,8 +299,8 @@ class AgentReviewCompletionTest {
                 new AgentSessionService(mock(AgentSessionRepository.class)),
                 ToolExecutionServices.create(config, catalog), catalog, workspaceService,
                 config, null, bot, eventHooks, null, reviewService, submissionExecutor, snapshotService,
-                new org.remus.giteabot.review.structured.ReviewLookupToolExecutor(
-                        new org.remus.giteabot.review.structured.PublishedReviewLookup(
+                new ReviewLookupToolExecutor(
+                        new PublishedReviewLookup(
                                 outputRepository, reviewRepository)),
                 commentProperties,
                 publisher,
@@ -294,7 +311,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void publishesTheReviewTheModelRecordedAndIgnoresItsText() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -320,12 +337,12 @@ class AgentReviewCompletionTest {
         WebhookPayload.Owner author = new WebhookPayload.Owner();
         author.setLogin("alex");
         payload.getPullRequest().setUser(author);
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
-        org.remus.giteabot.review.structured.entity.WorkflowOutput output = storedOutputs.get("O1234");
+        WorkflowOutput output = storedOutputs.get("O1234");
         assertThat(output.getPrAuthor()).isEqualTo("alex");
         assertThat(output.getPrTitle()).isEqualTo("Update example");
         ReviewRecord record = storedReviews.values().iterator().next();
@@ -335,7 +352,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void aTextOnlyReplyIsNeverPublishedAndGivesUpAfterBoundedReminders() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("Looks good to me."),
                         ChatTurn.text("Still looks good."),
                         ChatTurn.text("Final answer: approve."));
@@ -349,7 +366,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void aCompletionThatSharesItsBatchIsRefusedAndNothingIsFinalized() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(mixedCompletionTurn(), ChatTurn.text("I am done."),
                         ChatTurn.text("I am still done."), ChatTurn.text("Done."));
 
@@ -362,10 +379,10 @@ class AgentReviewCompletionTest {
 
     @Test
     void theFormalDecisionIsComputedFromPersistedFindingsAndThresholds() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth", "BLOCKER"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(service.reviewPullRequest(payload, 12, true,
+        assertThat(service.reviewPullRequest(payload, true,
                 new AgentReviewService.SeverityThresholds(0, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
@@ -375,12 +392,12 @@ class AgentReviewCompletionTest {
 
     @Test
     void aFailedFormalSubmissionFallsBackToAPlainCommentOfTheSameReview() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
         doThrow(new IllegalStateException("review API rejected the submission"))
                 .when(repositoryClient).postReview(anyString(), anyString(), anyLong(), anyString(), any());
 
-        assertThat(service.reviewPullRequest(payload, 12, true,
+        assertThat(service.reviewPullRequest(payload, true,
                 new AgentReviewService.SeverityThresholds(0, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
@@ -393,10 +410,10 @@ class AgentReviewCompletionTest {
     void updatesOneProgressCommentAndPublishesTheReviewSeparately() {
         when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
                 contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(service.reviewPullRequest(payload, 12, false,
+        assertThat(service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true, AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
@@ -405,6 +422,83 @@ class AgentReviewCompletionTest {
         verify(repositoryClient).updatePullRequestComment(eq("owner"), eq("repo"), eq(1L),
                 eq(CommentId.NumericCommentId.of(42L)),
                 argThat(body -> body.contains("- Latest activity: Completed")));
+    }
+
+    @Test
+    void aHeadMovedDuringTheReviewCancelsTheRunWithANoticeInsteadOfTheReview() {
+        when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
+        when(repositoryClient.getPullRequestHeadSha("owner", "repo", 1L))
+                .thenReturn("0123456789abcdef0123456789abcdef01234567");
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
+                .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
+
+        assertThatThrownBy(() -> service.reviewPullRequest(payload, true,
+                new AgentReviewService.SeverityThresholds(0, null, null), 1L, null, true,
+                AgentReviewLearningSettings.DISABLED))
+                .isInstanceOf(HeadMovedException.class)
+                .isInstanceOf(WorkflowCancelledException.class)
+                .hasMessageContaining("O1234 was not published")
+                .hasMessageContaining("head moved");
+
+        // Stored, not posted: no review, no formal decision.
+        assertThat(draft().state()).isEqualTo(ReviewState.FINALIZED);
+        assertThat(publications.values()).singleElement().satisfies(publication ->
+                assertThat(publication.getState()).isEqualTo(ReviewPublicationState.SUPPRESSED));
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+        // The notice goes out as a review comment, which answers a pending review request.
+        verify(repositoryClient).postReviewComment(eq("owner"), eq("repo"), eq(1L), argThat(body ->
+                body.contains("Review cancelled") && body.contains("`head-sha` → `0123456789ab`")
+                        && !body.contains("AI Review · O1234")));
+        verify(repositoryClient).updatePullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                eq(CommentId.NumericCommentId.of(42L)),
+                argThat(body -> body.contains("- Latest activity: Cancelled")));
+        verify(repositoryClient, never()).updatePullRequestComment(anyString(), anyString(), anyLong(),
+                any(), argThat(body -> body.contains("- Latest activity: Completed")));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ReviewPublicationState.class, names = {"PUBLISHED", "UNCERTAIN"})
+    void aReviewBlockedByAnEarlierDeliveryCompletesInsteadOfReportingACancellation(
+            ReviewPublicationState earlierState) {
+        when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
+        ReviewPublication earlier = new ReviewPublication();
+        earlier.setState(earlierState);
+        when(publicationRepository.findByReviewIdOrderByRenderRevisionAsc(anyLong()))
+                .thenReturn(List.of(earlier));
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
+                .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
+
+        assertThat(service.reviewPullRequest(payload, false,
+                new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true,
+                AgentReviewLearningSettings.DISABLED))
+                .isEqualTo(AgentReviewService.ReviewResult.SUPPRESSED);
+
+        // Nothing was cancelled: the review is on the pull request or awaits a person's check.
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+        verify(repositoryClient).updatePullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                eq(CommentId.NumericCommentId.of(42L)),
+                argThat(body -> body.contains("- Latest activity: Completed")));
+        verify(repositoryClient, never()).updatePullRequestComment(anyString(), anyString(), anyLong(),
+                any(), argThat(body -> body.contains("- Latest activity: Cancelled")));
+    }
+
+    @Test
+    void aHeadMovedNoticeThatCannotBePostedStillCancelsTheRun() {
+        when(repositoryClient.getPullRequestHeadSha("owner", "repo", 1L)).thenReturn("moved-head");
+        doThrow(new IllegalStateException("comment denied")).when(repositoryClient)
+                .postReviewComment(anyString(), anyString(), anyLong(), anyString());
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
+                .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
+
+        assertThatThrownBy(() -> service.reviewPullRequest(payload, false, null, 1L, null, false,
+                AgentReviewLearningSettings.DISABLED))
+                .isInstanceOf(HeadMovedException.class);
+
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+        verify(repositoryClient, never()).postPullRequestComment(anyString(), anyString(), anyLong(),
+                contains("⚠️"));
     }
 
     @ParameterizedTest
@@ -453,18 +547,23 @@ class AgentReviewCompletionTest {
             server.expect(ExpectedCount.times(2), requestTo(forkCommits + newPrefix)).andExpect(method(HttpMethod.GET))
                     .andRespond(withSuccess(bitbucketCommit(newSha, "contributor/fork"), MediaType.APPLICATION_JSON));
         }
-        if (!moved) {
-            server.expect(requestTo(pr + "/comments")).andExpect(method(HttpMethod.POST))
-                    .andRespond(withSuccess());
-        }
+        // The review when the head held; the head-moved notice otherwise (#692).
+        server.expect(requestTo(pr + "/comments")).andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess());
         when(workspaceService.preparePullRequestWorkspace(bitbucketPlatform, "owner", "repo",
                 "feature", 1L, PullRequestWorkspaceMode.READ_ONLY)).thenReturn(WorkspaceResult.success(workspace));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(bitbucket.reviewPullRequest(payload, 12, false, null, 1L, null, false,
-                new AgentReviewLearningSettings(true)))
-                .isEqualTo(moved ? AgentReviewService.ReviewResult.SUPPRESSED : AgentReviewService.ReviewResult.POSTED);
+        if (moved) {
+            assertThatThrownBy(() -> bitbucket.reviewPullRequest(payload, false, null, 1L, null, false,
+                    new AgentReviewLearningSettings(true)))
+                    .isInstanceOf(HeadMovedException.class);
+        } else {
+            assertThat(bitbucket.reviewPullRequest(payload, false, null, 1L, null, false,
+                    new AgentReviewLearningSettings(true)))
+                    .isEqualTo(AgentReviewService.ReviewResult.POSTED);
+        }
         assertThat(publications.get(1L).getState())
                 .isEqualTo(moved ? ReviewPublicationState.SUPPRESSED : ReviewPublicationState.PUBLISHED);
         assertThat(storedReviews.get(1L).getBaseSha()).isEqualTo(baseSha);
@@ -483,7 +582,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void aFailedGenerationClosesItsDraftAndPublishesNothing() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenThrow(new IllegalStateException("Model request failed"));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.FAILED);
@@ -494,10 +593,10 @@ class AgentReviewCompletionTest {
 
     @Test
     void feedbackCollectionCapturesTheEvidenceTheReviewUsed() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(service.reviewPullRequest(payload, 12, false,
+        assertThat(service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false,
                 new AgentReviewLearningSettings(true)))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -513,7 +612,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void theReviewIsUnaffectedWhenFeedbackCollectionIsOff() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -527,7 +626,7 @@ class AgentReviewCompletionTest {
     @ParameterizedTest
     @EnumSource(StopReason.class)
     void emptyTurnDoesNotPublishAnEarlierExplorationMessage(StopReason reason) {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(exploration(1), new ChatTurn("", List.of(), reason, 78_886, 16_384));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.FAILED);
@@ -536,10 +635,10 @@ class AgentReviewCompletionTest {
 
     @Test
     void clarificationStillAnswersWithPlainText() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("It changes the greeting."));
 
-        assertThat(service.answerClarification(payload, "Why was this changed?", 5, false))
+        assertThat(service.answerClarification(payload, "Why was this changed?", false))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
@@ -553,10 +652,10 @@ class AgentReviewCompletionTest {
     @Test
     void aFollowUpWithoutAConfiguredFooterEndsWithTheAnswer() {
         commentProperties.setClarificationFooter("   ");
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("It changes the greeting."));
 
-        assertThat(service.answerClarification(payload, "Why?", 5, false))
+        assertThat(service.answerClarification(payload, "Why?", false))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
@@ -564,22 +663,75 @@ class AgentReviewCompletionTest {
     }
 
     @Test
+    void aFollowUpInTheBotLanguageTranslatesItsHeadingButNotTheAnswer() {
+        botLanguage = "pl";
+        service = serviceFor(platform, RepositoryType.GITEA);
+        commentProperties.setClarificationFooter("   ");
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("Zmienia powitanie."));
+
+        assertThat(service.answerClarification(payload, "Dlaczego?", false))
+                .isEqualTo(AgentReviewService.ReviewResult.POSTED);
+
+        verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                argThat(body -> body.equals("## 🤖 " + BotLanguages.text("pl", "review.followUp.title")
+                        + "\n\nZmienia powitanie.")));
+    }
+
+    @Test
+    void aFailedClarificationIsReportedInTheBotLanguage() {
+        botLanguage = "pl";
+        service = serviceFor(platform, RepositoryType.GITEA);
+        when(repositoryClient.getPullRequestDiff("owner", "repo", 1L))
+                .thenThrow(new IllegalStateException("diff unavailable"));
+
+        assertThat(service.answerClarification(payload, "Dlaczego?", false))
+                .isEqualTo(AgentReviewService.ReviewResult.FAILED);
+
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L), comment.capture());
+        assertThat(comment.getValue())
+                .startsWith("⚠️ **" + BotLanguages.text("pl", "review.agent.heading",
+                        BotLanguages.text("pl", "review.agent.stage.clarification")) + "**: "
+                        + BotLanguages.text("pl", "review.error.clarificationFailed"))
+                .contains(BotLanguages.text("pl", "review.error.details"))
+                .contains("diff unavailable")
+                .doesNotContain("Error details")
+                .doesNotContain("AI Agent (Clarification)");
+    }
+
+    @Test
+    void aClarificationThatCannotCheckOutSaysSoInTheBotLanguage() {
+        botLanguage = "pl";
+        service = serviceFor(platform, RepositoryType.GITEA);
+        when(workspaceService.preparePullRequestWorkspace(platform, "owner", "repo", "feature", 1L,
+                PullRequestWorkspaceMode.READ_ONLY)).thenReturn(WorkspaceResult.failure("fatal: no ref"));
+
+        assertThat(service.answerClarification(payload, "Dlaczego?", false))
+                .isEqualTo(AgentReviewService.ReviewResult.FAILED);
+
+        verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
+                eq("⚠️ **" + BotLanguages.text("pl", "review.agent.name") + "**: "
+                        + BotLanguages.text("pl", "review.error.clarificationCheckoutFailed")));
+    }
+
+    @Test
     void aFollowUpPointsAtTheReviewLookupTool() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1),
                         ChatTurn.text("O1234-F1 flags a permissions gap."));
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
-        org.mockito.ArgumentCaptor<String> prompts =
-                org.mockito.ArgumentCaptor.forClass(String.class);
-        assertThat(service.answerClarification(payload, "What does O1234-F1 mean?", 5, false))
+        ArgumentCaptor<String> prompts =
+                ArgumentCaptor.forClass(String.class);
+        assertThat(service.answerClarification(payload, "What does O1234-F1 mean?", false))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         // The follow-up starts empty and is told how to read what was published, instead of being
         // handed a digest that costs tokens on every run and still misses older reviews.
         // Signature: (history, userMessage, tools, systemPrompt, jsonSchema, maxTokens).
-        verify(aiClient, atLeastOnce()).chatWithTools(anyList(), prompts.capture(), anyList(),
-                anyString(), isNull(), anyInt());
+        verify(aiClient, atLeastOnce()).chat(anyList(), prompts.capture(), anyList(),
+                anyString(), anyInt());
         assertThat(prompts.getAllValues()).anySatisfy(prompt -> assertThat(prompt)
                 .contains("review-lookup")
                 .contains("Resolve any reference the user cites")
@@ -590,15 +742,15 @@ class AgentReviewCompletionTest {
     void theProgressCommentReportsWhatEachRoundActuallyDid() {
         when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
                 contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
-        assertThat(service.reviewPullRequest(payload, 12, false,
+        assertThat(service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true,
                 AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
-        var bodies = org.mockito.ArgumentCaptor.forClass(String.class);
+        var bodies = ArgumentCaptor.forClass(String.class);
         verify(repositoryClient, atLeastOnce()).updatePullRequestComment(eq("owner"), eq("repo"),
                 eq(1L), eq(CommentId.NumericCommentId.of(42L)), bodies.capture());
 
@@ -632,16 +784,16 @@ class AgentReviewCompletionTest {
                     eq(CommentId.NumericCommentId.of(42L)), anyString());
         }
         if (clarification) {
-            when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                     .thenReturn(ChatTurn.text("Clarification answer."));
         } else {
-            when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                     .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
         }
 
         AgentReviewService.ReviewResult result = clarification
-                ? service.answerClarification(payload, "Why was this changed?", 1, true)
-                : service.reviewPullRequest(payload, 12, false,
+                ? service.answerClarification(payload, "Why was this changed?", true)
+                : service.reviewPullRequest(payload, false,
                         new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true, AgentReviewLearningSettings.DISABLED);
 
         assertThat(result).isEqualTo(AgentReviewService.ReviewResult.POSTED);
@@ -660,7 +812,7 @@ class AgentReviewCompletionTest {
     void finalProgressFailureDoesNotHideTheOriginalFailure(boolean clarification) {
         when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
                 contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenThrow(new IllegalStateException("Model request failed"));
         doThrow(new IllegalStateException("Comment update denied")).when(repositoryClient)
                 .updatePullRequestComment(eq("owner"), eq("repo"), eq(1L),
@@ -668,8 +820,8 @@ class AgentReviewCompletionTest {
                         argThat(body -> body.contains("- Latest activity: Failed")));
 
         AgentReviewService.ReviewResult result = clarification
-                ? service.answerClarification(payload, "Why was this changed?", 1, true)
-                : service.reviewPullRequest(payload, 12, false,
+                ? service.answerClarification(payload, "Why was this changed?", true)
+                : service.reviewPullRequest(payload, false,
                         new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, true, AgentReviewLearningSettings.DISABLED);
 
         assertThat(result).isEqualTo(AgentReviewService.ReviewResult.FAILED);
@@ -698,7 +850,7 @@ class AgentReviewCompletionTest {
             when(repositoryClient.postPullRequestComment(eq("owner"), eq("repo"), eq(1L),
                     contains("Agentic Review Progress"))).thenReturn(CommentId.NumericCommentId.of(42L));
         }
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(exploration(1), ChatTurn.text("Clarification answer."));
         PrWorkflowContext context = new PrWorkflowContext(bot, payload, 1L,
                 (name, log) -> { }, () -> false,
@@ -724,7 +876,7 @@ class AgentReviewCompletionTest {
 
     @Test
     void exhaustedExplorationBudgetNeverPublishesExplorationText() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(exploration(1), exploration(2), exploration(3));
 
         assertThat(review()).isEqualTo(AgentReviewService.ReviewResult.FAILED);
@@ -735,29 +887,26 @@ class AgentReviewCompletionTest {
     @ValueSource(booleans = {false, true})
     void legacyIncompleteTurnCannotPublishReviewOrClarification(boolean clarification) {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        lenient().when(aiClient.chat(anyList(), any(), anyString(), isNull(), anyInt()))
-                .thenReturn("A partial review");
-        when(aiClient.chatWithTools(anyList(), any(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(new ChatTurn("A partial review", List.of(), StopReason.MAX_TOKENS, 100, 32));
 
         AgentReviewService.ReviewResult result = clarification
-                ? service.answerClarification(payload, "Why was this changed?", 1, false)
-                : service.reviewPullRequest(payload, 1, false,
+                ? service.answerClarification(payload, "Why was this changed?", false)
+                : service.reviewPullRequest(payload, false,
                         new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED);
 
         assertThat(result).isEqualTo(AgentReviewService.ReviewResult.FAILED);
         assertNothingPublished();
-        verify(aiClient, never()).chat(anyList(), any(), anyString(), isNull(), anyInt());
     }
 
     @ParameterizedTest
     @EnumSource(value = StopReason.class, names = {"MAX_TOKENS", "OTHER"})
     void failedTurnCannotExecuteToolsOrPublishPartialText(StopReason reason) {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(new ChatTurn("A partial finding", exploration(1).toolCalls(), reason, 100, 32));
         List<AgentRunContext.ToolCallRecord> toolCalls = new ArrayList<>();
 
-        AgentReviewService.ReviewResult reviewed = service.reviewPullRequest(payload, 1, true,
+        AgentReviewService.ReviewResult reviewed = service.reviewPullRequest(payload, true,
                 new AgentReviewService.SeverityThresholds(0, 0, 0), 1L,
                 toolCalls::add, false, AgentReviewLearningSettings.DISABLED);
 
@@ -768,10 +917,10 @@ class AgentReviewCompletionTest {
 
     @Test
     void failedClarificationDoesNotPublishItsDiagnosticPayload() {
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(exploration(1), new ChatTurn("", List.of(), StopReason.MAX_TOKENS, 100, 32));
 
-        assertThat(service.answerClarification(payload, "Why was this changed?", 1, false))
+        assertThat(service.answerClarification(payload, "Why was this changed?", false))
                 .isEqualTo(AgentReviewService.ReviewResult.FAILED);
 
         assertNothingPublished();
@@ -779,9 +928,9 @@ class AgentReviewCompletionTest {
 
     @Test
     void theClosingReminderAsksForSubmissionNotSilence() {
-        config.getBudget().setMaxRounds(40);
+        config.getBudget().setMaxRounds(4);
         List<String> histories = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     List<AiMessage> history = invocation.getArgument(0);
                     histories.add(history.stream()
@@ -791,7 +940,7 @@ class AgentReviewCompletionTest {
                     return exploration(histories.size());
                 });
 
-        assertThat(service.reviewPullRequest(payload, 4, false,
+        assertThat(service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED))
                 .isEqualTo(AgentReviewService.ReviewResult.FAILED);
 
@@ -807,8 +956,8 @@ class AgentReviewCompletionTest {
         when(repositoryClient.getPullRequestDiff("owner", "repo", 1L)).thenReturn("");
 
         AgentReviewService.ReviewResult result = clarification
-                ? service.answerClarification(payload, "Why was this changed?", 1, false)
-                : service.reviewPullRequest(payload, 1, false,
+                ? service.answerClarification(payload, "Why was this changed?", false)
+                : service.reviewPullRequest(payload, false,
                         new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED);
 
         assertThat(result).isEqualTo(AgentReviewService.ReviewResult.NO_DIFF);
@@ -820,7 +969,7 @@ class AgentReviewCompletionTest {
     @Test
     void theLegacyTransportRecordsTheReviewFromTypedToolArguments() {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        when(aiClient.chatWithTools(anyList(), any(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text(legacyRunTools("r1",
                                 ReviewSubmissionToolExecutor.UPSERT_FINDING,
                                 findingArguments("auth", "MEDIUM"))),
@@ -841,7 +990,7 @@ class AgentReviewCompletionTest {
     @Test
     void aLegacyTextOnlyReplyIsNeverPublished() {
         when(aiClient.supportsNativeTools()).thenReturn(false);
-        when(aiClient.chatWithTools(anyList(), any(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("The change looks fine to me."),
                         ChatTurn.text("Still fine."),
                         ChatTurn.text("Fine."));
@@ -858,7 +1007,7 @@ class AgentReviewCompletionTest {
                 + "{\"id\":\"a\",\"tool\":\"pr-diff\",\"args\":[\"Example.java\"]},"
                 + "{\"id\":\"b\",\"tool\":\"review-upsert-finding\",\"arguments\":"
                 + findingArguments("auth", "MEDIUM") + "}]}";
-        when(aiClient.chatWithTools(anyList(), any(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text(mixed),
                         ChatTurn.text(legacyRunTools("r1", ReviewSubmissionToolExecutor.UPSERT_FINDING,
                                 findingArguments("auth", "MEDIUM"))),
@@ -896,13 +1045,13 @@ class AgentReviewCompletionTest {
             return standings;
         });
         lessons = new AgentReviewLessons(new LearningContextProvider(lessonService, usageRepository,
-                outputRepository, new org.remus.giteabot.config.LearningProperties()),
+                outputRepository, new LearningProperties()),
                 () -> currentLearning);
         service = serviceFor(platform, RepositoryType.GITEA);
     }
 
     private AgentReviewService.ReviewResult review(AgentReviewLearningSettings settings) {
-        return service.reviewPullRequest(payload, 12, false,
+        return service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, settings);
     }
 
@@ -938,7 +1087,7 @@ class AgentReviewCompletionTest {
         List<String> requests = new ArrayList<>();
         List<String> systemPrompts = new ArrayList<>();
         List<String> kickoff = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     if (requests.isEmpty()) {
                         // Only the kickoff carries it, not a separate history message.
@@ -976,7 +1125,7 @@ class AgentReviewCompletionTest {
     void withLearningOffNoLessonIsReadOrAddedAndNoExtraModelCallHappens() {
         enableLessons();
         List<String> requests = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     requests.add(requestText(invocation.getArgument(0), invocation.getArgument(1)));
                     return List.of(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1))
@@ -990,7 +1139,7 @@ class AgentReviewCompletionTest {
                 .contains("Repository guidance"));
         verifyNoInteractions(lessonService, usageRepository);
         verify(snapshotRepository).save(argThat(
-                (org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot snapshot) ->
+                (WorkflowOutputSnapshot snapshot) ->
                         "LEARNING_OFF".equals(snapshot.getLessonSelection())
                                 && snapshot.getLessonRevisions() == null));
     }
@@ -1004,7 +1153,7 @@ class AgentReviewCompletionTest {
                 revoked.get() && revocation.equals("lesson-disabled") ? List.of() : List.of(LESSON));
         List<ChatTurn> turns = List.of(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
         AtomicBoolean secondCall = new AtomicBoolean();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     if (secondCall.getAndSet(true)) {
                         // A maintainer acts while the model is thinking about round 2.
@@ -1024,7 +1173,7 @@ class AgentReviewCompletionTest {
         // Round 2's calls never ran: the draft keeps round 1's finding and is closed as cancelled.
         assertThat(draft().state()).isEqualTo(ReviewState.CANCELLED);
         assertThat(draft().assessmentCurrent()).isFalse();
-        verify(aiClient, times(2)).chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt());
+        verify(aiClient, times(2)).chat(anyList(), any(), anyList(), anyString(), anyInt());
         assertNothingPublished();
     }
 
@@ -1034,7 +1183,7 @@ class AgentReviewCompletionTest {
         // Selection and the three round boundaries see the lesson; the pre-publication check does not.
         when(lessonService.activeLessons(any(), anyInt()))
                 .thenReturn(List.of(LESSON), List.of(LESSON), List.of(LESSON), List.of(LESSON), List.of());
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThatThrownBy(() -> review(CURATED))
@@ -1054,7 +1203,7 @@ class AgentReviewCompletionTest {
         when(lessonService.activeLessons(any(), anyInt()))
                 .thenThrow(new IllegalStateException("database unavailable"));
         List<String> requests = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     requests.add(requestText(invocation.getArgument(0), invocation.getArgument(1)));
                     return List.of(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1))
@@ -1067,7 +1216,7 @@ class AgentReviewCompletionTest {
         assertThat(requests).noneSatisfy(request -> assertThat(request).contains("Repository guidance"));
         verify(usageRepository, never()).save(any());
         verify(snapshotRepository).save(argThat(
-                (org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot snapshot) ->
+                (WorkflowOutputSnapshot snapshot) ->
                         "UNAVAILABLE".equals(snapshot.getLessonSelection())
                                 && snapshot.getLessonRevisions() == null
                                 && snapshot.getLessonContextHash() == null));
@@ -1077,14 +1226,14 @@ class AgentReviewCompletionTest {
     void theSnapshotNamesTheExactRevisionsAndBlockSupplied() {
         enableLessons();
         when(lessonService.activeLessons(any(), anyInt())).thenReturn(List.of(LESSON));
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(findingTurn("auth"), assessmentTurn(1), completionTurn(2, 1));
 
         assertThat(review(new AgentReviewLearningSettings(true, AgentReviewLearningMode.CURATED,
                 Set.of()))).isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         verify(snapshotRepository).save(argThat(
-                (org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot snapshot) ->
+                (WorkflowOutputSnapshot snapshot) ->
                         "SELECTED".equals(snapshot.getLessonSelection())
                                 && "L17@1".equals(snapshot.getLessonRevisions())
                                 && snapshot.getLessonContextHash() != null
@@ -1095,11 +1244,11 @@ class AgentReviewCompletionTest {
     void aFollowUpSelectsCurrentGuidanceAfreshWithoutCountingUsage() {
         enableLessons();
         when(lessonService.activeLessons(any(), anyInt())).thenReturn(List.of(LESSON));
-        org.mockito.ArgumentCaptor<String> prompts = org.mockito.ArgumentCaptor.forClass(String.class);
-        when(aiClient.chatWithTools(anyList(), prompts.capture(), anyList(), anyString(), isNull(), anyInt()))
+        ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
+        when(aiClient.chat(anyList(), prompts.capture(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("The filter covers it."));
 
-        assertThat(service.answerClarification(payload, "Is this endpoint protected?", 5, false, CURATED))
+        assertThat(service.answerClarification(payload, "Is this endpoint protected?", false, CURATED))
                 .isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         assertThat(prompts.getValue()).contains("Is this endpoint protected?")
@@ -1113,17 +1262,17 @@ class AgentReviewCompletionTest {
         enableLessons();
         // Selection sees the lesson; by the first round boundary a maintainer has disabled it.
         when(lessonService.activeLessons(any(), anyInt())).thenReturn(List.of(LESSON), List.of());
-        when(aiClient.chatWithTools(anyList(), any(), anyList(), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), any(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("The filter covers it."));
 
-        assertThatThrownBy(() -> service.answerClarification(payload, "Is this endpoint protected?", 5,
+        assertThatThrownBy(() -> service.answerClarification(payload, "Is this endpoint protected?",
                 false, CURATED))
                 .isInstanceOf(GuidanceRevokedException.class)
                 .isInstanceOf(WorkflowCancelledException.class)
                 .hasMessageContaining("Clarification of PR #1")
                 .hasMessageContaining("L17@1 is no longer active");
 
-        org.mockito.ArgumentCaptor<String> comments = org.mockito.ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> comments = ArgumentCaptor.forClass(String.class);
         verify(repositoryClient).postPullRequestComment(eq("owner"), eq("repo"), eq(1L), comments.capture());
         assertThat(comments.getValue())
                 .startsWith("ℹ️ **AI Agent (Clarification)**: This question was not answered")
@@ -1136,11 +1285,11 @@ class AgentReviewCompletionTest {
     @Test
     void aFollowUpWithLearningOffGetsNoGuidance() {
         enableLessons();
-        org.mockito.ArgumentCaptor<String> prompts = org.mockito.ArgumentCaptor.forClass(String.class);
-        when(aiClient.chatWithTools(anyList(), prompts.capture(), anyList(), anyString(), isNull(), anyInt()))
+        ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
+        when(aiClient.chat(anyList(), prompts.capture(), anyList(), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("The filter covers it."));
 
-        assertThat(service.answerClarification(payload, "Why?", 5, false,
+        assertThat(service.answerClarification(payload, "Why?", false,
                 AgentReviewLearningSettings.DISABLED)).isEqualTo(AgentReviewService.ReviewResult.POSTED);
 
         assertThat(prompts.getValue()).doesNotContain("Repository guidance");
@@ -1150,7 +1299,7 @@ class AgentReviewCompletionTest {
     // ------------------------------------------------------------------ helpers
 
     private AgentReviewService.ReviewResult review() {
-        return service.reviewPullRequest(payload, 12, false,
+        return service.reviewPullRequest(payload, false,
                 new AgentReviewService.SeverityThresholds(null, null, null), 1L, null, false, AgentReviewLearningSettings.DISABLED);
     }
 

@@ -1,5 +1,7 @@
 package org.remus.giteabot.learning.knowledge.model;
 
+import java.util.Locale;
+
 /** A transition in the history of one lesson. */
 public enum LessonEventType {
     PROPOSED,
@@ -13,6 +15,6 @@ public enum LessonEventType {
     EVIDENCE_WITHDRAWN;
 
     public String label() {
-        return name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        return name().toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 }

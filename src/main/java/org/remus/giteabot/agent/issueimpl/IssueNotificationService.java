@@ -5,10 +5,12 @@ import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.model.ToolDisplayBucket;
 import org.remus.giteabot.agent.tools.model.ToolResult;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.util.UrlRedaction;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +18,9 @@ import java.util.Map;
 /**
  * Posts progress, thinking, and tool-result comments on issues
  * to keep users informed about the agent's activity.
+ *
+ * <p>The fixed texts follow the bot's response language (#689); the agent name
+ * ({@value #AGENT_NAME}) stays English.</p>
  */
 @Slf4j
 public class IssueNotificationService {
@@ -23,17 +28,28 @@ public class IssueNotificationService {
     /** Maximum number of characters shown per tool argument in comments. */
     private static final int MAX_ARG_DISPLAY_CHARS = 40;
 
+    /** The coding agent's display name in its comments; not translated. */
+    static final String AGENT_NAME = "AI Agent";
+
     private final RepositoryPlatform repositoryPlatform;
     private final RepositoryApiClient repositoryClient;
     private final AiResponseParser responseParser;
     private final ToolCatalog catalog;
+    /** The bot's response language (#689); {@code null} posts English. */
+    private final String language;
 
     public IssueNotificationService(RepositoryPlatform repositoryPlatform, AiResponseParser responseParser,
                                     ToolCatalog catalog) {
+        this(repositoryPlatform, responseParser, catalog, null);
+    }
+
+    public IssueNotificationService(RepositoryPlatform repositoryPlatform, AiResponseParser responseParser,
+                                    ToolCatalog catalog, String language) {
         this.repositoryPlatform = repositoryPlatform;
         this.repositoryClient = repositoryPlatform.getClient();
         this.responseParser = responseParser;
         this.catalog = catalog;
+        this.language = language;
     }
 
     /**
@@ -52,8 +68,9 @@ public class IssueNotificationService {
             return;
         }
 
+        String heading = responseHeading();
         StringBuilder comment = new StringBuilder();
-        comment.append("🤖 **AI Agent Response**:\n\n");
+        comment.append(heading).append("\n\n");
 
         // Add thinking text if present
         if (thinking != null && !thinking.isBlank()) {
@@ -63,12 +80,13 @@ public class IssueNotificationService {
 
         // Add summary if present
         if (summary != null && !summary.isBlank()) {
-            comment.append("📝 **Summary**: ").append(summary).append("\n\n");
+            comment.append("📝 **").append(text("notice.codingAgent.summary")).append("**: ")
+                    .append(summary).append("\n\n");
         }
 
         // Add file request info if present
         if (plan != null && plan.hasFileRequests()) {
-            comment.append("📁 **Requesting files**: ");
+            comment.append("📁 **").append(text("notice.codingAgent.requestingFiles")).append("**: ");
             comment.append(String.join(", ", plan.getRequestFiles().stream()
                     .map(f -> "`" + f + "`")
                     .toList()));
@@ -76,7 +94,7 @@ public class IssueNotificationService {
         }
 
         if (plan != null && plan.hasContextToolRequests()) {
-            comment.append("🔎 **Requesting repository tools**:\n");
+            comment.append("🔎 **").append(text("notice.codingAgent.requestingTools")).append("**:\n");
             for (ImplementationPlan.ToolRequest toolReq : plan.getRequestTools()) {
                 appendToolRequestLine(comment, toolReq);
             }
@@ -93,7 +111,8 @@ public class IssueNotificationService {
                     .filter(r -> !catalog.isSilent(r.getTool()))
                     .toList();
             if (!validationTools.isEmpty()) {
-                comment.append("🔧 **Will run** (").append(validationTools.size()).append("):\n");
+                comment.append("🔧 **").append(text("notice.codingAgent.willRun")).append("** (")
+                        .append(validationTools.size()).append("):\n");
                 for (ImplementationPlan.ToolRequest toolReq : validationTools) {
                     appendToolRequestLine(comment, toolReq);
                 }
@@ -103,7 +122,7 @@ public class IssueNotificationService {
 
         // Only post if we have content
         String commentText = comment.toString().strip();
-        if (commentText.equals("🤖 **AI Agent Response**:")) {
+        if (commentText.equals(heading)) {
             return; // Nothing meaningful to post
         }
 
@@ -136,7 +155,7 @@ public class IssueNotificationService {
         }
 
         StringBuilder comment = new StringBuilder();
-        comment.append("🤖 **AI Agent Response**:\n\n");
+        comment.append(responseHeading()).append("\n\n");
 
         if (hasText) {
             comment.append(assistantText).append("\n\n");
@@ -150,15 +169,18 @@ public class IssueNotificationService {
             Map<ToolDisplayBucket, List<ImplementationPlan.ToolRequest>> bucketed =
                     new EnumMap<>(ToolDisplayBucket.class);
             for (ToolDisplayBucket bucket : ToolDisplayBucket.values()) {
-                bucketed.put(bucket, new java.util.ArrayList<>());
+                bucketed.put(bucket, new ArrayList<>());
             }
             for (ImplementationPlan.ToolRequest req : requests) {
                 bucketed.get(catalog.bucketOf(req.getTool())).add(req);
             }
 
-            appendBucket(comment, "🔎 **Context lookups**", bucketed.get(ToolDisplayBucket.CONTEXT));
-            appendBucket(comment, "✏️ **File changes**", bucketed.get(ToolDisplayBucket.MUTATION));
-            appendBucket(comment, "🔧 **Will run**", bucketed.get(ToolDisplayBucket.VALIDATION));
+            appendBucket(comment, "🔎 **" + text("notice.codingAgent.contextLookups") + "**",
+                    bucketed.get(ToolDisplayBucket.CONTEXT));
+            appendBucket(comment, "✏️ **" + text("notice.codingAgent.fileChanges") + "**",
+                    bucketed.get(ToolDisplayBucket.MUTATION));
+            appendBucket(comment, "🔧 **" + text("notice.codingAgent.willRun") + "**",
+                    bucketed.get(ToolDisplayBucket.VALIDATION));
         }
 
         try {
@@ -179,20 +201,24 @@ public class IssueNotificationService {
             StringBuilder comment = new StringBuilder();
             String id = toolRequest.getId() != null && !toolRequest.getId().isBlank()
                     ? " `[" + toolRequest.getId() + "]`" : "";
-            comment.append("🔧 **Tool Execution**").append(id).append(": `").append(toolRequest.getTool());
+            comment.append("🔧 **").append(text("notice.codingAgent.toolExecution")).append("**")
+                    .append(id).append(": `").append(toolRequest.getTool());
             if (toolRequest.getArgs() != null && !toolRequest.getArgs().isEmpty()) {
                 comment.append(" ").append(UrlRedaction.redactAll(String.join(" ", toolRequest.getArgs())));
             }
             comment.append("`\n\n");
 
             if (result.success()) {
-                comment.append("✅ **Success**\n");
+                comment.append("✅ **").append(text("notice.codingAgent.toolSucceeded")).append("**\n");
             } else {
-                comment.append("❌ **Failed** (exit code ").append(result.exitCode()).append(")\n");
+                comment.append("❌ **").append(text("notice.codingAgent.toolFailed")).append("** (")
+                        .append(text("notice.codingAgent.exitCode", String.valueOf(result.exitCode())))
+                        .append(")\n");
                 if (!result.output().isEmpty()) {
                     String output = result.output();
                     if (output.length() > 2000) {
-                        output = output.substring(0, 2000) + "\n... (truncated)";
+                        output = output.substring(0, 2000) + "\n... ("
+                                + text("notice.codingAgent.truncated") + ")";
                     }
                     comment.append("\n```\n").append(output).append("```\n");
                 }
@@ -210,16 +236,10 @@ public class IssueNotificationService {
     public void postSuccessComment(String owner, String repo, Long issueNumber,
                                     ImplementationPlan plan, Long prNumber) {
         String prRef = repositoryPlatform.formatPullRequestReference(prNumber);
-        String summary = (plan != null && plan.getSummary() != null) ? plan.getSummary() : "(no summary)";
-        String successComment = String.format(
-                """
-                        🤖 **AI Agent**: Implementation complete! I've created %s with the following changes:
-                        
-                        **Summary**: %s
-                        
-                        Please review the changes carefully. If you need modifications, mention me in a comment \
-                        on this issue and I'll continue working on it.""",
-                prRef, summary);
+        String successComment = agentPrefix()
+                + text("notice.codingAgent.implementationComplete", prRef) + "\n\n"
+                + summaryLine(plan) + "\n\n"
+                + text("notice.codingAgent.reviewChanges");
 
         repositoryClient.postIssueComment(owner, repo, issueNumber, successComment);
     }
@@ -244,16 +264,12 @@ public class IssueNotificationService {
      */
     public void postAnswerComment(String owner, String repo, Long issueNumber, String answerText) {
         String answer = answerText == null || answerText.isBlank()
-                ? "(the agent produced no answer text)"
+                ? text("notice.codingAgent.noAnswerText")
                 : answerText.strip();
-        String comment = String.format("""
-                🤖 **AI Agent**: I did not make any code changes — here is my response to this issue:
-
-                %s
-
-                ---
-                *No pull request was opened. If this issue does need a change, reply with what you want changed and I will implement it.*""",
-                answer);
+        String comment = agentPrefix() + text("notice.codingAgent.answerIntro") + "\n\n"
+                + answer + "\n\n"
+                + "---\n"
+                + "*" + text("notice.codingAgent.answerNoPr") + "*";
         repositoryClient.postIssueComment(owner, repo, issueNumber, comment);
     }
 
@@ -263,18 +279,35 @@ public class IssueNotificationService {
     public void postFollowUpSuccessComment(String owner, String repo, Long issueNumber,
                                             ImplementationPlan plan, Long prNumber) {
         String prRef = repositoryPlatform.formatPullRequestReference(prNumber);
-        String summary = (plan != null && plan.getSummary() != null) ? plan.getSummary() : "(no summary)";
-        String updateComment = String.format(
-                """
-                        🤖 **AI Agent**: I've made additional changes and pushed them to %s.
-                        
-                        **Summary**: %s""",
-                prRef, summary);
+        String updateComment = agentPrefix()
+                + text("notice.codingAgent.followUpPushed", prRef) + "\n\n"
+                + summaryLine(plan);
 
         repositoryClient.postIssueComment(owner, repo, issueNumber, updateComment);
     }
 
     // ---- Helpers ----
+
+    /** {@code 🤖 **AI Agent**: }, the start of the agent's status comments. */
+    private static String agentPrefix() {
+        return "🤖 **" + AGENT_NAME + "**: ";
+    }
+
+    /** {@code 🤖 **AI Agent Response**:}, the heading of the progress comments. */
+    private String responseHeading() {
+        return "🤖 **" + text("notice.codingAgent.responseHeading", AGENT_NAME) + "**:";
+    }
+
+    /** {@code **Summary**: <plan summary>}, with a placeholder when the plan has none. */
+    private String summaryLine(ImplementationPlan plan) {
+        String summary = (plan != null && plan.getSummary() != null)
+                ? plan.getSummary() : text("notice.codingAgent.noSummary");
+        return "**" + text("notice.codingAgent.summary") + "**: " + summary;
+    }
+
+    private String text(String key, Object... args) {
+        return BotLanguages.text(language, key, args);
+    }
 
     private void appendBucket(StringBuilder comment, String header,
                               List<ImplementationPlan.ToolRequest> requests) {

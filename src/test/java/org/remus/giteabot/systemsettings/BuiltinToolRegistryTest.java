@@ -16,7 +16,7 @@ class BuiltinToolRegistryTest {
 
     private BuiltinToolRegistry registry() {
         AgentConfigProperties agentConfig = new AgentConfigProperties();
-        agentConfig.getValidation().setAvailableTools(List.of("mvn", "npm"));
+        agentConfig.getValidation().setAvailableTools(List.of("mvn", "npm", "moon"));
         return new BuiltinToolRegistry(new ToolCatalog(agentConfig), new StaticMessageSource());
     }
 
@@ -29,6 +29,7 @@ class BuiltinToolRegistryTest {
         assertTrue(names.contains("write-file"));
         assertTrue(names.contains("cat"));
         assertTrue(names.contains("mvn"));
+        assertTrue(names.contains("moon"));
         assertTrue(names.contains("get-issue"));
     }
 

@@ -13,9 +13,9 @@ import java.time.Instant;
  * belongs to, the current round and attempt, and the interaction the next tool calls attach to.
  *
  * <p>Opened with {@link AiAuditContext#openRun} and closed with try-with-resources; while open, it
- * receives the thread's AI interactions. A run is persisted lazily by the
- * audit recorder on its first AI interaction ({@link #attach}), so a workflow that never calls
- * the AI leaves no row behind. Closing a persisted run reports its outcome to the {@link Sink}.</p>
+ * receives the thread's AI interactions. Opening a run stores it right away through its
+ * {@link Sink}, so a workflow that never calls the AI is recorded as well. Closing a stored run
+ * reports its outcome to the sink.</p>
  *
  * <p>Round numbering: every logical AI call ({@link #beginCall}) starts a new round, unless the
  * caller announced it as a retry of the previous call ({@link #markRetry}). Every request sent to
@@ -26,8 +26,11 @@ import java.time.Instant;
 @Getter
 public final class AuditRun implements AutoCloseable {
 
-    /** Persists what happens to a run after its first AI interaction. Implementations never throw. */
+    /** Stores a run when it opens and persists what happens to it. Implementations never throw. */
     public interface Sink {
+
+        /** A run opens: store it and return its id, or {@code null} when it could not be stored. */
+        Long runStarted(AuditRun run);
 
         /** The run was closed; persist its end time, state and flags. */
         void runFinished(AuditRun run);
@@ -68,6 +71,8 @@ public final class AuditRun implements AutoCloseable {
     private int toolSequence;
     private Instant attemptStartedAt;
     private long attemptStartNanos;
+    /** Time spent in HTTP exchanges with the provider during the current attempt ({@link ProviderExchangeTimer}). */
+    private long attemptExchangeNanos;
     private boolean attemptOpen;
     @Setter
     private PendingUsage pendingUsage;
@@ -102,6 +107,7 @@ public final class AuditRun implements AutoCloseable {
         attempt++;
         attemptStartedAt = Instant.now();
         attemptStartNanos = System.nanoTime();
+        attemptExchangeNanos = 0;
         attemptOpen = true;
         pendingUsage = null;
         attemptPrices = null;
@@ -112,6 +118,21 @@ public final class AuditRun implements AutoCloseable {
     /** Milliseconds since {@link #beginAttempt}. */
     public long attemptElapsedMs() {
         return (System.nanoTime() - attemptStartNanos) / 1_000_000;
+    }
+
+    /** Adds the duration of one HTTP exchange with the provider to the current attempt. */
+    public void addExchangeNanos(long nanos) {
+        attemptExchangeNanos += nanos;
+    }
+
+    /**
+     * The model time of the current attempt: the time spent in HTTP exchanges with the provider, or,
+     * when no exchange was measured (the request failed before it was sent, or the client was not
+     * built from {@link AiRestClientBuilders}, e.g. a test double), the milliseconds since
+     * {@link #beginAttempt}.
+     */
+    public long attemptModelTimeMs() {
+        return attemptExchangeNanos > 0 ? attemptExchangeNanos / 1_000_000 : attemptElapsedMs();
     }
 
     /** Ends the current attempt; the interaction stays current for the tool calls that follow. */

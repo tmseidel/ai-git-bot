@@ -16,6 +16,7 @@ import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.ServerSocket;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
@@ -139,7 +140,7 @@ class EventHookEndToEndTest {
     void publish_receiverDown_marksRetryingWithoutThrowing() throws IOException {
         // Bind-then-close yields a port that refuses connections.
         int closedPort;
-        try (var socket = new java.net.ServerSocket(0)) {
+        try (var socket = new ServerSocket(0)) {
             closedPort = socket.getLocalPort();
         }
         endpointService.save(endpoint("http://127.0.0.1:" + closedPort + "/hook"), null, null);

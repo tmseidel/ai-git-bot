@@ -7,6 +7,7 @@ import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.agent.session.AgentSessionService;
 import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -757,34 +758,40 @@ public class BotWebhookService {
         return new BotIdentity(repositoryPlatformFactory.getPlatform(bot.getGitIntegration()).getUser(owner));
     }
 
+    /**
+     * The reply in the bot's response language (#688); the commands themselves stay as they are.
+     */
     private String buildUnrecognisedCommandReply(Bot bot, String mention) {
+        String language = bot.getLanguage();
         StringBuilder sb = new StringBuilder();
-        sb.append("🤖 Sorry, I did not understand that command.\n\n");
-        sb.append("This bot is not configured to run code reviews, so I can only respond ");
-        sb.append("to the slash commands listed below. Anything else will be ignored.\n\n");
+        sb.append("🤖 ").append(BotLanguages.text(language, "prWorkflow.unknownCommand.title")).append("\n\n");
+        sb.append(BotLanguages.text(language, "prWorkflow.unknownCommand.reviewNotConfigured")).append("\n\n");
         boolean e2eEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
                 bot, E2ETestWorkflow.KEY, workflowSelectionService);
         boolean unitEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
                 bot, UnitTestWorkflow.KEY, workflowSelectionService);
         if (e2eEnabled || unitEnabled) {
-            sb.append("Available commands:\n");
+            sb.append(BotLanguages.text(language, "prWorkflow.unknownCommand.available")).append("\n");
             if (e2eEnabled) {
-                sb.append("- `@").append(mention)
-                        .append(" rerun-tests` — re-run the most recent E2E test suite for this PR.\n");
-                sb.append("- `@").append(mention)
-                        .append(" regenerate-tests [feedback]` — regenerate the E2E test suite from scratch, ")
-                        .append("optionally with free-form feedback for the planner.\n");
+                appendCommand(sb, mention, "rerun-tests", language, "prWorkflow.unknownCommand.rerunTests");
+                appendCommand(sb, mention, "regenerate-tests [feedback]", language,
+                        "prWorkflow.unknownCommand.regenerateTests");
             }
             if (unitEnabled) {
-                sb.append("- `@").append(mention)
-                        .append(" generate-tests` — generate white-box unit tests for this PR and commit them to the branch.\n");
-                sb.append("- `@").append(mention)
-                        .append(" rerun-unit-tests` — regenerate and re-run the unit-test suite for this PR.\n");
+                appendCommand(sb, mention, "generate-tests", language, "prWorkflow.unknownCommand.generateTests");
+                appendCommand(sb, mention, "rerun-unit-tests", language,
+                        "prWorkflow.unknownCommand.rerunUnitTests");
             }
         } else {
-            sb.append("No interactive commands are configured for this bot.\n");
+            sb.append(BotLanguages.text(language, "prWorkflow.unknownCommand.none")).append("\n");
         }
         return sb.toString();
+    }
+
+    private static void appendCommand(StringBuilder sb, String mention, String command,
+                                      String language, String descriptionKey) {
+        sb.append("- `@").append(mention).append(' ').append(command).append("` — ")
+                .append(BotLanguages.text(language, descriptionKey)).append("\n");
     }
 
     /**

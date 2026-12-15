@@ -13,7 +13,7 @@ The workflow is an [issue-assigned workflow](ISSUE_WORKFLOWS.md) and runs when e
 1. **An issue is opened** — only when the bot's **Run on issue creation** setting is enabled. The creation event is treated as a virtual assignment to the bot.
 2. **An issue is assigned to a bot** whose issue-assigned workflow configuration enables `issue-triage`.
 
-Follow-up comments on the issue are deliberately ignored by this workflow; conversation after triage belongs to the coding/writer workflows.
+Follow-up comments on the issue are deliberately ignored by this workflow; conversation after triage belongs to the coding/writer workflows. A bot whose issue configuration enables only triage does not react to comments that mention it, and such comments do not appear on the Workflow runs page.
 
 ## Setting it up
 

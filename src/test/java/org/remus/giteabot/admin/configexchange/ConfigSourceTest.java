@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -53,7 +54,7 @@ class ConfigSourceTest {
         assertTrue(source.read().isEmpty(), "a broken path must not break startup");
     }
 
-    private static java.util.function.UnaryOperator<String> env(String key, String value) {
+    private static UnaryOperator<String> env(String key, String value) {
         return name -> key.equals(name) ? value : null;
     }
 }

@@ -67,8 +67,8 @@ class OpenRouterUsageEvidenceTest {
                 """.formatted(cacheWrite)));
         fixture.enableRawPayloads();
 
-        var turn = fixture.client.chatWithTools(List.of(), "Question",
-                List.of(new ToolDescriptor("lookup", "Read fixture", null)), "sys", null, null);
+        var turn = fixture.client.chat(List.of(), "Question",
+                List.of(new ToolDescriptor("lookup", "Read fixture", null)), "sys", null);
 
         assertTurn(turn, null, 3L);
         assertThat(turn.stopReason()).isEqualTo(StopReason.TOOL_USE);
@@ -118,7 +118,7 @@ class OpenRouterUsageEvidenceTest {
     void syntacticallyInvalidResponsesStillFailWithoutLeakingTheirPayload(String response) {
         var fixture = fixture(response);
 
-        assertThatThrownBy(() -> fixture.client.chatWithTools(List.of(), "Question", List.of(), "sys", null, null))
+        assertThatThrownBy(() -> fixture.client.chat(List.of(), "Question", List.of(), "sys", null))
                 .isInstanceOf(RestClientException.class).hasMessage("OpenRouter request failed")
                 .hasMessageNotContaining("secret-sentinel").hasNoCause();
         assertThat(fixture.recorder.usage()).isEmpty();
@@ -135,7 +135,7 @@ class OpenRouterUsageEvidenceTest {
     void forgivingUsageNeverMakesProviderErrorsOrMalformedToolsSuccessful(String response) {
         var fixture = fixture(response);
 
-        assertThatThrownBy(() -> fixture.client.chatWithTools(List.of(), "Question", List.of(), "sys", null, null))
+        assertThatThrownBy(() -> fixture.client.chat(List.of(), "Question", List.of(), "sys", null))
                 .isInstanceOf(RestClientException.class).hasMessageNotContaining("secret-sentinel").hasNoCause();
         assertThat(fixture.recorder.usage()).isEmpty();
         fixture.server.verify();

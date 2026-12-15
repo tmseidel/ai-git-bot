@@ -506,7 +506,7 @@ public class McpOrchestrationService {
      * that jdk.internal.net.http.HttpRequestBuilderImpl#checkNameAndValue(java.lang.String, java.lang.String)
      * raises for a rejected value quotes that value in its message.
      */
-    private void setHeader(java.net.http.HttpRequest.Builder request, String name, String value) {
+    private void setHeader(HttpRequest.Builder request, String name, String value) {
         try {
             request.header(name, value);
         } catch (IllegalArgumentException e) {

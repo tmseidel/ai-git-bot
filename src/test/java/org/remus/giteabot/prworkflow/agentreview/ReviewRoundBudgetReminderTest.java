@@ -40,7 +40,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -173,7 +172,7 @@ class ReviewRoundBudgetReminderTest {
         if (retryFinalTurn) {
             when(client.isPromptTooLongError(any())).thenReturn(true);
         }
-        when(client.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+        when(client.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     requests.add(new Request(List.copyOf(invocation.getArgument(0)),
                             invocation.getArgument(1), List.copyOf(invocation.getArgument(2)),

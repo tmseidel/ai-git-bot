@@ -202,11 +202,11 @@ class ProviderAggregateAvailabilityTest {
         client.setAuditRecorder(recorder);
 
         if ("chat".equals(path)) {
-            assertThat(client.chat(List.of(), "Question", "System", null)).isEqualTo("Answer");
+            assertThat(client.chat(List.of(), "Question", List.of(), "System", null).assistantText()).isEqualTo("Answer");
         } else {
             List<ToolDescriptor> tools = nativeTools
                     ? List.of(new ToolDescriptor("lookup", "Read context", null)) : List.of();
-            ChatTurn turn = client.chatWithTools(List.of(), "Question", tools, "System", null, null);
+            ChatTurn turn = client.chat(List.of(), "Question", tools, "System", null);
             assertAll(provider + ": " + path,
                     () -> assertThat(turn.assistantText()).isEqualTo("Answer"),
                     () -> assertThat(turn.stopReason()).isEqualTo(StopReason.END_TURN),

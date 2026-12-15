@@ -6,6 +6,7 @@
  *
  *   <time datetime="2026-11-20T08:30:00Z" data-format="datetime|date|time">
  *   <span data-duration-ms="1234">   <span data-number="42">   <span data-percent="0.5">
+ *   <span data-decimal="12.34"> (to one decimal place)
  */
 (function () {
     let formats;
@@ -20,7 +21,9 @@
             };
             formats = {
                 number: new Intl.NumberFormat(locale),
+                decimal: new Intl.NumberFormat(locale, {maximumFractionDigits: 1}),
                 percent: new Intl.NumberFormat(locale, {style: 'percent', maximumFractionDigits: 1}),
+                milliseconds: unit('millisecond', 0),
                 seconds: unit('second', 1),
                 wholeSeconds: unit('second', 0),
                 minutes: unit('minute', 0),
@@ -32,8 +35,14 @@
         return formats;
     }
 
-    /** Under a minute to a tenth of a second ("12.3 s"), else in whole seconds ("2 min 5 s"). */
+    /**
+     * Under a second in whole milliseconds ("340 ms"), under a minute to a tenth of a second
+     * ("12.3 s"), else in whole seconds ("2 min 5 s").
+     */
     function formatDuration(ms, f) {
+        if (ms < 1000) {
+            return f.milliseconds.format(Math.round(ms));
+        }
         const tenths = Math.round(ms / 100);
         if (tenths < 600) {
             return f.seconds.format(tenths / 10);
@@ -66,6 +75,9 @@
         });
         root.querySelectorAll('[data-number]').forEach(function (el) {
             el.textContent = f.number.format(Number(el.dataset.number));
+        });
+        root.querySelectorAll('[data-decimal]').forEach(function (el) {
+            el.textContent = f.decimal.format(Number(el.dataset.decimal));
         });
         root.querySelectorAll('[data-percent]').forEach(function (el) {
             el.textContent = f.percent.format(Number(el.dataset.percent));

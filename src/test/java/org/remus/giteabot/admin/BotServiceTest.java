@@ -1,5 +1,6 @@
 package org.remus.giteabot.admin;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,7 +31,7 @@ class BotServiceTest {
     @Mock
     private EncryptionService encryptionService;
 
-    @Mock private jakarta.persistence.EntityManager entityManager;
+    @Mock private EntityManager entityManager;
 
     @InjectMocks
     private BotService botService;
@@ -64,6 +65,29 @@ class BotServiceTest {
         assertTrue(result.getWebhookSecret().matches(
                 "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"));
         verify(botRepository).save(bot);
+    }
+
+    @Test
+    void save_keepsASupportedLanguageAndStoresBlankAsNotSet() {
+        when(botRepository.save(any(Bot.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Bot polish = newBotWithDefaultToolConfig();
+        polish.setLanguage("pl");
+        Bot blank = newBotWithDefaultToolConfig();
+        blank.setLanguage("  ");
+
+        assertEquals("pl", botService.save(polish).getLanguage());
+        assertNull(botService.save(blank).getLanguage());
+    }
+
+    @Test
+    void save_refusesAnUnsupportedLanguage() {
+        Bot bot = newBotWithDefaultToolConfig();
+        bot.setLanguage("it");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> botService.save(bot));
+
+        assertTrue(error.getMessage().contains("it"));
+        verify(botRepository, never()).save(any(Bot.class));
     }
 
     @Test
@@ -241,5 +265,78 @@ class BotServiceTest {
         assertTrue(result.isPresent());
         assertEquals("test-secret", result.get().getWebhookSecret());
         verify(botRepository).findByWebhookSecret("test-secret");
+    }
+
+    @Test
+    void cloneBot_copiesTheConfigurationButStartsWithoutRuntimeState() {
+        Bot source = newBotWithDefaultToolConfig();
+        source.setId(7L);
+        source.setName("Reviewer");
+        source.setGitIntegration(null);
+        source.setWebhookSecret("source-webhook-secret");
+        source.setWebhookSigningSecret("stored-signing-secret-ciphertext");
+        source.setEnabled(true);
+        source.setRunOnPrCreation(true);
+        source.setRunOnIssueCreation(true);
+        source.setBranchFilter("releases/*");
+        source.setSourceBranchFilter("feature/*");
+        source.setUserWhitelist("alice");
+        source.setLanguage("de");
+        source.setWebhookCallCount(12);
+        source.setAiTokensSent(100);
+        source.setAiTokensReceived(200);
+        source.setLastErrorMessage("boom");
+        when(botRepository.findByIdWithIntegrations(7L)).thenReturn(Optional.of(source));
+        when(botRepository.save(any(Bot.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Bot clone = botService.cloneBot(7L);
+
+        assertNotSame(source, clone);
+        assertNull(clone.getId());
+        assertEquals("Copy of Reviewer", clone.getName());
+        assertEquals(defaultConfig, clone.getToolConfiguration());
+        // Disabled until the operator registers the copy's own webhook.
+        assertFalse(clone.isEnabled());
+        assertTrue(clone.isRunOnPrCreation());
+        assertTrue(clone.isRunOnIssueCreation());
+        assertEquals("releases/*", clone.getBranchFilter());
+        assertEquals("feature/*", clone.getSourceBranchFilter());
+        assertEquals("alice", clone.getUserWhitelist());
+        assertEquals("de", clone.getLanguage());
+        // A copy needs its own webhook: the path secret is regenerated and the
+        // one-way signing secret is left for the operator to set.
+        assertNotNull(clone.getWebhookSecret());
+        assertNotEquals("source-webhook-secret", clone.getWebhookSecret());
+        assertNull(clone.getWebhookSigningSecret());
+        assertEquals(0, clone.getWebhookCallCount());
+        assertEquals(0, clone.getAiTokensSent());
+        assertEquals(0, clone.getAiTokensReceived());
+        assertNull(clone.getLastErrorMessage());
+        verify(encryptionService, never()).encrypt(anyString());
+    }
+
+    @Test
+    void cloneBot_disambiguatesTheCopyName() {
+        Bot source = newBotWithDefaultToolConfig();
+        source.setId(7L);
+        source.setName("Reviewer");
+        when(botRepository.findByIdWithIntegrations(7L)).thenReturn(Optional.of(source));
+        when(botRepository.existsByName("Copy of Reviewer")).thenReturn(true);
+        when(botRepository.save(any(Bot.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Bot clone = botService.cloneBot(7L);
+
+        assertEquals("Copy of Reviewer (2)", clone.getName());
+    }
+
+    @Test
+    void cloneBot_unknownId_throws() {
+        when(botRepository.findByIdWithIntegrations(404L)).thenReturn(Optional.empty());
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> botService.cloneBot(404L));
+
+        assertTrue(ex.getMessage().contains("not found"));
+        verify(botRepository, never()).save(any(Bot.class));
     }
 }

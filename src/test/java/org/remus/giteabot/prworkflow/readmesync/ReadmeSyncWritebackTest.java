@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -66,7 +68,7 @@ class ReadmeSyncWritebackTest {
         client = mock(RepositoryApiClient.class, CALLS_REAL_METHODS);
         String remoteUrl = remote.toString();
         RepositoryPlatform platform = new RepositoryPlatform(remoteUrl, remoteUrl,
-                new HttpCredentials(null, ""), null, client, TestPlatforms.USER_TTL) {
+                new HttpCredentials(null, ""), null, client, TestPlatforms.USER_TTL, false) {
             @Override
             public String getRepositoryRemote(String owner, String repo) {
                 return remoteUrl;
@@ -79,7 +81,7 @@ class ReadmeSyncWritebackTest {
         doReturn(43L).when(client).createPullRequest(eq("acme"), eq("repo"), anyString(), anyString(), anyString(),
                 eq("feature/docs"));
         ReadmeSyncAgent agent = mock(ReadmeSyncAgent.class);
-        when(agent.write(any(), any(), any(), anyString(), any(), anyInt())).thenAnswer(invocation -> {
+        when(agent.write(any(), any(), any(), anyString(), any())).thenAnswer(invocation -> {
             ReadmeSyncToolContext context = invocation.getArgument(2);
             checkout.set(context.workspace());
             Files.writeString(context.workspace().resolve("README.md"), generatedText);
@@ -198,7 +200,7 @@ class ReadmeSyncWritebackTest {
     }
 
     private String preview() {
-        var comments = org.mockito.ArgumentCaptor.forClass(String.class);
+        var comments = ArgumentCaptor.forClass(String.class);
         verify(client, atLeastOnce()).postPullRequestComment(eq("acme"), eq("repo"), eq(42L), comments.capture());
         return comments.getAllValues().stream().filter(c -> c.contains("```diff")).findFirst().orElseThrow();
     }
@@ -218,7 +220,7 @@ class ReadmeSyncWritebackTest {
         pr.setHead(head);
         payload.setPullRequest(pr);
         return new ReadmeSyncService.Request(new PrWorkflowContext(new Bot(), payload, 7L,
-                (label, message) -> { }, cancelled::get), GlobSet.of(List.of("*.md")), 12, mode, null);
+                (label, message) -> { }, cancelled::get), GlobSet.of(List.of("*.md")), mode, null);
     }
 
     private static PullRequestDetails details(PullRequestState state) {
@@ -226,7 +228,7 @@ class ReadmeSyncWritebackTest {
     }
 
     private String git(Path directory, String... args) throws Exception {
-        var command = new java.util.ArrayList<>(List.of("git", "-c", "commit.gpgsign=false"));
+        var command = new ArrayList<>(List.of("git", "-c", "commit.gpgsign=false"));
         command.addAll(List.of(args));
         Path output = Files.createTempFile(root, "git-", ".log");
         ProcessBuilder builder = new ProcessBuilder(command).directory(directory.toFile())

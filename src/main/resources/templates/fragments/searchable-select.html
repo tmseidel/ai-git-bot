@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Searchable dropdowns: include once on a page, after its <select data-searchable> fields. Loads Tom Select
+  (https://tom-select.js.org/) only on the pages that use it; /js/searchable-select.js applies it.
+-->
+<th:block th:fragment="assets">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.7.0/dist/css/tom-select.bootstrap5.min.css"/>
+    <style>
+        /* The theme hardcodes the search box border; follow the colour mode instead. */
+        .plugin-dropdown_input .dropdown-input { border-color: var(--bs-border-color); }
+        /* The field keeps its height: the selection is cut off (text-truncate) instead of wrapping. The list may
+           grow wider than the field for long names. */
+        .ts-wrapper.single .ts-control > .item { min-width: 0; }
+        .ts-dropdown { width: max-content; min-width: 100%; max-width: 32rem; }
+    </style>
+    <script th:inline="javascript">
+        window.giteabotSelectTexts = {
+            search: /*[[#{searchableSelect.search}]]*/ 'Search…',
+            noMatches: /*[[#{searchableSelect.noMatches}]]*/ 'No matches'
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.7.0/dist/js/tom-select.complete.min.js"></script>
+    <script th:src="@{/js/searchable-select.js}"></script>
+</th:block>
+</body>
+</html>

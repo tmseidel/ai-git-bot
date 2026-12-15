@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Helpers for spawning untrusted tool processes without application secrets. */
 public final class ProcessSupport {
@@ -197,7 +198,7 @@ public final class ProcessSupport {
             captureDescendants(process, descendants);
             descendantTracker = startDescendantTracker(process, descendants);
         }
-        var truncated = new java.util.concurrent.atomic.AtomicBoolean();
+        var truncated = new AtomicBoolean();
         Thread reader = startOutputReader(process, output, Math.max(0, maxOutputBytes), truncated);
         try {
             boolean finished = process.waitFor(timeout, unit);
@@ -350,7 +351,7 @@ public final class ProcessSupport {
     }
 
     private static Thread startOutputReader(Process process, ByteArrayOutputStream output, int maxOutputBytes,
-                                           java.util.concurrent.atomic.AtomicBoolean truncated) {
+                                           AtomicBoolean truncated) {
         Thread reader = new Thread(() -> {
             byte[] buffer = new byte[OUTPUT_BUFFER_SIZE];
             try (InputStream input = process.getInputStream()) {

@@ -4,7 +4,6 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
-import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.util.NumberSupport;
@@ -18,7 +17,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -82,33 +80,13 @@ public class RetryAiClient implements AiClient {
     }
 
     @Override
-    public String submitReviewPrompt(String systemPrompt, String modelOverride, String userMessage) {
-        return withRetry(() -> delegate.submitReviewPrompt(systemPrompt, modelOverride, userMessage), result -> null);
-    }
-
-    @Override
-    public String chat(List<AiMessage> conversationHistory, String newUserMessage,
-                       String systemPrompt, String modelOverride) {
+    public ChatTurn chat(List<AiMessage> conversationHistory,
+                         String newUserMessage,
+                         List<ToolDescriptor> tools,
+                         String systemPrompt,
+                         Integer maxTokensOverride) {
         return withRetry(() -> delegate.chat(conversationHistory, newUserMessage,
-                systemPrompt, modelOverride), result -> null);
-    }
-
-    @Override
-    public String chat(List<AiMessage> conversationHistory, String newUserMessage,
-                       String systemPrompt, String modelOverride, Integer maxTokensOverride) {
-        return withRetry(() -> delegate.chat(conversationHistory, newUserMessage,
-                systemPrompt, modelOverride, maxTokensOverride), result -> null);
-    }
-
-    @Override
-    public ChatTurn chatWithTools(List<AiMessage> conversationHistory,
-                                  String newUserMessage,
-                                  List<ToolDescriptor> tools,
-                                  String systemPrompt,
-                                  String modelOverride,
-                                  Integer maxTokensOverride) {
-        return withRetry(() -> delegate.chatWithTools(conversationHistory, newUserMessage,
-                tools, systemPrompt, modelOverride, maxTokensOverride), ChatTurn::stopReason);
+                tools, systemPrompt, maxTokensOverride));
     }
 
     @Override
@@ -126,19 +104,12 @@ public class RetryAiClient implements AiClient {
         return delegate.isProviderUnavailableError(error);
     }
 
-    @Override
-    public String getModel() {
-        return delegate.getModel();
-    }
-
     /**
      * One logical call: starts the next audit round, then sends the request, repeating it while
-     * the provider is unavailable. Every request is reported as an attempt.
-     *
-     * @param stopReason why the model stopped, read from a successful result; {@code null} for
-     *                   text-only calls that do not expose it
+     * the provider is unavailable. Every request is reported as an attempt, a successful one with
+     * the reason why the model stopped.
      */
-    private <T> T withRetry(Supplier<T> call, Function<T, StopReason> stopReason) {
+    private ChatTurn withRetry(Supplier<ChatTurn> call) {
         AiAuditContext.beginCall();
         int maxAttempts = Math.max(1, properties.getMaxAttempts());
         // Mutable: a Retry-After header replaces the planned wait of its attempt, so the notices
@@ -147,8 +118,8 @@ public class RetryAiClient implements AiClient {
         for (int attempt = 1; ; attempt++) {
             recorder.attemptStarted();
             try {
-                T result = call.get();
-                recorder.attemptSucceeded(result != null ? stopReason.apply(result) : null);
+                ChatTurn result = call.get();
+                recorder.attemptSucceeded(result != null ? result.stopReason() : null);
                 return result;
             } catch (RuntimeException e) {
                 recorder.attemptFailed(e);

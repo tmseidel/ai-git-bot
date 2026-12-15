@@ -33,7 +33,8 @@ public interface RepositoryProviderMetadata {
     /**
      * Creates the platform of an integration with this provider, including its API client.
      *
-     * @param integration     the Git integration configuration
+     * @param integration     the Git integration configuration, including whether workspaces clone the
+     *                        complete history
      * @param decryptedToken  the decrypted access token the API client authenticates with
      * @param httpCredentials the credentials for Git over HTTP
      * @param sshCredentials  the credentials for Git over SSH, or {@code null} when SSH is not selected

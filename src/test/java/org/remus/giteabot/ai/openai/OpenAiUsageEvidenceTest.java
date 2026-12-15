@@ -63,8 +63,8 @@ class OpenAiUsageEvidenceTest {
                 """.formatted(cacheWrite)));
         fixture.enableRawPayloads();
 
-        var turn = fixture.client.chatWithTools(List.of(), "Question",
-                List.of(new ToolDescriptor("lookup", "Read fixture", null)), "sys", null, null);
+        var turn = fixture.client.chat(List.of(), "Question",
+                List.of(new ToolDescriptor("lookup", "Read fixture", null)), "sys", null);
 
         assertTurn(turn, null, 3L);
         assertThat(turn.stopReason()).isEqualTo(StopReason.TOOL_USE);
@@ -83,16 +83,13 @@ class OpenAiUsageEvidenceTest {
     }
 
     @Test
-    void usageToleranceDoesNotTurnAnErrorFinishIntoAnEndTurn() {
+    void usageToleranceDoesNotTurnAnErrorFinishIntoAnAnswer() {
         var fixture = fixture("""
                 {"usage":[],"choices":[{"finish_reason":"error","message":{"content":"Answer"}}]}
                 """);
 
-        var turn = fixture.client.chatWithTools(List.of(), "Question", List.of(), "sys", null, null);
-
-        assertThat(turn.stopReason()).isEqualTo(StopReason.OTHER);
-        assertThat(turn.hasReportedUsage()).isFalse();
-        assertThat(turn.hasToolCalls()).isFalse();
+        assertThatThrownBy(() -> fixture.client.chat(List.of(), "Question", List.of(), "sys", null))
+                .hasMessage("OpenAI-compatible provider returned an error: unknown provider error");
         fixture.server.verify();
     }
 
@@ -128,7 +125,7 @@ class OpenAiUsageEvidenceTest {
     void invalidJsonAndMalformedToolStructureStillFail(String response) {
         var fixture = fixture(response);
 
-        assertThatThrownBy(() -> fixture.client.chatWithTools(List.of(), "Question", List.of(), "sys", null, null))
+        assertThatThrownBy(() -> fixture.client.chat(List.of(), "Question", List.of(), "sys", null))
                 .isInstanceOf(RestClientException.class);
         assertThat(fixture.recorder.usage()).isEmpty();
         fixture.server.verify();

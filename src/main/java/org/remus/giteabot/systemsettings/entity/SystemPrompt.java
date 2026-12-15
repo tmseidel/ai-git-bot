@@ -58,6 +58,27 @@ public class SystemPrompt {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    /**
+     * Returns an unsaved copy of this entry under the same name, with every prompt text. Left out
+     * are the identity ({@code id}, timestamps) and the default flag: there is only one default
+     * entry, so a copy is always a custom one.
+     */
+    public SystemPrompt copy() {
+        SystemPrompt copy = new SystemPrompt();
+        copy.setName(name);
+        copy.setReviewSystemPrompt(reviewSystemPrompt);
+        copy.setReviewAgentSystemPrompt(reviewAgentSystemPrompt);
+        copy.setIssueAgentSystemPrompt(issueAgentSystemPrompt);
+        copy.setWriterAgentSystemPrompt(writerAgentSystemPrompt);
+        copy.setE2ePlannerSystemPrompt(e2ePlannerSystemPrompt);
+        copy.setE2eAuthorSystemPrompt(e2eAuthorSystemPrompt);
+        copy.setE2eRunnerSystemPrompt(e2eRunnerSystemPrompt);
+        copy.setUnitTestAuthorSystemPrompt(unitTestAuthorSystemPrompt);
+        copy.setReadmeSyncSystemPrompt(readmeSyncSystemPrompt);
+        copy.setI18nCoverageSystemPrompt(i18nCoverageSystemPrompt);
+        return copy;
+    }
+
     @PrePersist
     void prePersist() {
         Instant now = Instant.now();

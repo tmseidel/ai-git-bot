@@ -1,6 +1,10 @@
 package org.remus.giteabot.admin;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.systemsettings.BotToolConfigurationService;
@@ -8,6 +12,8 @@ import org.remus.giteabot.systemsettings.BotToolSelectionService;
 import org.remus.giteabot.systemsettings.McpConfigurationService;
 import org.remus.giteabot.systemsettings.McpToolSelectionService;
 import org.remus.giteabot.systemsettings.SystemPromptService;
+import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
+import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
@@ -19,9 +25,17 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -97,5 +111,44 @@ class BotControllerMvcTest {
                 .andExpect(content().string(containsString(
                         "fetch(workflowConfigurationBaseUrl + encodeURIComponent(selectedWorkflowConfigId)"
                                 + " + '/selected-workflows')")));
+    }
+
+    @Test
+    void editForm_offersTheSupportedLanguagesAndSelectsTheStoredOne() throws Exception {
+        Bot bot = new Bot();
+        bot.setId(1L);
+        bot.setName("reviewer");
+        bot.setLanguage("pl");
+        when(botService.findById(1L)).thenReturn(Optional.of(bot));
+
+        String html = mockMvc.perform(get("/bots/1/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        String select = html.substring(html.indexOf("<select class=\"form-select\" id=\"language\""));
+        select = select.substring(0, select.indexOf("</select>"));
+        assertThat(select).contains("name=\"language\"")
+                .contains("<option value=\"\">Not set</option>")
+                .containsPattern("<option value=\"pl\"[^>]*selected[^>]*>Polski</option>")
+                .containsPattern("<option value=\"de\"[^>]*>Deutsch</option>")
+                .doesNotContainPattern("<option value=\"de\"[^>]*selected");
+    }
+
+    @Test
+    void save_bindsTheLanguage() throws Exception {
+        when(aiIntegrationService.findById(1L)).thenReturn(Optional.of(new AiIntegration()));
+        when(gitIntegrationService.findById(2L)).thenReturn(Optional.of(new GitIntegration()));
+        when(systemPromptService.findById(3L)).thenReturn(Optional.of(new SystemPrompt()));
+        when(botToolConfigurationService.findById(4L)).thenReturn(Optional.of(new BotToolConfiguration()));
+
+        mockMvc.perform(post("/bots/save").with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("name", "reviewer").param("language", "pl")
+                        .param("aiIntegrationId", "1").param("gitIntegrationId", "2")
+                        .param("systemPromptId", "3").param("toolConfigurationId", "4"))
+                .andExpect(status().is3xxRedirection());
+
+        ArgumentCaptor<Bot> saved = ArgumentCaptor.forClass(Bot.class);
+        verify(botService).save(saved.capture(), eq(false));
+        assertThat(saved.getValue().getLanguage()).isEqualTo("pl");
     }
 }

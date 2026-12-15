@@ -74,4 +74,9 @@ class TriageIssueWorkflowTest {
         assertDoesNotThrow(() -> workflow.onIssueComment(context));
         verifyNoInteractions(triageService);
     }
+
+    @Test
+    void doesNotHandleComments() {
+        assertFalse(workflow.handlesComments());
+    }
 }

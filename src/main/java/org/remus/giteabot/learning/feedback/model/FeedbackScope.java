@@ -1,5 +1,7 @@
 package org.remus.giteabot.learning.feedback.model;
 
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+
 /**
  * The scope a feedback command is resolved in. Every lookup is narrowed by all five components, so
  * a public reference alone never reaches another bot's, host's, repository's or pull request's data.
@@ -7,7 +9,7 @@ package org.remus.giteabot.learning.feedback.model;
 public record FeedbackScope(Long gitIntegrationId, Long botId, String repoOwner, String repoName,
                             Long prNumber) {
 
-    public boolean matches(org.remus.giteabot.review.structured.entity.WorkflowOutput output) {
+    public boolean matches(WorkflowOutput output) {
         return output != null
                 && eq(gitIntegrationId, output.getGitIntegrationId())
                 && eq(botId, output.getBotId())

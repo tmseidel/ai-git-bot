@@ -63,9 +63,9 @@ public final class UsageEvidenceFixture<C extends AbstractAiClient> {
      */
     public void assertMalformedUsageKeepsTheAnswer(String operation) {
         if (operation.equals("chat")) {
-            assertThat(client.chat(List.of(), "Question", "sys", null)).isEqualTo("Answer");
+            assertThat(client.chat(List.of(), "Question", List.of(), "sys", null).assistantText()).isEqualTo("Answer");
         } else {
-            assertTurn(client.chatWithTools(List.of(), "Question", List.of(), "sys", null, null), null, null);
+            assertTurn(client.chat(List.of(), "Question", List.of(), "sys", null), null, null);
         }
         assertThat(recorder.usage()).isEmpty();
         assertThat(recorder.rawRequest()).isNull();

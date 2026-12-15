@@ -16,6 +16,7 @@ import org.remus.giteabot.systemsettings.McpToolSelectionService;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -200,9 +201,9 @@ class MCPDeploymentStrategyTest {
     @Test
     void renderArgumentsExpandsPlaceholdersFromRequest() {
         McpDeploymentConfig cfg = new McpDeploymentConfig(7L, "d", null, null,
-                java.util.Map.of("branch", "{branch}", "sha", "{sha}", "pr", "{prNumber}"));
+                Map.of("branch", "{branch}", "sha", "{sha}", "pr", "{prNumber}"));
 
-        java.util.Map<String, Object> args = strategy.renderArguments(cfg, request(
+        Map<String, Object> args = strategy.renderArguments(cfg, request(
                 "{ \"mcpConfigurationId\": 7, \"deployTool\": \"d\" }"));
 
         assertThat(args).containsEntry("branch", "feature/x");
@@ -212,9 +213,9 @@ class MCPDeploymentStrategyTest {
 
     @Test
     void renderArgumentsDefaultsToFullPlaceholderEnvelope() {
-        McpDeploymentConfig cfg = new McpDeploymentConfig(7L, "d", null, null, java.util.Map.of());
+        McpDeploymentConfig cfg = new McpDeploymentConfig(7L, "d", null, null, Map.of());
 
-        java.util.Map<String, Object> args = strategy.renderArguments(cfg, request(
+        Map<String, Object> args = strategy.renderArguments(cfg, request(
                 "{ \"mcpConfigurationId\": 7, \"deployTool\": \"d\" }"));
 
         assertThat(args.keySet())

@@ -1,7 +1,9 @@
 package org.remus.giteabot.systemsettings;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.remus.giteabot.config.TestMessageSources;
+import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
@@ -28,7 +30,7 @@ class SystemSettingsControllerTest {
         return new SystemSettingsController(systemPromptService, mcpConfigurationService,
                 mcpToolSelectionService, botToolConfigurationService, botToolSelectionService,
                 mock(WorkflowConfigurationService.class),
-                mock(org.remus.giteabot.prworkflow.config.DeploymentTargetService.class),
+                mock(DeploymentTargetService.class),
                 TestMessageSources.messages());
     }
 
@@ -155,7 +157,7 @@ class SystemSettingsControllerTest {
         SystemSettingsController controller = newController(mock(SystemPromptService.class),
                 mock(McpConfigurationService.class), mock(McpToolSelectionService.class),
                 mock(BotToolConfigurationService.class), botToolSelectionService);
-        org.mockito.Mockito.doThrow(new IllegalStateException("default config"))
+        Mockito.doThrow(new IllegalStateException("default config"))
                 .when(botToolSelectionService).saveSelection(any(), any());
 
         String view = controller.saveBotToolSelection(1L, List.of("mvn"),
@@ -170,7 +172,7 @@ class SystemSettingsControllerTest {
         SystemSettingsController controller = newController(mock(SystemPromptService.class),
                 mock(McpConfigurationService.class), mock(McpToolSelectionService.class),
                 botToolConfigurationService, mock(BotToolSelectionService.class));
-        org.mockito.Mockito.doThrow(new IllegalStateException("used by Bot X"))
+        Mockito.doThrow(new IllegalStateException("used by Bot X"))
                 .when(botToolConfigurationService).deleteById(5L);
 
         String view = controller.deleteBotTool(5L, new RedirectAttributesModelMap());

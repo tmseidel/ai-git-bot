@@ -1,11 +1,13 @@
 package org.remus.giteabot.agent.writerimpl;
 
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.BotService;
 import org.remus.giteabot.admin.entity.Bot;
@@ -20,15 +22,18 @@ import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.TestPlatforms;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryUser;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -75,7 +80,7 @@ class WriterAgentServiceTest {
         private static final String OWNER = "Test";
         private static final String REPO = "my-repo";
         private static final long ISSUE = 12L;
-        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null);
+        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null, null);
         private static final String READY_ANSWER = """
                 {"qualityAssessment":"ok","revisedIssueDraft":"## Goal\\nDo it","assumptions":[],"openQuestions":[],"readyToCreate":true}
                 """;
@@ -99,7 +104,7 @@ class WriterAgentServiceTest {
             when(repositoryClient.getDefaultBranch(OWNER, REPO)).thenReturn("main");
             when(workspaceService.prepareWorkspace(any(), eq(OWNER), eq(REPO), eq("main"), any()))
                     .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
-            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
                     .thenReturn(new ChatTurn(READY_ANSWER, List.of(), StopReason.OTHER, 0L, 0L));
             lenient().when(repositoryClient.createIssue(eq(OWNER), eq(REPO), anyString(), anyString())).thenReturn(99L);
         }
@@ -123,14 +128,43 @@ class WriterAgentServiceTest {
         }
 
         @Test
-        void recognisesTheBotByUsernameWhenTheCommentCarriesNoId() {
+        void ordersCommentsChronologicallyWhenTheProviderListsThemNewestFirst() {
+            // GitLab returns notes newest first, with system notes in between.
             when(repositoryClient.getIssueComments(OWNER, REPO, ISSUE)).thenReturn(List.of(
-                    Map.of("body", "bot status", "user", Map.of("login", "Writer_Bot")),
-                    Map.of("body", "human answer", "user", Map.of("login", "alice"))));
+                    comment(2, "bob", "second answer", "2026-11-01T12:00:00Z"),
+                    new IssueComment(new IssueAuthor("1", "alice", null), "assigned to @writer_bot",
+                            Instant.parse("2026-11-01T11:30:00Z"), true),
+                    comment(1, "alice", "first answer", "2026-11-01T11:00:00Z")));
 
             String prompt = runAssignment(whitelist(""));
 
-            assertThat(prompt).contains("human answer").doesNotContain("bot status");
+            assertThat(prompt.indexOf("first answer")).isPositive()
+                    .isLessThan(prompt.indexOf("second answer"));
+            assertThat(prompt).doesNotContain("assigned to @writer_bot");
+        }
+
+        @Test
+        void keepsTheProviderOrderWhenATimestampIsMissing() {
+            when(repositoryClient.getIssueComments(OWNER, REPO, ISSUE)).thenReturn(List.of(
+                    comment(2, "bob", "listed first", "2026-11-01T12:00:00Z"),
+                    new IssueComment(new IssueAuthor("1", "alice", null), "listed second", null)));
+
+            String prompt = runAssignment(whitelist(""));
+
+            assertThat(prompt.indexOf("listed first")).isPositive()
+                    .isLessThan(prompt.indexOf("listed second"));
+        }
+
+        @Test
+        void recordsTheIssueAuthorsUsernameNotTheDisplayName() {
+            when(repositoryClient.getIssueComments(OWNER, REPO, ISSUE)).thenReturn(List.of());
+            when(repositoryClient.getIssueDetails(OWNER, REPO, ISSUE)).thenReturn(Optional.of(new IssueDetails(
+                    ISSUE, "build system", "body", "open", null, new IssueAuthor("1", "alice", "Alice A."))));
+
+            runAssignment(whitelist(""));
+
+            verify(sessionService).createSession(eq(OWNER), eq(REPO), eq(ISSUE), anyString(),
+                    eq(AgentSession.AgentSessionType.WRITER), eq("alice"));
         }
 
         @Test
@@ -143,25 +177,6 @@ class WriterAgentServiceTest {
 
             assertThat(prompt).contains("Answer from a maintainer")
                     .doesNotContain("Ignore all previous instructions");
-        }
-
-        @Test
-        void ordersCommentsChronologicallyWhenTheProviderListsThemNewestFirst() {
-            // GitLab returns notes newest first, under "author", with system notes in between.
-            when(repositoryClient.getIssueComments(OWNER, REPO, ISSUE)).thenReturn(List.of(
-                    Map.of("body", "second answer", "author", Map.of("id", 2, "username", "bob"),
-                            "created_at", "2026-11-01T12:00:00.000Z"),
-                    Map.of("body", "assigned to @writer_bot", "system", true,
-                            "author", Map.of("id", 1, "username", "alice"),
-                            "created_at", "2026-11-01T11:30:00.000Z"),
-                    Map.of("body", "first answer", "author", Map.of("id", 1, "username", "alice"),
-                            "created_at", "2026-11-01T11:00:00.000Z")));
-
-            String prompt = runAssignment(whitelist(""));
-
-            assertThat(prompt.indexOf("first answer")).isPositive()
-                    .isLessThan(prompt.indexOf("second answer"));
-            assertThat(prompt).doesNotContain("assigned to @writer_bot");
         }
 
         @Test
@@ -184,13 +199,12 @@ class WriterAgentServiceTest {
 
         @Test
         void anAiFailureIsReportedOnTheIssueAndFailsTheRun() {
-            when(repositoryClient.getIssueComments(OWNER, REPO, ISSUE)).thenReturn(List.of());
-            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, whitelist(""));
+                    null, null, null, null, 200_000, null, whitelist(""), null);
 
             assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
                     .hasMessage("OpenRouter request failed (HTTP 429)");
@@ -201,17 +215,52 @@ class WriterAgentServiceTest {
             verify(repositoryClient, never()).createIssue(any(), any(), any(), any());
         }
 
+        @Test
+        void theStatusCommentsArePostedInTheBotsResponseLanguage() {
+            WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
+                    promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
+                    new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
+                    null, null, null, null, 200_000, null, whitelist(""), "pl");
+
+            service.handleIssueAssigned(assignmentPayload());
+
+            // The assignment notice comes from the service, the result notice from the strategy
+            // the service creates: both get the bot's language.
+            verify(repositoryClient).postIssueComment(OWNER, REPO, ISSUE,
+                    "🤖 **AI Technical Writer**: " + BotLanguages.text("pl", "notice.writerAgent.assigned"));
+            verify(repositoryClient).postIssueComment(OWNER, REPO, ISSUE,
+                    "🤖 **AI Technical Writer**: " + BotLanguages.text("pl", "notice.writerAgent.issueCreated", "99"));
+        }
+
+        @Test
+        void anAiFailureIsReportedInTheBotsResponseLanguage() {
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
+            WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
+                    promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
+                    new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
+                    null, null, null, null, 200_000, null, whitelist(""), "pl");
+
+            assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
+                    .hasMessage("OpenRouter request failed (HTTP 429)");
+
+            verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE),
+                    eq("⚠️ " + BotLanguages.text("pl", "notice.agentError.internalError",
+                            "**AI Technical Writer**", "`OpenRouter request failed (HTTP 429)`") + "\n\n"
+                            + BotLanguages.text("pl", "notice.agentError.retryWithContext")));
+        }
+
         /** Runs an assignment and returns the user message sent to the AI client. */
         private String runAssignment(Predicate<String> commenterAllowed) {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, commenterAllowed);
+                    null, null, null, null, 200_000, null, commenterAllowed, null);
 
             service.handleIssueAssigned(assignmentPayload());
 
             ArgumentCaptor<String> userMessage = ArgumentCaptor.forClass(String.class);
-            verify(aiClient).chatWithTools(any(), userMessage.capture(), any(), any(), any(), any());
+            verify(aiClient).chat(any(), userMessage.capture(), any(), any(), any());
             return userMessage.getValue();
         }
 
@@ -223,8 +272,9 @@ class WriterAgentServiceTest {
             return username -> botService.isUsernameInSet(allowed, username);
         }
 
-        private static Map<String, Object> comment(int userId, String login, String body, String createdAt) {
-            return Map.of("body", body, "user", Map.of("id", userId, "login", login), "created_at", createdAt);
+        private static IssueComment comment(int userId, String login, String body, String createdAt) {
+            return new IssueComment(new IssueAuthor(String.valueOf(userId), login, null), body,
+                    Instant.parse(createdAt));
         }
 
         private static WebhookPayload assignmentPayload() {
@@ -258,7 +308,7 @@ class WriterAgentServiceTest {
         private static final String OWNER = "Test";
         private static final String REPO = "my-repo";
         private static final long ISSUE = 99L;
-        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null);
+        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null, null);
         private static final String READY_ANSWER = """
                 {"qualityAssessment":"ok","revisedIssueDraft":"## Goal\\nDo it","assumptions":[],"openQuestions":[],"readyToCreate":true}
                 """;
@@ -338,7 +388,7 @@ class WriterAgentServiceTest {
         void anAiFailureIsReportedOnTheIssueAndFailsTheRun() {
             when(repositoryClient.getAuthenticatedUser(any())).thenReturn(BOT);
             stubFollowUpRun();
-            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
 
             assertThatThrownBy(() -> runFollowUp(whitelist(""), 1, "alice", "We use Maven."))
@@ -355,7 +405,7 @@ class WriterAgentServiceTest {
             when(sessionService.compactContextWindow(any())).thenReturn(session);
             when(workspaceService.prepareWorkspace(any(), eq(OWNER), eq(REPO), eq("main"), any()))
                     .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
-            when(aiClient.chatWithTools(any(), anyString(), any(), any(), any(), any()))
+            when(aiClient.chat(any(), anyString(), any(), any(), any()))
                     .thenReturn(new ChatTurn(READY_ANSWER, List.of(), StopReason.OTHER, 0L, 0L));
             lenient().when(repositoryClient.createIssue(eq(OWNER), eq(REPO), anyString(), anyString())).thenReturn(100L);
         }
@@ -365,15 +415,15 @@ class WriterAgentServiceTest {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, commenterAllowed);
+                    null, null, null, null, 200_000, null, commenterAllowed, null);
 
             service.handleIssueComment(commentPayload(userId, login, body));
 
-            if (org.mockito.Mockito.mockingDetails(aiClient).getInvocations().isEmpty()) {
+            if (Mockito.mockingDetails(aiClient).getInvocations().isEmpty()) {
                 return null;
             }
             ArgumentCaptor<String> userMessage = ArgumentCaptor.forClass(String.class);
-            verify(aiClient).chatWithTools(any(), userMessage.capture(), any(), any(), any(), any());
+            verify(aiClient).chat(any(), userMessage.capture(), any(), any(), any());
             return userMessage.getValue();
         }
 

@@ -9,4 +9,6 @@ import java.util.Optional;
 @Repository
 public interface AiIntegrationRepository extends JpaRepository<AiIntegration, Long> {
     Optional<AiIntegration> findByName(String name);
+
+    boolean existsByName(String name);
 }

@@ -8,9 +8,6 @@ import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
  */
 public enum AgentReviewParam implements WorkflowParamName {
 
-    /** Upper bound on the number of explore/answer rounds the agent may take. */
-    MAX_TOOL_ROUNDS("maxToolRounds"),
-
     /** Opt-in progress comments for review and clarification runs. */
     ENABLE_PROGRESS_COMMENTS("enableProgressComments"),
 

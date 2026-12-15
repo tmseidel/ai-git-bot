@@ -2,10 +2,13 @@ package org.remus.giteabot.prworkflow.e2e;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
+import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.deployment.DeploymentStrategyRegistry;
 import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
 import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
@@ -15,12 +18,20 @@ import org.remus.giteabot.prworkflow.e2e.promotion.SuitePromotionService;
 import org.remus.giteabot.prworkflow.e2e.workspace.PrTestWorkspaceManager;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
+import org.springframework.data.domain.Example;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.repository.query.FluentQuery;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,12 +63,12 @@ class E2eTestPrCloseHandlerTest {
     private DeploymentStrategyRegistry strategyRegistry;
     private SuitePromotionService promotion;
     private BotRepository botRepo;
-    private org.remus.giteabot.prworkflow.config.WorkflowSelectionService workflowSelectionService;
+    private WorkflowSelectionService workflowSelectionService;
 
     private E2eTestPrCloseHandler handler;
 
     @BeforeEach
-    void setUp(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tmp) {
+    void setUp(@TempDir Path tmp) {
         suiteRepo = new InMemorySuiteRepo();
         runRepo = mock(PrWorkflowRunRepository.class);
         workspaceManager = PrTestWorkspaceManager.rootedAt(tmp);
@@ -65,7 +76,7 @@ class E2eTestPrCloseHandlerTest {
         when(strategyRegistry.all()).thenReturn(List.of());
         promotion = mock(SuitePromotionService.class);
         botRepo = mock(BotRepository.class);
-        workflowSelectionService = mock(org.remus.giteabot.prworkflow.config.WorkflowSelectionService.class);
+        workflowSelectionService = mock(WorkflowSelectionService.class);
         // Default: no params → handler falls back to threshold=100 (legacy behaviour).
         when(workflowSelectionService.resolveParams(anyLong(), eq(E2ETestWorkflow.KEY)))
                 .thenReturn(Map.of());
@@ -151,7 +162,7 @@ class E2eTestPrCloseHandlerTest {
         // 4 of 5 cases passed (80%), backing run ended FAILED — with threshold=80
         // the suite should still be promoted.
         PrTestSuite suite = suiteWithCases(1L, 100L, SuiteLifecycleMode.PROMOTE_ON_MERGE,
-                java.util.List.of(PrTestCaseStatus.PASSED, PrTestCaseStatus.PASSED,
+                List.of(PrTestCaseStatus.PASSED, PrTestCaseStatus.PASSED,
                         PrTestCaseStatus.PASSED, PrTestCaseStatus.PASSED,
                         PrTestCaseStatus.FAILED));
         suite.setRunId(555L);
@@ -181,7 +192,7 @@ class E2eTestPrCloseHandlerTest {
     void promoteOnMerge_failedRunButPassRateBelowThreshold_skipsPromotion() {
         // 2 of 5 cases passed (40%) with threshold=80 — must NOT promote.
         PrTestSuite suite = suiteWithCases(1L, 100L, SuiteLifecycleMode.PROMOTE_ON_MERGE,
-                java.util.List.of(PrTestCaseStatus.PASSED, PrTestCaseStatus.PASSED,
+                List.of(PrTestCaseStatus.PASSED, PrTestCaseStatus.PASSED,
                         PrTestCaseStatus.FAILED, PrTestCaseStatus.FAILED,
                         PrTestCaseStatus.FAILED));
         suite.setRunId(555L);
@@ -206,7 +217,7 @@ class E2eTestPrCloseHandlerTest {
     @Test
     void promoteOnMerge_failedRunWithNoExecutedCases_neverPromotes() {
         PrTestSuite suite = suiteWithCases(1L, 100L, SuiteLifecycleMode.PROMOTE_ON_MERGE,
-                java.util.List.of(PrTestCaseStatus.PENDING, PrTestCaseStatus.SKIPPED));
+                List.of(PrTestCaseStatus.PENDING, PrTestCaseStatus.SKIPPED));
         suite.setRunId(555L);
         suiteRepo.add(suite);
 
@@ -266,8 +277,8 @@ class E2eTestPrCloseHandlerTest {
         Bot bot = new Bot();
         bot.setId(botId);
         bot.setName("bot-" + botId);
-        org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration cfg =
-                new org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration();
+        WorkflowConfiguration cfg =
+                new WorkflowConfiguration();
         cfg.setId(configId);
         cfg.setName("cfg-" + configId);
         bot.setWorkflowConfiguration(cfg);
@@ -298,7 +309,7 @@ class E2eTestPrCloseHandlerTest {
         @Override public List<PrTestSuite> findByPrNumberOrderByIdDesc(Long prNumber) {
             return entities.values().stream()
                     .filter(s -> prNumber.equals(s.getPrNumber()))
-                    .sorted(java.util.Comparator.comparingLong(PrTestSuite::getId).reversed())
+                    .sorted(Comparator.comparingLong(PrTestSuite::getId).reversed())
                     .toList();
         }
         @Override public <S extends PrTestSuite> S save(S entity) { entities.put(entity.getId(), entity); return entity; }
@@ -318,8 +329,8 @@ class E2eTestPrCloseHandlerTest {
         @Override public void deleteAllById(Iterable<? extends Long> ids) { ids.forEach(entities::remove); }
         @Override public void deleteAll(Iterable<? extends PrTestSuite> es) { es.forEach(this::delete); }
         @Override public void deleteAll() { entities.clear(); }
-        @Override public List<PrTestSuite> findAll(org.springframework.data.domain.Sort sort) { return findAll(); }
-        @Override public org.springframework.data.domain.Page<PrTestSuite> findAll(org.springframework.data.domain.Pageable pageable) { throw new UnsupportedOperationException(); }
+        @Override public List<PrTestSuite> findAll(Sort sort) { return findAll(); }
+        @Override public Page<PrTestSuite> findAll(Pageable pageable) { throw new UnsupportedOperationException(); }
         @Override public <S extends PrTestSuite> S saveAndFlush(S entity) { return save(entity); }
         @Override public <S extends PrTestSuite> List<S> saveAllAndFlush(Iterable<S> es) { return saveAll(es); }
         @Override public void deleteAllInBatch(Iterable<PrTestSuite> es) { deleteAll(es); }
@@ -328,13 +339,13 @@ class E2eTestPrCloseHandlerTest {
         @Override public PrTestSuite getOne(Long id) { return entities.get(id); }
         @Override public PrTestSuite getById(Long id) { return entities.get(id); }
         @Override public PrTestSuite getReferenceById(Long id) { return entities.get(id); }
-        @Override public <S extends PrTestSuite> List<S> findAll(org.springframework.data.domain.Example<S> ex) { throw new UnsupportedOperationException(); }
-        @Override public <S extends PrTestSuite> List<S> findAll(org.springframework.data.domain.Example<S> ex, org.springframework.data.domain.Sort s) { throw new UnsupportedOperationException(); }
-        @Override public <S extends PrTestSuite> org.springframework.data.domain.Page<S> findAll(org.springframework.data.domain.Example<S> ex, org.springframework.data.domain.Pageable p) { throw new UnsupportedOperationException(); }
-        @Override public <S extends PrTestSuite> long count(org.springframework.data.domain.Example<S> ex) { return 0; }
-        @Override public <S extends PrTestSuite> boolean exists(org.springframework.data.domain.Example<S> ex) { return false; }
+        @Override public <S extends PrTestSuite> List<S> findAll(Example<S> ex) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> List<S> findAll(Example<S> ex, Sort s) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> Page<S> findAll(Example<S> ex, Pageable p) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> long count(Example<S> ex) { return 0; }
+        @Override public <S extends PrTestSuite> boolean exists(Example<S> ex) { return false; }
         @Override public void flush() {}
-        @Override public <S extends PrTestSuite> Optional<S> findOne(org.springframework.data.domain.Example<S> ex) { return Optional.empty(); }
-        @Override public <S extends PrTestSuite, R> R findBy(org.springframework.data.domain.Example<S> example, java.util.function.Function<org.springframework.data.repository.query.FluentQuery.FetchableFluentQuery<S>, R> fn) { throw new UnsupportedOperationException(); }
+        @Override public <S extends PrTestSuite> Optional<S> findOne(Example<S> ex) { return Optional.empty(); }
+        @Override public <S extends PrTestSuite, R> R findBy(Example<S> example, Function<FluentQuery.FetchableFluentQuery<S>, R> fn) { throw new UnsupportedOperationException(); }
     }
 }

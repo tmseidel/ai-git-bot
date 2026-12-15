@@ -1,6 +1,7 @@
 package org.remus.giteabot.aiusage.model;
 
 import org.remus.giteabot.aiusage.entity.AiInteraction;
+import org.remus.giteabot.workflowrun.model.OutputSpeed;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 
 import java.time.Instant;
@@ -24,4 +25,13 @@ public record InteractionRow(
         long cacheCreationInputTokens,
         long cacheReadInputTokens,
         String errorMessage) {
+
+    /**
+     * The estimated output tokens per second ({@link OutputSpeed}) of a successful request;
+     * {@code null} while it runs, when it failed, or when nothing was measured.
+     */
+    public Double outputTokensPerSecond() {
+        return status == RunStatus.SUCCEEDED && durationMs != null
+                ? OutputSpeed.tokensPerSecond(outputTokens, durationMs) : null;
+    }
 }

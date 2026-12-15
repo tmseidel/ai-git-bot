@@ -4,9 +4,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.prworkflow.unittest.model.UnitTestFramework;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * Detects the build/test toolchain of a checked-out repository by probing for
@@ -79,10 +81,10 @@ public class FrameworkDetector {
 
     /** Shallow check for any top-level file whose name ends with {@code suffix}. */
     private static boolean hasGlob(Path checkout, String suffix) {
-        try (java.util.stream.Stream<Path> entries = Files.list(checkout)) {
+        try (Stream<Path> entries = Files.list(checkout)) {
             return entries.anyMatch(p -> Files.isRegularFile(p)
                     && p.getFileName().toString().endsWith(suffix));
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return false;
         }
     }

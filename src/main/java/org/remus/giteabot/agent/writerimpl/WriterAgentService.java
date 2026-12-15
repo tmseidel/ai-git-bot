@@ -20,6 +20,7 @@ import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -27,23 +28,25 @@ import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
+import org.remus.giteabot.repository.model.IssueAuthor;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 
 @Slf4j
 public class WriterAgentService {
 
     private static final String WRITER_PROMPT_NAME = "writer";
+    /** The writer's display name in its comments; not translated (#689). */
+    static final String AGENT_NAME = "AI Technical Writer";
     /**
      * Default values, overridable via {@code AgentConfigProperties.writer.*}. They
      * are kept as constants so unit tests that construct the service without a
@@ -67,7 +70,7 @@ public class WriterAgentService {
     private final BranchSwitcher branchSwitcher;
     private final AgentToolRouter toolRouter;
     private final ToolCatalog toolCatalog;
-    private final java.util.Set<String> allowedBuiltinTools;
+    private final Set<String> allowedBuiltinTools;
     private final WriterPromptBuilder promptBuilder = new WriterPromptBuilder();
     private final WriterResponseParser responseParser = new WriterResponseParser();
     private final SystemPromptAssembler systemPromptAssembler = new SystemPromptAssembler();
@@ -78,6 +81,8 @@ public class WriterAgentService {
      * whitelist is empty.
      */
     private final Predicate<String> commenterAllowed;
+    /** The bot's response language (#688, #689) for the writer's fixed comment texts. */
+    private final String language;
 
     public WriterAgentService(RepositoryPlatform repositoryPlatform,
                               AiClient aiClient,
@@ -91,10 +96,11 @@ public class WriterAgentService {
                               McpOrchestrationService mcpOrchestrationService,
                               McpConfiguration mcpConfiguration,
                               McpToolCatalog mcpToolCatalog,
-                              java.util.Set<String> allowedBuiltinTools,
+                              Set<String> allowedBuiltinTools,
                               int contextWindowTokens,
                               PythonExecutionService pythonExecution,
-                              Predicate<String> commenterAllowed) {
+                              Predicate<String> commenterAllowed,
+                              String language) {
         this.repositoryPlatform = repositoryPlatform;
         this.repositoryClient = repositoryPlatform.getClient();
         this.aiClient = aiClient;
@@ -106,7 +112,8 @@ public class WriterAgentService {
         this.mcpToolCatalog = mcpToolCatalog != null ? mcpToolCatalog : McpToolCatalog.empty();
         this.toolCatalog = toolCatalog;
         this.allowedBuiltinTools = allowedBuiltinTools;
-        this.errorNotificationService = new AgentErrorNotificationService(this.repositoryClient);
+        this.language = language;
+        this.errorNotificationService = new AgentErrorNotificationService(this.repositoryClient, language);
         this.branchSwitcher = new BranchSwitcher(toolExecutionService);
         this.toolRouter = new AgentToolRouter(toolExecutionService, toolCatalog, mcpOrchestrationService,
                 mcpConfiguration, this.mcpToolCatalog, this.repositoryClient, allowedBuiltinTools,
@@ -134,8 +141,7 @@ public class WriterAgentService {
         if (existingSession != null) {
             if (existingSession.getSessionType() != AgentSession.AgentSessionType.WRITER) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
-                        "🤖 **AI Technical Writer**: A coding-agent session already exists for this issue. "
-                                + "Please clone the issue if you want the writer agent to draft a separate improved issue.");
+                        writerComment("🤖", "notice.writerAgent.codingSessionExists"));
             }
             log.info("Session already exists for issue #{} in {}/{}", issueNumber, owner, repo);
             return;
@@ -151,15 +157,15 @@ public class WriterAgentService {
             sessionService.setBranchName(session, baseBranch);
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.UPDATING);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    "🤖 **AI Technical Writer**: I've been assigned and will review this issue for completeness.");
+                    writerComment("🤖", "notice.writerAgent.assigned"));
 
             WorkspaceResult wsResult = workspaceService.prepareWorkspace(
                     repositoryPlatform, owner, repo, baseBranch, null);
             if (!wsResult.success()) {
                 sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
-                        "⚠️ **AI Technical Writer**: Failed to prepare read-only repository context: "
-                                + wsResult.error());
+                        writerComment("⚠️", "notice.writerAgent.workspaceFailed",
+                                String.valueOf(wsResult.error())));
                 return;
             }
             try (Workspace workspace = wsResult.workspace()) {
@@ -195,8 +201,7 @@ public class WriterAgentService {
         AgentSession session = sessionOpt.get();
         if (session.getSessionType() != AgentSession.AgentSessionType.WRITER) {
             repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    "🤖 **AI Technical Writer**: A coding-agent session already exists for this issue. "
-                            + "Please clone the issue if you want the writer agent to draft a separate improved issue.");
+                    writerComment("🤖", "notice.writerAgent.codingSessionExists"));
             return;
         }
         if (session.getStatus() == AgentSession.AgentSessionStatus.ISSUE_CREATED) {
@@ -236,8 +241,8 @@ public class WriterAgentService {
             if (!wsResult.success()) {
                 sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
-                        "⚠️ **AI Technical Writer**: Failed to prepare read-only repository context: "
-                                + wsResult.error());
+                        writerComment("⚠️", "notice.writerAgent.workspaceFailed",
+                                String.valueOf(wsResult.error())));
                 return;
             }
             try (Workspace workspace = wsResult.workspace()) {
@@ -266,7 +271,8 @@ public class WriterAgentService {
                 mcpToolCatalog,
                 toolCatalog,
                 allowedBuiltinTools,
-                maxToolRounds());
+                maxToolRounds(),
+                language);
         // The historic loop ran for-each `round in 0..maxToolRounds` (inclusive), i.e. one extra
         // iteration beyond the context-round limit so the AI gets a chance to produce a
         // terminal answer after exhausting context. Two extra iterations are needed: round
@@ -317,38 +323,21 @@ public class WriterAgentService {
     }
 
     private String findIssueAuthor(String owner, String repo, Long issueNumber) {
-        Map<String, Object> details = repositoryClient.getIssueDetails(owner, repo, issueNumber);
-        for (String key : List.of("user", "author")) {
-            Object value = details.get(key);
-            if (value instanceof Map<?, ?> userMap) {
-                String identity = extractUserIdentity(userMap);
-                if (identity != null) {
-                    return identity;
-                }
-            }
-        }
-        return null;
-    }
-
-    private String extractUserIdentity(Map<?, ?> userMap) {
-        for (String key : List.of("login", "username", "name")) {
-            Object value = userMap.get(key);
-            if (value != null && !value.toString().isBlank()) {
-                return value.toString();
-            }
-        }
-        return null;
+        return repositoryClient.getIssueDetails(owner, repo, issueNumber)
+                .map(IssueDetails::author)
+                .map(IssueAuthor::username)
+                .orElse(null);
     }
 
     /**
      * The human discussion on the issue, oldest first, for the assignment prompt: skips the bot's
      * own comments (its status messages and questions), comments from users outside the bot's
-     * whitelist, GitLab system notes and empty comments. Best effort: a provider that cannot
+     * whitelist, system notes and empty comments. Best effort: a provider that cannot
      * list comments leaves the discussion out instead of failing the run.
      */
     private List<WriterPromptBuilder.DiscussionComment> fetchDiscussion(String owner, String repo, Long issueNumber,
                                                                         BotIdentity bot) {
-        List<Map<String, Object>> comments;
+        List<IssueComment> comments;
         try {
             comments = repositoryClient.getIssueComments(owner, repo, issueNumber);
         } catch (Exception e) {
@@ -356,23 +345,21 @@ public class WriterAgentService {
                     issueNumber, owner, repo, e.getMessage());
             return List.of();
         }
-        if (comments == null || comments.isEmpty()) {
+        if (comments.isEmpty()) {
             return List.of();
         }
-        List<Map<String, Object>> kept = new ArrayList<>();
+        List<IssueComment> kept = new ArrayList<>();
         int skippedBot = 0;
         int skippedNotWhitelisted = 0;
-        for (Map<String, Object> comment : comments) {
-            if (comment == null || Boolean.TRUE.equals(comment.get("system"))
-                    || extractCommentBody(comment).isBlank()) {
+        for (IssueComment comment : comments) {
+            if (comment.system() || comment.body().isBlank()) {
                 continue;
             }
-            Map<?, ?> actor = commentActor(comment);
-            if (isBot(actor, bot)) {
+            if (bot.hasId(comment.author().id())) {
                 skippedBot++;
                 continue;
             }
-            if (!commenterAllowed.test(actor != null ? extractCommenterName(actor) : null)) {
+            if (!commenterAllowed.test(comment.author().username())) {
                 skippedNotWhitelisted++;
                 continue;
             }
@@ -381,108 +368,23 @@ public class WriterAgentService {
         log.info("Writer discussion for issue #{} in {}/{}: {} of {} comments kept ({} by the bot, {} not whitelisted)",
                 issueNumber, owner, repo, kept.size(), comments.size(), skippedBot, skippedNotWhitelisted);
         return sortChronologically(kept).stream()
-                .map(comment -> {
-                    Map<?, ?> actor = commentActor(comment);
-                    return new WriterPromptBuilder.DiscussionComment(
-                            actor != null ? extractCommenterName(actor) : null,
-                            extractCommentBody(comment),
-                            extractCommentTimestamp(comment));
-                })
+                .map(comment -> new WriterPromptBuilder.DiscussionComment(
+                        comment.author().username(),
+                        comment.body(),
+                        comment.createdAt() != null ? comment.createdAt().toString() : null))
                 .toList();
     }
 
     /**
      * Sorts by creation time. Providers differ in the order they list comments (GitLab returns
-     * notes newest first), so the timestamps decide; when one cannot be parsed, the provider's
-     * order is kept.
+     * notes newest first), so the timestamps decide; when one is missing, the provider's order is
+     * kept.
      */
-    private List<Map<String, Object>> sortChronologically(List<Map<String, Object>> comments) {
-        List<Instant> instants = new ArrayList<>();
-        for (Map<String, Object> comment : comments) {
-            Instant instant = parseInstant(extractCommentTimestamp(comment));
-            if (instant == null) {
-                return comments;
-            }
-            instants.add(instant);
+    private static List<IssueComment> sortChronologically(List<IssueComment> comments) {
+        if (comments.stream().anyMatch(comment -> comment.createdAt() == null)) {
+            return comments;
         }
-        List<Integer> order = new ArrayList<>();
-        for (int i = 0; i < comments.size(); i++) {
-            order.add(i);
-        }
-        order.sort(Comparator.comparing(instants::get));
-        return order.stream().map(comments::get).toList();
-    }
-
-    private static Instant parseInstant(String timestamp) {
-        if (timestamp == null) {
-            return null;
-        }
-        try {
-            return OffsetDateTime.parse(timestamp).toInstant();
-        } catch (DateTimeParseException e) {
-            return null;
-        }
-    }
-
-    /** The author of a comment: {@code user} on Gitea, GitHub and Bitbucket, {@code author} on GitLab. */
-    private static Map<?, ?> commentActor(Map<String, Object> comment) {
-        for (String key : List.of("user", "author")) {
-            if (comment.get(key) instanceof Map<?, ?> actor) {
-                return actor;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Whether the bot wrote the comment: matched by id ({@code account_id} on Bitbucket) and, for
-     * providers whose comment payloads carry no id, by username.
-     */
-    private static boolean isBot(Map<?, ?> actor, BotIdentity bot) {
-        if (actor == null) {
-            return false;
-        }
-        for (String key : List.of("account_id", "id")) {
-            String id = WebhookPayload.Owner.of(actor.get(key), null).getId();
-            if (id != null) {
-                return bot.hasId(id);
-            }
-        }
-        String name = extractCommenterName(actor);
-        return name != null && name.equalsIgnoreCase(bot.account().username());
-    }
-
-    /**
-     * The commenter's username as the whitelist knows it: {@code login} (Gitea, GitHub),
-     * {@code username} (GitLab) or {@code nickname} (Bitbucket).
-     */
-    private static String extractCommenterName(Map<?, ?> actor) {
-        for (String key : List.of("login", "username", "nickname")) {
-            Object value = actor.get(key);
-            if (value instanceof String text && !text.isBlank()) {
-                return text;
-            }
-        }
-        return null;
-    }
-
-    private static String extractCommentBody(Map<String, Object> comment) {
-        if (comment.get("body") instanceof String text) {
-            return text;
-        }
-        if (comment.get("content") instanceof Map<?, ?> content && content.get("raw") instanceof String raw) {
-            return raw;
-        }
-        return "";
-    }
-
-    private static String extractCommentTimestamp(Map<String, Object> comment) {
-        for (String key : List.of("created_at", "created_on")) {
-            if (comment.get(key) instanceof String text && !text.isBlank()) {
-                return text;
-            }
-        }
-        return null;
+        return comments.stream().sorted(Comparator.comparing(IssueComment::createdAt)).toList();
     }
 
     private String resolveBaseBranch(String owner, String repo, WebhookPayload payload, AgentSession session) {
@@ -508,7 +410,7 @@ public class WriterAgentService {
                 ? ToolingMode.NATIVE : ToolingMode.LEGACY;
         return systemPromptAssembler.assemble(basePrompt, toolCatalog, allowedBuiltinTools,
                 mcpToolCatalog, mode,
-                org.remus.giteabot.agent.shared.SystemPromptAssembler.PromptKind.WRITER_AGENT);
+                SystemPromptAssembler.PromptKind.WRITER_AGENT);
     }
 
     private String outputContract() {
@@ -544,8 +446,13 @@ public class WriterAgentService {
             sessionService.setStatus(session, targetStatus);
         }
         errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
-                "AI Technical Writer",
-                "Please try again or mention me again with any additional context.", e);
+                AGENT_NAME,
+                BotLanguages.text(language, "notice.agentError.retryWithContext"), e);
+    }
+
+    /** {@code <icon> **AI Technical Writer**: <text>} in the bot's language. */
+    private String writerComment(String icon, String key, Object... args) {
+        return icon + " **" + AGENT_NAME + "**: " + BotLanguages.text(language, key, args);
     }
 
     /**

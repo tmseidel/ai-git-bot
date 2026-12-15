@@ -56,7 +56,8 @@ public class AgentReviewServiceFactory {
         if (bot.getSystemPrompt() == null) {
             throw new IllegalStateException("Bot must have a system prompt assigned");
         }
-        AiClient aiClient = aiClientFactory.getClient(bot.getAiIntegration());
+        AiClient aiClient = AiClientFactory.inBotLanguage(
+                aiClientFactory.getClient(bot.getAiIntegration()), bot);
         RepositoryPlatform platform = repositoryPlatformFactory.getPlatform(bot.getGitIntegration());
         McpToolCatalog mcpToolCatalog = mcpToolSelectionService.filterCatalogForPrompt(
                 bot.getMcpConfiguration(),

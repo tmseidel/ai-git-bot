@@ -14,6 +14,7 @@ import org.remus.giteabot.prworkflow.model.WorkflowParamField;
 import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.MultiValueMap;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -82,7 +83,7 @@ public class WorkflowSelectionService {
                         null,
                         "UNKNOWN",
                         null,
-                        org.remus.giteabot.prworkflow.model.WorkflowParamsSchema.empty(),
+                        WorkflowParamsSchema.empty(),
                         true,
                         persisted.getParamsMap()));
             }
@@ -331,7 +332,7 @@ public class WorkflowSelectionService {
      * received them.</p>
      */
     public Map<String, Map<String, String>> extractWorkflowParams(
-            org.springframework.util.MultiValueMap<String, String> allParams,
+            MultiValueMap<String, String> allParams,
             List<String> selectedKeys) {
         Map<String, Map<String, String>> grouped = new LinkedHashMap<>();
         if (allParams != null) {

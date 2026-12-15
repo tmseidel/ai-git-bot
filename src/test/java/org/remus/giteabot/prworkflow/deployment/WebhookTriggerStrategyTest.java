@@ -12,9 +12,25 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.net.Authenticator;
+import java.net.CookieHandler;
+import java.net.ProxySelector;
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Flow;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -152,26 +168,26 @@ class WebhookTriggerStrategyTest {
     private static final class RecordingClient extends HttpClient {
         String lastBody;
 
-        @Override public java.util.Optional<java.net.CookieHandler> cookieHandler() { return java.util.Optional.empty(); }
-        @Override public java.util.Optional<java.time.Duration> connectTimeout() { return java.util.Optional.empty(); }
+        @Override public Optional<CookieHandler> cookieHandler() { return Optional.empty(); }
+        @Override public Optional<Duration> connectTimeout() { return Optional.empty(); }
         @Override public Redirect followRedirects() { return Redirect.NEVER; }
-        @Override public java.util.Optional<java.net.ProxySelector> proxy() { return java.util.Optional.empty(); }
-        @Override public javax.net.ssl.SSLContext sslContext() { return null; }
-        @Override public javax.net.ssl.SSLParameters sslParameters() { return new javax.net.ssl.SSLParameters(); }
-        @Override public java.util.Optional<java.net.Authenticator> authenticator() { return java.util.Optional.empty(); }
+        @Override public Optional<ProxySelector> proxy() { return Optional.empty(); }
+        @Override public SSLContext sslContext() { return null; }
+        @Override public SSLParameters sslParameters() { return new SSLParameters(); }
+        @Override public Optional<Authenticator> authenticator() { return Optional.empty(); }
         @Override public Version version() { return Version.HTTP_1_1; }
-        @Override public java.util.Optional<java.util.concurrent.Executor> executor() { return java.util.Optional.empty(); }
+        @Override public Optional<Executor> executor() { return Optional.empty(); }
 
         @Override
         public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
             request.bodyPublisher().ifPresent(pub -> {
-                java.util.concurrent.Flow.Subscriber<java.nio.ByteBuffer> sub = new java.util.concurrent.Flow.Subscriber<>() {
+                Flow.Subscriber<ByteBuffer> sub = new Flow.Subscriber<>() {
                     final StringBuilder sb = new StringBuilder();
-                    @Override public void onSubscribe(java.util.concurrent.Flow.Subscription s) { s.request(Long.MAX_VALUE); }
-                    @Override public void onNext(java.nio.ByteBuffer item) {
+                    @Override public void onSubscribe(Flow.Subscription s) { s.request(Long.MAX_VALUE); }
+                    @Override public void onNext(ByteBuffer item) {
                         byte[] arr = new byte[item.remaining()];
                         item.get(arr);
-                        sb.append(new String(arr, java.nio.charset.StandardCharsets.UTF_8));
+                        sb.append(new String(arr, StandardCharsets.UTF_8));
                     }
                     @Override public void onError(Throwable t) { }
                     @Override public void onComplete() { lastBody = sb.toString(); }
@@ -182,23 +198,23 @@ class WebhookTriggerStrategyTest {
             HttpResponse<T> r = (HttpResponse<T>) new HttpResponse<String>() {
                 @Override public int statusCode() { return 200; }
                 @Override public HttpRequest request() { return request; }
-                @Override public java.util.Optional<HttpResponse<String>> previousResponse() { return java.util.Optional.empty(); }
-                @Override public java.net.http.HttpHeaders headers() { return java.net.http.HttpHeaders.of(java.util.Map.of(), (a, b) -> true); }
+                @Override public Optional<HttpResponse<String>> previousResponse() { return Optional.empty(); }
+                @Override public HttpHeaders headers() { return HttpHeaders.of(Map.of(), (a, b) -> true); }
                 @Override public String body() { return ""; }
-                @Override public java.util.Optional<javax.net.ssl.SSLSession> sslSession() { return java.util.Optional.empty(); }
-                @Override public java.net.URI uri() { return request.uri(); }
+                @Override public Optional<SSLSession> sslSession() { return Optional.empty(); }
+                @Override public URI uri() { return request.uri(); }
                 @Override public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
             };
             return r;
         }
 
         @Override
-        public <T> java.util.concurrent.CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
-            return java.util.concurrent.CompletableFuture.completedFuture(send(request, handler));
+        public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
+            return CompletableFuture.completedFuture(send(request, handler));
         }
 
         @Override
-        public <T> java.util.concurrent.CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> handler, HttpResponse.PushPromiseHandler<T> pushPromiseHandler) {
+        public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> handler, HttpResponse.PushPromiseHandler<T> pushPromiseHandler) {
             return sendAsync(request, handler);
         }
     }

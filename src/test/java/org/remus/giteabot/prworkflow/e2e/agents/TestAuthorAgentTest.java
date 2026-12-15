@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.e2e.agents;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AgentConfigProperties;
@@ -40,7 +41,7 @@ class TestAuthorAgentTest {
         // The author agent is built with a real ToolCatalog so the test exercises
         // the actual native-descriptor surface advertised to the model.
         ToolCatalog catalog = new ToolCatalog(new AgentConfigProperties());
-        agent = new TestAuthorAgent(catalog, toolExecutor);
+        agent = new TestAuthorAgent(catalog, toolExecutor, new AgentConfigProperties());
 
         ctx = new PrWorkflowToolContext(
                 new PrTestSuite(), tmp, E2eTestFramework.PLAYWRIGHT,
@@ -245,8 +246,8 @@ class TestAuthorAgentTest {
         assertThat(result.filesWritten()).isEqualTo(2);
         assertThat(result.budgetExhausted()).isFalse();
 
-        org.mockito.ArgumentCaptor<Map<String, Object>> captor =
-                org.mockito.ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Map<String, Object>> captor =
+                ArgumentCaptor.forClass(Map.class);
         verify(toolExecutor, times(2)).execute(eq("pr-test-write"), captor.capture(), any());
 
         // Positional args must have been zipped back to named params using the

@@ -77,6 +77,18 @@
                         </div>
 
                         <div class="col-12">
+                            <label for="language" class="form-label"><span th:text="#{label.botLanguage}">Response Language</span> <span class="text-secondary">(<span th:text="#{label.optional}">optional</span>)</span></label>
+                            <select class="form-select" id="language" th:field="*{language}">
+                                <option value="" th:text="#{message.botLanguageNotSet}">Not set</option>
+                                <option th:each="localeOption : ${supportedLocales}"
+                                        th:value="${localeOption.code}" th:text="${localeOption.displayName}">English</option>
+                            </select>
+                            <div class="form-text" th:text="#{help.bot.language}">
+                                The language the bot writes in.
+                            </div>
+                        </div>
+
+                        <div class="col-12">
                             <label for="mcpConfigurationId" class="form-label" th:text="#{label.mcpConfiguration}">MCP Configuration</label>
                             <div class="input-group">
                                 <select class="form-select" id="mcpConfigurationId" name="mcpConfigurationId">

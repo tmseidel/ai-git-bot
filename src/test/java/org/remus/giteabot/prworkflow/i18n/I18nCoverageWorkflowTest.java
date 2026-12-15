@@ -54,7 +54,7 @@ class I18nCoverageWorkflowTest {
         I18nCoverageWorkflow wf = workflow();
         assertEquals("i18n-coverage", wf.key());
         assertEquals(PrWorkflowCategory.DOCS, wf.category());
-        assertEquals(4, wf.paramsSchema().fields().size());
+        assertEquals(3, wf.paramsSchema().fields().size());
     }
 
     /**
@@ -62,7 +62,7 @@ class I18nCoverageWorkflowTest {
      * per family") and MUST survive validation unchanged. If the field carried
      * a non-blank default, {@link WorkflowParamsValidator} would silently
      * substitute that default on save, so a cleared field would revert on the
-     * next page load. Contrast with maxToolRounds, whose default IS applied.
+     * next page load. Contrast with suiteLifecycle, whose default IS applied.
      */
     @Test
     void blankBaselineLocale_isPersistedAsBlank_notRevertedToDefault() {
@@ -77,7 +77,7 @@ class I18nCoverageWorkflowTest {
         assertFalse(canonical.containsKey(I18nCoverageParam.BASELINE_LOCALE.key()),
                 "blank baselineLocale must not be persisted as a non-blank default: " + canonical);
         // A field that DOES declare a default still gets it applied.
-        assertEquals("14", canonical.get(I18nCoverageParam.MAX_TOOL_ROUNDS.key()));
+        assertEquals("commit-to-pr", canonical.get(I18nCoverageParam.SUITE_LIFECYCLE.key()));
     }
 
     @Test
@@ -93,7 +93,6 @@ class I18nCoverageWorkflowTest {
                 ArgumentCaptor.forClass(I18nCoverageService.Request.class);
         verify(service).run(captor.capture());
         I18nCoverageService.Request req = captor.getValue();
-        assertEquals(14, req.maxToolRounds());
         assertEquals(SuiteLifecycleMode.COMMIT_TO_PR, req.lifecycleMode());
         // Baseline defaults to blank (auto-detect per family), NOT a hard "en" —
         // a blank value must be persistable, so it can't carry a non-blank default.
@@ -112,7 +111,6 @@ class I18nCoverageWorkflowTest {
         when(selectionService.resolveParams(9L, "i18n-coverage")).thenReturn(Map.of(
                 "includedFilePatterns", "i18n/*.json",
                 "baselineLocale", "de",
-                "maxToolRounds", 5,
                 "suiteLifecycle", "offer-as-pr"));
         I18nCoverageService service = mock(I18nCoverageService.class);
         when(serviceFactory.create(any())).thenReturn(service);
@@ -126,7 +124,6 @@ class I18nCoverageWorkflowTest {
                 ArgumentCaptor.forClass(I18nCoverageService.Request.class);
         verify(service).run(captor.capture());
         I18nCoverageService.Request req = captor.getValue();
-        assertEquals(5, req.maxToolRounds());
         assertEquals("de", req.baselineLocale());
         assertEquals(SuiteLifecycleMode.OFFER_AS_PR, req.lifecycleMode());
         assertEquals(List.of("i18n/*.json"), req.includeGlobs().patterns());
@@ -154,7 +151,8 @@ class I18nCoverageWorkflowTest {
     }
 
     @Test
-    void run_clampsMaxToolRounds() {
+    void run_ignoresAStoredMaxToolRounds() {
+        // maxToolRounds was removed (#607): a configuration that still stores it runs unchanged.
         Bot bot = new Bot();
         WorkflowConfiguration cfg = new WorkflowConfiguration();
         cfg.setId(4L);
@@ -171,6 +169,7 @@ class I18nCoverageWorkflowTest {
         ArgumentCaptor<I18nCoverageService.Request> captor =
                 ArgumentCaptor.forClass(I18nCoverageService.Request.class);
         verify(service).run(captor.capture());
-        assertEquals(30, captor.getValue().maxToolRounds());
+        assertEquals(SuiteLifecycleMode.COMMIT_TO_PR, captor.getValue().lifecycleMode());
+        assertFalse(workflow().paramsSchema().fields().stream().anyMatch(field -> "maxToolRounds".equals(field.name())));
     }
 }

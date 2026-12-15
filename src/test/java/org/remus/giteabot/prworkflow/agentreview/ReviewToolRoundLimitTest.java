@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.agentreview;
 
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,8 +19,8 @@ import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import org.remus.giteabot.repository.model.IssueDetails;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.clearInvocations;
@@ -38,7 +39,7 @@ class ReviewToolRoundLimitTest {
     @BeforeEach
     void setUp() {
         when(repositoryClient.getIssueDetails("owner", "repo", 1L))
-                .thenReturn(Map.of("body", "read-only context"));
+                .thenReturn(Optional.of(new IssueDetails(null, null, "read-only context", null, null, null)));
     }
 
     @Test

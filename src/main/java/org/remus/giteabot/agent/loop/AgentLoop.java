@@ -35,12 +35,15 @@ import java.util.Locale;
  * the strategy supplies non-empty {@link AgentStrategy#toolDescriptors()},
  * the loop forwards the structured {@link ChatTurn} to
  * {@link AgentStrategy#step(AgentRunContext, ChatTurn, int)}. Otherwise it calls
- * the same {@link AiClient#chatWithTools chatWithTools} API with no descriptors
+ * the same {@link AiClient#chat chat} API with no descriptors
  * and forwards the turn to {@link AgentStrategy#stepLegacy}, preserving
  * completion metadata for the legacy text protocol.</p>
  */
 @Slf4j
 public final class AgentLoop {
+
+    /** The activity reported before every AI call; progress comments translate it (#680). */
+    public static final String WAITING_FOR_MODEL = "Waiting for model";
 
     private final AiClient aiClient;
     private final AgentSessionService sessionService;
@@ -92,7 +95,7 @@ public final class AgentLoop {
         for (int round = 1; round <= budget.maxRounds(); round++) {
             if (ctx.progressConsumer() != null) {
                 ctx.progressConsumer().accept(new AgentRunContext.ProgressUpdate(
-                        round, "Waiting for model", 0));
+                        round, WAITING_FOR_MODEL, 0));
             }
             // The closing rounds keep their descriptors: empty the list and every client
             // falls back to its plain-text message shape, which cannot carry the tool
@@ -418,8 +421,8 @@ public final class AgentLoop {
                     // A retry repeats the round's AI call; the audit log keeps its round number.
                     AiAuditContext.markRetry();
                 }
-                return aiClient.chatWithTools(history, currentMessage, tools, systemPrompt,
-                        null, budget.maxTokensPerCall());
+                return aiClient.chat(history, currentMessage, tools, systemPrompt,
+                        budget.maxTokensPerCall());
             } catch (RuntimeException e) {
                 boolean promptTooLong = e instanceof HttpClientErrorException clientError
                         && clientError.getStatusCode().value() != HttpStatus.REQUEST_TIMEOUT.value()

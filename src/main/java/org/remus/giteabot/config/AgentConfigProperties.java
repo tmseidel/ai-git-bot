@@ -282,7 +282,7 @@ public class AgentConfigProperties {
         private int maxContextToolRequestsPerRound = 5;
 
         /**
-         * Token budget passed to {@code aiClient.chat / chatWithTools} for
+         * Token budget passed to {@code aiClient.chat} for
          * every AI call. Mirrors the legacy {@code agent.max-tokens} setting.
          */
         private int maxTokensPerCall = 16384;
@@ -391,6 +391,7 @@ public class AgentConfigProperties {
                 "ruby",     // Ruby
                 "bundle",   // Ruby Bundler
                 "dotnet",   // .NET
+                "moon",     // Moon monorepo CI (only applicable in Moon workspaces)
                 "execute"   // repository-provided validation script (repo-relative path)
         );
 

@@ -16,8 +16,8 @@ public class GitLabPlatform extends RepositoryPlatform {
     public GitLabPlatform(String baseUrl, String cloneUrl,
                           HttpCredentials httpCredentials,
                           @Nullable Supplier<SshCredentials> sshCredentials,
-                          GitLabApiClient client, Duration userTtl) {
-        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl);
+                          GitLabApiClient client, Duration userTtl, boolean fullClone) {
+        super(baseUrl, cloneUrl, httpCredentials, sshCredentials, client, userTtl, fullClone);
     }
 
     /** GitLab references merge requests as {@code !N}. */

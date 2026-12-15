@@ -4,9 +4,9 @@ import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderMetadata;
+import org.remus.giteabot.ai.AiRestClientBuilders;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.config.AnthropicExtendedThinkingProperties;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -29,7 +29,7 @@ public class AnthropicProviderMetadata implements AiProviderMetadata {
             "claude-haiku-5-5"
     );
 
-    private final ObjectProvider<RestClient.Builder> restClientBuilder;
+    private final AiRestClientBuilders restClientBuilders;
     private final AnthropicExtendedThinkingProperties extendedThinkingProperties;
 
     @Override
@@ -63,7 +63,7 @@ public class AnthropicProviderMetadata implements AiProviderMetadata {
             apiVersion = DEFAULT_API_VERSION;
         }
 
-        return restClientBuilder.getObject()
+        return restClientBuilders.builder()
                 .baseUrl(integration.getApiUrl())
                 .defaultHeader("x-api-key", decryptedApiKey)
                 .defaultHeader("anthropic-version", apiVersion)

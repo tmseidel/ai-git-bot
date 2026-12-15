@@ -39,8 +39,8 @@ public interface AiProviderMetadata {
      * provider in the form. Providers that offer flavors must always include
      * a {@code "standard"} entry.
      */
-    default java.util.List<ModelFlavor> getFlavors() {
-        return java.util.List.of();
+    default List<ModelFlavor> getFlavors() {
+        return List.of();
     }
 
     /**

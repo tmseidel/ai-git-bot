@@ -55,4 +55,5 @@ Maintainers will triage reports as soon as practical, request clarification when
 - Use local LLM providers such as Ollama or llama.cpp when code must remain inside controlled infrastructure.
 - Restrict MCP servers and selected tools to the minimum required capability set.
 - Back up the database securely and protect the configured encryption key.
+- Track the image's dependencies with its signed SBOM attestation (see [doc/SBOM.md](doc/SBOM.md)).
 

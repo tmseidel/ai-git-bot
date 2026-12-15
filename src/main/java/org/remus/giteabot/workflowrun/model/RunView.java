@@ -68,6 +68,23 @@ public record RunView(WorkflowRun run,
     }
 
     /**
+     * The estimated output tokens per second over the run's successful attempts ({@link OutputSpeed}),
+     * or {@code null} without one. Failed and running attempts are left out: they produced no output
+     * tokens, so their request time would only lower the figure.
+     */
+    public Double outputTokensPerSecond() {
+        long outputTokens = 0;
+        long modelTimeMs = 0;
+        for (AttemptView attempt : attempts) {
+            if (attempt.row().status() == RunStatus.SUCCEEDED) {
+                outputTokens += attempt.row().outputTokens();
+                modelTimeMs += attempt.modelTimeMs();
+            }
+        }
+        return OutputSpeed.tokensPerSecond(outputTokens, modelTimeMs);
+    }
+
+    /**
      * Share of the input served from the provider's prompt cache, or {@code null} without input.
      * {@code inputTokens} already includes the cached prefix, so it is the denominator.
      */

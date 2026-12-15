@@ -48,8 +48,11 @@ Coverage**.
 |---|---|---|---|
 | `includedFilePatterns` | text | `messages_*.properties, i18n/*.json, **/messages_*.properties, **/i18n/*.json` | Newline- or comma-separated glob patterns identifying the i18n locale files. These patterns define **both** which files the bot inspects **and** which files it may change. Only `*.properties` / `*.json` files are ever produced. |
 | `baselineLocale` | string | *(blank)* | Optional reference locale whose keys/values/deletions the other locale files are compared against (e.g. `en`). Leave blank to auto-detect per bundle family: the implicit-default (suffix-less) file such as `messages.properties` is used when present, otherwise the first locale file. A blank value is saved as-is and does **not** revert to a default. |
-| `maxToolRounds` | integer | `14` | How much work the bot may do to draft and apply translations (1–30). |
 | `suiteLifecycle` | enum | `commit-to-pr` | What happens to the translation changes — see below. |
+
+The AI agent of this workflow runs within the shared `agent.budget.*` limits
+(rounds, tokens per call, history size); see
+[AGENT.md](AGENT.md#configuration-reference).
 
 The include patterns and the baseline locale are the heart of this workflow: a
 file is in scope only if it is a locale file **and** matches one of your

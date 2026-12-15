@@ -19,7 +19,10 @@ import org.springframework.web.client.ResourceAccessException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -91,8 +94,8 @@ class OllamaReadTimeoutIT {
         integration.setApiUrl("http://localhost:" + server.getAddress().getPort());
         integration.setModel("test-model");
         integration.setMaxTokens(128);
-        integration.setCreatedAt(java.time.Instant.now());
-        integration.setUpdatedAt(java.time.Instant.now());
+        integration.setCreatedAt(Instant.now());
+        integration.setUpdatedAt(Instant.now());
 
         AiClientFactory factory = new AiClientFactory(aiIntegrationService, providerRegistry,
                 aiUsageService, usageProperties, new AiRetryProperties(), new ProviderRetryNotifier() {
@@ -107,13 +110,13 @@ class OllamaReadTimeoutIT {
 
         long start = System.nanoTime();
         ResourceAccessException ex = assertThrows(ResourceAccessException.class,
-                () -> factory.getClient(integration).submitReviewPrompt("system", null, "user"));
+                () -> factory.getClient(integration).chat(List.of(), "user", List.of(), "system", null));
         long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
 
         assertTrue(elapsedMillis < 9_000,
                 "request should have timed out around 2s, took " + elapsedMillis + "ms");
         assertTrue(String.valueOf(ex.getMessage()).toLowerCase().contains("timed out")
-                        || ex.getCause() instanceof java.net.SocketTimeoutException,
+                        || ex.getCause() instanceof SocketTimeoutException,
                 "expected a read timeout, got: " + ex);
     }
 }

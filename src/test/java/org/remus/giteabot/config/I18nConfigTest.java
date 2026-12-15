@@ -55,6 +55,7 @@ class I18nConfigTest {
     void supportedLocaleOrEnglish_mapsLanguagesAndRequiresCNForChinese() {
         assertEquals(Locale.GERMAN, I18nConfig.supportedLocaleOrEnglish(Locale.GERMANY));
         assertEquals(Locale.JAPANESE, I18nConfig.supportedLocaleOrEnglish(Locale.JAPAN));
+        assertEquals(Locale.of("pl"), I18nConfig.supportedLocaleOrEnglish(Locale.of("pl", "PL")));
         assertEquals(Locale.ENGLISH, I18nConfig.supportedLocaleOrEnglish(Locale.US));
         assertEquals(Locale.SIMPLIFIED_CHINESE, I18nConfig.supportedLocaleOrEnglish(Locale.of("zh", "CN")));
         assertEquals(Locale.ENGLISH, I18nConfig.supportedLocaleOrEnglish(Locale.of("zh", "TW")));
@@ -69,10 +70,11 @@ class I18nConfigTest {
     }
 
     @Test
-    void supportedLocales_containsAllSeven() {
-        assertEquals(7, I18nConfig.SUPPORTED.size());
+    void supportedLocales_containsAllEight() {
+        assertEquals(8, I18nConfig.SUPPORTED.size());
         assertEquals("en", I18nConfig.SUPPORTED.get(0).code());
-        assertEquals("zh_CN", I18nConfig.SUPPORTED.get(6).code());
+        assertEquals("pl", I18nConfig.SUPPORTED.get(5).code());
+        assertEquals("zh_CN", I18nConfig.SUPPORTED.get(7).code());
     }
 
     @Test
@@ -112,7 +114,7 @@ class I18nConfigTest {
 
     @Test
     void localeOption_matches_ignoresChineseScriptVariant() {
-        var zh = I18nConfig.SUPPORTED.get(6);
+        var zh = I18nConfig.SUPPORTED.get(7);
         assertEquals("zh_CN", zh.code());
         assertTrue(zh.matches(Locale.SIMPLIFIED_CHINESE));
         assertTrue(zh.matches(Locale.forLanguageTag("zh-Hans-CN")));
@@ -121,5 +123,6 @@ class I18nConfigTest {
         assertTrue(I18nConfig.SUPPORTED.get(0).matches(Locale.ENGLISH));
         assertTrue(I18nConfig.SUPPORTED.get(1).matches(Locale.FRENCH));
         assertTrue(I18nConfig.SUPPORTED.get(2).matches(Locale.GERMAN));
+        assertTrue(I18nConfig.SUPPORTED.get(5).matches(Locale.of("pl")));
     }
 }

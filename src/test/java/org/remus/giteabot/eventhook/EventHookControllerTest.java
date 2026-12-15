@@ -1,5 +1,6 @@
 package org.remus.giteabot.eventhook;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,8 +13,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -68,9 +72,9 @@ class EventHookControllerTest {
 
         mvc.perform(get("/admin/event-hooks"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("SIEM hook")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("https://siem.example.com/hook")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("prworkflow.started")));
+                .andExpect(content().string(Matchers.containsString("SIEM hook")))
+                .andExpect(content().string(Matchers.containsString("https://siem.example.com/hook")))
+                .andExpect(content().string(Matchers.containsString("prworkflow.started")));
     }
 
     @Test
@@ -81,7 +85,7 @@ class EventHookControllerTest {
                         .param("url", "https://example.com/hook")
                         .param("enabled", "true"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Select at least one event type")));
+                .andExpect(content().string(Matchers.containsString("Select at least one event type")));
 
         assertTrue(endpointRepository.findAll().isEmpty(), "invalid save must not persist");
     }
@@ -95,7 +99,7 @@ class EventHookControllerTest {
                         .param("eventTypes", "PR_WORKFLOW_STARTED")
                         .param("enabled", "true"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("URL must start with http:// or https://")));
+                .andExpect(content().string(Matchers.containsString("URL must start with http:// or https://")));
 
         assertTrue(endpointRepository.findAll().isEmpty(), "invalid save must not persist");
     }
@@ -200,14 +204,14 @@ class EventHookControllerTest {
         delivery.setAttempts(5);
         delivery.setLastResponseCode(500);
         delivery.setLastError("connection refused");
-        delivery.setCreatedAt(java.time.Instant.now());
+        delivery.setCreatedAt(Instant.now());
         deliveryRepository.save(delivery);
 
         mvc.perform(get("/admin/event-hooks/{id}/deliveries", endpoint.getId()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("prworkflow.started")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("connection refused")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Retry")));
+                .andExpect(content().string(Matchers.containsString("prworkflow.started")))
+                .andExpect(content().string(Matchers.containsString("connection refused")))
+                .andExpect(content().string(Matchers.containsString("Retry")));
     }
 
     @Test
@@ -221,7 +225,7 @@ class EventHookControllerTest {
                         .param("enabled", "true"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/event-hooks"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                .andExpect(MockMvcResultMatchers
                         .flash().attribute("error", "Event hook endpoint not found"));
 
         assertTrue(endpointRepository.findAll().isEmpty(),
@@ -240,7 +244,7 @@ class EventHookControllerTest {
         delivery.setPayloadJson("{\"schemaVersion\":1}");
         delivery.setStatus(DeliveryStatus.FAILED);
         delivery.setAttempts(5);
-        delivery.setCreatedAt(java.time.Instant.now());
+        delivery.setCreatedAt(Instant.now());
         deliveryRepository.save(delivery);
 
         // Even with a forged endpointId pointing at the other endpoint, the
@@ -258,7 +262,7 @@ class EventHookControllerTest {
         mvc.perform(post("/admin/event-hooks/deliveries/{deliveryId}/retry", 99999L).with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/event-hooks"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                .andExpect(MockMvcResultMatchers
                         .flash().attribute("error", "Delivery not found"));
     }
 

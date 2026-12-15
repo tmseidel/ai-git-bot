@@ -115,7 +115,7 @@ services:
   # POM is downloaded once. Jobs reach it at http://reposilite:8080/releases/ (see
   # doc/PR_WORKFLOWS_CVE_IMPACT.md § "Maven projects"); the dashboard is on http://localhost:8085.
   reposilite:
-    image: dzikoysk/reposilite:3.6.8
+    image: dzikoysk/reposilite:3.6.9
     container_name: reposilite
     restart: always
     environment:

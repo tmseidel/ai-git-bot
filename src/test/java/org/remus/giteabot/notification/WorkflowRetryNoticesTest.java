@@ -57,6 +57,18 @@ class WorkflowRetryNoticesTest {
     }
 
     @Test
+    void installedNotices_carryTheBotsResponseLanguage() {
+        when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repositoryApiClient);
+        bot.setLanguage("pl");
+
+        notices.installForPullRequest(bot, "agentic-review", "o", "r", 7L);
+        assertEquals("pl", AiRetryContext.notice().language());
+        AiRetryContext.clear();
+        notices.installForIssue(bot, "issue-x", "o", "r", 12L);
+        assertEquals("pl", AiRetryContext.notice().language());
+    }
+
+    @Test
     void installForIssue_pointsTheNoticeAtTheIssue() {
         when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repositoryApiClient);
 

@@ -2,8 +2,11 @@ package org.remus.giteabot.agent.writerimpl;
 
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.tools.model.ToolResult;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 
 public class WriterPromptBuilder {
@@ -58,7 +61,7 @@ public class WriterPromptBuilder {
             return "";
         }
         // Walk newest to oldest so the most recent answers survive the size limit.
-        java.util.Deque<String> entries = new java.util.ArrayDeque<>();
+        Deque<String> entries = new ArrayDeque<>();
         int totalChars = 0;
         for (int i = comments.size() - 1; i >= 0; i--) {
             DiscussionComment comment = comments.get(i);
@@ -160,15 +163,17 @@ public class WriterPromptBuilder {
         return sb.toString();
     }
 
-    public String buildClarifyingQuestionComment(WriterPlan plan) {
-        StringBuilder sb = new StringBuilder("🤖 **AI Technical Writer**\n\n");
+    /** The writer's clarifying-question comment; its fixed texts follow {@code language} (#689). */
+    public String buildClarifyingQuestionComment(WriterPlan plan, String language) {
+        StringBuilder sb = new StringBuilder("🤖 **" + WriterAgentService.AGENT_NAME + "**\n\n");
         boolean hasAssessment = plan.getQualityAssessment() != null && !plan.getQualityAssessment().isBlank();
         if (hasAssessment) {
-            sb.append("**Quality assessment:** ").append(plan.getQualityAssessment()).append("\n\n");
+            sb.append("**").append(BotLanguages.text(language, "notice.writerAgent.qualityAssessment"))
+                    .append(":** ").append(plan.getQualityAssessment()).append("\n\n");
         }
         List<String> questions = plan.getClarifyingQuestions();
         if (questions != null && !questions.isEmpty()) {
-            sb.append("I need the issue author to answer these questions before I can create the improved issue:\n\n");
+            sb.append(BotLanguages.text(language, "notice.writerAgent.questionsIntro")).append("\n\n");
             for (String question : questions) {
                 if (question == null || question.isBlank()) {
                     continue;
@@ -178,9 +183,7 @@ public class WriterPromptBuilder {
         } else if (!hasAssessment) {
             // Neither structured questions nor free-form assessment: ask the
             // author generically for more context so the comment is never empty.
-            sb.append("I do not yet have enough information to draft an improved issue. ")
-                    .append("Could you please add more context (acceptance criteria, intended user, ")
-                    .append("affected components, examples) and mention me again?\n");
+            sb.append(BotLanguages.text(language, "notice.writerAgent.notEnoughInformation")).append("\n");
         }
         // If we have an assessment but no structured questions, the assessment
         // itself typically already lists the open points — don't append a second

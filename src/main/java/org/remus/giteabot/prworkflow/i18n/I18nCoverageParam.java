@@ -26,9 +26,6 @@ public enum I18nCoverageParam implements WorkflowParamName {
      */
     BASELINE_LOCALE("baselineLocale"),
 
-    /** Upper bound on the agent's explore/write tool rounds. */
-    MAX_TOOL_ROUNDS("maxToolRounds"),
-
     /** Post-run handling of the generated translation changes — see {@link SuiteLifecycleMode}. */
     SUITE_LIFECYCLE("suiteLifecycle");
 

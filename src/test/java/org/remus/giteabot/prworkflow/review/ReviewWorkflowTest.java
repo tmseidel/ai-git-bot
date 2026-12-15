@@ -7,6 +7,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.config.ReviewChunkingProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
@@ -157,7 +158,7 @@ class ReviewWorkflowTest {
         Bot bot = new Bot();
         bot.setId(1L);
         bot.setName("ai_bot");
-        org.remus.giteabot.admin.entity.GitIntegration git = new org.remus.giteabot.admin.entity.GitIntegration();
+        GitIntegration git = new GitIntegration();
         git.setPostReviewAction(action);
         bot.setGitIntegration(git);
         return bot;

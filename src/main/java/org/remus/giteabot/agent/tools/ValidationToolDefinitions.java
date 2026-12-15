@@ -26,6 +26,7 @@ final class ValidationToolDefinitions {
             Map.entry("npm",     "Run npm in the workspace root (e.g. run build, test, ci)."),
             Map.entry("yarn",    "Run Yarn in the workspace root (e.g. install, add <pkg>, run build, test, audit)."),
             Map.entry("dotnet",  "Run the .NET CLI in the workspace root (e.g. build, test)."),
+            Map.entry("moon",    "Run Moon CI in a Moon workspace (e.g. ci --base HEAD :build)."),
             Map.entry("cargo",   "Run Cargo in the workspace root (e.g. build, test)."),
             Map.entry("go",      "Run the Go toolchain in the workspace root (e.g. build ./..., test ./...)."),
             Map.entry("python3", "Run python3 in the workspace root (e.g. -m py_compile some/file.py)."),
@@ -43,7 +44,8 @@ final class ValidationToolDefinitions {
     private static final Map<String, String> USAGE_HINTS = Map.of(
             "execute", "**A repository with no build command**: `execute` runs a committed script, for example `scripts/validate.sh`; exit code 0 passes.",
             "npm", "**An npm-managed or unmarked repository**: `npm` runs installs and scripts. In a Yarn-managed repository it is refused (`yarn.lock`, `packageManager: yarn@…` or a committed `.yarn/releases` release) — use `yarn` there.",
-            "yarn", "**A Yarn-managed repository** (`yarn.lock`, `packageManager: yarn@…` or a committed `.yarn/releases` release): install, add and remove dependencies with `yarn` — it activates the version the project pins. Never run npm or create a `package-lock.json` here; in an npm-managed or unmarked repository `yarn` is refused."
+            "yarn", "**A Yarn-managed repository** (`yarn.lock`, `packageManager: yarn@…` or a committed `.yarn/releases` release): install, add and remove dependencies with `yarn` — it activates the version the project pins. Never run npm or create a `package-lock.json` here; in an npm-managed or unmarked repository `yarn` is refused.",
+            "moon", "**A Moon monorepo**: in a Moon workspace, run `moon ci --base HEAD [targets]` (for example `moon ci --base HEAD :build`); the explicit `HEAD` base avoids needing the target branch's history."
     );
 
     private final AgentConfigProperties agentConfig;

@@ -190,7 +190,7 @@ public class WorkflowParamsValidator {
             case ENUM -> {
                 List<WorkflowParamField.EnumOption> opts = field.allowedValues();
                 if (!opts.isEmpty()) {
-                    java.util.Optional<String> canonical = opts.stream()
+                    Optional<String> canonical = opts.stream()
                             .map(WorkflowParamField.EnumOption::key)
                             .filter(k -> k.equalsIgnoreCase(text))
                             .findFirst();

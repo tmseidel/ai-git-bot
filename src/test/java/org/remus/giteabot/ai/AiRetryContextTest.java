@@ -28,7 +28,7 @@ class AiRetryContextTest {
     }
 
     private static ProviderRetryNotifier.Event scheduled(int attempt) {
-        return new ProviderRetryNotifier.Event(attempt, 5, Duration.ofSeconds(20),
+        return new ProviderRetryNotifier.Event(attempt, 10, Duration.ofSeconds(20),
                 Instant.now().plusSeconds(20), List.of(Duration.ofSeconds(20)),
                 new IllegalStateException("503 Service Unavailable: high demand"), false);
     }
@@ -69,10 +69,10 @@ class AiRetryContextTest {
         List<String> outerPosts = new ArrayList<>();
         AiRetryContext.install(new AiRetryContext.Notice("outer-wf", outerPosts::add));
 
-        notifier.retryScheduled(scheduled(1));           // claims the outer cooldown window
+        notifier.retryScheduled(scheduled(4));           // claims the outer cooldown window
         AiRetryContext.install(new AiRetryContext.Notice("inner-wf", body -> { }));
         AiRetryContext.clear();                          // the inner flow ends
-        notifier.retryScheduled(scheduled(2));           // still inside the outer cooldown
+        notifier.retryScheduled(scheduled(5));           // still inside the outer cooldown
 
         assertEquals(1, outerPosts.size(),
                 "an inner flow must not hand the outer flow a fresh notice budget");

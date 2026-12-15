@@ -75,8 +75,7 @@ public class CveImpactAssessment {
      *                  stored as not analysed
      */
     public record Request(PrWorkflowContext context, String owner, String repo, long prNumber, String headRef,
-                          String baseSha, String prTitle, String diff, Long outputId, CandidateSelection selection,
-                          int maxToolRounds) {
+                          String baseSha, String prTitle, String diff, Long outputId, CandidateSelection selection) {
     }
 
     /**
@@ -137,7 +136,7 @@ public class CveImpactAssessment {
             CveImpactAgent.Result result;
             try {
                 result = concurrencyLimiter.withPermit(bot.getAiIntegration(),
-                        () -> agent.assess(ai, surface, toolContext, kickoff, request.maxToolRounds()));
+                        () -> agent.assess(ai, surface, toolContext, kickoff));
             } catch (WorkflowCancelledException e) {
                 throw e;
             } catch (RuntimeException e) {

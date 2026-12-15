@@ -348,7 +348,7 @@ If the agent still produces invalid JSON despite grammar constraints:
 ## See Also
 
 - [llama.cpp GitHub](https://github.com/ggerganov/llama.cpp)
-- [llama.cpp Server Documentation](https://github.com/ggerganov/llama.cpp/blob/master/examples/server/README.md)
+- [llama.cpp Server Documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
 - [GBNF Grammar Documentation](https://github.com/ggerganov/llama.cpp/blob/master/grammars/README.md)
 - [TheBloke's GGUF Models](https://huggingface.co/TheBloke)
 - [Using Ollama](OLLAMA.md) — Alternative local LLM option

@@ -5,10 +5,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.learning.feedback.FeedbackAuthorizationService;
 import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
@@ -28,6 +31,8 @@ import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.PullRequestCommentKind;
 import org.remus.giteabot.repository.model.RepositoryUser;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.time.Instant;
 import java.util.List;
@@ -81,7 +86,7 @@ class LearningCommandHandlerTest {
         bot.setGitIntegration(integration);
         lenient().when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repositoryClient);
         lenient().when(repositoryPlatformFactory.getPlatform(any())).thenReturn(platform);
-        lenient().when(platform.getUser(any())).thenReturn(new RepositoryUser("7", "ai_bot", null, null));
+        lenient().when(platform.getUser(any())).thenReturn(new RepositoryUser("7", "ai_bot", null, null, null));
         lenient().when(authorizationService.canContribute(any(), anyString())).thenReturn(true);
         curated("alex");
     }
@@ -228,7 +233,7 @@ class LearningCommandHandlerTest {
     void aRejectionIsExplainedToTheCommenter() {
         when(lessonService.activate(any(), any(), any(), anyInt(), any()))
                 .thenThrow(new LessonRejectedException("obsolete-revision",
-                        "L17@1 is obsolete: the current revision is L17@2."));
+                        LocalizedText.of("lesson.rejected.obsoleteRevision", "L17@1", "L17@2", "L17")));
 
         handle("@ai_bot learning activate L17@1", "alex");
 
@@ -250,14 +255,66 @@ class LearningCommandHandlerTest {
         when(lessonService.disable(any(), any(), any(), any(), any()))
                 .thenReturn(recorded(LessonEventType.DISABLED, 1, false));
         when(lessonService.show(any(), eq("L17"))).thenReturn(Optional.of(detail(LessonState.DISABLED, 1)));
-        doThrow(new org.springframework.web.client.HttpClientErrorException(
-                org.springframework.http.HttpStatus.FORBIDDEN))
+        doThrow(new HttpClientErrorException(
+                HttpStatus.FORBIDDEN))
                 .when(repositoryClient).postPullRequestComment(anyString(), anyString(), anyLong(),
                         anyString());
 
         assertThat(handle("@ai_bot learning disable L17", "alex")).isTrue();
 
         verify(lessonService).markAcknowledgement(50L, FeedbackAcknowledgement.FAILED);
+    }
+
+    @Test
+    void withALanguage_aProposalIsAnsweredInItButKeepsTheLessonTextAndCommands() {
+        bot.setLanguage("pl");
+        when(lessonService.propose(any(), any(), eq("FB31"), isNull(), eq(TEXT), eq("alex")))
+                .thenReturn(recorded(LessonEventType.PROPOSED, 1, false));
+        when(lessonService.show(any(), eq("L17"))).thenReturn(Optional.of(detail(LessonState.CANDIDATE, 1)));
+
+        handle("@ai_bot learning propose FB31 " + TEXT, "alex");
+
+        assertThat(reply())
+                .startsWith(BotLanguages.text("pl", "lesson.reply.candidate", "L17@1", "review-bot"))
+                .contains("> " + TEXT)
+                .contains(BotLanguages.text("pl", "lesson.reply.scope.repositoryWide", "acme/web"))
+                .contains(BotLanguages.text("pl", "lesson.reply.validation.ok"))
+                .contains("`@ai_bot learning activate L17@1`")
+                .contains("`@ai_bot learning reject L17@1`")
+                .doesNotContain("for bot **review-bot**")
+                .doesNotContain("Validation:");
+    }
+
+    @Test
+    void withALanguage_refusalsAndHelpAreAnsweredInIt() {
+        bot.setLanguage("pl");
+
+        handle("@ai_bot learning activate L17@1", "carol");
+        assertThat(reply())
+                .startsWith(BotLanguages.text("pl", "lesson.reply.notMaintainer"))
+                .endsWith(LessonReplyRenderer.footer("@ai_bot", "pl"))
+                .contains("`@ai_bot learning list [active]`");
+
+        handle("@ai_bot learning activate L17", "alex");
+        assertThat(reply()).startsWith(BotLanguages.text("pl", "lesson.help.activateRevision"))
+                .doesNotContain("Name the exact revision");
+        verifyNoInteractions(lessonService);
+    }
+
+    @Test
+    void withALanguage_aRejectionIsExplainedInIt() {
+        bot.setLanguage("pl");
+        when(lessonService.activate(any(), any(), any(), anyInt(), any()))
+                .thenThrow(new LessonRejectedException("obsolete-revision", LocalizedText.of(
+                        "lesson.rejected.obsoleteRevision", "L17@1", "L17@2", "L17")));
+
+        handle("@ai_bot learning activate L17@1", "alex");
+
+        assertThat(reply())
+                .startsWith(BotLanguages.text("pl", "lesson.rejected.obsoleteRevision", "L17@1",
+                        "L17@2", "L17"))
+                .contains("`learning show L17`")
+                .doesNotContain("is obsolete");
     }
 
     @Test
@@ -291,7 +348,7 @@ class LearningCommandHandlerTest {
 
     private String reply() {
         ArgumentCaptor<String> reply = ArgumentCaptor.forClass(String.class);
-        verify(repositoryClient, org.mockito.Mockito.atLeastOnce())
+        verify(repositoryClient, Mockito.atLeastOnce())
                 .postPullRequestComment(eq("acme"), eq("web"), eq(9L), reply.capture());
         return reply.getValue();
     }

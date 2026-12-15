@@ -98,7 +98,7 @@ class AnthropicAiClientTest {
     // -------------------------------------------------------- usage
 
     @Test
-    void chatWithTools_reportsTotalContextSizeAndRawCacheComponents() {
+    void chat_reportsTotalContextSizeAndRawCacheComponents() {
         AnthropicResponse response = new AnthropicResponse();
         AnthropicResponse.ContentBlock text = new AnthropicResponse.ContentBlock();
         text.setType("text");
@@ -128,9 +128,9 @@ class AnthropicAiClientTest {
 
         ObjectNode schema = new ObjectMapper().createObjectNode();
         schema.put("type", "object");
-        ChatTurn turn = client.chatWithTools(List.of(), "hi",
+        ChatTurn turn = client.chat(List.of(), "hi",
                 List.of(new ToolDescriptor("test_tool", "a test tool", schema)),
-                "sys", null, null);
+                "sys", null);
 
         // ChatTurn and the audit log both carry the total prompt size
         // (uncached + cache write + cache read), matching the provider
@@ -147,9 +147,8 @@ class AnthropicAiClientTest {
     // ------------------------------------------------------ request shape
 
     @Test
-    void sendReviewRequest_sendsSystemAsSingleTextContentBlock() {
-        client.sendReviewRequest("You are a reviewer.", "claude-sonnet-4-20250514",
-                1024, "Please review this diff.");
+    void textOnlyTurn_sendsSystemAsSingleTextContentBlock() {
+        client.chat(List.of(), "Please review this diff.", List.of(), "You are a reviewer.", 1024);
 
         AnthropicRequest request = capturedRequest();
         assertEquals(1, request.getSystem().size());
@@ -162,13 +161,13 @@ class AnthropicAiClientTest {
     }
 
     @Test
-    void sendChatRequest_sendsSystemAsSingleTextContentBlock() {
+    void textOnlyTurnWithHistory_sendsSystemAsSingleTextContentBlock() {
         List<AiMessage> history = List.of(
-                AiMessage.builder().role("user").content("Hello").build()
+                AiMessage.builder().role("user").content("Hello").build(),
+                AiMessage.builder().role("assistant").content("Hi").build()
         );
 
-        client.sendChatRequest("You are a chat assistant.", "claude-sonnet-4-20250514",
-                1024, history);
+        client.chat(history, "How are you?", List.of(), "You are a chat assistant.", 1024);
 
         AnthropicRequest request = capturedRequest();
         assertEquals(1, request.getSystem().size());
@@ -177,7 +176,7 @@ class AnthropicAiClientTest {
     }
 
     @Test
-    void chatWithTools_sendsSystemAsSingleTextContentBlockAlongsideTools() {
+    void chat_sendsSystemAsSingleTextContentBlockAlongsideTools() {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode schema = mapper.createObjectNode();
         schema.put("type", "object");
@@ -186,8 +185,8 @@ class AnthropicAiClientTest {
             new ToolDescriptor("test_tool", "a test tool", schema)
         );
 
-        client.chatWithTools(List.of(), "Do the thing.", tools,
-                "You are an agent.", null, null);
+        client.chat(List.of(), "Do the thing.", tools,
+                "You are an agent.", null);
 
         AnthropicRequest request = capturedRequest();
         assertEquals(1, request.getSystem().size());
@@ -199,9 +198,9 @@ class AnthropicAiClientTest {
     // ------------------------------------------------------ prompt caching
 
     @Test
-    void chatWithTools_cachingEnabled_marksSystemAndRollingTailBreakpoint() {
-        client.chatWithTools(List.of(), "Do the thing.", List.of(tool("test_tool")),
-                "You are an agent.", null, null);
+    void chat_cachingEnabled_marksSystemAndRollingTailBreakpoint() {
+        client.chat(List.of(), "Do the thing.", List.of(tool("test_tool")),
+                "You are an agent.", null);
 
         AnthropicRequest request = capturedRequest();
 
@@ -218,11 +217,11 @@ class AnthropicAiClientTest {
     }
 
     @Test
-    void chatWithTools_cachingEnabled_placesAnchorBreakpointsWithinLookbackStride() {
+    void chat_cachingEnabled_placesAnchorBreakpointsWithinLookbackStride() {
         // 12 rounds of assistant(tool_use) + tool_result + the trailing user
         // message = 37 blocks: breakpoints expected at indices 36, 20 and 4.
-        client.chatWithTools(rounds(12), "Do the thing.", List.of(tool("test_tool")),
-                "You are an agent.", null, null);
+        client.chat(rounds(12), "Do the thing.", List.of(tool("test_tool")),
+                "You are an agent.", null);
 
         AnthropicRequest request = capturedRequest();
         List<AnthropicRequest.ContentBlock> blocks = flattenBlocks(request);
@@ -245,12 +244,12 @@ class AnthropicAiClientTest {
     }
 
     @Test
-    void chatWithTools_cachingEnabled_sortsToolsByNameForStablePrefix() {
+    void chat_cachingEnabled_sortsToolsByNameForStablePrefix() {
         List<ToolDescriptor> tools = List.of(
                 tool("zeta_tool"), tool("alpha_tool"), tool("mike_tool"));
 
-        client.chatWithTools(List.of(), "Do the thing.", tools,
-                "You are an agent.", null, null);
+        client.chat(List.of(), "Do the thing.", tools,
+                "You are an agent.", null);
 
         AnthropicRequest request = capturedRequest();
         assertEquals(List.of("alpha_tool", "mike_tool", "zeta_tool"),
@@ -259,12 +258,12 @@ class AnthropicAiClientTest {
     }
 
     @Test
-    void chatWithTools_cachingDisabled_sendsNoCacheControlAndKeepsStringContent() {
+    void chat_cachingDisabled_sendsNoCacheControlAndKeepsStringContent() {
         AnthropicAiClient uncached = new AnthropicAiClient(restClient,
                 "claude-sonnet-4-20250514", 1024, true, false, false, "high");
 
-        uncached.chatWithTools(rounds(3), "Do the thing.", List.of(tool("test_tool")),
-                "You are an agent.", null, null);
+        uncached.chat(rounds(3), "Do the thing.", List.of(tool("test_tool")),
+                "You are an agent.", null);
 
         AnthropicRequest request = capturedRequest();
         assertNull(request.getSystem().getFirst().getCacheControl());
@@ -277,12 +276,11 @@ class AnthropicAiClientTest {
     // ------------------------------------------------------ extended thinking
 
     @Test
-    void thinkingEnabled_setsAdaptiveThinkingAndOutputConfigOnReviewRequest() {
+    void thinkingEnabled_setsAdaptiveThinkingAndOutputConfigOnTextOnlyRequest() {
         AnthropicAiClient thinkingClient = new AnthropicAiClient(restClient,
                 "claude-sonnet-4-20250514", 8192, true, true, true, "high");
 
-        thinkingClient.sendReviewRequest("You are a reviewer.", "claude-sonnet-4-20250514",
-                8192, "Please review this diff.");
+        thinkingClient.chat(List.of(), "Please review this diff.", List.of(), "You are a reviewer.", 8192);
 
         AnthropicRequest request = capturedRequest();
         assertNotNull(request.getThinking(), "thinking block must be set when enabled");
@@ -296,8 +294,8 @@ class AnthropicAiClientTest {
         AnthropicAiClient thinkingClient = new AnthropicAiClient(restClient,
                 "claude-sonnet-4-20250514", 8192, true, true, true, "high");
 
-        thinkingClient.chatWithTools(List.of(), "Do the thing.", List.of(tool("test_tool")),
-                "You are an agent.", null, null);
+        thinkingClient.chat(List.of(), "Do the thing.", List.of(tool("test_tool")),
+                "You are an agent.", null);
 
         AnthropicRequest request = capturedRequest();
         assertNotNull(request.getThinking(), "thinking block must be set when enabled");
@@ -308,8 +306,7 @@ class AnthropicAiClientTest {
 
     @Test
     void thinkingDisabled_omitsThinkingAndOutputConfig() {
-        client.sendReviewRequest("You are a reviewer.", "claude-sonnet-4-20250514",
-                1024, "Please review this diff.");
+        client.chat(List.of(), "Please review this diff.", List.of(), "You are a reviewer.", 1024);
 
         AnthropicRequest request = capturedRequest();
         assertNull(request.getThinking(), "thinking block must be null when disabled");
@@ -317,12 +314,11 @@ class AnthropicAiClientTest {
     }
 
     @Test
-    void sendChatRequest_neverSendsAnEmptyMessageForAToolOnlyTurn() {
+    void textOnlyTurn_neverSendsAnEmptyMessageForAToolOnlyTurn() {
         // A native session replayed in legacy mode (the integration was switched, or the
         // provider advertises no native tools): the turn that only called tools has no text
         // of its own, and Anthropic rejects an empty message.
-        client.sendChatRequest("You are a chat assistant.", "claude-sonnet-4-20250514",
-                1024, toolOnlyHistory());
+        client.chat(toolOnlyHistory(), "Continue", List.of(), "You are a chat assistant.", 1024);
 
         AnthropicRequest request = capturedRequest();
 

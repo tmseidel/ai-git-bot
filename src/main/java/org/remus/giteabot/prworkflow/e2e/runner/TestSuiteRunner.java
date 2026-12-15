@@ -1,5 +1,7 @@
 package org.remus.giteabot.prworkflow.e2e.runner;
 
+import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
+
 /**
  * SPI that plans, generates and executes one E2E test suite.
  *
@@ -32,7 +34,7 @@ public interface TestSuiteRunner {
      * The framework this runner handles. The workflow picks the first
      * registered runner whose {@code framework()} matches the request.
      */
-    org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework framework();
+    E2eTestFramework framework();
 
     TestSuiteOutcome run(TestSuiteRequest request);
 }

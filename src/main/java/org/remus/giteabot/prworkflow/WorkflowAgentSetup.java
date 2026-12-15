@@ -5,6 +5,7 @@ import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.model.ToolRole;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.ToolDescriptor;
+import org.remus.giteabot.config.AgentConfigProperties;
 
 import java.util.List;
 import java.util.Set;
@@ -49,14 +50,36 @@ public record WorkflowAgentSetup(List<ToolDescriptor> descriptors, String system
         return new WorkflowAgentSetup(descriptors, systemPrompt);
     }
 
-    /** A runner for this setup with the default history budget. */
+    /**
+     * A runner for this setup within the operator's shared {@code agent.budget.*} limits: the round
+     * cap is {@code agent.budget.max-rounds}, every AI call passes
+     * {@code agent.budget.max-tokens-per-call}, and the history is compacted once it exceeds
+     * {@code agent.budget.max-history-chars}.
+     *
+     * @param budget the shared budget ({@link AgentConfigProperties#getBudget()})
+     */
     public WorkflowAgentRunner runner(AiClient aiClient,
                                       WorkflowAgentRunner.ToolDispatcher toolDispatcher,
                                       WorkflowToolSurface surface,
-                                      int maxRounds,
-                                      Integer maxTokens,
+                                      AgentConfigProperties.BudgetConfig budget,
+                                      String agentLabel) {
+        return runner(aiClient, toolDispatcher, surface, budget, 0, agentLabel);
+    }
+
+    /**
+     * Like {@link #runner(AiClient, WorkflowAgentRunner.ToolDispatcher, WorkflowToolSurface,
+     * AgentConfigProperties.BudgetConfig, String)}, for a run whose work needs a known number of
+     * rounds (one write per planned item): the round cap is
+     * {@code max(agent.budget.max-rounds, requiredRounds)}.
+     */
+    public WorkflowAgentRunner runner(AiClient aiClient,
+                                      WorkflowAgentRunner.ToolDispatcher toolDispatcher,
+                                      WorkflowToolSurface surface,
+                                      AgentConfigProperties.BudgetConfig budget,
+                                      int requiredRounds,
                                       String agentLabel) {
         return new WorkflowAgentRunner(aiClient, toolDispatcher, surface, descriptors, systemPrompt,
-                maxRounds, maxTokens, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS, agentLabel);
+                Math.max(budget.getMaxRounds(), requiredRounds), budget.getMaxTokensPerCall(),
+                budget.getMaxHistoryChars(), agentLabel);
     }
 }

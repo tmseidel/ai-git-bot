@@ -9,10 +9,12 @@ import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.ReviewCommentProperties;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
+import org.remus.giteabot.learning.feedback.FeedbackHint;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
@@ -59,8 +61,9 @@ public class AgentReviewService {
         NO_DIFF,
         /**
          * The review was generated and stored but deliberately not posted — the run was cancelled, the
-         * head moved, or the review had already been published. Distinguishing this from {@link #FAILED}
-         * keeps a correct suppression from looking like a broken workflow run.
+         * review had already been published or an earlier delivery is unresolved. Distinguishing this from {@link #FAILED} keeps a
+         * correct suppression from looking like a broken workflow run. A head that moved during the
+         * review cancels the run instead ({@link HeadMovedException}).
          */
         SUPPRESSED,
         FAILED
@@ -105,14 +108,15 @@ public class AgentReviewService {
      * Runs an agentic review for the PR described by {@code payload} and publishes the review the
      * model recorded through the review tools.
      *
-     * @param maxToolRounds         operator-tunable cap on read-only exploration rounds
      * @param enableFormalDecision  when true, the operator's criteria are added to the prompt and a
      *                              formal review action is computed from the persisted severity
      *                              totals
      * @param enableProgressComments whether to create and update a pull-request progress comment
      * @return whether a review was posted, no diff was available, or the review failed
+     * @throws HeadMovedException when commits were pushed while the review ran: the review is stored
+     *                            but not posted, and the pull request gets a notice instead
      */
-    public ReviewResult reviewPullRequest(WebhookPayload payload, int maxToolRounds,
+    public ReviewResult reviewPullRequest(WebhookPayload payload,
                                          boolean enableFormalDecision,
                                          SeverityThresholds severityThresholds,
                                          Long runId,
@@ -122,15 +126,20 @@ public class AgentReviewService {
         String owner = payload.getRepository().getOwner().getLogin();
         String repo = payload.getRepository().getName();
         Long prNumber = payload.getPullRequest().getNumber();
+        // A finalized review hands its progress comment over: only publication decides whether the
+        // run completed or was cancelled.
+        ReviewProgress progress = null;
+        ReviewProgress.Status progressEnd = ReviewProgress.Status.FAILED;
         try {
             AgentReviewExecution.Result result = execution.review(payload,
-                    new AgentReviewExecution.Options(maxToolRounds, enableFormalDecision,
+                    new AgentReviewExecution.Options(enableFormalDecision,
                             enableProgressComments, runId, toolCallConsumer,
                             learningSettings == null
                                     ? AgentReviewLearningSettings.DISABLED : learningSettings));
-            ReviewResult reviewResult = switch (result.outcome()) {
-                case NO_DIFF -> ReviewResult.NO_DIFF;
-                case FAILED -> ReviewResult.FAILED;
+            progress = result.progress();
+            Completion completion = switch (result.outcome()) {
+                case NO_DIFF -> new Completion(ReviewResult.NO_DIFF, ReviewProgress.Status.COMPLETED);
+                case FAILED -> new Completion(ReviewResult.FAILED, ReviewProgress.Status.FAILED);
                 case FINALIZED -> publish(owner, repo, prNumber, result,
                         enableFormalDecision, severityThresholds, learningSettings);
             };
@@ -142,24 +151,36 @@ public class AgentReviewService {
                             + " was not published: " + reason, reason);
                 });
             }
-            return reviewResult;
+            progressEnd = completion.progress();
+            return completion.result();
         } catch (WorkflowCancelledException e) {
+            progressEnd = ReviewProgress.Status.CANCELLED;
             throw e;
         } catch (Exception e) {
             log.error("Agentic review failed for PR #{} in {}/{}: {}", prNumber, owner, repo,
                     e.getMessage(), e);
-            postErrorComment(owner, repo, prNumber, "Agentic Review",
-                    "The review could not be completed because of an error. "
-                            + "This is usually a transient issue with the AI provider. "
-                            + "Please try again later.", e);
+            postErrorComment(owner, repo, prNumber, "review.agent.stage.agenticReview",
+                    "review.error.reviewFailed", e);
             return ReviewResult.FAILED;
+        } finally {
+            if (progress != null) {
+                progress.finish(progressEnd);
+            }
         }
     }
 
-    private ReviewResult publish(String owner, String repo, Long prNumber,
-                                 AgentReviewExecution.Result result, boolean enableFormalDecision,
-                                 SeverityThresholds thresholds,
-                                 AgentReviewLearningSettings learningSettings) {
+    /**
+     * How a review run ended: the result for the workflow and the state its progress comment shows.
+     * A review that was not posted is only reported as cancelled when the run itself was cancelled;
+     * one already on the pull request or blocked by an unresolved delivery completed.
+     */
+    private record Completion(ReviewResult result, ReviewProgress.Status progress) {
+    }
+
+    private Completion publish(String owner, String repo, Long prNumber,
+                               AgentReviewExecution.Result result, boolean enableFormalDecision,
+                               SeverityThresholds thresholds,
+                               AgentReviewLearningSettings learningSettings) {
         try {
             ReviewPublisher.Publication publication = publisher.publish(
                     new ReviewPublisher.PublicationRequest(
@@ -171,29 +192,43 @@ public class AgentReviewService {
                                     || (result.guidance() != null
                                     && result.guidance().recheck().isPresent()),
                             learningSettings.feedbackEnabled()
-                                    ? org.remus.giteabot.learning.feedback.FeedbackHint.forReview(
-                                            mention(owner), result.reference())
+                                    ? FeedbackHint.forReview(
+                                            mention(owner), result.reference(), bot.getLanguage())
                                     : null));
             return switch (publication.outcome()) {
-                case PUBLISHED -> ReviewResult.POSTED;
+                case PUBLISHED -> new Completion(ReviewResult.POSTED, ReviewProgress.Status.COMPLETED);
+                case CANCELLED -> {
+                    log.warn("Agentic review {} was not published: {}", result.reference(),
+                            publication.reason());
+                    yield new Completion(ReviewResult.SUPPRESSED, ReviewProgress.Status.CANCELLED);
+                }
                 case SUPPRESSED, UNRESOLVED -> {
                     log.warn("Agentic review {} was not published: {}", result.reference(),
                             publication.reason());
-                    yield ReviewResult.SUPPRESSED;
+                    yield new Completion(ReviewResult.SUPPRESSED, ReviewProgress.Status.COMPLETED);
+                }
+                case HEAD_MOVED -> {
+                    log.warn("Agentic review {} was not published: {}", result.reference(),
+                            publication.reason());
+                    postHeadMovedNotice(owner, repo, prNumber, result.reviewedHeadSha(),
+                            publication.currentHeadSha());
+                    throw new HeadMovedException("Agentic review " + result.reference()
+                            + " was not published: " + publication.reason());
                 }
                 case ALREADY_PUBLISHED -> {
                     log.info("Agentic review {} was not published again: {}", result.reference(),
                             publication.reason());
-                    yield ReviewResult.SUPPRESSED;
+                    yield new Completion(ReviewResult.SUPPRESSED, ReviewProgress.Status.COMPLETED);
                 }
             };
+        } catch (WorkflowCancelledException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Publishing agentic review {} failed for PR #{} in {}/{}: {}",
                     result.reference(), prNumber, owner, repo, e.getMessage(), e);
-            postErrorComment(owner, repo, prNumber, "Agentic Review",
-                    "The review was prepared but could not be posted. This is usually a transient "
-                            + "issue with the Git provider. Please try again later.", e);
-            return ReviewResult.FAILED;
+            postErrorComment(owner, repo, prNumber, "review.agent.stage.agenticReview",
+                    "review.error.publicationFailed", e);
+            return new Completion(ReviewResult.FAILED, ReviewProgress.Status.FAILED);
         }
     }
 
@@ -236,9 +271,9 @@ public class AgentReviewService {
     }
 
     /** A clarification without learned guidance. */
-    public ReviewResult answerClarification(WebhookPayload payload, String userQuestion, int maxToolRounds,
+    public ReviewResult answerClarification(WebhookPayload payload, String userQuestion,
                                            boolean enableProgressComments) {
-        return answerClarification(payload, userQuestion, maxToolRounds, enableProgressComments,
+        return answerClarification(payload, userQuestion, enableProgressComments,
                 AgentReviewLearningSettings.DISABLED);
     }
 
@@ -247,7 +282,7 @@ public class AgentReviewService {
      * not applicable, and the answer cannot modify the published review. Lessons valid right now are
      * selected afresh for the answer when the settings use them.
      */
-    public ReviewResult answerClarification(WebhookPayload payload, String userQuestion, int maxToolRounds,
+    public ReviewResult answerClarification(WebhookPayload payload, String userQuestion,
                                            boolean enableProgressComments,
                                            AgentReviewLearningSettings learningSettings) {
         String owner = payload.getRepository().getOwner().getLogin();
@@ -257,7 +292,7 @@ public class AgentReviewService {
                 userQuestion.length() > 120 ? userQuestion.substring(0, 117) + "..." : userQuestion);
         try {
             AgentReviewExecution.Answer answer = execution.answerClarification(payload, userQuestion,
-                    maxToolRounds, enableProgressComments,
+                    enableProgressComments,
                     learningSettings == null ? AgentReviewLearningSettings.DISABLED : learningSettings);
             if (answer.outcome() == AgentReviewExecution.AnswerOutcome.NO_DIFF) {
                 return ReviewResult.NO_DIFF;
@@ -276,63 +311,95 @@ public class AgentReviewService {
             // the person who asked is told why nothing came and that asking again will work.
             log.warn("Clarification for PR #{} in {}/{} withheld: {}", prNumber, owner, repo,
                     e.reason());
-            postNotice(owner, repo, prNumber, "Clarification",
-                    "This question was not answered because the repository guidance given to the "
-                            + "answer changed while it ran ("
-                                    + TextSupport.abbreviate(TextSupport.nullToEmpty(e.reason()), 300) + "). "
-                            + "Ask again to get an answer based on the current lessons.");
+            postNotice(owner, repo, prNumber, "review.agent.stage.clarification",
+                    text("review.notice.clarificationWithheld",
+                            TextSupport.abbreviate(TextSupport.nullToEmpty(e.reason()), 300)));
             throw e;
         } catch (WorkflowCancelledException e) {
             throw e;
         } catch (Exception e) {
             log.error("Clarification failed for PR #{} in {}/{}: {}", prNumber, owner, repo,
                     e.getMessage(), e);
-            postErrorComment(owner, repo, prNumber, "Clarification",
-                    "The clarification could not be completed because of an error. "
-                            + "This is usually a transient issue with the AI provider. "
-                            + "Please try again later.", e);
+            postErrorComment(owner, repo, prNumber, "review.agent.stage.clarification",
+                    "review.error.clarificationFailed", e);
             return ReviewResult.FAILED;
         }
     }
 
     private String formatClarification(String answer) {
+        String heading = "## 🤖 " + text("review.followUp.title") + "\n\n";
         String footer = commentProperties.getClarificationFooter();
         if (footer == null || footer.isBlank()) {
-            return "## 🤖 Follow-up\n\n" + answer;
+            return heading + answer;
         }
-        return "## 🤖 Follow-up\n\n" + answer + "\n\n---\n\n" + footer.strip();
+        return heading + answer + "\n\n---\n\n" + footer.strip();
+    }
+
+    /** A fixed text in the bot's response language (#687); English when it has none. */
+    private String text(String key, Object... args) {
+        return BotLanguages.text(bot == null ? null : bot.getLanguage(), key, args);
+    }
+
+    /**
+     * Tells the pull request why no review comes. Posted as a review comment, so a pending review
+     * request for the bot is answered and the platform stops showing the review as outstanding. A
+     * failure to post it is logged only: the run is cancelled either way.
+     */
+    private void postHeadMovedNotice(String owner, String repo, Long prNumber, String reviewedHead,
+                                     String currentHead) {
+        String body = "ℹ️ **" + text("review.agent.heading", text("review.agent.stage.agenticReview"))
+                + "**: " + text("review.notice.headMoved", shortSha(reviewedHead), shortSha(currentHead));
+        try {
+            repositoryClient.postReviewComment(owner, repo, prNumber, body);
+        } catch (RuntimeException postError) {
+            log.warn("Failed to post the head-moved notice on PR #{} in {}/{}: {}",
+                    prNumber, owner, repo, postError.getMessage());
+        }
+    }
+
+    private static String shortSha(String sha) {
+        String value = TextSupport.nullToEmpty(sha);
+        return value.length() > 12 ? value.substring(0, 12) : value;
     }
 
     /** A plain one-line notice on the pull request; a failure to post it is logged only. */
-    private void postNotice(String owner, String repo, Long prNumber, String stage, String message) {
+    private void postNotice(String owner, String repo, Long prNumber, String stageKey,
+                            String message) {
         if (owner == null || repo == null || prNumber == null) {
             return;
         }
         try {
             repositoryClient.postPullRequestComment(owner, repo, prNumber,
-                    "ℹ️ **AI Agent (" + stage + ")**: " + message);
+                    "ℹ️ **" + text("review.agent.heading", text(stageKey)) + "**: " + message);
         } catch (RuntimeException postError) {
             log.warn("Failed to post notice on PR #{} in {}/{}: {}",
                     prNumber, owner, repo, postError.getMessage());
         }
     }
 
+    /**
+     * @param stageKey   message key of the stage named in the heading
+     * @param messageKey message key of the explanation for the reader
+     */
     private void postErrorComment(String owner, String repo, Long prNumber,
-                                  String stage, String userMessage, Throwable error) {
+                                  String stageKey, String messageKey, Throwable error) {
         if (owner == null || repo == null || prNumber == null) {
             return;
         }
         String reason = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
         String body = String.format("""
-                ⚠️ **AI Agent (%s)**: %s
+                ⚠️ **%s**: %s
 
-                Error details:
+                %s
                 ```
                 %s
                 ```
 
-                _Check the bot logs for the full stack trace._
-                """, stage, userMessage, TextSupport.abbreviate(TextSupport.nullToEmpty(reason), 1500));
+                _%s_
+                """, text("review.agent.heading", text(stageKey)), text(messageKey),
+                text("review.error.details"),
+                TextSupport.abbreviate(TextSupport.nullToEmpty(reason), 1500),
+                text("review.error.checkLogs"));
         try {
             repositoryClient.postPullRequestComment(owner, repo, prNumber, body);
         } catch (RuntimeException postError) {

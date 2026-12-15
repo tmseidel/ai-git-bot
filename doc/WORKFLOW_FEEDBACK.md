@@ -120,6 +120,9 @@ mention, and each lists only its own records. Where the provider's URL scheme is
 (Gitea, GitHub, GitLab, Bitbucket), entries link to their pull request and to the comment
 that submitted them; Azure DevOps entries are plain text.
 
+All answers, refusals and help texts are posted in the bot's **Response Language** when one is
+set (see [User Guide](USER_GUIDE.md)); commands, references, verdicts and states stay as typed.
+
 `feedback show` adds the record's history: when it was submitted, superseded (and by
 which record) or retracted, and by whom — and names the lessons that cite it.
 

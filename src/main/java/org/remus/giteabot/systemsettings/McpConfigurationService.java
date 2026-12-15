@@ -57,6 +57,16 @@ public class McpConfigurationService {
             throw new IllegalArgumentException("An MCP configuration with this name already exists");
         }
         mcpConfiguration.setJsonContent(encryptionService.encrypt(mcpConfiguration.getJsonContent()));
+        if (mcpConfiguration.getId() != null) {
+            // The incoming object comes from a form and carries no tool selection: merging it as is would
+            // orphan-delete the selected tools. Update the managed entity so they survive a rename / edit.
+            McpConfiguration managed = mcpConfigurationRepository.findById(mcpConfiguration.getId()).orElse(null);
+            if (managed != null) {
+                managed.setName(mcpConfiguration.getName());
+                managed.setJsonContent(mcpConfiguration.getJsonContent());
+                return mcpConfigurationRepository.save(managed);
+            }
+        }
         return mcpConfigurationRepository.save(mcpConfiguration);
     }
 

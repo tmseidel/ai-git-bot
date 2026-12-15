@@ -234,7 +234,10 @@ To add support for a new AI provider:
 4. Extend `AbstractAiClient`:
    ```java
    public class NewProviderClient extends AbstractAiClient {
-       // Implement sendReviewRequest() and sendChatRequest()
+       // Implement chat(): one request per turn. With an empty tool list, or when
+       // supportsNativeTools() is false, send a text-only turn (resolvePrompt() supplies the
+       // default system prompt). Return a ChatTurn with the text, any tool calls and the
+       // provider's finish reason mapped to a StopReason, and pass the token usage to reportUsage().
    }
    ```
 5. The provider will automatically be discovered by `AiProviderRegistry` via Spring's component scanning

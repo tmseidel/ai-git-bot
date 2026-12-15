@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.e2e.agents;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.remus.giteabot.prworkflow.e2e.tools.PrWorkflowToolExecutor;
 import org.remus.giteabot.systemsettings.entity.SystemPrompt;
@@ -13,7 +14,7 @@ import static org.mockito.Mockito.mock;
 class TestPlannerAgentTest {
 
     private final PrWorkflowToolExecutor toolExecutor = mock(PrWorkflowToolExecutor.class);
-    private final TestPlannerAgent agent = new TestPlannerAgent(toolExecutor);
+    private final TestPlannerAgent agent = new TestPlannerAgent(toolExecutor, new AgentConfigProperties());
 
     @Test
     void returnsParsedPlanWhenModelEmitsJson() {

@@ -7,7 +7,8 @@ import org.remus.giteabot.ai.model.AuditTrigger;
  * {@link AuditRun workflow run} of the current thread. It receives the AI interactions and tool
  * calls.
  *
- * <p>The PR and issue workflow orchestrators open a run per workflow with try-with-resources.
+ * <p>The PR and issue workflow orchestrators open a run per workflow (through
+ * {@code AiUsageService.openRun}, which also stores it) and close it with try-with-resources.
  * Runs do not nest: workflows run one after another, and every AI call of a webhook task is made
  * inside one of them. {@link AiAuditContextClearingTaskDecorator} clears the context after every
  * async task, so a run left open can never outlive its task.</p>
@@ -20,14 +21,21 @@ public final class AiAuditContext {
     }
 
     /**
-     * Opens a workflow run on this thread. It receives the AI interactions until it is closed.
+     * Opens a workflow run on this thread and stores it through {@code sink} right away. It receives
+     * the AI interactions until it is closed. A run the sink could not store stays open but records
+     * nothing.
      *
      * @param workflowType the workflow key (e.g. {@code agentic-review})
      * @param trigger      the bot and the pull request / issue it works on
+     * @param sink         stores the run and, once it is stored, what happens to it
      */
-    public static AuditRun openRun(String workflowType, AuditTrigger trigger) {
+    public static AuditRun openRun(String workflowType, AuditTrigger trigger, AuditRun.Sink sink) {
         AuditRun run = new AuditRun(workflowType, trigger);
         CURRENT.set(run);
+        Long runId = sink.runStarted(run);
+        if (runId != null) {
+            run.attach(runId, sink);
+        }
         return run;
     }
 

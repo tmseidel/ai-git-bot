@@ -23,7 +23,7 @@ import java.util.UUID;
  * primes a queue of canned responses (text or tool-calls); the agent then
  * runs against this stub instead of a real provider.
  *
- * <p>Every {@link #chatWithTools} or {@link #chat} call records the inbound
+ * <p>Every {@link #chat} call records the inbound
  * messages so the test can assert on the conversation shape (e.g. that the
  * author was given the plan as a user message, that the runner saw tool
  * results in its history, …).</p>
@@ -67,36 +67,16 @@ public final class StubAiClient implements AiClient {
     @Override public boolean supportsNativeTools() { return nativeTools; }
 
     @Override
-    public ChatTurn chatWithTools(List<AiMessage> conversationHistory,
-                                  String newUserMessage,
-                                  List<ToolDescriptor> tools,
-                                  String systemPrompt,
-                                  String modelOverride,
-                                  Integer maxTokensOverride) {
+    public ChatTurn chat(List<AiMessage> conversationHistory,
+                         String newUserMessage,
+                         List<ToolDescriptor> tools,
+                         String systemPrompt,
+                         Integer maxTokensOverride) {
         invocations.add(new Invocation(conversationHistory, newUserMessage, tools, systemPrompt));
         return nextOrEmpty();
     }
 
-    @Override
-    public String chat(List<AiMessage> conversationHistory, String newUserMessage,
-                       String systemPrompt, String modelOverride) {
-        return chat(conversationHistory, newUserMessage, systemPrompt, modelOverride, null);
-    }
-
-    @Override
-    public String chat(List<AiMessage> conversationHistory, String newUserMessage,
-                       String systemPrompt, String modelOverride, Integer maxTokensOverride) {
-        invocations.add(new Invocation(conversationHistory, newUserMessage, List.of(), systemPrompt));
-        return nextOrEmpty().assistantText();
-    }
-
-    @Override public String submitReviewPrompt(String s, String m, String u) { return ""; }
     @Override public boolean isPromptTooLongError(HttpClientErrorException e) { return false; }
-
-    @Override
-    public String getModel() {
-        return "";
-    }
 
     private ChatTurn nextOrEmpty() {
         ChatTurn next = scriptedTurns.poll();

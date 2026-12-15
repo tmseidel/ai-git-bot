@@ -31,9 +31,9 @@ import java.util.Map;
  * {@code tools[]} field on {@code /api/chat} (the schema mirrors OpenAI's
  * Chat-Completions tools API). Whether the bot opts into native tools is
  * controlled by the per-integration {@code use_legacy_tool_calling} flag —
- * useful because tool-call support varies between Ollama models. When
- * disabled, the legacy text path remains unchanged, including JSON-mode
- * detection on the system prompt.</p>
+ * useful because tool-call support varies between Ollama models. Without
+ * native tools a call is a text-only turn, with JSON-mode detection on the
+ * system prompt.</p>
  */
 @Slf4j
 public class OllamaClient extends AbstractAiClient {
@@ -54,37 +54,15 @@ public class OllamaClient extends AbstractAiClient {
     }
 
     @Override
-    protected String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                       int maxTokens, String userMessage) {
-        List<OllamaRequest.Message> messages = new ArrayList<>();
-        messages.add(OllamaRequest.Message.builder().role("system").content(systemPrompt).build());
-        messages.add(OllamaRequest.Message.builder().role("user").content(userMessage).build());
-
-        boolean useJsonMode = shouldUseJsonMode(systemPrompt);
-        return doRequest(effectiveModel, messages, maxTokens, "review", useJsonMode, null);
-    }
-
-    @Override
-    protected String sendChatRequest(String systemPrompt, String effectiveModel,
-                                     int maxTokens, List<AiMessage> conversationMessages) {
-        List<OllamaRequest.Message> messages = buildMessages(systemPrompt, conversationMessages);
-        boolean useJsonMode = shouldUseJsonMode(systemPrompt);
-        return doRequest(effectiveModel, messages, maxTokens, "chat", useJsonMode, null);
-    }
-
-    @Override
-    public ChatTurn chatWithTools(List<AiMessage> conversationHistory,
-                                  String newUserMessage,
-                                  List<ToolDescriptor> tools,
-                                  String systemPrompt,
-                                  String modelOverride,
-                                  Integer maxTokensOverride) {
+    public ChatTurn chat(List<AiMessage> conversationHistory,
+                         String newUserMessage,
+                         List<ToolDescriptor> tools,
+                         String systemPrompt,
+                         Integer maxTokensOverride) {
         boolean useNativeTools = supportsNativeTools() && tools != null && !tools.isEmpty();
         String effectivePrompt = useNativeTools ? systemPrompt : resolvePrompt(systemPrompt);
-        String effectiveModel = (modelOverride != null && !modelOverride.isBlank())
-                ? modelOverride : getModel();
-        int effectiveMaxTokens = (maxTokensOverride != null && maxTokensOverride > 0)
-                ? maxTokensOverride : getMaxTokens();
+        String effectiveModel = getModel();
+        int effectiveMaxTokens = resolveMaxTokens(maxTokensOverride);
 
         List<AiMessage> fullHistory = new ArrayList<>(conversationHistory);
         if (!useNativeTools || (newUserMessage != null && !newUserMessage.isBlank())) {
@@ -245,31 +223,6 @@ public class OllamaClient extends AbstractAiClient {
                 || lower.contains("```json");
     }
 
-    private String doRequest(String model, List<OllamaRequest.Message> messages,
-                             int maxTokens, String context, boolean useJsonMode,
-                             List<OllamaRequest.Tool> tools) {
-        OllamaRequest.OllamaRequestBuilder requestBuilder = OllamaRequest.builder()
-                .model(model)
-                .messages(messages)
-                .stream(true)
-                .options(OllamaRequest.Options.builder()
-                        .numPredict(maxTokens)
-                        .build());
-
-        if (useJsonMode) {
-            requestBuilder.format("json");
-            log.info("Ollama {} request: JSON mode enabled for structured output", context);
-        }
-        if (tools != null && !tools.isEmpty()) {
-            requestBuilder.tools(tools);
-        }
-
-        OllamaRequest request = requestBuilder.build();
-
-        OllamaResponse response = executeRequest(request);
-        return extractText(request, response, context);
-    }
-
     private OllamaResponse executeRequest(OllamaRequest request) {
         // Stream the NDJSON chunks and reassemble them into a single response.
         // Each line is a complete OllamaResponse-shaped JSON object. Content and
@@ -307,8 +260,7 @@ public class OllamaClient extends AbstractAiClient {
             }
         });
 
-        // Keep an empty transport response distinct from a completed model turn.
-        // The text API retains its legacy fallback; native callers receive OTHER.
+        // Keep an empty transport response distinct from a completed model turn: it ends as OTHER.
         OllamaResponse source = finalRef[0] != null ? finalRef[0] : lastRef[0];
         if (source == null) {
             return null;
@@ -337,24 +289,4 @@ public class OllamaClient extends AbstractAiClient {
         return merged;
     }
 
-    private String extractText(OllamaRequest request, OllamaResponse response, String context) {
-        if (response == null || response.getMessage() == null
-                || response.getMessage().getContent() == null) {
-            log.warn("Empty response from Ollama API");
-            return "Unable to generate " + context + " - empty response from AI.";
-        }
-
-        String result = response.getMessage().getContent();
-
-        if (response.getPromptEvalCount() != null || response.getEvalCount() != null) {
-            log.info("Ollama {} response: {} prompt tokens, {} eval tokens",
-                    context,
-                    response.getPromptEvalCount(),
-                    response.getEvalCount());
-            reportUsage(response.getPromptEvalCount(), response.getEvalCount(), 0L,
-                    response.getPromptEvalCachedCount(), request, response);
-        }
-
-        return result;
-    }
 }

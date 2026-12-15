@@ -35,7 +35,8 @@ public class UnitTestServiceFactory {
         if (bot.getSystemPrompt() == null) {
             throw new IllegalStateException("Bot must have a system prompt assigned");
         }
-        AiClient aiClient = aiClientFactory.getClient(bot.getAiIntegration());
+        AiClient aiClient = AiClientFactory.inBotLanguage(
+                aiClientFactory.getClient(bot.getAiIntegration()), bot);
         RepositoryPlatform platform = repositoryPlatformFactory.getPlatform(bot.getGitIntegration());
         return new UnitTestService(platform, aiClient, bot.getSystemPrompt(),
                 workspaceService, frameworkDetector, authorAgent, runner, suiteRepository, surfaceFactory);

@@ -63,12 +63,12 @@ class OllamaClientTest {
         OllamaClient client = new OllamaClient(builder.build(), "test-model", 128, !"forced-legacy".equals(path));
 
         switch (path) {
-            case "review" -> client.submitReviewPrompt("sys", null, "Review");
-            case "chat-default" -> client.chat(List.of(), "Review", "sys", null);
-            case "chat-override" -> client.chat(List.of(), "Review", "sys", null, 8);
-            case "text-turn" -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, 8);
-            default -> client.chatWithTools(List.of(), "Review",
-                    List.of(new ToolDescriptor("cat", "Read a file", null)), "sys", null, 8);
+            case "review" -> client.chat(List.of(), "Review", List.of(), "sys", null);
+            case "chat-default" -> client.chat(List.of(), "Review", List.of(), "sys", null);
+            case "chat-override" -> client.chat(List.of(), "Review", List.of(), "sys", 8);
+            case "text-turn" -> client.chat(List.of(), "Review", List.of(), "sys", 8);
+            default -> client.chat(List.of(), "Review",
+                    List.of(new ToolDescriptor("cat", "Read a file", null)), "sys", 8);
         }
 
         server.verify();

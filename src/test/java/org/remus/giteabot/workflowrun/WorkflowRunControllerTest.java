@@ -1,11 +1,13 @@
 package org.remus.giteabot.workflowrun;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.admin.AdminUserRepository;
 import org.remus.giteabot.admin.SecurityConfig;
 import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.aiusage.AiUsageService;
+import org.remus.giteabot.aiusage.entity.AiToolCall;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.aiusage.model.InteractionRow;
 import org.remus.giteabot.aiusage.model.ToolTotals;
@@ -16,6 +18,7 @@ import org.remus.giteabot.workflowrun.model.FilterOptions;
 import org.remus.giteabot.workflowrun.model.InteractionDetails;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.remus.giteabot.workflowrun.model.RunView;
+import org.remus.giteabot.workflowrun.model.ToolUsage;
 import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -40,14 +43,19 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
@@ -109,6 +117,20 @@ class WorkflowRunControllerTest {
     }
 
     @Test
+    void listOffersAnOptInAutoRefreshAndMarksWhatItReplaces() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<label class=\"small text-nowrap mb-0\" for=\"autoRefreshInterval\">Auto refresh</label>")))
+                // off until the user picks an interval; the browser restores the choice
+                .andExpect(content().string(containsString("<option value=\"0\" selected=\"selected\">Off</option>")))
+                .andExpect(content().string(matchesPattern("(?s).*<option value=\"10\">10 s</option>.*<option value=\"60\">60 s</option>.*")))
+                .andExpect(content().string(containsString("id=\"runsCard\" data-refresh-region")))
+                .andExpect(content().string(containsString("id=\"runStates\" data-refresh-region")));
+    }
+
+    @Test
     void queuedRunIsShownWithItsStateAndHowLongRunsWaited() throws Exception {
         Instant now = STARTED.plusSeconds(20);
         WorkflowRun queued = run(43L, RunStatus.QUEUED);
@@ -139,6 +161,27 @@ class WorkflowRunControllerTest {
     }
 
     @Test
+    void runWithoutAiRequestsSaysSoInsteadOfAnEmptyRoundsTable() throws Exception {
+        WorkflowRun skipped = run(45L, RunStatus.SUCCEEDED);
+        skipped.setStartedAt(STARTED);
+        skipped.setEndedAt(STARTED.plusSeconds(2));
+        stubPage(List.of(RunView.of(skipped, List.of(), null, STARTED.plusSeconds(5))), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("No AI requests so far.")));
+    }
+
+    @Test
+    void runWithAiRequestsHasNoEmptyRoundsNote() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("No AI requests so far."))));
+    }
+
+    @Test
     void rawPayloadSectionIsOnlyRenderedWhenCaptureIsEnabled() throws Exception {
         when(queryService.interactionDetails(101L)).thenReturn(Optional.of(details()));
 
@@ -156,7 +199,7 @@ class WorkflowRunControllerTest {
 
     @Test
     void failedInteractionShowsItsErrorAndNoTokenUsage() throws Exception {
-        org.remus.giteabot.aiusage.model.InteractionRow row = new org.remus.giteabot.aiusage.model.InteractionRow(102L, 42L, 2, 1,
+        InteractionRow row = new InteractionRow(102L, 42L, 2, 1,
                 "claude", RunStatus.ERROR, STARTED, 120_000L, null, 0, 0, 0, 0, "Timeout after 120 s");
         when(queryService.interactionDetails(102L)).thenReturn(Optional.of(
                 new InteractionDetails(row, "java.net.http.HttpTimeoutException", details().run(), 2, null, List.of())));
@@ -173,8 +216,8 @@ class WorkflowRunControllerTest {
     /** Still waiting for the provider: the time so far, no end time and no model/tools split. */
     @Test
     void runningInteractionShowsTheTimeSoFar() throws Exception {
-        java.time.Instant started = java.time.Instant.now().minusSeconds(90);
-        org.remus.giteabot.aiusage.model.InteractionRow row = new org.remus.giteabot.aiusage.model.InteractionRow(103L, 42L, 3, 1,
+        Instant started = Instant.now().minusSeconds(90);
+        InteractionRow row = new InteractionRow(103L, 42L, 3, 1,
                 "claude", RunStatus.RUNNING, started, null, null, 0, 0, 0, 0, null);
         when(queryService.interactionDetails(103L)).thenReturn(Optional.of(
                 new InteractionDetails(row, null, details().run(), 3, null, List.of())));
@@ -183,10 +226,38 @@ class WorkflowRunControllerTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        java.util.regex.Matcher duration = java.util.regex.Pattern.compile("data-duration-ms=\"(\\d+)\"").matcher(html);
+        Matcher duration = Pattern.compile("data-duration-ms=\"(\\d+)\"").matcher(html);
         assertThat(duration.find()).isTrue();
         assertThat(Long.parseLong(duration.group(1))).isBetween(90_000L, 120_000L);
         assertThat(html).contains("so far").doesNotContain("ended").doesNotContain("split-model");
+    }
+
+    /** 10 output tokens in 2 s; the failed attempt's 500 ms are left out of the run's figure. */
+    @Test
+    void listShowsTheEstimatedOutputSpeedPerAttemptAndPerRun() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+
+        String html = mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("Output speed").contains("Tokens/s");
+        // The disclaimer sits in an info icon's tooltip: once in the run's details, once in the rounds table.
+        assertThat(html.split("can read noticeably lower", -1)).hasSize(3);
+        // Info icons: the output speed in the run's details and the rounds table, and the cache hit rate.
+        assertThat(html.split("class=\"bi bi-info-circle text-secondary\" tabindex=\"0\"", -1)).hasSize(4);
+        assertThat(Pattern.compile("data-decimal=\"5\\.0\"").matcher(html).results().count()).isEqualTo(2);
+    }
+
+    @Test
+    void interactionDetailsShowTheEstimatedOutputSpeed() throws Exception {
+        when(queryService.interactionDetails(101L)).thenReturn(Optional.of(details()));
+
+        mockMvc.perform(get("/workflow-runs/interactions/101").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Output speed")))
+                .andExpect(content().string(containsString("data-decimal=\"5.0\"")))
+                .andExpect(content().string(containsString("data-bs-toggle=\"tooltip\"")));
     }
 
     /** Links are form-encoded: a plain "+" in the query would reach the server as a space. */
@@ -252,13 +323,13 @@ class WorkflowRunControllerTest {
         run.setRepoName("repo");
         run.setTriggerKind(TriggerKind.PULL_REQUEST);
         run.setTriggerNumber(7L);
-        org.remus.giteabot.aiusage.entity.AiToolCall call = new org.remus.giteabot.aiusage.entity.AiToolCall();
+        AiToolCall call = new AiToolCall();
         call.setSequence(1);
         call.setSource("github");
         call.setToolName("get_file_contents");
         call.setDurationMs(300);
         call.setErrorMessage("<script>404</script>");
-        org.remus.giteabot.aiusage.model.InteractionRow row = new org.remus.giteabot.aiusage.model.InteractionRow(101L, 42L, 1, 2,
+        InteractionRow row = new InteractionRow(101L, 42L, 1, 2,
                 "claude", RunStatus.SUCCEEDED, STARTED, 2_000L, "TOOL_USE", 100, 10, 50, 0, null);
         return new InteractionDetails(row, null, run, 2, "https://git/owner/repo/pulls/7", List.of(call));
     }
@@ -272,7 +343,7 @@ class WorkflowRunControllerTest {
                 .andExpect(content().string(containsString("get_file_contents")))
                 .andExpect(content().string(containsString("https://git/owner/repo/pulls/7")))
                 .andExpect(content().string(containsString("&lt;script&gt;404&lt;/script&gt;")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("<script>404"))));
+                .andExpect(content().string(Matchers.not(containsString("<script>404"))));
     }
 
     @Test
@@ -325,6 +396,93 @@ class WorkflowRunControllerTest {
     void theOldUsagePageIsGone() throws Exception {
         mockMvc.perform(get("/usage").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void expandedRunLoadsItsToolsViewOnDemand() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-bs-target=\"#run-42-tools\"")))
+                .andExpect(content().string(containsString("data-tools-url=\"/workflow-runs/42/tools\"")))
+                .andExpect(content().string(not(containsString("tool-usage-table"))));
+    }
+
+    @Test
+    void runToolsFragmentShowsToolsBySourceWithErrorsAndTheSlowestCall() throws Exception {
+        when(queryService.toolUsageOfRun(42L)).thenReturn(ToolUsage.of(List.of(
+                        new ToolUsage.CallGroup("built-in", "read_file", 1L, 0L, 12L, 12L, 12L, 1L),
+                        new ToolUsage.CallGroup("jira", "get_issue", 2L, 1L, 720L, 80L, 640L, 1L)),
+                List.of(new ToolUsage.SlowestCall("built-in", "read_file", 101L),
+                        new ToolUsage.SlowestCall("jira", "get_issue", 102L)),
+                Stream.of(new ToolUsage.ErrorGroup("jira", "get_issue", "401 Unauthorized", 1L, 103L)), 1));
+
+        mockMvc.perform(get("/workflow-runs/42/tools").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Built-in tools")))
+                .andExpect(content().string(containsString("MCP server jira")))
+                .andExpect(content().string(containsString("get_issue")))
+                .andExpect(content().string(containsString("401 Unauthorized")))
+                .andExpect(content().string(containsString("id=\"run-42-errors-0-0\"")))
+                // the slowest get_issue call and the latest 401 open their rounds
+                .andExpect(content().string(containsString("/workflow-runs/interactions/102")))
+                .andExpect(content().string(containsString("/workflow-runs/interactions/103")))
+                // a fragment, and the per-run table does not compare runs
+                .andExpect(content().string(not(containsString("<html"))))
+                .andExpect(content().string(not(containsString("Calls / run"))));
+    }
+
+    @Test
+    void runWithoutToolCallsSaysSoInItsToolsView() throws Exception {
+        when(queryService.toolUsageOfRun(42L)).thenReturn(ToolUsage.none(1));
+
+        mockMvc.perform(get("/workflow-runs/42/tools").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("No tool calls in this run.")));
+    }
+
+    @Test
+    void toolUsageTabAggregatesTheFilteredRunsAndKeepsTheFilters() throws Exception {
+        stubPage(List.of(reviewRun()), false);
+        when(queryService.toolUsage(any(), anyLong())).thenReturn(ToolUsage.of(
+                List.of(new ToolUsage.CallGroup("jira", "get_issue", 2L, 1L, 800L, 300L, 500L, 2L)),
+                List.of(new ToolUsage.SlowestCall("jira", "get_issue", 21L)),
+                Stream.of(new ToolUsage.ErrorGroup("jira", "get_issue", null, 1L, 21L)), 4));
+
+        mockMvc.perform(get("/workflow-runs/tools").param("bot", "1").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("workflow-runs/tools"))
+                .andExpect(content().string(containsString("Runs: 4")))
+                .andExpect(content().string(containsString("Calls / run")))
+                .andExpect(content().string(containsString("No error message")))
+                .andExpect(content().string(containsString("/workflow-runs/interactions/21")))
+                .andExpect(content().string(containsString("id=\"interactionModal\"")))
+                // the filters and the state links stay on this tab; the other tab keeps the filters
+                .andExpect(content().string(containsString("action=\"/workflow-runs/tools\"")))
+                .andExpect(content().string(containsString("href=\"/workflow-runs/tools?bot=1&amp;state=SUCCEEDED")))
+                .andExpect(content().string(containsString("href=\"/workflow-runs?bot=1")))
+                .andExpect(content().string(not(containsString("id=\"expandAllRuns\""))))
+                // auto refresh updates the tool usage and the state counts here
+                .andExpect(content().string(containsString("id=\"autoRefreshInterval\"")))
+                .andExpect(content().string(containsString("id=\"toolUsageCard\" data-refresh-region")))
+                .andExpect(content().string(containsString("id=\"runStates\" data-refresh-region")))
+                // an open error list is found again by its tool, whatever its position after a refresh
+                .andExpect(content().string(containsString("data-tool-errors=\"all/jira/get_issue\"")));
+        // the matching runs are taken from the state counts rather than counted again
+        ArgumentCaptor<WorkflowRunFilter> filter = ArgumentCaptor.forClass(WorkflowRunFilter.class);
+        verify(queryService).toolUsage(filter.capture(), eq(1L));
+        assertThat(filter.getValue().botId()).isEqualTo(1L);
+    }
+
+    @Test
+    void toolUsageTabWithoutCallsSaysSo() throws Exception {
+        stubPage(List.of(), false);
+        when(queryService.toolUsage(any(), anyLong())).thenReturn(ToolUsage.none(3));
+
+        mockMvc.perform(get("/workflow-runs/tools").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("No tool calls in the runs matching the filters.")));
     }
 
     private void stubPage(List<RunView> runs, boolean rawPayloads) {

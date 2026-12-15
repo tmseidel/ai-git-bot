@@ -27,6 +27,7 @@ import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.agent.writerimpl.WriterPromptBuilder;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
@@ -151,7 +152,8 @@ public class IssueTriageService {
 
         Set<String> allowed = allowedAssignees(params);
         String configuredPrompt = configuredPrompt(params);
-        AiClient aiClient = aiClientFactory.getClient(bot.getAiIntegration());
+        AiClient aiClient = AiClientFactory.inBotLanguage(
+                aiClientFactory.getClient(bot.getAiIntegration()), bot);
         RepositoryPlatform platform = repositoryPlatformFactory.getPlatform(bot.getGitIntegration());
         RepositoryApiClient repoClient = platform.getClient();
 
@@ -163,8 +165,8 @@ public class IssueTriageService {
                 platform, owner, repo, baseBranch, null);
         if (!wsResult.success()) {
             postErrorComment(repoClient, owner, repo, issue.getNumber(),
-                    "Issue triage failed: could not prepare the read-only repository context ("
-                            + wsResult.error() + "). No assignment was made.");
+                    BotLanguages.text(bot.getLanguage(), "notice.triage.workspaceFailed",
+                            String.valueOf(wsResult.error())));
             throw new TriageRoutingException(
                     "Issue triage could not prepare the workspace: " + wsResult.error());
         }
@@ -175,7 +177,7 @@ public class IssueTriageService {
 
             log.info("[Bot '{}'] Triage routed issue #{} to '{}': {}", bot.getName(), issue.getNumber(),
                     decision.assignee(), decision.reason());
-            executeDecision(repoClient, owner, repo, issue.getNumber(), decision);
+            executeDecision(repoClient, owner, repo, issue.getNumber(), decision, bot.getLanguage());
         }
     }
 
@@ -227,10 +229,12 @@ public class IssueTriageService {
         if (outcome.success() && outcome.payload() instanceof RoutingDecision decision) {
             return decision;
         }
+        // The strategy's failure detail is also the feedback the model got, so it stays English
+        // like other error messages; only the bot's own fallback follows the bot's language.
         String detail = outcome.payload() instanceof String s && !s.isBlank()
-                ? s : "the model returned no usable routing decision";
+                ? s : BotLanguages.text(bot.getLanguage(), "notice.triage.noDecision");
         postErrorComment(repoClient, owner, repo, issue.getNumber(),
-                "Issue triage failed: " + detail + " No assignment was made.");
+                BotLanguages.text(bot.getLanguage(), "notice.triage.routingFailed", detail));
         throw new TriageRoutingException("Issue triage routing failed: " + detail);
     }
 
@@ -240,21 +244,20 @@ public class IssueTriageService {
      * {@code none} outcome, leaves the issue unassigned.
      */
     private void executeDecision(RepositoryApiClient repoClient, String owner, String repo,
-                                 Long issueNumber, RoutingDecision decision) {
+                                 Long issueNumber, RoutingDecision decision, String language) {
         if (RoutingDecision.NONE_ASSIGNEE.equals(decision.assignee())) {
             repoClient.postIssueComment(owner, repo, issueNumber,
-                    "Issue triage: " + decision.reason() + " (no assignment)");
+                    BotLanguages.text(language, "notice.triage.noAssignment", decision.reason()));
             return;
         }
         repoClient.postIssueComment(owner, repo, issueNumber,
-                "Issue triage: " + decision.reason() + " (routing to `" + decision.assignee() + "`)");
+                BotLanguages.text(language, "notice.triage.routing", decision.reason(),
+                        "`" + decision.assignee() + "`"));
         try {
             repoClient.assignIssue(owner, repo, issueNumber, decision.assignee());
         } catch (UnsupportedOperationException | IllegalArgumentException | RestClientResponseException e) {
             postErrorComment(repoClient, owner, repo, issueNumber,
-                    "Issue triage: could not assign to `" + decision.assignee() + "` — the account does"
-                            + " not exist, is not assignable on this repository, or the bot lacks the"
-                            + " necessary permission. No assignment was made.");
+                    BotLanguages.text(language, "notice.triage.assignFailed", "`" + decision.assignee() + "`"));
             throw new TriageRoutingException(
                     "Issue triage could not assign to '" + decision.assignee() + "': " + e.getMessage(), e);
         }

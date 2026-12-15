@@ -1,5 +1,6 @@
 package org.remus.giteabot.repository.model;
 
+import org.jspecify.annotations.Nullable;
 import org.remus.giteabot.repository.RepositoryPlatform;
 
 /**
@@ -14,9 +15,11 @@ import org.remus.giteabot.repository.RepositoryPlatform;
  * @param displayName the full name, or the {@code username} when the provider does not expose one
  * @param email       the e-mail address the provider links commits to the account by, or
  *                    {@link #FALLBACK_EMAIL} when the token may not read it
+ * @param webUrl      the account's profile page, or {@code null}; its host is the public address of
+ *                    the provider, see {@link RepositoryPlatform#findWebBaseUrl()}
  */
 public record RepositoryUser(String id, String username, String displayName,
-                             String email) {
+                             String email, @Nullable String webUrl) {
 
     /** Commit address of a bot whose e-mail is unknown; the provider cannot link it to a profile. */
     public static final String FALLBACK_EMAIL = "ai-agent@bot.local";
@@ -30,5 +33,6 @@ public record RepositoryUser(String id, String username, String displayName,
         }
         email = email != null && !email.isBlank() ? email : FALLBACK_EMAIL;
         displayName = displayName != null && !displayName.isBlank() ? displayName : username;
+        webUrl = webUrl != null && !webUrl.isBlank() ? webUrl : null;
     }
 }

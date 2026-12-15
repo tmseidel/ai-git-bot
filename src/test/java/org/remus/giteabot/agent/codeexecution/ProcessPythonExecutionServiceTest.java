@@ -18,6 +18,7 @@ import java.nio.channels.ServerSocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -60,7 +61,7 @@ class ProcessPythonExecutionServiceTest {
     }
 
     private static List<ToolDescriptor> advertised(String... names) {
-        return java.util.Arrays.stream(names)
+        return Arrays.stream(names)
                 .map(name -> new ToolDescriptor(name, "Read a file.",
                         JSON.createObjectNode().put("type", "object")))
                 .toList();

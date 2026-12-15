@@ -18,7 +18,7 @@ public final class TestBotAccounts {
 
     /** The account a platform reports for the bot {@code username}. */
     public static RepositoryUser user(String username) {
-        return new RepositoryUser("id-" + username, username, null, null);
+        return new RepositoryUser("id-" + username, username, null, null, null);
     }
 
     /** A resolver whose platform reports the account {@code username} for every integration. */

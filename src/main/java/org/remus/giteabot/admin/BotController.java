@@ -181,6 +181,28 @@ public class BotController {
         model.addAttribute("activeNav", "bots");
     }
 
+    /**
+     * Creates a disabled copy of the bot and opens it in edit mode. The copy gets its own
+     * webhook secret, so its webhook must be registered on the provider before it is enabled.
+     */
+    @PostMapping("/{id}/clone")
+    public String clone(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        try {
+            Bot clone = botService.cloneBot(id);
+            redirectAttributes.addFlashAttribute("success", messageSource.getMessage(
+                    "flash.botCloned", null, LocaleContextHolder.getLocale()));
+            return "redirect:/bots/" + clone.getId() + "/edit";
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.botNotFound", null, LocaleContextHolder.getLocale()));
+        } catch (Exception e) {
+            log.error("Failed to clone Bot {}", id, e);
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.cloneFailed", null, LocaleContextHolder.getLocale()));
+        }
+        return "redirect:/bots";
+    }
+
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable Long id, RedirectAttributes redirectAttributes) {
         try {

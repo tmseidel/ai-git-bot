@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.i18n;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
 import org.remus.giteabot.prworkflow.WorkflowAgentSetup;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
@@ -24,18 +25,17 @@ import java.util.Set;
 @Component
 public class I18nCoverageAgent {
 
-    public static final int BASELINE_ROUNDS = 6;
-    public static final int DEFAULT_MAX_TOKENS = 8_192;
-
     /** The tools this workflow's own executor handles — and only these. */
     public static final Set<String> WORKFLOW_TOOLS = Set.of("i18n-write", "i18n-delete");
 
     private final ToolCatalog toolCatalog;
     private final I18nToolExecutor toolExecutor;
+    private final AgentConfigProperties agentConfig;
 
-    public I18nCoverageAgent(ToolCatalog toolCatalog, I18nToolExecutor toolExecutor) {
+    public I18nCoverageAgent(ToolCatalog toolCatalog, I18nToolExecutor toolExecutor, AgentConfigProperties agentConfig) {
         this.toolCatalog = toolCatalog;
         this.toolExecutor = toolExecutor;
+        this.agentConfig = agentConfig;
     }
 
     /**
@@ -58,7 +58,6 @@ public class I18nCoverageAgent {
      * @param systemPrompt   operator-edited prompts (may be {@code null} → built-in default)
      * @param includePatterns the configured i18n include patterns (for the protocol suffix)
      * @param baselineLocale the configured baseline locale (for the protocol suffix)
-     * @param maxToolRounds  operator-tunable cap on the number of explore/write rounds
      */
     public Result generate(AiClient aiClient,
                            WorkflowToolSurface surface,
@@ -66,18 +65,16 @@ public class I18nCoverageAgent {
                            String userMessage,
                            SystemPrompt systemPrompt,
                            List<String> includePatterns,
-                           String baselineLocale,
-                           int maxToolRounds) {
+                           String baselineLocale) {
         if (aiClient == null) {
             return new Result(0, "AI client unavailable", true);
         }
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 I18nCoveragePromptLibrary.systemPrompt(systemPrompt, includePatterns, baselineLocale),
                 SystemPromptAssembler.PromptKind.I18N_COVERAGE_AGENT);
-        int maxRounds = Math.max(BASELINE_ROUNDS, Math.min(maxToolRounds, 30) + 2);
         WorkflowAgentRunner runner = setup.runner(aiClient,
                 (name, args) -> toolExecutor.execute(name, args, toolContext), surface,
-                maxRounds, DEFAULT_MAX_TOKENS, "i18n-coverage");
+                agentConfig.getBudget(), "i18n-coverage");
 
         WorkflowAgentRunner.Result raw = runner.run(userMessage);
         int applied = runner.successesWithNarratedRecovery(raw, WORKFLOW_TOOLS);

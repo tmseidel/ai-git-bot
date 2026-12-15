@@ -72,31 +72,14 @@ public class LlamaCppClient extends AbstractAiClient {
         this.restClient = restClient;
     }
 
-    @Override
-    protected String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                       int maxTokens, String userMessage) {
-        String prompt = buildChatPrompt(systemPrompt, userMessage);
-        String grammar = shouldUseJsonGrammar(systemPrompt) ? AGENT_JSON_GRAMMAR : null;
-        return doRequest(prompt, effectiveModel, maxTokens, "review", grammar);
-    }
-
-    @Override
-    protected String sendChatRequest(String systemPrompt, String effectiveModel,
-                                     int maxTokens, List<AiMessage> conversationMessages) {
-        String prompt = buildChatPrompt(systemPrompt, conversationMessages);
-        String grammar = shouldUseJsonGrammar(systemPrompt) ? AGENT_JSON_GRAMMAR : null;
-        return doRequest(prompt, effectiveModel, maxTokens, "chat", grammar);
-    }
-
     /** Returns completion metadata for the legacy JSON-in-prompt transport; native tools remain unsupported. */
     @Override
-    public ChatTurn chatWithTools(List<AiMessage> conversationHistory, String newUserMessage,
-                                  List<ToolDescriptor> tools, String systemPrompt,
-                                  String modelOverride, Integer maxTokensOverride) {
+    public ChatTurn chat(List<AiMessage> conversationHistory, String newUserMessage,
+                         List<ToolDescriptor> tools, String systemPrompt,
+                         Integer maxTokensOverride) {
         String effectivePrompt = resolvePrompt(systemPrompt);
-        int maxTokens = maxTokensOverride != null && maxTokensOverride > 0
-                ? maxTokensOverride : getMaxTokens();
-        String effectiveModel = resolveModel(modelOverride);
+        int maxTokens = resolveMaxTokens(maxTokensOverride);
+        String effectiveModel = getModel();
         List<AiMessage> messages = new ArrayList<>(conversationHistory);
         messages.add(AiMessage.builder().role("user")
                 .content(newUserMessage == null ? "" : newUserMessage).build());
@@ -137,15 +120,6 @@ public class LlamaCppClient extends AbstractAiClient {
     }
 
     /**
-     * Builds a chat prompt using ChatML format (used by Qwen, Mistral, etc.)
-     */
-    private String buildChatPrompt(String systemPrompt, String userMessage) {
-        return "<|im_start|>system\n" + systemPrompt + "<|im_end|>\n" +
-                "<|im_start|>user\n" + userMessage + "<|im_end|>\n" +
-                "<|im_start|>assistant\n";
-    }
-
-    /**
      * Builds a chat prompt from conversation history using ChatML format.
      */
     private String buildChatPrompt(String systemPrompt, List<AiMessage> messages) {
@@ -176,11 +150,6 @@ public class LlamaCppClient extends AbstractAiClient {
                 || lower.contains("\"runtool\"");
     }
 
-
-    private String doRequest(String prompt, String model, int maxTokens, String context, String grammar) {
-        LlamaCppRequest request = buildRequest(prompt, model, maxTokens, context, grammar);
-        return extractText(request, executeRequest(request), context);
-    }
 
     private LlamaCppRequest buildRequest(String prompt, String model, int maxTokens,
                                          String context, String grammar) {
@@ -292,31 +261,6 @@ public class LlamaCppClient extends AbstractAiClient {
         merged.setChoices(List.of(choice));
         merged.setUsage(usageRef[0]);
         return merged;
-    }
-
-    private String extractText(LlamaCppRequest request, LlamaCppCompletionResponse response, String context) {
-        LlamaCppCompletionResponse.Choice choice = firstChoice(response);
-        logTruncationIfNeeded(choice, context);
-        if (choice == null || choice.getText() == null || choice.getText().isEmpty()) {
-            log.warn("Empty response from llama.cpp server");
-            return "Unable to generate " + context + " - empty response from AI.";
-        }
-
-        String result = choice.getText();
-
-        if (response.getUsage() != null) {
-            log.info("llama.cpp {} response: {} prompt tokens, {} generated tokens",
-                    context,
-                    usageTokens(response, true),
-                    usageTokens(response, false));
-            LlamaCppCompletionResponse.PromptTokensDetails details = response.getUsage().getPromptTokensDetails();
-            reportUsage(usageTokens(response, true), usageTokens(response, false), 0L,
-                    details != null ? details.getCachedTokens() : null, request, response);
-        } else {
-            log.debug("llama.cpp {} response did not include usage counters", context);
-        }
-
-        return result;
     }
 
     private LlamaCppCompletionResponse.Choice firstChoice(LlamaCppCompletionResponse response) {

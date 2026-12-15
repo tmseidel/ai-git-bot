@@ -6,8 +6,10 @@ import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
+import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
 import org.remus.giteabot.prworkflow.WorkflowToolSurfaceFactory;
 import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
@@ -28,6 +30,7 @@ import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -41,6 +44,9 @@ import java.util.Set;
  * checkout and persists {@link UnitTestCase} rows), optionally commit the new
  * tests onto the PR branch, run the project's own test runner for a report, and
  * post a single Markdown summary comment.</p>
+ *
+ * <p>The comments are posted in the bot's response language; the runner's own outcome summary
+ * stays English (it is also the run summary).</p>
  */
 @Slf4j
 public class UnitTestService {
@@ -106,11 +112,12 @@ public class UnitTestService {
         String owner = payload.getRepository().getOwner().getLogin();
         String repo = payload.getRepository().getName();
         long prNumber = PrPayloadHydrator.resolvePrNumberOrZero(payload);
+        String language = language(context);
 
         String diff = repositoryClient.getPullRequestDiff(owner, repo, prNumber);
         if (diff == null || diff.isBlank()) {
-            postComment(owner, repo, prNumber,
-                    UnitTestSummaryRenderer.renderSkipped(prNumber, "the pull request has no diff."));
+            postComment(owner, repo, prNumber, UnitTestSummaryRenderer.renderSkipped(prNumber,
+                    BotLanguages.text(language, "prWorkflow.common.noDiff"), language));
             return Result.skipped("No diff");
         }
 
@@ -123,8 +130,7 @@ public class UnitTestService {
             log.warn("unit-test: could not resolve PR head branch for PR #{} in {}/{} — skipping",
                     prNumber, owner, repo);
             postComment(owner, repo, prNumber, UnitTestSummaryRenderer.renderSkipped(prNumber,
-                    "could not determine the pull request's head branch, so the workflow was skipped "
-                            + "to avoid committing tests to the wrong branch."));
+                    BotLanguages.text(language, "prWorkflow.unitTest.unresolvedHead"), language));
             return Result.skipped("Unresolved PR head branch");
         }
 
@@ -138,21 +144,21 @@ public class UnitTestService {
                             repositoryPlatform, owner, repo, headBranch, prNumber);
             if (!ws.success()) {
                 postComment(owner, repo, prNumber,
-                        UnitTestSummaryRenderer.renderFailed(prNumber,
-                                "failed to prepare workspace: " + ws.error()));
+                        UnitTestSummaryRenderer.renderFailed(prNumber, BotLanguages.text(language,
+                                "prWorkflow.common.workspaceFailed", String.valueOf(ws.error())), language));
                 return Result.failed("Workspace preparation failed");
             }
             try (Workspace workspace = ws.workspace()) {
                 return generateInWorkspace(workspace, request, owner, repo, prNumber, headBranch, diff);
             }
-        } catch (org.remus.giteabot.prworkflow.WorkflowCancelledException e) {
+        } catch (WorkflowCancelledException e) {
             throw e;
         } catch (RuntimeException e) {
             log.warn("Unit-test workflow failed for PR #{} in {}/{}: {}",
                     prNumber, owner, repo, e.getMessage(), e);
             postComment(owner, repo, prNumber,
-                    UnitTestSummaryRenderer.renderFailed(prNumber,
-                            "unexpected error: " + e.getMessage()));
+                    UnitTestSummaryRenderer.renderFailed(prNumber, BotLanguages.text(language,
+                            "prWorkflow.common.unexpectedError", String.valueOf(e.getMessage())), language));
             return Result.failed(e.getMessage());
         }
     }
@@ -165,19 +171,19 @@ public class UnitTestService {
         String prTitle = payload.getPullRequest() == null ? null : payload.getPullRequest().getTitle();
         String prBody = payload.getPullRequest() == null ? null : payload.getPullRequest().getBody();
         String headRef = headSha(payload) != null ? headSha(payload) : headBranch;
+        String language = language(context);
 
         UnitTestFramework framework = resolveFramework(request, workspace.path());
         if (framework == null) {
             postComment(owner, repo, prNumber,
-                    UnitTestSummaryRenderer.renderSkipped(prNumber,
-                            "could not detect a supported build/test toolchain "
-                                    + "(maven, gradle, npm, pytest, go, cargo, dotnet, bundle, make, gcc, g++). "
-                                    + "Set the framework explicitly in the workflow configuration."));
+                    UnitTestSummaryRenderer.renderSkipped(prNumber, BotLanguages.text(language,
+                            "prWorkflow.unitTest.noToolchain",
+                            "maven, gradle, npm, pytest, go, cargo, dotnet, bundle, make, gcc, g++"), language));
             return Result.skipped("No framework detected");
         }
 
         postComment(owner, repo, prNumber,
-                UnitTestSummaryRenderer.renderStarting(prNumber, framework));
+                UnitTestSummaryRenderer.renderStarting(prNumber, framework, language));
         context.appendStep("unit-test-start",
                 "Generating unit tests (framework=" + framework.key() + ")");
 
@@ -192,19 +198,21 @@ public class UnitTestService {
         suite.setCreatedAt(Instant.now());
         suite = suiteRepository.save(suite);
 
-        String kickoff = buildKickoffMessage(owner, repo, headRef, framework, prTitle, prBody, diff);
-        UnitTestToolContext toolContext = new UnitTestToolContext(suite, workspace.path(), framework);
+        String kickoff = buildKickoffMessage(owner, repo, headRef, framework, prTitle, prBody, diff,
+                request.maxTestCases());
+        UnitTestToolContext toolContext = new UnitTestToolContext(suite, workspace.path(), framework,
+                request.maxTestCases());
         WorkflowToolSurface surface = surfaceFactory.create(context.bot(), repositoryClient,
                 UnitTestAuthorAgent.WORKFLOW_TOOLS, owner, repo, prNumber, workspace);
 
         context.requireActive("before running unit-test author agent");
         UnitTestAuthorAgent.Result authored = authorAgent.write(
-                aiClient, surface, toolContext, kickoff, systemPrompt, request.maxTestCases());
+                aiClient, surface, toolContext, kickoff, systemPrompt);
 
         if (!authored.wroteAnything()) {
             postComment(owner, repo, prNumber,
                     UnitTestSummaryRenderer.renderFailed(prNumber,
-                            "the author agent did not produce any runnable test files."));
+                            BotLanguages.text(language, "prWorkflow.unitTest.noFiles"), language));
             context.appendStep("unit-test-author", "No files written");
             return Result.failed("No tests generated");
         }
@@ -226,7 +234,7 @@ public class UnitTestService {
                 // framework. If anything outside a test location was touched we
                 // must not push it — the workflow's "production code is never
                 // touched" guarantee takes precedence over committing the tests.
-                java.util.List<String> offending = workspace.listChangedFiles().stream()
+                List<String> offending = workspace.listChangedFiles().stream()
                         .filter(p -> !UnitTestPathGuard.isAllowedTestPath(framework, p))
                         .toList();
                 if (!offending.isEmpty()) {
@@ -252,7 +260,7 @@ public class UnitTestService {
         context.appendStep("unit-test-run", outcome.status() + " — " + outcome.summary());
 
         UnitTestSuite withCases = suiteRepository.findByIdWithCases(suite.getId()).orElse(suite);
-        String comment = UnitTestSummaryRenderer.render(withCases, outcome, CoverageResult.unknown());
+        String comment = UnitTestSummaryRenderer.render(withCases, outcome, CoverageResult.unknown(), language);
         postReviewComment(owner, repo, prNumber, comment);
 
         if (commitFailed) {
@@ -290,7 +298,7 @@ public class UnitTestService {
     }
 
     String buildKickoffMessage(String owner, String repo, String ref, UnitTestFramework framework,
-                               String prTitle, String prBody, String diff) {
+                               String prTitle, String prBody, String diff, int maxTestFiles) {
         String truncatedDiff = diff.length() > MAX_DIFF_CHARS_FOR_CONTEXT
                 ? diff.substring(0, MAX_DIFF_CHARS_FOR_CONTEXT) + "\n...(diff truncated)"
                 : diff;
@@ -305,8 +313,9 @@ public class UnitTestService {
 
         appendChangedFiles(sb, owner, repo, ref, diff);
 
-        sb.append("\nWrite the tests now by calling `unit-test-write` once per test file. "
-                + "When finished, reply with `DONE`.");
+        sb.append("\nWrite the tests now by calling `unit-test-write` once per test file, at most ")
+                .append(maxTestFiles).append(" test file(s); further new files are refused. ")
+                .append("When finished, reply with `DONE`.");
         return sb.toString();
     }
 
@@ -361,6 +370,11 @@ public class UnitTestService {
             }
         }
         return files;
+    }
+
+    /** The bot's response language; {@code null} (English) when it is not set. */
+    private static String language(PrWorkflowContext context) {
+        return context.bot() == null ? null : context.bot().getLanguage();
     }
 
     private String headSha(WebhookPayload payload) {

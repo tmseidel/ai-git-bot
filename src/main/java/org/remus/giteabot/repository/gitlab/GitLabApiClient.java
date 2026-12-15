@@ -6,11 +6,15 @@ import org.remus.giteabot.repository.ArtifactUploadSupport;
 import org.remus.giteabot.repository.PullRequestHeads;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.gitlab.model.GitLabCommit;
+import org.remus.giteabot.repository.gitlab.model.GitLabIssue;
+import org.remus.giteabot.repository.gitlab.model.GitLabNote;
 import org.remus.giteabot.repository.gitlab.model.GitLabReview;
 import org.remus.giteabot.repository.gitlab.model.GitLabReviewComment;
 import org.remus.giteabot.repository.gitlab.model.GitLabTreeEntry;
 import org.remus.giteabot.repository.gitlab.model.GitLabUserPublic;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
@@ -25,12 +29,16 @@ import org.remus.giteabot.repository.model.WorkflowRunStatus;
 import org.remus.giteabot.util.MediaTypes;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -254,12 +262,18 @@ public class GitLabApiClient implements RepositoryApiClient {
                     .retrieve()
                     .toBodilessEntity();
         } else if (action == PostReviewAction.REQUEST_CHANGES) {
+            // GitLab's REST API has no request-changes endpoint; a note holding only the
+            // /request_changes quick action sets the reviewer state and posts no comment. GitLab
+            // applies it only while the bot is a reviewer of the merge request.
             log.info("Requesting changes on MR !{} in {}/{}", pullNumber, owner, repo);
             String projectPath = encodeProjectPath(owner, repo);
-            gitlabRestClient.post()
-                    .uri("/api/v4/projects/{projectPath}/merge_requests/{iid}/request_changes", projectPath, pullNumber)
+            Map<?, ?> response = gitlabRestClient.post()
+                    .uri("/api/v4/projects/{projectPath}/merge_requests/{iid}/notes", projectPath, pullNumber)
+                    .body(Map.of("body", "/request_changes"))
                     .retrieve()
-                    .toBodilessEntity();
+                    .body(Map.class);
+            log.info("GitLab answered the change request on MR !{} in {}/{}: {}", pullNumber, owner, repo,
+                    response == null ? null : response.get("summary"));
         }
     }
 
@@ -335,8 +349,8 @@ public class GitLabApiClient implements RepositoryApiClient {
         };
         HttpHeaders fileHeaders = new HttpHeaders();
         fileHeaders.setContentType(mediaType);
-        org.springframework.http.HttpEntity<ByteArrayResource> filePart =
-                new org.springframework.http.HttpEntity<>(fileResource, fileHeaders);
+        HttpEntity<ByteArrayResource> filePart =
+                new HttpEntity<>(fileResource, fileHeaders);
 
         MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
         form.add("file", filePart);
@@ -374,17 +388,17 @@ public class GitLabApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public List<Map<String, Object>> getIssueComments(String owner, String repo, Long issueNumber) {
+    public List<IssueComment> getIssueComments(String owner, String repo, Long issueNumber) {
         log.info("Fetching notes for issue #{} in {}/{}", issueNumber, owner, repo);
         String projectPath = encodeProjectPath(owner, repo);
-        List<Map<String, Object>> notes = gitlabRestClient.get()
+        List<GitLabNote> notes = gitlabRestClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v4/projects/{projectPath}/issues/{iid}/notes")
                         .queryParam("per_page", 50)
                         .build(projectPath, issueNumber))
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-        return notes != null ? notes : List.of();
+        return notes != null ? notes.stream().map(GitLabNote::toIssueComment).toList() : List.of();
     }
 
     @Override
@@ -525,22 +539,22 @@ public class GitLabApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public Map<String, Object> getIssueDetails(String owner, String repo, Long issueNumber) {
+    public Optional<IssueDetails> getIssueDetails(String owner, String repo, Long issueNumber) {
         log.info("Fetching issue #{} in {}/{}", issueNumber, owner, repo);
         String projectPath = encodeProjectPath(owner, repo);
-        Map<String, Object> issue = gitlabRestClient.get()
+        GitLabIssue issue = gitlabRestClient.get()
                 .uri("/api/v4/projects/{projectPath}/issues/{issue_iid}",
                         projectPath, issueNumber)
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        return issue != null ? issue : Map.of();
+                .body(GitLabIssue.class);
+        return Optional.ofNullable(issue).map(GitLabIssue::toIssueDetails);
     }
 
     @Override
-    public List<Map<String, Object>> searchIssues(String owner, String repo, String query) {
+    public List<IssueDetails> searchIssues(String owner, String repo, String query) {
         log.info("Searching issues in {}/{} for '{}'", owner, repo, query);
         String projectPath = encodeProjectPath(owner, repo);
-        List<Map<String, Object>> issues = gitlabRestClient.get()
+        List<GitLabIssue> issues = gitlabRestClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v4/projects/{projectPath}/issues")
                         .queryParam("search", query)
@@ -548,7 +562,7 @@ public class GitLabApiClient implements RepositoryApiClient {
                         .build(Map.of("projectPath", projectPath)))
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-        return issues != null ? issues : List.of();
+        return issues != null ? issues.stream().map(GitLabIssue::toIssueDetails).toList() : List.of();
     }
 
     @Override
@@ -774,7 +788,7 @@ public class GitLabApiClient implements RepositoryApiClient {
             if (pipeline == null) return WorkflowRunStatus.NOT_FOUND;
             String status = pipeline.get("status") == null ? null : String.valueOf(pipeline.get("status"));
             return mapGitLabStatus(status);
-        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+        } catch (HttpClientErrorException.NotFound e) {
             return WorkflowRunStatus.NOT_FOUND;
         }
     }
@@ -790,7 +804,7 @@ public class GitLabApiClient implements RepositoryApiClient {
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {});
             if (variables == null || variables.isEmpty()) return Map.of();
-            Map<String, String> result = new java.util.LinkedHashMap<>();
+            Map<String, String> result = new LinkedHashMap<>();
             for (Map<String, Object> variable : variables) {
                 Object key = variable.get("key");
                 Object value = variable.get("value");
@@ -807,7 +821,7 @@ public class GitLabApiClient implements RepositoryApiClient {
     }
 
     private static String encodeProject(String owner, String repo) {
-        return java.net.URLEncoder.encode(owner + "/" + repo, java.nio.charset.StandardCharsets.UTF_8);
+        return URLEncoder.encode(owner + "/" + repo, StandardCharsets.UTF_8);
     }
 
     public static WorkflowRunStatus mapGitLabStatus(String status) {

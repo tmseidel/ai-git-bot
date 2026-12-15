@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.readmesync;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.prworkflow.WorkflowAgentRunner;
 import org.remus.giteabot.prworkflow.WorkflowAgentSetup;
 import org.remus.giteabot.prworkflow.WorkflowToolSurface;
@@ -23,18 +24,17 @@ import java.util.Set;
 @Component
 public class ReadmeSyncAgent {
 
-    public static final int BASELINE_ROUNDS = 6;
-    public static final int DEFAULT_MAX_TOKENS = 8_192;
-
     /** The tools this workflow's own executor handles — and only these. */
     public static final Set<String> WORKFLOW_TOOLS = Set.of("doc-write", "doc-delete");
 
     private final ToolCatalog toolCatalog;
     private final ReadmeSyncToolExecutor toolExecutor;
+    private final AgentConfigProperties agentConfig;
 
-    public ReadmeSyncAgent(ToolCatalog toolCatalog, ReadmeSyncToolExecutor toolExecutor) {
+    public ReadmeSyncAgent(ToolCatalog toolCatalog, ReadmeSyncToolExecutor toolExecutor, AgentConfigProperties agentConfig) {
         this.toolCatalog = toolCatalog;
         this.toolExecutor = toolExecutor;
+        this.agentConfig = agentConfig;
     }
 
     /**
@@ -55,24 +55,21 @@ public class ReadmeSyncAgent {
      * @param toolContext  checkout + include-patterns binding for the doc tools
      * @param userMessage  the kickoff message (PR metadata + diff + in-scope docs)
      * @param systemPrompt operator-edited prompts (may be {@code null} → built-in default)
-     * @param maxToolRounds operator-tunable cap on the number of explore/write rounds
      */
     public Result write(AiClient aiClient,
                         WorkflowToolSurface surface,
                         ReadmeSyncToolContext toolContext,
                         String userMessage,
-                        SystemPrompt systemPrompt,
-                        int maxToolRounds) {
+                        SystemPrompt systemPrompt) {
         if (aiClient == null) {
             return new Result(0, "AI client unavailable", true);
         }
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 ReadmeSyncPromptLibrary.systemPrompt(systemPrompt, toolContext.includeGlobs().patterns()),
                 SystemPromptAssembler.PromptKind.README_SYNC_AGENT);
-        int maxRounds = Math.max(BASELINE_ROUNDS, Math.min(maxToolRounds, 30) + 2);
         WorkflowAgentRunner runner = setup.runner(aiClient,
                 (name, args) -> toolExecutor.execute(name, args, toolContext), surface,
-                maxRounds, DEFAULT_MAX_TOKENS, "readme-sync");
+                agentConfig.getBudget(), "readme-sync");
 
         WorkflowAgentRunner.Result raw = runner.run(userMessage);
         int applied = runner.successesWithNarratedRecovery(raw, WORKFLOW_TOOLS);

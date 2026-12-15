@@ -64,7 +64,7 @@ class BitbucketWebhookTranslatorTest {
 
         lenient().when(repositoryPlatformFactory.getPlatform(integration)).thenReturn(platform);
         lenient().when(platform.getUser(null))
-                .thenReturn(new RepositoryUser("acc-ai_bot", "bot@example.com", "AI Bot", "bot@example.com"));
+                .thenReturn(new RepositoryUser("acc-ai_bot", "bot@example.com", "AI Bot", "bot@example.com", null));
     }
 
     private WebhookEvent translate(String eventKey, Map<String, Object> raw) {

@@ -119,6 +119,7 @@ public class BitbucketProviderMetadata extends AbstractRepositoryProviderMetadat
         RestClient restClient = buildRestClient(integration, decryptedToken);
         String cloneUrl = resolveCloneUrl(integration);
         return new BitbucketPlatform(resolveApiUrl(integration), cloneUrl, httpCredentials, sshCredentials,
-                new BitbucketApiClient(restClient, cloneUrl), userTtl);
+                new BitbucketApiClient(restClient, cloneUrl), userTtl,
+                integration.isFullClone());
     }
 }

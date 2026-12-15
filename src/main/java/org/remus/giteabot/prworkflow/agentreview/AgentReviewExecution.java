@@ -24,6 +24,7 @@ import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.learning.context.LearningContextProvider;
 import org.remus.giteabot.learning.context.LessonBundle;
@@ -78,12 +79,15 @@ public class AgentReviewExecution {
      * @param reference the finalized {@code O<n>} reference when {@code outcome == FINALIZED}
      * @param reviewedHeadSha the webhook's head, resolved when abbreviated by Bitbucket, if known
      * @param guidance  learned guidance the run received, or {@code null}; publication rechecks it
+     * @param progress  the run's progress comment, still open, when the review was finalized with
+     *                  progress enabled: only publication knows whether the run completed or was
+     *                  cancelled, so the caller finishes it; {@code null} otherwise
      */
     public record Result(Outcome outcome, Long reviewId, String reference, String reviewedHeadSha,
-                         LearnedGuidance guidance) {
+                         LearnedGuidance guidance, ReviewProgress progress) {
 
         public Result(Outcome outcome, Long reviewId, String reference, String reviewedHeadSha) {
-            this(outcome, reviewId, reference, reviewedHeadSha, null);
+            this(outcome, reviewId, reference, reviewedHeadSha, null, null);
         }
 
         public boolean finalized() {
@@ -98,7 +102,7 @@ public class AgentReviewExecution {
     }
 
     /** Operator-tunable inputs of one generation run. */
-    public record Options(int maxToolRounds, boolean enableFormalDecision,
+    public record Options(boolean enableFormalDecision,
                           boolean enableProgressComments, Long runId,
                           Consumer<AgentRunContext.ToolCallRecord> toolCallConsumer,
                           AgentReviewLearningSettings learningSettings) {
@@ -190,8 +194,11 @@ public class AgentReviewExecution {
                 diffSummary);
         ReviewDraftHandle draft = reviewService.createDraft(request);
         ReviewProgress progress = options.enableProgressComments()
-                ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC()) : null;
-        boolean finalized = false;
+                ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC(),
+                language()) : null;
+        // Set once the finalized result hands the open progress comment to the publishing caller.
+        boolean handedOver = false;
+        ReviewProgress.Status progressEnd = ReviewProgress.Status.FAILED;
         try {
             if (progress != null) {
                 progress.start();
@@ -203,8 +210,8 @@ public class AgentReviewExecution {
                 log.warn("Failed to prepare workspace for agentic review of PR #{}: {}",
                         prNumber, wsResult.error());
                 repositoryClient.postPullRequestComment(owner, repo, prNumber,
-                        "⚠️ **AI Agent (Review)**: Could not check out this pull request, so the "
-                                + "review was skipped. The bot log holds the Git output.");
+                        "⚠️ **" + text("review.agent.heading", text("review.agent.stage.review"))
+                                + "**: " + text("review.error.checkoutFailed"));
                 reviewService.closeDraft(draft.reviewId(), ReviewState.FAILED);
                 return new Result(Outcome.FAILED, draft.reviewId(), null, null);
             }
@@ -229,11 +236,12 @@ public class AgentReviewExecution {
                 reviewService.closeDraft(draft.reviewId(), ReviewState.FAILED);
                 return new Result(Outcome.FAILED, draft.reviewId(), null, null);
             }
-            finalized = true;
             captureSnapshot(payload, request, reference, systemPrompt, diff, options, bundle);
+            handedOver = true;
             return new Result(Outcome.FINALIZED, draft.reviewId(), reference, request.headSha(),
-                    guidance);
+                    guidance, progress);
         } catch (WorkflowCancelledException e) {
+            progressEnd = ReviewProgress.Status.CANCELLED;
             reviewService.closeDraft(draft.reviewId(), ReviewState.CANCELLED);
             log.warn("Agentic review for PR #{} was cancelled; its draft stays incomplete", prNumber);
             throw e;
@@ -242,8 +250,8 @@ public class AgentReviewExecution {
             throw e;
         } finally {
             linkWorkflowRun(draft.reviewId());
-            if (progress != null) {
-                progress.finish(finalized);
+            if (progress != null && !handedOver) {
+                progress.finish(progressEnd);
             }
         }
     }
@@ -272,7 +280,7 @@ public class AgentReviewExecution {
      * the guidance an earlier review received. It is not counted as lesson usage: usage counts
      * reviews.</p>
      */
-    public Answer answerClarification(WebhookPayload payload, String userQuestion, int maxToolRounds,
+    public Answer answerClarification(WebhookPayload payload, String userQuestion,
                                       boolean enableProgressComments,
                                       AgentReviewLearningSettings learningSettings) {
         String owner = payload.getRepository().getOwner().getLogin();
@@ -297,8 +305,9 @@ public class AgentReviewExecution {
         }
 
         ReviewProgress progress = enableProgressComments
-                ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC()) : null;
-        boolean completed = false;
+                ? new ReviewProgress(repositoryClient, owner, repo, prNumber, Clock.systemUTC(),
+                language()) : null;
+        ReviewProgress.Status progressEnd = ReviewProgress.Status.FAILED;
         try {
             if (progress != null) {
                 progress.start();
@@ -310,8 +319,8 @@ public class AgentReviewExecution {
                 log.warn("Failed to prepare workspace for clarification on PR #{}: {}",
                         prNumber, wsResult.error());
                 repositoryClient.postPullRequestComment(owner, repo, prNumber,
-                        "⚠️ **AI Agent**: Could not check out this pull request, so the question "
-                                + "could not be answered. The bot log holds the Git output.");
+                        "⚠️ **" + text("review.agent.name") + "**: "
+                                + text("review.error.clarificationCheckoutFailed"));
                 return new Answer(AnswerOutcome.FAILED, null);
             }
             LessonSelectionRequest selection = selectionRequest(owner, repo, diffSummary, prTitle,
@@ -326,9 +335,9 @@ public class AgentReviewExecution {
                 ReviewAgentStrategy strategy = new ReviewAgentStrategy(systemPrompt, toolRouter,
                         toolCatalog, context.mcpToolCatalog(), context.allowedBuiltinTools(),
                         responseParser, branchSwitcher, this::fetchFiles,
-                        agentConfig.getBudget().getMaxContextRounds(), Math.max(1, maxToolRounds),
-                        Math.max(1, maxToolRounds), lookup(owner, repo, prNumber), null, guidance);
-                AgentBudget budget = budget(maxToolRounds, maxToolRounds);
+                        agentConfig.getBudget().getMaxContextRounds(), explorationRounds(),
+                        explorationRounds(), lookup(owner, repo, prNumber), null, guidance, language());
+                AgentBudget budget = budget(explorationRounds(), explorationRounds());
                 AgentLoop loop = new AgentLoop(aiClient, sessionService, budget);
                 AgentRunContext ctx = AgentRunContext.forPullRequest(session, owner, repo, prNumber,
                         workspace, headBranch);
@@ -341,11 +350,14 @@ public class AgentReviewExecution {
                 log.warn("Clarification for PR #{} produced no answer", prNumber);
                 return new Answer(AnswerOutcome.FAILED, null);
             }
-            completed = true;
+            progressEnd = ReviewProgress.Status.COMPLETED;
             return new Answer(AnswerOutcome.ANSWERED, answer);
+        } catch (WorkflowCancelledException e) {
+            progressEnd = ReviewProgress.Status.CANCELLED;
+            throw e;
         } finally {
             if (progress != null) {
-                progress.finish(completed);
+                progress.finish(progressEnd);
             }
         }
     }
@@ -411,7 +423,7 @@ public class AgentReviewExecution {
                                       ReviewProgress progress, LearnedGuidance guidance) {
         String userMessage = withGuidance(buildKickoffMessage(prTitle, prBody, diffSummary), guidance);
 
-        int explorationRounds = Math.max(1, options.maxToolRounds());
+        int explorationRounds = explorationRounds();
         // Submissions are one AI round each (finding, correction, assessment), so the budget has to
         // fit a full review: half the exploration budget could not hold five findings plus the
         // assessment, and completion is charged separately (never) on top.
@@ -423,7 +435,7 @@ public class AgentReviewExecution {
                 explorationRounds, submissionRounds,
                 lookup(owner, repo, prNumber),
                 new ReviewAgentStrategy.Submission(submissionExecutor, invocation, reviewService),
-                guidance);
+                guidance, language());
 
         AgentLoop loop = new AgentLoop(aiClient, sessionService,
                 budget(explorationRounds, submissionRounds));
@@ -433,6 +445,11 @@ public class AgentReviewExecution {
         ctx.setAuditToolCallConsumer(options.toolCallConsumer());
         ctx.setProgressConsumer(progress);
         return loop.run(ctx, userMessage, strategy);
+    }
+
+    /** Read-only exploration rounds of a review or clarification: {@code agent.budget.max-rounds}. */
+    private int explorationRounds() {
+        return Math.max(1, agentConfig.getBudget().getMaxRounds());
     }
 
     private AgentBudget budget(int explorationRounds, int submissionRounds) {
@@ -668,5 +685,15 @@ public class AgentReviewExecution {
             }
         }
         return sb.toString();
+    }
+
+    /** The bot's response language for the posted progress texts (#680), {@code null} for English. */
+    private String language() {
+        return bot == null ? null : bot.getLanguage();
+    }
+
+    /** A fixed text in the bot's response language (#687). */
+    private String text(String key, Object... args) {
+        return BotLanguages.text(language(), key, args);
     }
 }

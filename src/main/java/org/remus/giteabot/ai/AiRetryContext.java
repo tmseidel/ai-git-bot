@@ -31,10 +31,17 @@ public final class AiRetryContext {
     /**
      * Where retry notices for the current workflow run are posted.
      *
-     * @param label human-readable name of the workflow, e.g. {@code agentic-review}
-     * @param sink  the comment target
+     * @param label    human-readable name of the workflow, e.g. {@code agentic-review}
+     * @param language the bot's response language the notices are written in (#688);
+     *                 {@code null} writes them in English
+     * @param sink     the comment target
      */
-    public record Notice(String label, NoticeSink sink) {
+    public record Notice(String label, String language, NoticeSink sink) {
+
+        /** A notice in English. */
+        public Notice(String label, NoticeSink sink) {
+            this(label, null, sink);
+        }
     }
 
     /** Nesting levels of this thread; the head is the active notice. */

@@ -4,8 +4,8 @@ import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderMetadata;
+import org.remus.giteabot.ai.AiRestClientBuilders;
 import org.remus.giteabot.ai.model.AiProviderType;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -27,7 +27,7 @@ public class LlamaCppProviderMetadata implements AiProviderMetadata {
      */
     public static final List<String> SUGGESTED_MODELS = List.of();
 
-    private final ObjectProvider<RestClient.Builder> restClientBuilder;
+    private final AiRestClientBuilders restClientBuilders;
 
     @Override
     public AiProviderType getProviderType() {
@@ -51,7 +51,7 @@ public class LlamaCppProviderMetadata implements AiProviderMetadata {
 
     @Override
     public RestClient buildRestClient(AiIntegration integration, String decryptedApiKey) {
-        return restClientBuilder.getObject()
+        return restClientBuilders.builder()
                 .baseUrl(integration.getApiUrl())
                 .defaultHeader("Content-Type", "application/json")
                 .build();

@@ -1,6 +1,7 @@
 package org.remus.giteabot.systemsettings;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.admin.AdminUserRepository;
 import org.remus.giteabot.admin.SecurityConfig;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
@@ -67,7 +68,7 @@ class SystemSettingsPageMvcTest {
     private DeploymentTargetService deploymentTargetService;
 
     @MockitoBean
-    private org.remus.giteabot.admin.AdminUserRepository adminUserRepository;
+    private AdminUserRepository adminUserRepository;
 
     @Test
     void generalSettingsOffersTheConfigurationDownload() throws Exception {

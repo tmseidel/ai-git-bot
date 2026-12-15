@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The tabs of the Review quality page. Each tab reads the facts of its period (and the comparison
@@ -138,8 +139,8 @@ public class ReviewQualityService {
     private ReviewQualityFigures.Inputs emptyInputs(ReviewQualityFilterForm filter) {
         Instant now = clock.instant();
         Window window = filter.window(now);
-        return new ReviewQualityFigures.Inputs(new ReviewQualityFacts.Dataset(List.of(), java.util.Map.of(),
-                List.of(), List.of(), java.util.Map.of(), List.of(), java.util.Map.of(),
+        return new ReviewQualityFigures.Inputs(new ReviewQualityFacts.Dataset(List.of(), Map.of(),
+                List.of(), List.of(), Map.of(), List.of(), Map.of(),
                 loaderSince()), window, null, filter.severities(), filter.monthly(), properties.effectiveMinSample(),
                 settingsService.current(), now);
     }

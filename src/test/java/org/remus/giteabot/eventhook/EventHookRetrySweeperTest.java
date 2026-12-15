@@ -1,5 +1,6 @@
 package org.remus.giteabot.eventhook;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -72,6 +73,6 @@ class EventHookRetrySweeperTest {
         when(deliveryRepository.findDueDeliveries(any(), any(PageRequest.class)))
                 .thenThrow(new RuntimeException("db down"));
 
-        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> sweeper.sweep());
+        Assertions.assertDoesNotThrow(() -> sweeper.sweep());
     }
 }

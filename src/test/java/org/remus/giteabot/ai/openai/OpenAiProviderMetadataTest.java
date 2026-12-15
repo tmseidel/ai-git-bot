@@ -4,12 +4,14 @@ import org.junit.jupiter.api.Test;
 import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.model.ModelFlavor;
 import org.remus.giteabot.config.OpenAiProperties;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -33,7 +35,7 @@ class OpenAiProviderMetadataTest {
      * {@code OpenAiPropertiesTest} covers that. Here the parsed map is injected
      * directly, so this test only covers the provider-to-client wiring.
      */
-    private static OpenAiProperties parsedProperties(java.util.Map<String, Object> kwargs) {
+    private static OpenAiProperties parsedProperties(Map<String, Object> kwargs) {
         OpenAiProperties properties = new OpenAiProperties();
         properties.setParsedChatTemplateKwargs(kwargs);
         return properties;
@@ -49,12 +51,12 @@ class OpenAiProviderMetadataTest {
         return integration;
     }
 
-    private static AiClient clientFor(java.util.Map<String, Object> kwargs,
+    private static AiClient clientFor(Map<String, Object> kwargs,
                                      MockRestServiceServer[] serverHolder) {
         RestClient.Builder http = RestClient.builder();
         serverHolder[0] = MockRestServiceServer.bindTo(http).build();
         OpenAiProviderMetadata provider =
-                new OpenAiProviderMetadata(TestRestClientBuilders.of(http), parsedProperties(kwargs));
+                new OpenAiProviderMetadata(TestRestClientBuilders.aiOf(http), parsedProperties(kwargs));
         AiIntegration integration = integration();
         return provider.createClient(provider.buildRestClient(integration, "local"), integration);
     }
@@ -62,13 +64,13 @@ class OpenAiProviderMetadataTest {
     @Test
     void forwardsChatTemplateKwargsVerbatim() {
         MockRestServiceServer[] server = new MockRestServiceServer[1];
-        AiClient client = clientFor(java.util.Map.of("enable_thinking", false, "reasoning_effort", 2), server);
+        AiClient client = clientFor(Map.of("enable_thinking", false, "reasoning_effort", 2), server);
         server[0].expect(requestTo("http://localhost:8000/v1/chat/completions"))
                 .andExpect(jsonPath("$.chat_template_kwargs.enable_thinking").value(false))
                 .andExpect(jsonPath("$.chat_template_kwargs.reasoning_effort").value(2))
                 .andRespond(withSuccess(OK, MediaType.APPLICATION_JSON));
 
-        client.chatWithTools(List.of(), "review this PR", List.of(), "You are a reviewer.", null, null);
+        client.chat(List.of(), "review this PR", List.of(), "You are a reviewer.", null);
 
         server[0].verify();
     }
@@ -81,7 +83,7 @@ class OpenAiProviderMetadataTest {
                 .andExpect(jsonPath("$.chat_template_kwargs").doesNotExist())
                 .andRespond(withSuccess(OK, MediaType.APPLICATION_JSON));
 
-        client.chatWithTools(List.of(), "review this PR", List.of(), "You are a reviewer.", null, null);
+        client.chat(List.of(), "review this PR", List.of(), "You are a reviewer.", null);
 
         server[0].verify();
     }
@@ -89,10 +91,10 @@ class OpenAiProviderMetadataTest {
     @Test
     void flavorsStayProviderShaped_onlyStandardAndNoReasoning() {
         OpenAiProperties properties = new OpenAiProperties();
-        OpenAiProviderMetadata provider = new OpenAiProviderMetadata(TestRestClientBuilders.fresh(), properties);
+        OpenAiProviderMetadata provider = new OpenAiProviderMetadata(TestRestClientBuilders.aiFresh(), properties);
 
         assertEquals(List.of("standard", "no_reasoning"),
-                provider.getFlavors().stream().map(org.remus.giteabot.ai.model.ModelFlavor::id).toList());
+                provider.getFlavors().stream().map(ModelFlavor::id).toList());
         assertInstanceOf(OpenAiClient.class,
                 provider.createClient(RestClient.builder().build(), integration()));
     }

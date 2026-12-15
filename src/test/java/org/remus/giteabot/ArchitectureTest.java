@@ -10,7 +10,14 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Entity;
+import jakarta.persistence.MappedSuperclass;
+import org.springframework.data.repository.Repository;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.concurrent.Future;
 
@@ -93,13 +100,13 @@ class ArchitectureTest {
                     .should().dependOnClassesThat(
                             DescribedPredicate.describe("are controllers", ArchitectureTest::isController));
 
-    private static boolean isController(com.tngtech.archunit.core.domain.JavaClass javaClass) {
+    private static boolean isController(JavaClass javaClass) {
         return !javaClass.isAnnotation()
-                && (javaClass.isAnnotatedWith(org.springframework.stereotype.Controller.class)
-                || javaClass.isAnnotatedWith(org.springframework.web.bind.annotation.RestController.class));
+                && (javaClass.isAnnotatedWith(Controller.class)
+                || javaClass.isAnnotatedWith(RestController.class));
     }
 
-    private static boolean isNestedInsideController(com.tngtech.archunit.core.domain.JavaClass javaClass) {
+    private static boolean isNestedInsideController(JavaClass javaClass) {
         var enclosing = javaClass.getEnclosingClass();
         while (enclosing.isPresent()) {
             if (isController(enclosing.get())) {
@@ -168,16 +175,16 @@ class ArchitectureTest {
                     });
 
     private static boolean isJpaType(JavaClass javaClass) {
-        return javaClass.isAnnotatedWith(jakarta.persistence.Entity.class)
-                || javaClass.isAnnotatedWith(jakarta.persistence.Embeddable.class)
-                || javaClass.isAnnotatedWith(jakarta.persistence.MappedSuperclass.class);
+        return javaClass.isAnnotatedWith(Entity.class)
+                || javaClass.isAnnotatedWith(Embeddable.class)
+                || javaClass.isAnnotatedWith(MappedSuperclass.class);
     }
 
     private static boolean isBeanOrDao(JavaClass javaClass) {
         return !javaClass.isAnnotation()
-                && (javaClass.isAnnotatedWith(org.springframework.stereotype.Component.class)
-                || javaClass.isMetaAnnotatedWith(org.springframework.stereotype.Component.class)
-                || javaClass.isAssignableTo(org.springframework.data.repository.Repository.class));
+                && (javaClass.isAnnotatedWith(Component.class)
+                || javaClass.isMetaAnnotatedWith(Component.class)
+                || javaClass.isAssignableTo(Repository.class));
     }
 
     /** The {@code ai} package (incl. its context thread-locals) stays

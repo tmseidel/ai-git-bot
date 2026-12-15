@@ -4,8 +4,11 @@ import org.remus.giteabot.ai.model.AiProviderType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.admin.AiClientFactory;
 import org.remus.giteabot.admin.AiIntegrationService;
 import org.remus.giteabot.admin.entity.AiIntegration;
@@ -26,6 +29,7 @@ import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.ai.AbstractAiClient;
 import org.remus.giteabot.ai.AiAuditRecorder;
 import org.remus.giteabot.ai.AiProviderRegistry;
+import org.remus.giteabot.ai.AiRestClientBuilders;
 import org.remus.giteabot.ai.ProviderRetryNotifier;
 import org.remus.giteabot.ai.RetryAiClient;
 import org.remus.giteabot.ai.model.AiMessage;
@@ -41,8 +45,6 @@ import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.ApplicationName;
 import org.remus.giteabot.prworkflow.agentreview.ReviewAgentStrategy;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.http.HttpHeaders;
@@ -52,10 +54,12 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.io.InputStream;
+import java.util.stream.Stream;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,6 +70,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -104,7 +109,7 @@ class OpenRouterProviderTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void emptyResponseFailsForBothChatApis(boolean nativeTools) {
+    void emptyResponseFailsForNativeAndTextOnlyTurns(boolean nativeTools) {
         RestClient.Builder http = RestClient.builder().baseUrl("https://openrouter.ai/api");
         var server = MockRestServiceServer.bindTo(http).build();
         server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions"))
@@ -113,10 +118,10 @@ class OpenRouterProviderTest {
 
         assertThatThrownBy(() -> {
             if (nativeTools) {
-                client.chatWithTools(List.of(), "Question",
-                        List.of(new ToolDescriptor("lookup", "Read context", null)), "sys", null, null);
+                client.chat(List.of(), "Question",
+                        List.of(new ToolDescriptor("lookup", "Read context", null)), "sys", null);
             } else {
-                client.chat(List.of(), "Question", "sys", null);
+                client.chat(List.of(), "Question", List.of(), "sys", null);
             }
         }).hasMessage("OpenRouter returned an empty response");
         server.verify();
@@ -139,22 +144,24 @@ class OpenRouterProviderTest {
         var previous = AiMessage.builder().role("assistant").content("Previous answer")
                 .reasoningDetails(List.of(AgentJackson.mapper().readTree("{\"data\":\"opaque\"}"))).build();
 
-        assertThat(client.chatWithTools(List.of(previous), "Continue", List.of(), "sys", null, null).assistantText())
+        assertThat(client.chat(List.of(previous), "Continue", List.of(), "sys", null).assistantText())
                 .isEqualTo("Answer");
         server.verify();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"Partial answer\"}}]}"})
-    void stringOnlyApiRejectsIncompleteReplies(String response) {
+    @Test
+    void cutOffReplyIsReturnedWithItsStopReason() {
         RestClient.Builder http = RestClient.builder().baseUrl("https://openrouter.ai/api");
         var server = MockRestServiceServer.bindTo(http).build();
         server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions"))
-                .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("{\"choices\":[{\"finish_reason\":\"length\","
+                        + "\"message\":{\"content\":\"Partial answer\"}}]}", MediaType.APPLICATION_JSON));
         var client = new OpenRouterClient(http.build(), "author/model", 32, false, "AI Git Bot");
 
-        assertThatThrownBy(() -> client.chat(List.of(), "Question", "sys", null))
-                .hasMessageContaining("incomplete text").hasMessageNotContaining("Partial answer");
+        ChatTurn turn = client.chat(List.of(), "Question", List.of(), "sys", null);
+
+        assertThat(turn.stopReason()).isEqualTo(StopReason.MAX_TOKENS);
+        assertThat(turn.assistantText()).isEqualTo("Partial answer");
         server.verify();
     }
 
@@ -261,8 +268,8 @@ class OpenRouterProviderTest {
             var factory = new AiClientFactory(integrations, registry, mock(AiUsageService.class), new AiUsageProperties(),
                     new AiRetryProperties(), mock(ProviderRetryNotifier.class));
 
-            var turn = factory.getClient(integration).chatWithTools(List.of(), "Look up the fixture",
-                    List.of(new ToolDescriptor("lookup", "Read a fixture", null)), "sys", null, 32);
+            var turn = factory.getClient(integration).chat(List.of(), "Look up the fixture",
+                    List.of(new ToolDescriptor("lookup", "Read a fixture", null)), "sys", 32);
 
             assertThat(turn.stopReason()).isEqualTo(StopReason.TOOL_USE);
             assertThat(turn.toolCalls()).hasSize(1);
@@ -289,14 +296,14 @@ class OpenRouterProviderTest {
             var provider = context.getBean(OpenRouterProviderMetadata.class);
 
             assertThat(provider.createClient(provider.buildRestClient(integration, "test-key"), integration)
-                    .chat(List.of(), "Question", "sys", null)).isEqualTo("Answer");
+                    .chat(List.of(), "Question", List.of(), "sys", null).assistantText()).isEqualTo("Answer");
             server.verify();
         }
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void chatApisUseOpenRouterCapsAndConfiguredPrivacy(boolean nativeTools) {
+    void nativeAndTextOnlyTurnsUseOpenRouterCapsAndConfiguredPrivacy(boolean nativeTools) {
         RestClient.Builder http = RestClient.builder();
         try (var context = providerContext(http)) {
             var server = MockRestServiceServer.bindTo(http).build();
@@ -317,9 +324,9 @@ class OpenRouterProviderTest {
             var provider = context.getBean(OpenRouterProviderMetadata.class);
             var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
 
-            String answer = nativeTools ? client.chatWithTools(List.of(), "Question",
-                    List.of(new ToolDescriptor("lookup", "Read context", null)), "sys", null, 64).assistantText()
-                    : client.chat(List.of(), "Question", "sys", null, 64);
+            String answer = nativeTools ? client.chat(List.of(), "Question",
+                    List.of(new ToolDescriptor("lookup", "Read context", null)), "sys", 64).assistantText()
+                    : client.chat(List.of(), "Question", List.of(), "sys", 64).assistantText();
             assertThat(answer).isEqualTo("Answer");
             server.verify();
         }
@@ -338,10 +345,104 @@ class OpenRouterProviderTest {
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
         var client = new OpenRouterClient(http.build(), "author/model", 32, true, "AI Git Bot");
 
-        assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+        assertThatThrownBy(() -> client.chat(List.of(), "Review", List.of(), "sys", null))
                 .hasMessage("OpenRouter returned invalid tool arguments")
                 .hasMessageNotContaining("write-file").hasNoCause();
         server.verify();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("describedErrors")
+    void errorsDescribeTheFailureWithoutTheProviderPayload(String scenario, ResponseCreator response, String message) {
+        assertThat(failedCall(response).error()).hasMessage(message).hasMessageNotContaining("private-");
+    }
+
+    static Stream<Arguments> describedErrors() {
+        return Stream.of(
+                Arguments.of("provider failure", json(HttpStatus.BAD_GATEWAY, """
+                        {"error":{"code":502,"message":"private-provider-message","metadata":{
+                          "error_type":"provider_unavailable","provider_name":"Fireworks (FP8)",
+                          "provider_code":"upstream_error","raw":"private-raw-payload",
+                          "flagged_input":"private-prompt"}}}
+                        """), "OpenRouter request failed (HTTP 502, error_type=provider_unavailable, "
+                        + "provider=Fireworks (FP8), provider_code=upstream_error)"),
+                Arguments.of("budget refusal", json(HttpStatus.PAYMENT_REQUIRED, """
+                        {"error":{"code":402,"message":"private-provider-message","metadata":{
+                          "limit_source":"openrouter_key_limit",
+                          "remedy_hint":"Raise the key's credit limit\\nin the OpenRouter dashboard."}}}
+                        """), "OpenRouter request failed (HTTP 402, limit_source=openrouter_key_limit, "
+                        + "remedy_hint=Raise the key's credit limit in the OpenRouter dashboard.)"),
+                Arguments.of("error inside a 200", withSuccess("""
+                        {"choices":[{"finish_reason":"error","error":{"code":"server_error",
+                          "message":"private-provider-message",
+                          "metadata":{"error_type":"timeout","provider_name":"DeepInfra"}}}]}
+                        """, MediaType.APPLICATION_JSON),
+                        "OpenRouter returned a completion error (error_type=timeout, provider=DeepInfra)"),
+                Arguments.of("unexpected metadata shapes", json(HttpStatus.BAD_GATEWAY, """
+                        {"error":{"code":502,"message":"private-message","metadata":{
+                          "error_type":"private prompt; with spaces","provider_name":{"nested":"private-object"},
+                          "provider_code":"%s","remedy_hint":42}}}
+                        """.formatted("x".repeat(65))), "OpenRouter request failed (HTTP 502)"));
+    }
+
+    @Test
+    void serverErrorsOpenRouterMarksAsProviderUnavailableAreRetried() {
+        RestClient.Builder http = RestClient.builder().baseUrl("https://openrouter.ai/api");
+        var server = MockRestServiceServer.bindTo(http).build();
+        server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions"))
+                .andRespond(json(HttpStatus.BAD_GATEWAY, """
+                        {"error":{"code":502,"message":"m","metadata":{"error_type":"provider_unavailable"}}}
+                        """));
+        server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions")).andRespond(withSuccess("""
+                {"choices":[{"finish_reason":"stop","message":{"content":"Completed review"}}]}
+                """, MediaType.APPLICATION_JSON));
+        var retries = new AiRetryProperties();
+        retries.setMaxAttempts(2);
+        retries.setInitialDelay(Duration.ZERO);
+        var client = new RetryAiClient(new OpenRouterClient(http.build(), "author/model", 32, false, "AI Git Bot"),
+                retries, mock(ProviderRetryNotifier.class), (in, out, cacheWrite, cacheRead, rawRequest, rawResponse) -> { });
+
+        assertThat(client.chat(List.of(), "Review", List.of(), "sys", null).assistantText()).isEqualTo("Completed review");
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"502,provider_overloaded,true", "503,provider_unavailable,true", "500,provider_unavailable,true",
+            "400,provider_unavailable,false", "404,provider_unavailable,false", "502,server,false"})
+    void providerCapacityErrorTypesCountAsOverloadOnlyOnServerErrors(int status, String errorType, boolean overload) {
+        FailedCall call = failedCall(json(HttpStatusCode.valueOf(status), """
+                {"error":{"code":%d,"message":"m","metadata":{"error_type":"%s"}}}
+                """.formatted(status, errorType)));
+
+        assertThat(call.client().isProviderUnavailableError(call.error())).isEqualTo(overload);
+    }
+
+    @Test
+    void contextLengthErrorTypeCountsAsPromptTooLong() {
+        FailedCall call = failedCall(json(HttpStatus.BAD_REQUEST, """
+                {"error":{"code":400,"message":"m","metadata":{"error_type":"context_length_exceeded"}}}
+                """));
+
+        assertThat(call.error()).isInstanceOfSatisfying(HttpClientErrorException.class,
+                clientError -> assertThat(call.client().isPromptTooLongError(clientError)).isTrue());
+    }
+
+    private static ResponseCreator json(HttpStatusCode status, String body) {
+        return withStatus(status).contentType(MediaType.APPLICATION_JSON).body(body);
+    }
+
+    private record FailedCall(OpenRouterClient client, Throwable error) {}
+
+    /** Sends one chat call that OpenRouter answers with {@code response}, which must make it fail. */
+    private static FailedCall failedCall(ResponseCreator response) {
+        RestClient.Builder http = RestClient.builder().baseUrl("https://openrouter.ai/api");
+        var server = MockRestServiceServer.bindTo(http).build();
+        server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions")).andRespond(response);
+        var client = new OpenRouterClient(http.build(), "author/model", 32, false, "AI Git Bot");
+        Throwable error = catchThrowable(() -> client.chat(List.of(), "Review", List.of(), "sys", null));
+        server.verify();
+        assertThat(error).isNotNull();
+        return new FailedCall(client, error);
     }
 
     @Test
@@ -355,7 +456,7 @@ class OpenRouterProviderTest {
                         """, MediaType.APPLICATION_JSON));
 
         var client = new OpenRouterClient(http.build(), "author/model", 32, false, "AI Git Bot");
-        assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+        assertThatThrownBy(() -> client.chat(List.of(), "Review", List.of(), "sys", null))
                 .hasMessage("OpenRouter returned a completion error")
                 .hasMessageNotContaining("private-provider-data").hasNoCause();
         server.verify();
@@ -458,7 +559,7 @@ class OpenRouterProviderTest {
             var provider = context.getBean(OpenRouterProviderMetadata.class);
             var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
 
-            assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+            assertThatThrownBy(() -> client.chat(List.of(), "Review", List.of(), "sys", null))
                     .hasMessageContaining("OpenRouter").hasMessageNotContaining("private-reasoning-and-key").hasNoCause()
                     .satisfies(error -> {
                         if (error instanceof RestClientResponseException response) {
@@ -488,7 +589,7 @@ class OpenRouterProviderTest {
             var provider = context.getBean(OpenRouterProviderMetadata.class);
             var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
 
-            assertThatThrownBy(() -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null))
+            assertThatThrownBy(() -> client.chat(List.of(), "Review", List.of(), "sys", null))
                     .isInstanceOfSatisfying(RestClientResponseException.class, response -> {
                         assertThat(response.getResponseBodyAsString()).doesNotContain("private-reasoning-and-key");
                         assertThat(response.getResponseHeaders().toSingleValueMap())
@@ -500,9 +601,7 @@ class OpenRouterProviderTest {
 
     private AnnotationConfigApplicationContext providerContext(RestClient.Builder http) {
         var context = new AnnotationConfigApplicationContext();
-        context.registerBean(RestClient.Builder.class, () -> http);
-        context.registerBean(HttpClientSettings.class, HttpClientSettings::defaults);
-        context.registerBean(ClientHttpRequestFactoryBuilder.class, () -> ClientHttpRequestFactoryBuilder.detect());
+        context.registerBean(AiRestClientBuilders.class, () -> TestRestClientBuilders.aiOf(http));
         context.registerBean(ApplicationName.class, OpenRouterProviderTest::applicationName);
         context.register(AiProviderRegistry.class);
         context.scan("org.remus.giteabot.ai.openrouter");
@@ -546,9 +645,9 @@ class OpenRouterProviderTest {
             integration.setOpenRouterDataCollection(OpenRouterDataCollection.ALLOW);
             integration.setOpenRouterZdr(true);
 
-            assertThat(oldClient.chat(List.of(), "Question", "sys", null)).isEqualTo("Old policy");
+            assertThat(oldClient.chat(List.of(), "Question", List.of(), "sys", null).assistantText()).isEqualTo("Old policy");
             var newClient = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
-            assertThat(newClient.chat(List.of(), "Question", "sys", null)).isEqualTo("New policy");
+            assertThat(newClient.chat(List.of(), "Question", List.of(), "sys", null).assistantText()).isEqualTo("New policy");
             server.verify();
         }
     }

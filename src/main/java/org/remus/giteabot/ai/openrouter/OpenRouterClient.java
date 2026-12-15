@@ -3,7 +3,6 @@ package org.remus.giteabot.ai.openrouter;
 import org.remus.giteabot.ai.AbstractAiClient;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
-import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpHeaders;
@@ -52,31 +51,15 @@ public final class OpenRouterClient extends AbstractAiClient {
     @Override public boolean supportsNativeTools() { return nativeToolsEnabled; }
 
     @Override
-    protected String sendReviewRequest(String systemPrompt, String model, int maxTokens, String userMessage) {
-        return sendChatRequest(systemPrompt, model, maxTokens,
-                List.of(AiMessage.builder().role("user").content(userMessage).build()));
-    }
-
-    @Override
-    protected String sendChatRequest(String systemPrompt, String model, int maxTokens, List<AiMessage> messages) {
-        ChatTurn turn = execute(OpenRouterRequest.create(model, maxTokens, systemPrompt, messages, List.of(), providerPreferences));
-        if (turn.stopReason() != StopReason.END_TURN || turn.hasToolCalls() || turn.assistantText().isBlank()) {
-            throw new RestClientException("OpenRouter returned incomplete text (" + turn.stopReason() + ")");
-        }
-        return turn.assistantText();
-    }
-
-    @Override
-    public ChatTurn chatWithTools(List<AiMessage> history, String userMessage, List<ToolDescriptor> tools,
-                                  String systemPrompt, String modelOverride, Integer maxTokensOverride) {
+    public ChatTurn chat(List<AiMessage> history, String userMessage, List<ToolDescriptor> tools,
+                         String systemPrompt, Integer maxTokensOverride) {
         boolean nativeTools = nativeToolsEnabled && tools != null && !tools.isEmpty();
         List<AiMessage> messages = new ArrayList<>(history);
         if (!nativeTools || userMessage != null && !userMessage.isBlank()) {
             messages.add(AiMessage.builder().role("user").content(userMessage == null ? "" : userMessage).build());
         }
         return execute(OpenRouterRequest.create(
-                modelOverride == null || modelOverride.isBlank() ? getModel() : modelOverride,
-                maxTokensOverride == null || maxTokensOverride <= 0 ? getMaxTokens() : maxTokensOverride,
+                getModel(), resolveMaxTokens(maxTokensOverride),
                 resolvePrompt(systemPrompt), messages, nativeTools ? tools : List.of(), providerPreferences));
     }
 
@@ -90,7 +73,7 @@ public final class OpenRouterClient extends AbstractAiClient {
                     .body(request)
                     .retrieve().body(OpenRouterResponse.class);
         } catch (RestClientException e) {
-            throw sanitizeError(e);
+            throw sanitizeError(e, OpenRouterErrorDetails.of(e));
         }
         if (response == null) {
             throw new RestClientException("OpenRouter returned an empty response");
@@ -114,13 +97,17 @@ public final class OpenRouterClient extends AbstractAiClient {
     }
 
     private RestClientException completionError(OpenRouterResponse.Error error) {
+        OpenRouterErrorDetails details = OpenRouterErrorDetails.from(error);
         if (error != null && error.httpStatus() >= 400 && error.httpStatus() < 600) {
-            return sanitizeError(httpError(HttpStatusCode.valueOf(error.httpStatus()), error.message(), HttpHeaders.EMPTY));
+            return sanitizeError(httpError(HttpStatusCode.valueOf(error.httpStatus()), error.message(),
+                    OpenRouterErrorDetails.NONE, HttpHeaders.EMPTY), details);
         }
-        return new RestClientException("OpenRouter returned a completion error");
+        String described = details.describe();
+        return new RestClientException("OpenRouter returned a completion error"
+                + (described.isEmpty() ? "" : " (" + described + ")"));
     }
 
-    private RestClientException sanitizeError(RestClientException error) {
+    private RestClientException sanitizeError(RestClientException error, OpenRouterErrorDetails details) {
         Throwable cause = NestedExceptionUtils.getMostSpecificCause(error);
         if (error instanceof ResourceAccessException || cause instanceof SocketTimeoutException || cause instanceof SocketException) {
             return new ResourceAccessException("OpenRouter transport failure");
@@ -128,19 +115,28 @@ public final class OpenRouterClient extends AbstractAiClient {
         if (error instanceof RestClientResponseException http) {
             // Only fixed categories reach retries, logs and audit storage; original bodies/causes stay private.
             String category = "request failed";
-            if (error instanceof HttpClientErrorException clientError && isPromptTooLongError(clientError)) {
+            if (error instanceof HttpClientErrorException clientError
+                    && (details.isContextLengthExceeded() || isPromptTooLongError(clientError))) {
                 category = "maximum context length";
-            } else if (isProviderUnavailableError(error)) {
+            } else if (details.isProviderCapacityError(http.getStatusCode()) || isProviderUnavailableError(error)) {
                 category = "provider overloaded";
             }
-            return httpError(http.getStatusCode(), category, retryAfterOnly(http.getResponseHeaders()));
+            return httpError(http.getStatusCode(), category, details, retryAfterOnly(http.getResponseHeaders()));
         }
         return new RestClientException("OpenRouter request failed");
     }
 
-    private RestClientResponseException httpError(HttpStatusCode status, String description, HttpHeaders headers) {
+    /**
+     * Builds the error that retries, logs and audit storage see. The body holds only {@code description} (a fixed
+     * category once sanitized), so body-based classification stays unchanged; the message adds the filtered
+     * {@link OpenRouterErrorDetails} so operators can tell which provider failed and why.
+     */
+    private RestClientResponseException httpError(HttpStatusCode status, String description,
+                                                  OpenRouterErrorDetails details, HttpHeaders headers) {
         byte[] body = description == null ? new byte[0] : description.getBytes(StandardCharsets.UTF_8);
-        String message = "OpenRouter request failed (HTTP " + status.value() + ")";
+        String described = details.describe();
+        String message = "OpenRouter request failed (HTTP " + status.value()
+                + (described.isEmpty() ? "" : ", " + described) + ")";
         return status.is4xxClientError()
                 ? HttpClientErrorException.create(message, status, "", headers, body, StandardCharsets.UTF_8)
                 : HttpServerErrorException.create(message, status, "", headers, body, StandardCharsets.UTF_8);

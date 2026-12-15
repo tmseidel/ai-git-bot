@@ -139,4 +139,9 @@ public class TriageIssueWorkflow implements IssueWorkflow {
     public void onIssueComment(IssueWorkflowContext context) {
         // intentional no-op
     }
+
+    @Override
+    public boolean handlesComments() {
+        return false;
+    }
 }

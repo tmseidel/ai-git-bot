@@ -41,7 +41,7 @@ class OpenAiUsageAvailabilityTest {
         client.setUsageProperties(properties);
         var tool = new ToolDescriptor("search", "Search", AgentJackson.mapper().createObjectNode());
 
-        var turn = client.chatWithTools(List.of(), "Review", List.of(tool), "sys", null, null);
+        var turn = client.chat(List.of(), "Review", List.of(tool), "sys", null);
 
         assertThat(turn.inputTokensReported()).isFalse();
         assertThat(turn.inputTokens()).isZero();
@@ -68,11 +68,11 @@ class OpenAiUsageAvailabilityTest {
         client.setAuditRecorder(recorder);
 
         switch (operation) {
-            case "native" -> client.chatWithTools(List.of(), "Review", List.of(
-                    new ToolDescriptor("search", "Search", AgentJackson.mapper().createObjectNode())), "sys", null, null);
-            case "fallback" -> client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null);
-            case "chat" -> client.chat(List.of(), "Question", "sys", null);
-            case "review" -> client.submitReviewPrompt("sys", null, "Review");
+            case "native" -> client.chat(List.of(), "Review", List.of(
+                    new ToolDescriptor("search", "Search", AgentJackson.mapper().createObjectNode())), "sys", null);
+            case "fallback" -> client.chat(List.of(), "Review", List.of(), "sys", null);
+            case "chat" -> client.chat(List.of(), "Question", List.of(), "sys", null);
+            case "review" -> client.chat(List.of(), "Review", List.of(), "sys", null);
             default -> throw new IllegalArgumentException("Unknown operation: " + operation);
         }
 
@@ -123,7 +123,7 @@ class OpenAiUsageAvailabilityTest {
                         {"choices":[{"finish_reason":"stop","message":{"content":"12345678"}}],"usage":%s}
                         """.formatted(usage), MediaType.APPLICATION_JSON));
         var client = new OpenAiClient(http.build(), "model", 32, true, OpenAiFlavor.STANDARD, null);
-        var turn = client.chatWithTools(List.of(), "Review", List.of(), "sys", null, null);
+        var turn = client.chat(List.of(), "Review", List.of(), "sys", null);
         assertThat(turn.inputTokensReported()).isEqualTo(inputReported);
         assertThat(turn.outputTokensReported()).isEqualTo(outputReported);
         assertThat(turn.hasReportedUsage()).isEqualTo(inputReported && outputReported);

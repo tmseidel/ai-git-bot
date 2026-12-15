@@ -2,6 +2,7 @@ package org.remus.giteabot.prworkflow.agentreview;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.remus.giteabot.agent.codeexecution.PythonExecutionService;
 import org.remus.giteabot.agent.loop.AgentRunContext;
 import org.remus.giteabot.agent.loop.StepDecision;
@@ -113,7 +114,7 @@ class ReviewLookupDispatchTest {
             assertThat(strategy.step(context, lookupTurn(null, null), round))
                     .isInstanceOf(StepDecision.ContinueWithToolResults.class);
         }
-        verify(stored, org.mockito.Mockito.times(6))
+        verify(stored, Mockito.times(6))
                 .list(eq(1L), eq(2L), anyString(), anyString(), eq(7L));
     }
 

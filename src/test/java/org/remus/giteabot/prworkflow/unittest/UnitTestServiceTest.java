@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.validation.Workspace;
@@ -31,10 +32,12 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.remus.giteabot.config.BotLanguages;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,7 +50,7 @@ class UnitTestServiceTest {
     @Mock private AiClient aiClient;
     @Mock private SystemPrompt systemPrompt;
     @Mock private WorkspaceService workspaceService;
-    private final Workspace managedWorkspace = org.mockito.Mockito.mock(Workspace.class);
+    private final Workspace managedWorkspace = Mockito.mock(Workspace.class);
     @Mock private FrameworkDetector frameworkDetector;
     @Mock private UnitTestAuthorAgent authorAgent;
     @Mock private UnitTestRunner runner;
@@ -121,7 +124,7 @@ class UnitTestServiceTest {
             suite.setId(10L);
             return suite;
         });
-        when(authorAgent.write(any(), any(), any(), anyString(), any(), eq(1)))
+        when(authorAgent.write(any(), any(), any(), anyString(), any()))
                 .thenReturn(new UnitTestAuthorAgent.Result(1, "written", false));
         when(managedWorkspace.hasUncommittedChanges()).thenReturn(true);
         when(managedWorkspace.listChangedFiles())
@@ -135,6 +138,9 @@ class UnitTestServiceTest {
 
         assertThat(result.status()).isEqualTo(UnitTestService.Result.Status.FAILED);
         assertThat(result.summary()).contains("could not be committed");
+        // maxTestCases (1) reaches the write tool as its file limit and the agent's kickoff.
+        verify(authorAgent).write(any(), any(), argThat(toolContext -> toolContext.maxTestFiles() == 1),
+                argThat(kickoff -> kickoff.contains("at most 1 test file(s)")), any());
     }
 
     @Test
@@ -178,5 +184,22 @@ class UnitTestServiceTest {
         head.setRef("feature/test");
         payload.getPullRequest().setHead(head);
         return payload;
+    }
+
+    @Test
+    void postsItsCommentsInTheBotsLanguage() {
+        Bot bot = new Bot();
+        bot.setLanguage("pl");
+        PrWorkflowContext context = new PrWorkflowContext(bot, payload(), 1L, (name, log) -> { }, () -> false);
+        when(repositoryClient.getPullRequestDiff("acme", "repo", 42L)).thenReturn("");
+
+        UnitTestService.Result result = service.generate(new UnitTestService.Request(
+                context, null, 1, 1, SuiteLifecycleMode.EPHEMERAL));
+
+        assertThat(result.summary()).isEqualTo("No diff");
+        verify(repositoryClient).postPullRequestComment(eq("acme"), eq("repo"), eq(42L), argThat(body ->
+                body.contains(BotLanguages.text("pl", "prWorkflow.unitTest.title"))
+                        && body.contains(BotLanguages.text("pl", "prWorkflow.common.noDiff"))
+                        && !body.contains("the pull request has no diff")));
     }
 }

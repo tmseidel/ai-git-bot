@@ -96,7 +96,7 @@ public class AzureDevopsProviderMetadata extends AbstractRepositoryProviderMetad
         String url = resolveApiUrl(integration);
         AzureDevopsApiClient client = new AzureDevopsApiClient(restClient, url, gitDiffService);
         AzureDevopsPlatform platform = new AzureDevopsPlatform(url, url, httpCredentials, sshCredentials, client,
-                userTtl);
+                userTtl, integration.isFullClone());
         client.bindPlatform(platform);
         return platform;
     }

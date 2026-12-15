@@ -39,6 +39,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -150,8 +152,8 @@ public class ReviewUiQueryService {
                         output.getBotId(), output.getRepoOwner(), output.getRepoName(),
                         output.getPrNumber(), WORKFLOW_KEY, PageRequest.of(0, PULL_REQUEST_REVIEWS))
                 .stream().map(WorkflowOutput::getId).toList();
-        String runsQuery = "project=" + java.net.URLEncoder.encode(output.getRepoOwner() + "/"
-                + output.getRepoName(), java.nio.charset.StandardCharsets.UTF_8)
+        String runsQuery = "project=" + URLEncoder.encode(output.getRepoOwner() + "/"
+                + output.getRepoName(), StandardCharsets.UTF_8)
                 + (output.getPrNumber() == null ? "" : "&number=" + output.getPrNumber());
         return Optional.of(new ReviewDetail(rows.getFirst(), finalized, byTarget,
                 reviewRows(siblings), runsQuery));

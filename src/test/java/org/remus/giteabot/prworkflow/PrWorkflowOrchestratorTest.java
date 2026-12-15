@@ -1,6 +1,9 @@
 package org.remus.giteabot.prworkflow;
 
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.remus.giteabot.ai.AiAuditContext;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +18,8 @@ import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.audit.PrAuditEventService;
+import org.remus.giteabot.audit.entity.PrAuditEvent;
+import org.remus.giteabot.audit.model.AuditEventType;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
@@ -29,6 +34,7 @@ import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -69,6 +75,8 @@ class PrWorkflowOrchestratorTest {
     @BeforeEach
     void setUp() {
         lenient().when(runService.isActive(anyLong())).thenReturn(true);
+        lenient().when(aiUsageService.openRun(any(), any()))
+                .thenAnswer(inv -> TestAuditRuns.openUnstored(inv.getArgument(0), inv.getArgument(1)));
     }
 
     @AfterEach
@@ -79,8 +87,8 @@ class PrWorkflowOrchestratorTest {
     private PrWorkflowOrchestrator newOrchestrator(PrWorkflow... workflows) {
         PrWorkflowRegistry registry = new PrWorkflowRegistry(List.of(workflows));
         return new PrWorkflowOrchestrator(registry, runService, metrics, lockManager,
-                org.mockito.Mockito.mock(WorkflowSelectionService.class), auditService,
-                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter(aiUsageService));
+                Mockito.mock(WorkflowSelectionService.class), auditService,
+                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService);
     }
 
     /** Makes the mocked notice component install a real notice, as production does. */
@@ -165,6 +173,26 @@ class PrWorkflowOrchestratorTest {
         PrWorkflowRun result = orchestrator.run(bot, pullRequestPayload("o", "r", 2), "test-wf");
 
         assertEquals(PrWorkflowRunStatus.SUCCESS, result.getStatus());
+    }
+
+    @Test
+    void everyRunIsOpenedThroughTheAuditRecorderBeforeTheWorkflowRuns() {
+        when(runService.start(anyLong(), any(), any(), anyLong(), any()))
+                .thenReturn(runWithId(2L));
+        when(runService.complete(anyLong(), any(), any()))
+                .thenReturn(runWithIdAndStatus(2L, PrWorkflowRunStatus.SUCCESS));
+
+        PrWorkflowOrchestrator orchestrator = newOrchestrator(skippedWorkflow());
+        Bot bot = new Bot();
+        withIntegrations(bot);
+        bot.setId(1L);
+
+        orchestrator.run(bot, pullRequestPayload("o", "r", 2), "test-wf");
+
+        var order = Mockito.inOrder(aiUsageService, runService);
+        order.verify(aiUsageService).openRun(eq("test-wf"), any());
+        order.verify(runService).start(anyLong(), any(), any(), anyLong(), any());
+        assertNull(AiAuditContext.currentRun(), "the run must be closed afterwards");
     }
 
     @Test
@@ -308,6 +336,26 @@ class PrWorkflowOrchestratorTest {
     }
 
     @Test
+    void aWorkflowThatCancelsItselfEndsItsRunAsCancelled() {
+        when(runService.start(anyLong(), any(), any(), anyLong(), any()))
+                .thenReturn(runWithId(16L));
+        lenient().when(runService.isActive(anyLong())).thenReturn(true);
+        when(runService.getById(16L)).thenReturn(runWithIdAndStatus(16L, PrWorkflowRunStatus.CANCELLED));
+
+        PrWorkflowOrchestrator orchestrator = newOrchestrator(
+                throwingWorkflow(new WorkflowCancelledException("the pull request head moved")));
+        Bot bot = new Bot();
+        withIntegrations(bot);
+        bot.setId(1L);
+        PrWorkflowRun result = orchestrator.run(bot, pullRequestPayload("o", "r", 16), "test-wf");
+
+        // Not superseded, so nothing else ends the run: without this it would stay RUNNING (#692).
+        verify(runService).complete(eq(16L), eq(PrWorkflowRunStatus.CANCELLED),
+                eq("Cancelled: the pull request head moved"));
+        assertEquals(PrWorkflowRunStatus.CANCELLED, result.getStatus());
+    }
+
+    @Test
     void runReportsCancelledMetricWhenSupersededDuringExecution() {
         when(runService.start(anyLong(), any(), any(), anyLong(), any()))
                 .thenReturn(runWithId(7L));
@@ -338,16 +386,16 @@ class PrWorkflowOrchestratorTest {
 
         orchestrator.run(bot, pullRequestPayload("o", "r", 8), "test-wf");
 
-        ArgumentCaptor<org.remus.giteabot.audit.entity.PrAuditEvent> captor =
-                ArgumentCaptor.forClass(org.remus.giteabot.audit.entity.PrAuditEvent.class);
-        verify(auditService, org.mockito.Mockito.atLeast(2)).record(captor.capture());
+        ArgumentCaptor<PrAuditEvent> captor =
+                ArgumentCaptor.forClass(PrAuditEvent.class);
+        verify(auditService, Mockito.atLeast(2)).record(captor.capture());
         var emitted = captor.getAllValues().stream()
-                .filter(e -> e.getEventType() == org.remus.giteabot.audit.model.AuditEventType.REVIEW_COMPLETED
-                        || e.getEventType() == org.remus.giteabot.audit.model.AuditEventType.FINDING_POSTED)
+                .filter(e -> e.getEventType() == AuditEventType.REVIEW_COMPLETED
+                        || e.getEventType() == AuditEventType.FINDING_POSTED)
                 .toList();
         assertEquals(2, emitted.size());
-        assertEquals(org.remus.giteabot.audit.model.AuditEventType.REVIEW_COMPLETED, emitted.get(0).getEventType());
-        assertEquals(org.remus.giteabot.audit.model.AuditEventType.FINDING_POSTED, emitted.get(1).getEventType());
+        assertEquals(AuditEventType.REVIEW_COMPLETED, emitted.get(0).getEventType());
+        assertEquals(AuditEventType.FINDING_POSTED, emitted.get(1).getEventType());
     }
 
     @Test
@@ -366,14 +414,14 @@ class PrWorkflowOrchestratorTest {
         orchestrator.run(bot, pullRequestPayload("o", "r", 9), "test-wf");
 
         verify(eventHookPublisher).publish(eq(EventHookEventType.PR_WORKFLOW_STARTED), eq(bot),
-                eq("o"), eq("r"), eq(9L), org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.argThat(data ->
+                eq("o"), eq("r"), eq(9L), ArgumentMatchers.isNull(),
+                ArgumentMatchers.argThat(data ->
                         "test-wf".equals(data.get("workflowKey"))
                                 && Long.valueOf(9L).equals(data.get("runId"))
                                 && "webhook".equals(data.get("trigger"))));
         verify(eventHookPublisher).publish(eq(EventHookEventType.PR_WORKFLOW_COMPLETED), eq(bot),
-                eq("o"), eq("r"), eq(9L), org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.argThat(data ->
+                eq("o"), eq("r"), eq(9L), ArgumentMatchers.isNull(),
+                ArgumentMatchers.argThat(data ->
                         "SUCCESS".equals(data.get("status"))
                                 && Long.valueOf(9L).equals(data.get("runId"))
                                 && data.get("durationMs") instanceof Long));
@@ -394,8 +442,8 @@ class PrWorkflowOrchestratorTest {
                 () -> orchestrator.run(bot, pullRequestPayload("o", "r", 10), "test-wf"));
 
         verify(eventHookPublisher).publish(eq(EventHookEventType.PR_WORKFLOW_FAILED), eq(bot),
-                eq("o"), eq("r"), eq(10L), org.mockito.ArgumentMatchers.isNull(),
-                org.mockito.ArgumentMatchers.argThat(data ->
+                eq("o"), eq("r"), eq(10L), ArgumentMatchers.isNull(),
+                ArgumentMatchers.argThat(data ->
                         "test-wf".equals(data.get("workflowKey"))
                                 && Long.valueOf(10L).equals(data.get("runId"))
                                 && String.valueOf(data.get("error")).contains("boom")));
@@ -572,7 +620,7 @@ class PrWorkflowOrchestratorTest {
         run.setPrNumber(1L);
         run.setWorkflowKey("test-wf");
         run.setStatus(PrWorkflowRunStatus.RUNNING);
-        run.setStartedAt(java.time.Instant.now());
+        run.setStartedAt(Instant.now());
         return run;
     }
 
@@ -584,7 +632,7 @@ class PrWorkflowOrchestratorTest {
 
     @Test
     void isWorkflowEnabled_withoutConfiguration_onlyTheReviewWorkflowIsEnabled() {
-        WorkflowSelectionService selection = org.mockito.Mockito.mock(WorkflowSelectionService.class);
+        WorkflowSelectionService selection = Mockito.mock(WorkflowSelectionService.class);
         Bot bot = new Bot();
 
         assertTrue(PrWorkflowOrchestrator.isWorkflowEnabled(bot, ReviewWorkflow.KEY, selection));
@@ -595,7 +643,7 @@ class PrWorkflowOrchestratorTest {
 
     @Test
     void isWorkflowEnabled_withConfiguration_checksTheEnabledKeysAndTreatsALookupFailureAsDisabled() {
-        WorkflowSelectionService selection = org.mockito.Mockito.mock(WorkflowSelectionService.class);
+        WorkflowSelectionService selection = Mockito.mock(WorkflowSelectionService.class);
         WorkflowConfiguration configuration = new WorkflowConfiguration();
         configuration.setId(7L);
         Bot bot = new Bot();

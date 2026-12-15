@@ -1,10 +1,12 @@
 package org.remus.giteabot.workflowrun;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.aiusage.AiInteractionRepository;
 import org.remus.giteabot.aiusage.AiToolCallRepository;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.config.AiUsageProperties;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Optional;
 
@@ -20,8 +22,8 @@ class WorkflowRunRawPayloadTest {
     private final AiUsageProperties properties = new AiUsageProperties();
     private final WorkflowRunQueryService service = new WorkflowRunQueryService(mock(WorkflowRunRepository.class),
             interactionRepository, mock(AiToolCallRepository.class), properties, mock(TriggerLinks.class),
-            mock(tools.jackson.databind.ObjectMapper.class),
-            mock(jakarta.persistence.EntityManager.class));
+            mock(ObjectMapper.class),
+            mock(EntityManager.class));
 
     @Test
     void storedPayloadsAreReadWhenCaptureIsEnabled() {

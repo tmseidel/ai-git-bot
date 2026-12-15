@@ -239,10 +239,6 @@
 <script th:src="@{/js/star-notice.js}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        // Tooltip init
-        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-        tooltipTriggerList.map(function (el) { return new bootstrap.Tooltip(el); });
-
         // Compact number formatting (K / M / B / T) for elements with data-format="compact"
         var locale = document.documentElement.lang || 'en';
         var formatter = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });

@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow.agentreview;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -221,7 +222,7 @@ class AgentReviewSlashCommandHandlerTest {
     void reactionFailureDoesNotBlockDispatch() {
         WebhookPayload payload = commentPayload(
                 "@ai-bot clarify Why?", CommentId.NumericCommentId.of(7L), "acme", "web");
-        org.mockito.Mockito.doThrow(new RuntimeException("API down"))
+        Mockito.doThrow(new RuntimeException("API down"))
                 .when(repoClient).addReaction(any(), any(), any(), any());
 
         boolean handled = handler.tryHandle(bot, payload);

@@ -27,9 +27,9 @@ value.
 | `mcpConfigurations` | `Docs index` | `name`, `jsonContent`, `selectedTools[].qualifiedName/.serverName/.toolName/.title/.description` |
 | `deploymentTargets` | `Preview (static)`, `Staging (webhook)` | `name`, `strategyType`, `configJson`, `previewUrlTemplate`, `timeoutSeconds` |
 | `aiIntegrations` | `DeepSeek`, `OpenRouter (EU, no data collection)`, `Anthropic (direct)`, `Ollama (local)` | `name`, `providerType`, `apiUrl`, `apiKey`, `apiVersion`, `model`, `maxTokens`, `useLegacyToolCalling`, `promptCachingEnabled`, `contextWindowTokens`, `parallelWorkerLimit`, `modelFlavor`, `openRouterRegion`, `openRouterDataCollection`, `openRouterZdr` |
-| `gitIntegrations` | `Gitea (HTTP)`, `Gitea (SSH)` | `name`, `providerType`, `url`, `token`, `transport`, `postReviewAction`, `sshCleanupVerified`, `sshPrivateKey`, `sshKnownHosts` |
+| `gitIntegrations` | `Gitea (HTTP)`, `Gitea (SSH)` | `name`, `providerType`, `url`, `token`, `transport`, `postReviewAction`, `fullClone`, `sshCleanupVerified`, `sshPrivateKey`, `sshKnownHosts` |
 | `workflowConfigurations` | `PR workflows`, `Issue workflows` | `name`, `kind`, `selectedWorkflows[].workflowKey`, `.params[].name/.value` |
-| `bots` | `demo-bot` | `name`, `webhookSecret`, `webhookSigningSecret`, `userWhitelist`, `enabled`, `branchFilter`, `runOnPrCreation`, `runOnPrUpdate`, `runOnIssueCreation`, plus the seven references (`aiIntegration`, `gitIntegration`, `systemPrompt`, `toolConfiguration`, `mcpConfiguration`, `workflowConfiguration`, `issueWorkflowConfiguration`, `deploymentTarget`) |
+| `bots` | `demo-bot` | `name`, `webhookSecret`, `webhookSigningSecret`, `userWhitelist`, `enabled`, `branchFilter`, `sourceBranchFilter`, `language`, `runOnPrCreation`, `runOnPrUpdate`, `runOnIssueCreation`, plus the seven references (`aiIntegration`, `gitIntegration`, `systemPrompt`, `toolConfiguration`, `mcpConfiguration`, `workflowConfiguration`, `issueWorkflowConfiguration`, `deploymentTarget`) |
 | `eventHookEndpoints` | `Ops webhook` | `name`, `url`, `secret`, `authorizationHeader`, `customHeaders`, `eventTypes`, `bot` (reference, optional — omit for every bot), `repoOwner`, `repoName`, `skipTlsVerify`, `enabled` |
 
 Values that need explaining:
@@ -61,7 +61,7 @@ Values that need explaining:
 - **`workflowConfigurations[].params`** — keys per workflow: `review` takes
   `maxDiffCharsPerChunk`, `maxDiffChunks`, `retryTruncatedChunkChars`, `excludedFilePatterns`;
   `e2e-test` takes `framework`, `maxRetries`, `maxTestCases`, `suiteLifecycle`,
-  `promotionThresholdPercent`; `readme-sync` takes `includedFilePatterns`, `maxToolRounds`,
+  `promotionThresholdPercent`; `readme-sync` takes `includedFilePatterns`,
   `suiteLifecycle`; `issue-triage` takes `systemPrompt`, `assignees`. Unknown keys are rejected.
 - **`eventHookEndpoints.eventTypes`** is a comma-separated list of enum *names*
   (`PR_WORKFLOW_STARTED`, …), not the dotted wire values. `customHeaders` is a JSON object in a

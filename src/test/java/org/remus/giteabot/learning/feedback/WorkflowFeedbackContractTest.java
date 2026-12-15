@@ -9,12 +9,26 @@ import org.remus.giteabot.learning.feedback.model.FeedbackSource;
 import org.remus.giteabot.learning.feedback.model.FeedbackState;
 import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.review.structured.model.AssessmentDraft;
+import org.remus.giteabot.review.structured.model.FindingDraft;
+import org.remus.giteabot.review.structured.model.LocationDraft;
+import org.remus.giteabot.review.structured.model.ReviewConclusion;
+import org.remus.giteabot.review.structured.model.ReviewDraftRequest;
+import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.model.ReviewSide;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -32,7 +46,7 @@ class WorkflowFeedbackContractTest {
 
     @Autowired private FeedbackService feedbackService;
     @Autowired private WorkflowFeedbackRepository feedbackRepository;
-    @Autowired private org.remus.giteabot.review.structured.StructuredReviewService reviewService;
+    @Autowired private StructuredReviewService reviewService;
 
     @Test
     void oneCommentProducesOneRecordAndADuplicateDeliveryReplaysIt() {
@@ -120,12 +134,12 @@ class WorkflowFeedbackContractTest {
         long reviewId = finalizedReview(repo);
         FeedbackSource source = source(repo, "race");
         int deliveries = 6;
-        java.util.concurrent.ExecutorService pool =
-                java.util.concurrent.Executors.newFixedThreadPool(deliveries);
-        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        ExecutorService pool =
+                Executors.newFixedThreadPool(deliveries);
+        CountDownLatch start = new CountDownLatch(1);
         try {
-            List<java.util.concurrent.Future<FeedbackService.Recorded>> results =
-                    new java.util.ArrayList<>();
+            List<Future<FeedbackService.Recorded>> results =
+                    new ArrayList<>();
             for (int i = 0; i < deliveries; i++) {
                 results.add(pool.submit(() -> {
                     start.await();
@@ -135,9 +149,9 @@ class WorkflowFeedbackContractTest {
                 }));
             }
             start.countDown();
-            List<FeedbackService.Recorded> recorded = new java.util.ArrayList<>();
+            List<FeedbackService.Recorded> recorded = new ArrayList<>();
             for (var result : results) {
-                recorded.add(result.get(30, java.util.concurrent.TimeUnit.SECONDS));
+                recorded.add(result.get(30, TimeUnit.SECONDS));
             }
 
             assertEquals(1, recorded.stream().filter(r -> !r.duplicate()).count(),
@@ -212,18 +226,18 @@ class WorkflowFeedbackContractTest {
 
     private long finalizedReview(String repo) {
         var handle = reviewService.createDraft(
-                new org.remus.giteabot.review.structured.model.ReviewDraftRequest(1L, 2L, "acme", repo, null,
+                new ReviewDraftRequest(1L, 2L, "acme", repo, null,
                         1L, null, UUID.randomUUID().toString(), null, null));
         reviewService.upsertFinding(handle.reviewId(), null,
-                new org.remus.giteabot.review.structured.model.FindingDraft("auth", 
-                        org.remus.giteabot.review.structured.model.ReviewSeverity.MEDIUM, "authorization",
+                new FindingDraft("auth", 
+                        ReviewSeverity.MEDIUM, "authorization",
                         "Title", "Explanation.", "Impact.", "Recommendation.",
-                        List.of(new org.remus.giteabot.review.structured.model.LocationDraft(
-                                "src/Foo.java", org.remus.giteabot.review.structured.model.ReviewSide.HEAD,
+                        List.of(new LocationDraft(
+                                "src/Foo.java", ReviewSide.HEAD,
                                 1, 2, "Evidence."))));
         reviewService.setAssessment(handle.reviewId(), 1,
-                new org.remus.giteabot.review.structured.model.AssessmentDraft("Summary.",
-                        org.remus.giteabot.review.structured.model.ReviewConclusion.FINDINGS_PRESENT,
+                new AssessmentDraft("Summary.",
+                        ReviewConclusion.FINDINGS_PRESENT,
                         "Correctness.", null));
         reviewService.finalizeReview(handle.reviewId(), 2, 1);
         return handle.reviewId();

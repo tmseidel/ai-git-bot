@@ -175,6 +175,17 @@
                                 Defaults to no automatic approve or request-changes action. Currently supported by GitLab.
                             </div>
                         </div>
+
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="fullClone"
+                                       th:field="*{fullClone}"/>
+                                <label class="form-check-label" for="fullClone" th:text="#{label.fullClone}">Full clone (complete Git history)</label>
+                            </div>
+                            <div class="form-text" th:text="#{help.git.fullClone}">
+                                Off by default: workspaces are shallow clones of a single commit. When enabled, every bot using this integration clones the complete history and all branches, so tools such as moon ci or nx affected can compare against the target branch. Slower and uses more disk on large repositories. Remote credentials stay outside the workspace.
+                            </div>
+                        </div>
                     </div>
 
                     <div class="mt-4" id="testConnectionResult" aria-live="polite"></div>
@@ -353,6 +364,8 @@
                 displayName: /*[[#{test.git.displayName}]]*/ 'Name',
                 email: /*[[#{test.git.email}]]*/ 'E-mail',
                 emailHidden: /*[[#{test.git.emailHidden}]]*/ 'Not readable with this token',
+                links: /*[[#{test.git.linksAddress}]]*/ 'Links',
+                linksHint: /*[[#{test.git.linksHint}]]*/ 'The address the bot\'s reviews and comments link to.',
                 details: /*[[#{test.git.details}]]*/ 'Details',
                 requestFailed: /*[[#{test.git.requestFailed}]]*/ 'The test could not be run. Reload the page and try again.',
                 clientTimeout: /*[[#{test.git.clientTimeout(${testTimeoutSeconds})}]]*/ 'The bot did not answer within 60 seconds.'
@@ -371,18 +384,26 @@
                     const list = document.createElement('dl');
                     list.className = 'row mb-0 mt-2';
                     // Not written as a nested array literal: Thymeleaf's JavaScript inlining reads double brackets as an expression.
-                    function addEntry(label, text, muted) {
+                    function addEntry(label, text, muted, hint) {
                         const term = document.createElement('dt');
                         term.className = 'col-sm-3';
                         term.textContent = label;
                         const value = document.createElement('dd');
                         value.className = 'col-sm-9 mb-1' + (muted ? ' fst-italic' : '');
                         value.textContent = text;
+                        if (hint) {
+                            const note = document.createElement('div');
+                            note.className = 'small text-body-secondary';
+                            note.textContent = hint;
+                            value.appendChild(note);
+                        }
                         list.append(term, value);
                     }
                     addEntry(testMessages.username, result.username, false);
                     addEntry(testMessages.displayName, result.displayName, false);
                     addEntry(testMessages.email, result.email || testMessages.emailHidden, !result.email);
+                    // Not always the URL above, which may be an internal address only the bot can reach.
+                    addEntry(testMessages.links, result.webBaseUrl, false, testMessages.linksHint);
                     alert.appendChild(list);
                 }
 

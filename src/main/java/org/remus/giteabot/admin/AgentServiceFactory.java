@@ -70,7 +70,8 @@ public class AgentServiceFactory {
                 bot.getMcpConfiguration(),
                 mcpToolCatalog,
                 botToolSelectionService.allowedBuiltinTools(bot.getToolConfiguration()),
-                getContextWindowTokens(bot));
+                getContextWindowTokens(bot),
+                bot.getLanguage());
         return new IssueImplementationService(context, collaborators());
     }
 
@@ -94,7 +95,8 @@ public class AgentServiceFactory {
                 mcpOrchestrationService, bot.getMcpConfiguration(), mcpToolCatalog,
                 botToolSelectionService.allowedBuiltinTools(bot.getToolConfiguration()),
                 getContextWindowTokens(bot), pythonExecution,
-                username -> botService.isUsernameInSet(allowedUsernames, username));
+                username -> botService.isUsernameInSet(allowedUsernames, username),
+                bot.getLanguage());
     }
 
     private McpToolCatalog discoverMcpToolCatalog(Bot bot) {
@@ -110,7 +112,7 @@ public class AgentServiceFactory {
     }
 
     private AiClient getAiClient(Bot bot) {
-        return aiClientFactory.getClient(bot.getAiIntegration());
+        return AiClientFactory.inBotLanguage(aiClientFactory.getClient(bot.getAiIntegration()), bot);
     }
 
     private int getContextWindowTokens(Bot bot) {

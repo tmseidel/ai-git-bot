@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
@@ -23,7 +24,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -37,6 +37,8 @@ class WorkflowAgentRunnerTest {
             {"type":"object",
              "properties":{"path":{"type":"string"},"content":{"type":"string"},"retries":{"type":"integer"}},
              "required":["path","content"]}"""));
+
+    private static final int MAX_HISTORY_CHARS = 120_000;
 
     private final AiClient ai = mock(AiClient.class);
     private final List<String> dispatched = new ArrayList<>();
@@ -52,7 +54,7 @@ class WorkflowAgentRunnerTest {
             dispatchedArgs.add(args);
             return "OK: " + name;
         }, null, List.of(WRITE), "system", maxRounds, 1000,
-                WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS, "test");
+                MAX_HISTORY_CHARS, "test");
     }
 
     private static ChatTurn toolTurn(String id, String args) {
@@ -62,7 +64,7 @@ class WorkflowAgentRunnerTest {
     @Test
     void nativeMode_dispatchesEachToolCallUntilATextOnlyTurn() {
         when(ai.supportsNativeTools()).thenReturn(true);
-        when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any()))
+        when(ai.chat(anyList(), any(), anyList(), any(), any()))
                 .thenReturn(toolTurn("c1", "{\"path\":\"README.md\",\"content\":\"x\",\"retries\":2}"))
                 .thenReturn(ChatTurn.text("done"));
 
@@ -83,14 +85,14 @@ class WorkflowAgentRunnerTest {
         String envelope = """
                 {"summary":"write","runTools":[
                   {"id":"t1","tool":"doc-write","args":["README.md","hello","3"]}]}""";
-        when(ai.chat(anyList(), any(), any(), isNull(), any())).thenReturn(envelope).thenReturn("DONE");
+        when(ai.chat(anyList(), any(), eq(List.of()), any(), any())).thenReturn(ChatTurn.text(envelope)).thenReturn(ChatTurn.text("DONE"));
 
         WorkflowAgentRunner.Result result = runner(5).run("go");
 
         assertThat(dispatchedArgs.getFirst())
                 .containsEntry("path", "README.md").containsEntry("content", "hello").containsEntry("retries", 3L);
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
-        verify(ai, times(2)).chat(anyList(), message.capture(), any(), isNull(), any());
+        verify(ai, times(2)).chat(anyList(), message.capture(), eq(List.of()), any(), any());
         assertThat(message.getAllValues().get(1))
                 .startsWith("## Tool Execution Results")
                 .contains("### `t1` (doc-write)\nOK: doc-write");
@@ -103,13 +105,13 @@ class WorkflowAgentRunnerTest {
         HttpClientErrorException tooLong = HttpClientErrorException.create(
                 HttpStatus.BAD_REQUEST, "Bad Request", null, "prompt is too long".getBytes(), null);
         when(ai.isPromptTooLongError(any())).thenReturn(true);
-        when(ai.chat(anyList(), anyString(), any(), isNull(), any())).thenThrow(tooLong).thenReturn("DONE");
+        when(ai.chat(anyList(), anyString(), eq(List.of()), any(), any())).thenThrow(tooLong).thenReturn(ChatTurn.text("DONE"));
 
         WorkflowAgentRunner.Result result = runner(5).run("go");
 
         assertThat(result.lastAssistantText()).isEqualTo("DONE");
         assertThat(result.budgetExhausted()).isFalse();
-        verify(ai, times(2)).chat(anyList(), eq("go"), any(), isNull(), any());
+        verify(ai, times(2)).chat(anyList(), eq("go"), eq(List.of()), any(), any());
     }
 
     /**
@@ -118,16 +120,42 @@ class WorkflowAgentRunnerTest {
      */
     @Test
     void aiFailure_isPassedOn() {
-        when(ai.chat(anyList(), any(), any(), isNull(), any())).thenThrow(new IllegalStateException("down"));
+        when(ai.chat(anyList(), any(), eq(List.of()), any(), any())).thenThrow(new IllegalStateException("down"));
 
         assertThatThrownBy(() -> runner(5).run("go")).hasMessage("down");
         assertThat(dispatched).isEmpty();
     }
 
     @Test
+    void history_isCompactedBeforeACallOnceItExceedsTheLimit() {
+        List<Integer> historyChars = new ArrayList<>();
+        when(ai.supportsNativeTools()).thenReturn(true);
+        when(ai.chat(anyList(), any(), anyList(), any(), any())).thenAnswer(inv -> {
+            List<AiMessage> history = inv.getArgument(0);
+            historyChars.add(history.stream().mapToInt(m -> length(m.getContent()) + length(m.getToolResult())).sum());
+            return toolTurn("c" + historyChars.size(), "{\"path\":\"a\",\"content\":\"b\"}");
+        });
+        String longResult = "OK: " + "x".repeat(1_000);
+        WorkflowAgentRunner runner = new WorkflowAgentRunner(ai, (name, args) -> longResult, null, List.of(WRITE),
+                "system", 12, 1000, 2_000, "test");
+
+        runner.run("go");
+
+        // Without compaction the history grows by one tool result per round; with it, it stays at
+        // the last few tool exchanges.
+        assertThat(historyChars).hasSize(12);
+        assertThat(historyChars.get(3)).isGreaterThan(2_000);
+        assertThat(historyChars.getLast()).isLessThan(5 * longResult.length());
+    }
+
+    private static int length(String text) {
+        return text == null ? 0 : text.length();
+    }
+
+    @Test
     void roundLimit_endsTheRunAsExhausted() {
         when(ai.supportsNativeTools()).thenReturn(true);
-        when(ai.chatWithTools(anyList(), any(), anyList(), any(), any(), any()))
+        when(ai.chat(anyList(), any(), anyList(), any(), any()))
                 .thenReturn(toolTurn("c1", "{\"path\":\"a\",\"content\":\"b\"}"));
 
         WorkflowAgentRunner.Result result = runner(3).run("go");
@@ -167,7 +195,7 @@ class WorkflowAgentRunnerTest {
     @Test
     void executeNarratedToolCalls_returnsFailedCallsToo() {
         WorkflowAgentRunner runner = new WorkflowAgentRunner(ai, (name, args) -> "ERROR: boom", null, List.of(WRITE),
-                "system", 1, 1000, WorkflowAgentRunner.DEFAULT_MAX_HISTORY_CHARS, "test");
+                "system", 1, 1000, MAX_HISTORY_CHARS, "test");
 
         List<WorkflowAgentRunner.ToolInvocation> executed = runner.executeNarratedToolCalls(
                 "<invoke name=\"doc-write\"><parameter name=\"path\">a</parameter></invoke>", Set.of("doc-write"));

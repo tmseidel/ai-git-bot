@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
 import org.remus.giteabot.learning.feedback.entity.WorkflowFeedbackEvent;
@@ -28,9 +29,13 @@ import org.remus.giteabot.review.structured.model.ReferenceNamespace;
 import org.remus.giteabot.review.structured.model.ReviewState;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,7 +94,7 @@ class FeedbackServiceTest {
         lenient().when(reviewRepository.findByOutputId(10L)).thenReturn(Optional.of(review));
         lenient().when(referenceAllocator.next(ReferenceNamespace.FEEDBACK)).thenReturn("FB7");
         lenient().when(feedbackRepository.findEffective(anyLong(), any(), any(), anyString()))
-                .thenReturn(java.util.List.of());
+                .thenReturn(List.of());
         lenient().when(feedbackRepository.saveAndFlush(any(WorkflowFeedback.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(eventRepository.save(any(WorkflowFeedbackEvent.class)))
@@ -219,7 +224,7 @@ class FeedbackServiceTest {
         previous.setReference("FB4");
         previous.setState(FeedbackState.EFFECTIVE);
         when(feedbackRepository.findEffective(10L, FeedbackTargetType.FINDING, 30L, "alice"))
-                .thenReturn(java.util.List.of(previous));
+                .thenReturn(List.of(previous));
 
         service.submit(SCOPE, source(), FeedbackTarget.finding("O1234", 2),
                 FeedbackVerdict.USEFUL, "Actually it is fine.", "alice");
@@ -309,12 +314,12 @@ class FeedbackServiceTest {
     @Test
     void listingUsesTheRequestedScopeOnly() {
         when(feedbackRepository.pageForRepository(anyLong(), anyLong(), anyString(), anyString(),
-                anyLong(), any())).thenReturn(java.util.List.of());
+                anyLong(), any())).thenReturn(List.of());
 
         service.list(SCOPE, true, 100, null);
 
         verify(feedbackRepository).pageForRepository(1L, 2L, "acme", "web", Long.MAX_VALUE,
-                org.springframework.data.domain.PageRequest.of(0, FeedbackService.MAX_PAGE_SIZE + 1));
+                PageRequest.of(0, FeedbackService.MAX_PAGE_SIZE + 1));
         verify(feedbackRepository, never()).pageForPullRequest(anyLong(), anyLong(), anyString(),
                 anyString(), anyLong(), anyLong(), any());
     }
@@ -352,7 +357,7 @@ class FeedbackServiceTest {
         assertThat(recorded.reference()).isEqualTo("FB6");
         // The failed attempt is rolled back before the winner is read in a transaction of its own.
         verify(transactionManager).rollback(any());
-        verify(transactionManager, org.mockito.Mockito.times(2)).getTransaction(any());
+        verify(transactionManager, Mockito.times(2)).getTransaction(any());
     }
 
     @Test
@@ -386,13 +391,13 @@ class FeedbackServiceTest {
         previous.setReference("FB4");
         previous.setState(FeedbackState.EFFECTIVE);
         when(feedbackRepository.findEffective(10L, FeedbackTargetType.OUTPUT, null, "alice"))
-                .thenReturn(java.util.List.of(previous));
+                .thenReturn(List.of(previous));
 
         service.submit(SCOPE, source(), FeedbackTarget.output("O1234"), FeedbackVerdict.USEFUL, "",
                 "alice");
 
         ArgumentCaptor<WorkflowFeedbackEvent> events = ArgumentCaptor.forClass(WorkflowFeedbackEvent.class);
-        verify(eventRepository, org.mockito.Mockito.times(2)).save(events.capture());
+        verify(eventRepository, Mockito.times(2)).save(events.capture());
         WorkflowFeedbackEvent superseded = events.getAllValues().getFirst();
         assertThat(superseded.getFeedbackId()).isEqualTo(5L);
         assertThat(superseded.getEventType()).isEqualTo(FeedbackEventType.SUPERSEDED);
@@ -441,13 +446,13 @@ class FeedbackServiceTest {
 
         verify(eventRepository).transitionAcknowledgement(eq(8L), eq(FeedbackAcknowledgement.PENDING),
                 eq(FeedbackAcknowledgement.UNCERTAIN), any());
-        verify(eventRepository, org.mockito.Mockito.times(1))
+        verify(eventRepository, Mockito.times(1))
                 .transitionAcknowledgement(any(), any(), any(), any());
     }
 
     @Test
     void aFullPageCarriesACursorThatContinuesBelowItsLastRow() {
-        java.util.List<WorkflowFeedback> rows = new java.util.ArrayList<>();
+        List<WorkflowFeedback> rows = new ArrayList<>();
         for (long id = 30; id > 30 - FeedbackService.MAX_PAGE_SIZE - 1; id--) {
             rows.add(row(id));
         }
@@ -462,13 +467,13 @@ class FeedbackServiceTest {
 
         service.list(SCOPE, false, null, page.nextCursor());
         verify(feedbackRepository).pageForPullRequest(1L, 2L, "acme", "web", 9L, lastId,
-                org.springframework.data.domain.PageRequest.of(0, FeedbackService.MAX_PAGE_SIZE + 1));
+                PageRequest.of(0, FeedbackService.MAX_PAGE_SIZE + 1));
     }
 
     @Test
     void theLastPageHasNoCursor() {
         when(feedbackRepository.pageForPullRequest(anyLong(), anyLong(), anyString(), anyString(),
-                anyLong(), anyLong(), any())).thenReturn(java.util.List.of(row(3L)));
+                anyLong(), anyLong(), any())).thenReturn(List.of(row(3L)));
 
         assertThat(service.list(SCOPE, false, null, null).nextCursor()).isNull();
     }
@@ -497,8 +502,8 @@ class FeedbackServiceTest {
         WorkflowFeedbackEvent submitted = new WorkflowFeedbackEvent();
         submitted.setEventType(FeedbackEventType.SUBMITTED);
         submitted.setActor("alice");
-        submitted.setCreatedAt(java.time.Instant.parse("2026-11-14T10:00:00Z"));
-        when(eventRepository.findByFeedbackIdOrderByIdAsc(9L)).thenReturn(java.util.List.of(submitted));
+        submitted.setCreatedAt(Instant.parse("2026-11-14T10:00:00Z"));
+        when(eventRepository.findByFeedbackIdOrderByIdAsc(9L)).thenReturn(List.of(submitted));
 
         FeedbackService.Detail detail = service.show(SCOPE, "FB9").orElseThrow();
 
@@ -521,7 +526,7 @@ class FeedbackServiceTest {
         record.setRepoOwner("acme");
         record.setRepoName("web");
         record.setPrNumber(9L);
-        record.setCreatedAt(java.time.Instant.parse("2026-11-14T10:00:00Z"));
+        record.setCreatedAt(Instant.parse("2026-11-14T10:00:00Z"));
         return record;
     }
 

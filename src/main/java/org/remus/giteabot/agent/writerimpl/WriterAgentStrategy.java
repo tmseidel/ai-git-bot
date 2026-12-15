@@ -20,11 +20,16 @@ import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.repository.RepositoryApiClient;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -68,8 +73,10 @@ public final class WriterAgentStrategy implements AgentStrategy {
     private final AgentToolRouter toolRouter;
     private final McpToolCatalog mcpToolCatalog;
     private final ToolCatalog catalog;
-    private final java.util.Set<String> allowedBuiltinTools;
+    private final Set<String> allowedBuiltinTools;
     private final int maxToolRounds;
+    /** The bot's response language (#689) for the writer's comments; {@code null} posts English. */
+    private final String language;
 
     /**
      * One-shot guard so a NATIVE model that narrates in prose (no JSON answer)
@@ -159,7 +166,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
 
         // Map id -> result text, then iterate over the original calls to ensure
         // every tool_call gets a paired tool_result (Anthropic/OpenAI reject otherwise).
-        java.util.Map<String, String> byId = new java.util.HashMap<>();
+        Map<String, String> byId = new HashMap<>();
         for (int i = 0; i < remaining.size(); i++) {
             byId.put(remaining.get(i).getId(), rawResults.get(i).formatForAi());
         }
@@ -179,7 +186,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
      */
     private ImplementationPlan.ToolRequest toRequest(ToolCall call) {
         return ImplementationPlan.ToolRequest.builder()
-                .id(call.id() == null || call.id().isBlank() ? java.util.UUID.randomUUID().toString() : call.id())
+                .id(call.id() == null || call.id().isBlank() ? UUID.randomUUID().toString() : call.id())
                 .tool(call.name())
                 .args(ToolArguments.toPositional(call.name(), call.args(),
                         catalog.schemaOf(call.name()).orElse(null)))
@@ -201,8 +208,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
         if (plan.hasContextRequests() && writerRound > maxToolRounds) {
             sessionService.setStatus(ctx.session(), AgentSession.AgentSessionStatus.IN_PROGRESS);
             repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                    "⚠️ **AI Technical Writer**: I need more context before I can continue. "
-                            + "Please add more details and mention me again.");
+                    writerComment("⚠️", "notice.writerAgent.needMoreContext"));
             return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
         }
 
@@ -223,7 +229,7 @@ public final class WriterAgentStrategy implements AgentStrategy {
         if (plan.hasQuestions() || !plan.isReadyToCreate()) {
             sessionService.setStatus(ctx.session(), AgentSession.AgentSessionStatus.IN_PROGRESS);
             repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                    promptBuilder.buildClarifyingQuestionComment(plan));
+                    promptBuilder.buildClarifyingQuestionComment(plan, language));
             return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
         }
 
@@ -233,14 +239,12 @@ public final class WriterAgentStrategy implements AgentStrategy {
         if (createdIssueNumber == null) {
             sessionService.setStatus(ctx.session(), AgentSession.AgentSessionStatus.FAILED);
             repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                    "⚠️ **AI Technical Writer**: I drafted the improved issue, but creating it failed. "
-                            + "Please check the repository provider response and try again.");
+                    writerComment("⚠️", "notice.writerAgent.createIssueFailed"));
             return new StepDecision.Finish(LoopOutcome.fail(ctx.baseBranch()));
         }
         sessionService.setGeneratedIssueNumber(ctx.session(), createdIssueNumber);
         repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                "🤖 **AI Technical Writer**: Created improved issue #" + createdIssueNumber
-                        + " from this discussion.");
+                writerComment("🤖", "notice.writerAgent.issueCreated", String.valueOf(createdIssueNumber)));
         return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
     }
 
@@ -261,9 +265,13 @@ public final class WriterAgentStrategy implements AgentStrategy {
     private LoopOutcome giveUp(AgentRunContext ctx) {
         sessionService.setStatus(ctx.session(), AgentSession.AgentSessionStatus.IN_PROGRESS);
         repositoryClient.postIssueComment(ctx.owner(), ctx.repo(), ctx.issueNumber(),
-                "⚠️ **AI Technical Writer**: I need more context before I can continue. "
-                        + "Please add more details and mention me again.");
+                writerComment("⚠️", "notice.writerAgent.needMoreContext"));
         return LoopOutcome.success(ctx.baseBranch(), null);
+    }
+
+    /** {@code <icon> **AI Technical Writer**: <text>} in the bot's language. */
+    private String writerComment(String icon, String key, Object... args) {
+        return icon + " **" + WriterAgentService.AGENT_NAME + "**: " + BotLanguages.text(language, key, args);
     }
 
     /**

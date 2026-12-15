@@ -1,4 +1,5 @@
 package org.remus.giteabot.agent.validation;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -14,8 +15,13 @@ import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.PullRequestHead;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -383,9 +389,9 @@ class WorkspaceServiceTest {
 
     @Test
     void prepareWorkspace_sendsBasicHeaderWhenProviderOptsIn() throws IOException {
-        java.util.List<String> authorizationHeaders = new java.util.concurrent.CopyOnWriteArrayList<>();
-        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
-                new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+        List<String> authorizationHeaders = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(
+                new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             authorizationHeaders.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
             exchange.sendResponseHeaders(404, -1);
@@ -403,10 +409,63 @@ class WorkspaceServiceTest {
 
             assertThat(result.success()).isFalse();
             assertThat(authorizationHeaders).isNotEmpty().allMatch(header -> header.equals(
-                    "Basic " + java.util.Base64.getEncoder().encodeToString(":pat".getBytes())));
+                    "Basic " + Base64.getEncoder().encodeToString(":pat".getBytes())));
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void prepareWorkspace_shallowClonesByDefault() throws Exception {
+        Path remoteDir = createBareRepository("shallow", "first");
+        commitAndPush("shallow", "second");
+        pushMainAs("shallow", "refs/heads/develop");
+
+        WorkspaceResult result = workspaceService.prepareWorkspace(
+                platform(remoteDir.toUri().toString()), "any", "any", "main", null);
+
+        assertThat(result.success()).isTrue();
+        Path checkout = result.workspace().path();
+        assertThat(TestGit.output(checkout, "rev-parse", "--is-shallow-repository")).isEqualTo("true");
+        assertThat(TestGit.output(checkout, "rev-list", "--count", "HEAD")).isEqualTo("1");
+        assertThat(TestGit.output(checkout, "branch", "-r")).doesNotContain("origin/develop");
+        result.workspace().close();
+    }
+
+    @Test
+    void prepareWorkspace_clonesCompleteHistoryAndAllBranchesWhenFullCloneIsEnabled() throws Exception {
+        // file:// so git honours --depth: it ignores the option for plain local paths,
+        // which would make the shallow default and the full clone indistinguishable.
+        Path remoteDir = createBareRepository("full", "first");
+        commitAndPush("full", "second");
+        pushMainAs("full", "refs/heads/develop");
+        when(platform.isFullClone()).thenReturn(true);
+
+        WorkspaceResult result = workspaceService.prepareWorkspace(
+                platform(remoteDir.toUri().toString()), "any", "any", "main", null);
+
+        assertThat(result.success()).isTrue();
+        Path checkout = result.workspace().path();
+        assertThat(TestGit.output(checkout, "rev-parse", "--is-shallow-repository")).isEqualTo("false");
+        assertThat(TestGit.output(checkout, "rev-list", "--count", "HEAD")).isEqualTo("2");
+        assertThat(TestGit.output(checkout, "branch", "-r")).contains("origin/develop");
+        result.workspace().close();
+    }
+
+    @Test
+    void prepareWorkspace_prRefFallbackAlsoClonesCompleteHistoryWhenFullCloneIsEnabled() throws Exception {
+        Path remoteDir = createBareRepository("fullpr", "first");
+        commitAndPush("fullpr", "second");
+        pushMainAs("fullpr", "refs/pull/42/head");
+        when(platform.isFullClone()).thenReturn(true);
+
+        WorkspaceResult result = workspaceService.prepareWorkspace(
+                platform(remoteDir.toUri().toString()), "any", "any", "nonexistent-branch", 42L);
+
+        assertThat(result.success()).isTrue();
+        assertThat(TestGit.output(result.workspace().path(), "rev-parse", "--is-shallow-repository"))
+                .isEqualTo("false");
+        result.workspace().close();
     }
 
     private Path createBareRepository(String name, String content) throws IOException {
@@ -430,6 +489,14 @@ class WorkspaceServiceTest {
     /** Publishes the main commit of a {@link #createBareRepository} fixture under {@code ref} as well. */
     private void pushMainAs(String name, String ref) throws IOException {
         TestGit.run(tempDir.resolve(name + "-source"), "push", "origin", "main:" + ref);
+    }
+
+    /** Commits a new README version on main of a {@link #createBareRepository} fixture and pushes it. */
+    private void commitAndPush(String name, String content) throws IOException {
+        Path source = tempDir.resolve(name + "-source");
+        Files.writeString(source.resolve("README.md"), content);
+        TestGit.run(source, "commit", "-am", content);
+        TestGit.run(source, "push", "origin", "main");
     }
 
     private RepositoryPlatform platform(String remote) {

@@ -45,14 +45,14 @@ Use the theme toggle in the navbar to cycle between **auto**, **dark**, and **li
 
 ## Interface Language
 
-The web interface is available in seven languages: **English** (default), **Français**, **Deutsch**, **Español**, **Português**, **日本語**, and **简体中文**. The choice is stored in a `lang` cookie (a session cookie, so it lasts until you close your browser) and is not tied to your account or stored server-side.
+The web interface is available in eight languages: **English** (default), **Français**, **Deutsch**, **Español**, **Português**, **Polski**, **日本語**, and **简体中文**. The choice is stored in a `lang` cookie (a session cookie, so it lasts until you close your browser) and is not tied to your account or stored server-side.
 
 You can change the language in two places:
 
 - **Login page** — the globe dropdown in the top-right corner of the login card (native login mode only).
 - **System settings → General application settings** — the same dropdown at the top of the page.
 
-When no language has been chosen, the interface follows your browser's `Accept-Language` header if it matches one of the seven supported languages, and falls back to English otherwise. Selecting a language takes effect immediately.
+When no language has been chosen, the interface follows your browser's `Accept-Language` header if it matches one of the eight supported languages, and falls back to English otherwise. Selecting a language takes effect immediately.
 
 Only the web UI is localized. Everything the bot says or sends to an AI model — system prompts, tool descriptions, and log output — remains in English.
 
@@ -69,10 +69,10 @@ AI Integrations define connections to AI providers. Navigate to **AI Integration
      
      | Provider | Default API URL | Suggested Models |
      |----------|-----------------|------------------|
-     | Anthropic | `https://api.anthropic.com` | claude-fable-5-1, claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5 |
-     | OpenAI | `https://api.openai.com` | gpt-6-astra, gpt-6.1-sol, gpt-6-luna |
-     | OpenRouter | `https://openrouter.ai/api` | `openrouter/auto`, `deepseek/deepseek-v4.1-flash`, `z-ai/glm-5.3-flash`, `xiaomi/mimo-v2.6-flash` |
-     | Google Gemini | `https://generativelanguage.googleapis.com` | gemini-4-argon, gemini-3.8-flash, gemini-3.5-flash-lite |
+     | Anthropic | `https://api.anthropic.com` | claude-fable-5-2, claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5 |
+     | OpenAI | `https://api.openai.com` | gpt-6.2-astra, gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna |
+     | OpenRouter | `https://openrouter.ai/api` | `openrouter/auto`, `tencent/hy4-flash`, `deepseek/deepseek-v4.1-flash-1017`, `z-ai/glm-5.3-flash` |
+     | Google Gemini | `https://generativelanguage.googleapis.com` | gemini-4-carbon, gemini-4-neon, gemini-4-hydrogen, gemini-4-argon |
      | Ollama | `http://localhost:11434` | *(user-configured)* |
      | llama.cpp | `http://localhost:8081` | *(user-configured)* |
      
@@ -94,12 +94,12 @@ Diff chunking for reviews (**Max diff chars per chunk**, **Max diff chunks**, **
 #### Anthropic
 - Requires an API key
 - API version defaults to `2023-06-01` if not specified
-- Suggested models: claude-fable-5-1 (most capable), claude-opus-5-5, claude-sonnet-5-5 (balanced), claude-haiku-5-5 (fastest)
+- Suggested models: claude-fable-5-2 (most capable), claude-opus-5-5, claude-sonnet-5-5 (balanced), claude-haiku-5-5 (fastest)
 
 #### OpenAI
 - Requires an API key
 - Compatible with OpenAI API proxies by changing the API URL
-- Suggested models: gpt-6-astra (flagship), gpt-6.1-sol (balanced), gpt-6-luna (fastest)
+- Suggested models: gpt-6.2-astra (flagship), gpt-6.2-sol (balanced), gpt-6.1-terra, gpt-6-luna (most efficient)
 - **Model Flavor** (this provider only): `Standard` sends no extra request fields. `No reasoning effort` sends `reasoning_effort: "none"` — use it when a gateway in front of the model (e.g. for `gpt-6-luna`) injects a default `reasoning_effort` and the provider rejects function tools on `/v1/chat/completions`
 
 #### OpenRouter
@@ -119,8 +119,8 @@ Diff chunking for reviews (**Max diff chars per chunk**, **Max diff chunks**, **
 #### Google AI
 - Requires a Gemini API key from Google AI Studio; the key is encrypted at rest when `APP_ENCRYPTION_KEY` is configured
 - Uses the Gemini REST API at `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
-- Suggested models: gemini-4-argon (most capable), gemini-3.8-flash, gemini-3.5-flash-lite (fastest)
-- Enter model names without the `models/` prefix (for example, `gemini-3.8-flash`) or with the prefix if copied from Google documentation
+- Suggested models: gemini-4-carbon (most capable), gemini-4-neon, gemini-4-hydrogen, gemini-4-argon
+- Enter model names without the `models/` prefix (for example, `gemini-4-carbon`) or with the prefix if copied from Google documentation
 - Leave **API Version** blank; the integration currently targets the Gemini REST `v1beta` API surface
 - Invalid API keys or model names are returned as Google AI request failures with the provider's error message; API keys are sent in the `x-goog-api-key` header and are not included in logged URLs
 
@@ -148,7 +148,7 @@ Configure OpenAI-compatible providers in **AI Integrations → New Integration**
 | **API Key** | Enter the provider API key. For local tools that do not enforce authentication, enter a placeholder value such as `local` if the server accepts or ignores it. |
 | **API Version** | Leave blank. This field is only used for Anthropic integrations. |
 | **Model** | Enter the provider's exact model identifier, including any provider-specific prefix. |
-| **Model Flavor** | Keep the default `Standard` unless the selected model rejects function tools because of an injected `reasoning_effort` (see Troubleshooting). Select `No reasoning effort` for reasoning models such as `gpt-6-luna` used through a gateway that injects a default `reasoning_effort`. Only use it with models that accept `reasoning_effort: "none"` (`gpt-6.1-sol` does not). The field is only shown for providers that offer flavors. |
+| **Model Flavor** | Keep the default `Standard` unless the selected model rejects function tools because of an injected `reasoning_effort` (see Troubleshooting). Select `No reasoning effort` for reasoning models such as `gpt-6-luna` used through a gateway that injects a default `reasoning_effort`. Only use it with models that accept `reasoning_effort: "none"` (`gpt-6.2-sol` does not). The field is only shown for providers that offer flavors. |
 | **Max Tokens** and chunk limits | Start with the defaults, then reduce chunk limits if the selected model has a smaller context window. |
 
 Documented examples:
@@ -213,6 +213,10 @@ Every save requires a registered **Provider Type**. Missing, blank or unknown pr
 
 Empty, non-numeric or overflowing token/worker-limit fields show a validation flash message without saving the integration. Worker-limit-only errors keep the specific `0`–`20` message. Malformed OpenRouter region, data-collection or boolean values still return HTTP 400; submitted credentials are not included in these validation messages.
 
+### Cloning an AI Integration
+
+Click the **Clone** button on the integration's row to create a variant, for example the same provider account with a different model. The copy is saved straight away as **Copy of …** (with a number when that name is taken) and opens in edit mode. It keeps every setting of the original, including the stored API key, so usually only the name and the model need changing; leave the API Key field blank to keep the key.
+
 ### Deleting an AI Integration
 
 Click the **Delete** button on the integration's row. You'll be asked to confirm. Note: You cannot delete an integration that is in use by a bot.
@@ -254,12 +258,17 @@ Git Integrations define connections to Git providers. Navigate to **Git Integrat
      - For Azure DevOps: `https://dev.azure.com` (Services, every organization the token can access), `https://dev.azure.com/yourorg` (Services, one organization), `https://yourorg.visualstudio.com` (legacy) or `https://tfs.yourdomain.com/tfs` (Server; appending the collection, e.g. `/tfs/DefaultCollection`, is optional and pins the integration to that one collection)
     - **Token**: Your Git API token (encrypted at rest when `APP_ENCRYPTION_KEY` is configured)
     - **Post-review Action**: defaults to **None**. Currently GitLab and Azure DevOps can use it to approve the pull/merge request or post a request-changes vote or note after each bot review.
+    - **Full clone (complete Git history)**: off by default, so workspaces are shallow clones of a single commit (`git clone --depth 1`). When enabled, every bot using this integration clones the complete history and all branches. Enable it when validation needs history, for example `moon ci` or `nx affected` comparing against the target branch. Clones of large repositories get slower and use more disk. The clone runs before the agent starts and the remote credentials stay outside the workspace, so the agent's tools see the full `.git` history but still cannot fetch or push themselves. The setting applies to every bot on the integration; to enable it only for some bots, create a second integration for the same server and assign those bots to it.
 3. Optionally click **Test connection**. It checks the values in the form without saving them: the bot asks the provider which account the token belongs to and shows its username, name and e-mail. On failure it shows the provider's answer (HTTP status and response body) or the connection error, e.g. an untrusted TLS certificate or an unknown host. Token scopes are not checked.
     - When editing, a blank token field tests with the stored token, but only while provider and URL are unchanged; after changing either, enter the token again.
     - Azure DevOps identifies a token per organization. If the URL names none (`https://dev.azure.com`), the test asks for an organization or collection the token can access. It is only used for the test and is not saved.
 4. Click **Save**
 
 The bot acts as the account the token belongs to. Its username is read from the provider with the token and cached for 5 minutes (`giteabot.git-user.cache-ttl`), so renaming the account on the provider is picked up without editing the integration. It is used as the mention alias (e.g. `@ai_bot`); the bot recognises itself as reviewer, assignee or author by the account's id. If the account cannot be read, webhook events are ignored and the failure is shown as the bot's **Last Error**. Saving the integration reads it right away. The username is shown in the Git integration and bot lists and on the dashboard; it is read for every integration at startup, and a dash means it has not been resolved yet.
+
+The account's profile page also tells the bot **where users reach the provider**. The integration's URL is the address the bot talks to; when the provider is only reachable internally (Gitea and the bot in one Docker network, users arriving through a reverse proxy at `https://git.example.com`), enter that internal address (e.g. `http://gitea:3000`) and nothing else. The bot keeps using it for the API and for cloning, but publishes its links on the address of the profile page the provider publishes for its account, for example the file links in an agentic review and the pull request and issue links. A provider served below the domain (e.g. `https://example.com/gitea/`) keeps that path in the links. Providers that publish no profile page, and accounts that could not be read yet, keep the integration's URL. **Test connection** shows the address the links will use.
+
+> **Upgrading:** links used to point at the integration's URL. They now follow the public address configured on the provider itself: `ROOT_URL` in Gitea, `external_url` in GitLab. If that setting is wrong (Gitea's Docker image defaults to `http://localhost:3000/`), the bot's links are wrong too, as are the provider's own clone URLs and e-mail links. Run **Test connection** after upgrading and correct the provider's setting if the address shown is not the one users open. See [Migration 1.34 → 1.35](MIGRATION_1.34_TO_1.35.md).
 
 ### Provider-Specific Notes
 
@@ -315,6 +324,8 @@ The bot acts as the account the token belongs to. Its username is read from the 
 
 Edit and delete operations work the same as AI Integrations.
 
+Click **Clone** on an integration's row to save a copy as **Copy of …** and open it in edit mode. The copy keeps the provider, URL, token, review action and clone settings, and an SSH key you entered yourself. An SSH key from the automatic Gitea SSH setup is not copied, because it belongs to the original and is removed when the original is deleted or set up again: the copy uses HTTP until you run the SSH setup on it. An integration that is being deleted cannot be cloned.
+
 ## Managing Bots
 
 Bots are the core entities that connect an AI provider with a Git provider. Navigate to **Bots** from the dashboard or navbar.
@@ -336,19 +347,34 @@ Bots are the core entities that connect an AI provider with a Git provider. Navi
    - **Source Branch Filter** *(optional)*: Same as **Target Branch Filter**, but matched against the PR's source (head) branch. When a PR's source branch does not match the list, the workflow is **not** started. **Blank or `*` ⇒ all branches are allowed.** Useful to run workflows only for PRs from certain branches — e.g. `feature/*,bugfix/*` ignores PRs from `renovate/*` dependency-update branches. A PR must match both filters. See [PR Workflows → Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for details.
    - **AI Integration**: Select an AI integration from the dropdown
    - **Git Integration**: Select a Git integration from the dropdown
+   - **Response Language** *(optional)*: The language the bot writes in, one of the interface languages. When set, an instruction to write in this language is appended to every system prompt the bot uses (reviews, coding and writer agents, issue triage, all PR workflows), and its fixed texts are posted in this language: the headings and labels of the agentic review comment, its progress comment, feedback hint, follow-up heading and error notices, the replies to `feedback` and `learning` commands, the error comment of a failed PR-workflow command, the classic review comment and the bot's answers in that conversation (heading, footer and notices), the reply to an unrecognised command, the AI-provider retry notices, the progress, result and error comments of the coding agent and the heading and footer of its pull request description, the status comments and clarifying questions of the writer agent, the issue triage comments, and the comments of the E2E test, unit test, README sync, i18n coverage and CVE impact workflows together with the description of the follow-up pull requests they open. Severity tokens (`BLOCKER`, `MEDIUM`, `LOW`), review and lesson references such as `O12-F1` or `L17@2`, lesson states, lesson texts, commands, workflow keys, the agent names (`AI Agent`, `AI Technical Writer`), the `Fixes #n` line and the title of the coding agent's pull request (the Git platforms close the issue only on their English keywords), the titles and commit messages of the workflows' follow-up pull requests, the test runner's own outcome summary quoted in the E2E and unit-test comments, and error messages from providers or from the triage agent's validation stay untranslated. Remove any language rule of your own from a custom system prompt so the two do not conflict. **Not set** (the default) keeps the previous behaviour: nothing is appended and the fixed texts stay English. The issue the writer agent creates is still English for now.
    - **User Whitelist** *(optional)*: Restrict AI-spending interactions to a set of Git usernames. This is recommended for public repositories: without a whitelist, anyone who mentions the bot in a pull request conversation comment can trigger it. See [PR Workflows → Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for who may trigger the bot from which kind of comment.
    - **Enabled**: Whether the bot is active
 3. Click **Save**
 
+### Cloning a Bot
+
+Click **Clone** on a bot's row to create a variant, for example the same setup against another AI integration. The copy is saved straight away as **Copy of …** and opens in edit mode. It keeps the integrations, system prompt, MCP, tool, workflow and deployment settings, the trigger switches, branch filters, response language and user whitelist. It does not keep:
+
+- **Its webhook**: the copy has its own webhook URL, so it receives no events until you register that URL with your Git provider.
+- **The webhook signing secret**: set one for the copy's webhook if you use signature verification.
+- **Its activity**: call counts, token counts and the last error start empty.
+
+The copy starts **disabled**. Enable it once its webhook is registered.
+
 ## Workflow runs
 
-The Workflow runs page (`/workflow-runs`, menu **Analysis/Reports**) shows what the bot did with the AI: one entry per triggered workflow (a review, a Writer Agent run, …), each with its AI interactions (rounds) and the tool calls the model requested.
+The Workflow runs page (`/workflow-runs`, menu **Analysis/Reports**) shows what the bot did with the AI: one entry per triggered workflow (a review, a Writer Agent run, …), each with its AI interactions (rounds) and the tool calls the model requested. Runs that made no AI request are listed too, with zero rounds and tokens: for example a run that was skipped because only ignored files changed, a run that failed before its first AI call, or a CVE impact run while it waits for the CI scan.
+
+The page has two tabs: **Runs** lists the runs, and **Tool usage** sums up the tool calls of the runs that match the filters (see [Tool usage](#tool-usage)). Switching tabs keeps the filters.
 
 ### Run list
 
 Each run shows its **state** (Succeeded, Error, Running or Queued), its **workflow type**, the **bot**, what **triggered** it (the repository and a link to the pull request or issue in the Git provider), when it **started**, its **duration**, the number of **rounds**, its **tool calls** (with the number that failed) and its **tokens in / out**. Runs are sorted by start, newest first; click **Started** to reverse the order. **Rows per page** and the page links work as elsewhere in the app.
 
-<img src="screenshots/workflow-runs/run-list.png" alt="Workflow runs — filters and a run expanded to its rounds" width="700"/>
+Choose an interval under **Auto refresh** at the top of the page to keep the list current without reloading it: every 5, 10, 30 or 60 seconds the runs and the state counts are updated (**Off**, the default, turns it off again), keeping your filters, the page you are on and the runs you expanded. It pauses while the browser tab is in the background or a details dialog is open, and catches up as soon as you come back. The browser remembers your choice. If an update fails, for example because you were signed out, **Refresh failed** is shown next to it until the next update succeeds. Each update counts as activity, so you are not signed out for inactivity while the page refreshes itself in a visible tab.
+
+<img src="screenshots/workflow-runs/run-list.png" alt="Workflow runs — the Runs tab with its filters and a run expanded to its rounds" width="700"/>
 
 A run is **Queued** while it waits for a free slot of its AI integration's [parallel worker limit](#parallel-worker-limit). It has no rounds and no duration yet; once it gets a slot it becomes Running, and its details show how long it was **queued for**. That time is not part of the run's duration. Runs that get a slot right away never show as Queued.
 
@@ -357,7 +383,13 @@ Two warnings are shown next to the state:
 - **Round limit reached**: an agent loop of the run ran out of rounds while the model still wanted to call tools, so the result may be incomplete.
 - **Output truncated**: a round ended because the model hit its output token limit.
 
-Click the chevron in front of a run (or **Expand all** / **Collapse all**) to see its details: the run ID, the AI and Git integrations, the cache write/read tokens and cache hit rate, the time spent in the model and in tools, and the rounds table. Each row of the rounds table is one request to the AI provider; when the provider was unavailable and the request was retried, the retries appear as indented *attempt* rows of the same round. Failed requests are highlighted red, a request still in progress blue, and rounds with a warning yellow.
+Click the chevron in front of a run (or **Expand all** / **Collapse all**) to see its details: the run ID, the AI and Git integrations, the cache write/read tokens and cache hit rate, the time spent in the model and in tools, the output speed, and two views you can switch between: **Rounds** and **Tools**. Each row of the rounds table is one request to the AI provider; when the provider was unavailable and the request was retried, the retries appear as indented *attempt* rows of the same round. Failed requests are highlighted red, a request still in progress blue, and rounds with a warning yellow.
+
+**Output speed** (tokens/s) is shown for the run, for every row of the rounds table and in the interaction details. It is an estimate for every AI provider: the output tokens divided by the whole time of the request to the provider. That time also includes the network, the provider's queue and reading the prompt before the first token, so the model's actual generation speed is higher, most noticeably for short answers to long prompts. For the same reason the figures are usually a little lower than those in the provider's own dashboard, and the first request after a longer pause (typically round 1 of a run) can read noticeably lower, because some providers take longer to accept a request after a few minutes without traffic. Failed and running requests have no output speed, and the run's figure covers only its completed requests.
+
+**Tools** shows the run's tool calls grouped by source: the bot's **built-in tools**, or an **MCP server**. Each source row has its totals, and below it is one row per tool with the number of **calls**, how many **failed** (and their share), the **total time**, its **share** of the run's tool time, and the **min**, **avg** and **max** time of one call. Sources and tools are sorted by total time, longest first. Click the **max** time to open the round with the slowest call, where you can see its arguments. Click the number of failed calls to see the tool's error messages, most frequent first, each with how often it occurred. **Latest** opens the most recent round with that error. Up to five messages are listed per tool, and the rest are counted.
+
+<img src="screenshots/workflow-runs/run-tools.png" alt="Workflow runs — the Tools view of a run, with built-in and MCP tools and the error of a failed call" width="700"/>
 
 <img src="screenshots/workflow-runs/run-with-failed-round.png" alt="Workflow runs — a run whose last round failed" width="700"/>
 
@@ -367,7 +399,20 @@ Times and numbers are shown in your browser's time zone and in the interface lan
 
 ### Filters
 
-Filter by **Workflow run ID**, **Project**, **PR / issue number**, **Workflow type**, **Bot** and **State** (the state buttons show how many runs match the other filters). **Only runs with warnings** keeps the runs with one of the warnings above; **Only runs with failed AI calls** keeps the runs where a request to the AI provider failed and was not retried successfully, whatever the run's own state. **Started from** / **Started until** restrict the runs by their start, in your browser's time zone. All filters are part of the page's address, so a filtered list can be bookmarked or shared.
+Filter by **Workflow run ID**, **Project**, **PR / issue number**, **Workflow type**, **Bot** and **State** (the state buttons show how many runs match the other filters). The **Project** and **Bot** lists have a search box: type part of a name to narrow them down. **Only runs with warnings** keeps the runs with one of the warnings above; **Only runs with failed AI calls** keeps the runs where a request to the AI provider failed and was not retried successfully, whatever the run's own state. **Started from** / **Started until** restrict the runs by their start, in your browser's time zone. All filters are part of the page's address, so a filtered list can be bookmarked or shared.
+
+### Tool usage
+
+The **Tool usage** tab shows the same table as a run's **Tools** view, but for all runs that match the filters. Use it to see which tools and MCP servers the bot relies on, how slow they are and how often they fail. You can narrow it down to one bot, project, workflow type or time range. The header shows how many runs match, how many tool calls they made, how many failed, and the total tool time. Two extra columns compare the runs:
+
+- **Runs**: how many runs called the tool, and their share of the runs that match the filters.
+- **Calls / run**: the average number of calls in the runs that called the tool.
+
+**Auto refresh** works here as on the Runs tab: the table and the state counts are updated, and error lists you opened stay open. Both tabs share the interval you choose.
+
+<img src="screenshots/workflow-runs/tool-usage.png" alt="Workflow runs — the Tool usage tab across all matching runs" width="700"/>
+
+As in a run's **Tools** view, the **max** time opens the round with the slowest call, and the failed calls open the tool's error messages. Tools called from inside a program run by `execute-code` are not listed on their own: their time counts toward that one `execute-code` call.
 
 ### AI interaction details
 
@@ -391,7 +436,7 @@ Runs recorded before this page existed (from the former usage and error logs) ap
 
 The Reviews page (`/reviews`, menu **Analysis/Reports**) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
 
-The page has three tabs. Each tab has a **Bot** and a **Repository** filter. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs). Times are shown in your browser's time zone.
+The page has three tabs. Each tab has a **Bot** and a **Repository** filter. Both lists have a search box: type part of a name to narrow them down. All filters are part of the page's address, so a filtered view can be bookmarked or shared. **Rows per page** and the page links work as on the [Workflow runs page](#workflow-runs). Times are shown in your browser's time zone.
 
 ### Reviews tab
 
@@ -470,7 +515,7 @@ The page offers the same actions as the Git commands, and they change state exac
 
 The Review quality page (`/review-quality`, menu **Analysis/Reports**) answers four questions about the [agentic reviews](PR_WORKFLOWS_AGENTIC_REVIEW.md) of a period: what they find, whether it gets fixed, whether the reviewers of the pull requests agree with it, and what it costs. It reads the same records as the [Reviews page](#reviews) and only reports; nothing on it changes a review, a finding or a lesson. Normal (non-agentic) reviews keep no structured record and are not counted.
 
-Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Compare with** (the previous period of the same length, or nothing), **Severity** (all findings, blocker + medium, or blockers only) and **Bucket** (week or month) for the charts. The filters are part of the page's address, so a view can be bookmarked or shared, and switching tabs keeps them. Tables page with **Rows per page** and page links, as on the [Workflow runs page](#workflow-runs). **Metric definitions** opens the counting rules next to the figures, and hovering a figure shows how it is computed.
+Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Compare with** (the previous period of the same length, or nothing), **Severity** (all findings, blocker + medium, or blockers only) and **Bucket** (week or month) for the charts. The **Bot** and **Repository** lists have a search box: type part of a name to narrow them down. The filters are part of the page's address, so a view can be bookmarked or shared, and switching tabs keeps them. Tables page with **Rows per page** and page links, as on the [Workflow runs page](#workflow-runs). **Metric definitions** opens the counting rules next to the figures, and hovering a figure shows how it is computed.
 
 ### Counting rules
 
@@ -525,7 +570,7 @@ The Security page (`/security`, menu **Analysis/Reports**) shows the known vulne
 
 The figures are **absolute per commit, grouped by branch**: the workflow scans a pull request's head commit on every change, so a branch is a pull request's head branch, and its figure is that of its latest scanned commit. There is no "introduced" or "fixed" bookkeeping: a later commit simply has more or fewer findings than the one before.
 
-Every tab shares one filter bar: **Bot**, **Repository**, **Branch**, **Pull requests** (open only, or closed too), **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Min. severity**, **Ecosystem** and **Search** (vulnerability ID, alias or package). The filters are part of the page's address and survive paging and tab switches. **Counting rules** opens the rules next to the figures.
+Every tab shares one filter bar: **Bot**, **Repository**, **Branch**, **Pull requests** (open only, or closed too), **Period** (last 30 days, last 12 weeks, this quarter or a custom range of up to two years), **Min. severity**, **Ecosystem** and **Search** (vulnerability ID, alias or package). The **Bot** and **Repository** lists have a search box: type part of a name to narrow them down. The filters are part of the page's address and survive paging and tab switches. **Counting rules** opens the rules next to the figures.
 
 ### Counting rules
 
@@ -1017,18 +1062,18 @@ See [Agent Documentation](AGENT.md) for full details on the coding and writer ag
 
 Providers occasionally refuse a request because they are overloaded — Google answers with HTTP `503` `{"status": "UNAVAILABLE"}` ("This model is currently experiencing high demand"), Anthropic with HTTP `529` `overloaded_error`, OpenAI-compatible gateways with `503`/`overloaded`. These spikes are temporary, so the bot retries the call instead of failing the workflow.
 
-* **Exponential backoff with jitter.** Defaults: `10s → 20s → 40s → 60s` (±20%) for 5 attempts in total, i.e. roughly two minutes before giving up. A single wait is capped at `AI_RETRY_MAX_DELAY`.
-* **The affected PR or issue is told.** As soon as the first wait starts, the bot posts a comment naming the next attempt ("Next attempt **2 of 5** at 2026-09-18 11:14:21 UTC"). At most one such comment is posted per `AI_RETRY_NOTICE_COOLDOWN` (default 5 minutes) and run, so a long outage never floods the conversation.
+* **Exponential backoff with jitter.** Defaults: `1s → 2s → 4s → 8s → 16s → 32s → 60s …` (±20%) for 10 attempts in total, i.e. roughly four minutes before giving up. A single wait is capped at `AI_RETRY_MAX_DELAY`.
+* **The affected PR or issue is told.** Once four attempts have failed, the bot posts a comment naming the next attempt ("Next attempt **5 of 10** at 2026-09-18 11:14:21 UTC"). The first waits last only seconds and usually end a brief rate limit, so they are not announced; every attempt still appears in the logs and on the workflow run page. At most one such comment is posted per `AI_RETRY_NOTICE_COOLDOWN` (default 5 minutes) and run, so a long outage never floods the conversation.
 * **Giving up is reported too.** When the attempt budget is exhausted, a second comment states how many attempts ran, the backoff used, the last provider error, and that the next retry only happens when the workflow is triggered again (push an update or mention the bot).
 * **`Retry-After` is honoured.** When a failed response (any HTTP `4xx` or `5xx` — typically a rate limit, HTTP `429`) carries a `Retry-After` header, the call is retried after the time it names instead of the backoff plan: never earlier — the jitter only lengthens the wait — so throttled calls do not all return at once. The header is read in seconds (the form all AI providers use), and the wait is capped at `AI_RETRY_MAX_DELAY`, because some providers announce waits of hours. The notices list the waits actually used.
-* **Otherwise only provider overloads are retried.** Overload wording in a response body counts only on HTTP `5xx` (`overloaded`, `high demand`, `over capacity`, `temporarily unavailable`, or Google's `"status": "UNAVAILABLE"`); a `4xx` is never retried, even when its body mentions availability — at that status the wording describes the request, the model or the account rather than the provider's capacity. A bare `unavailable` is not overload wording either, on any status. Rate limits without a `Retry-After` header (HTTP `429` / `RESOURCE_EXHAUSTED`), authentication failures and prompt-too-long errors are not retried — a quota refusal needs operator attention, and the other two are handled elsewhere (history compaction, error reporting). Transient network failures (read timeouts, connection resets) already have their own single retry inside the agent loop.
+* **Otherwise only provider overloads are retried.** Overload wording in a response body counts only on HTTP `5xx` (`overloaded`, `high demand`, `over capacity`, `temporarily unavailable`, or Google's `"status": "UNAVAILABLE"`), as does an OpenRouter error typed `provider_unavailable` or `provider_overloaded`; a `4xx` is never retried, even when its body mentions availability — at that status the wording describes the request, the model or the account rather than the provider's capacity. A bare `unavailable` is not overload wording either, on any status. Rate limits without a `Retry-After` header (HTTP `429` / `RESOURCE_EXHAUSTED`), authentication failures and prompt-too-long errors are not retried — a quota refusal needs operator attention, and the other two are handled elsewhere (history compaction, error reporting). Transient network failures (read timeouts, connection resets) already have their own single retry inside the agent loop.
 * **Where it applies.** Every AI interaction goes through the same client, so PR reviews, agentic reviews, follow-up clarifications, unit-test generation, README sync, i18n coverage, issue coding/writer/triage and E2E test authoring all benefit without per-workflow configuration.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AI_RETRY_ENABLED` | `true` | Master switch for the provider-overload retry |
-| `AI_RETRY_MAX_ATTEMPTS` | `5` | Total attempts per AI call, including the first one |
-| `AI_RETRY_INITIAL_DELAY` | `10s` | Wait before the second attempt |
+| `AI_RETRY_MAX_ATTEMPTS` | `10` | Total attempts per AI call, including the first one |
+| `AI_RETRY_INITIAL_DELAY` | `1s` | Wait before the second attempt |
 | `AI_RETRY_MULTIPLIER` | `2.0` | Factor applied to the wait after each further failure |
 | `AI_RETRY_MAX_DELAY` | `60s` | Upper bound for a single wait, including one requested by a `Retry-After` header |
 | `AI_RETRY_JITTER` | `0.2` | Relative random spread per wait (`0.2` = ±20%) |

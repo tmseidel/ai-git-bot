@@ -11,8 +11,10 @@ import org.remus.giteabot.ai.AuditRun;
 import org.remus.giteabot.ai.ToolCallAudit;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.AuditTrigger;
+import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.TokenPrices;
+import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.aiusage.entity.AiInteraction;
 import org.remus.giteabot.aiusage.entity.AiToolCall;
@@ -29,6 +31,8 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,14 +77,14 @@ class AiUsagePersistenceTest {
     }
 
     @Test
-    void queuedRunIsStoredBeforeItsFirstAiCall_andRunsFromItsAdmissionOn() {
+    void runWaitingForTheSlotIsQueued_andRunsFromItsAdmissionOn() {
         Long runId;
-        try (AuditRun run = AiAuditContext.openRun("agentic-review", TRIGGER)) {
+        try (AuditRun run = service.openRun("agentic-review", TRIGGER)) {
             service.runQueued();
             runId = run.getRunId();
             WorkflowRun queued = runRepository.findById(runId).orElseThrow();
             assertThat(queued.getState()).isEqualTo(RunStatus.QUEUED);
-            assertThat(queued.getQueuedAt()).isNotNull().isEqualTo(queued.getStartedAt());
+            assertThat(queued.getQueuedAt()).isNotNull().isAfterOrEqualTo(queued.getStartedAt());
 
             service.runAdmitted();
             WorkflowRun admitted = runRepository.findById(runId).orElseThrow();
@@ -93,7 +97,7 @@ class AiUsagePersistenceTest {
             service.attemptSucceeded(StopReason.END_TURN);
         }
 
-        // The first AI call goes to the row written while queued.
+        // The first AI call goes to the row written when the run was opened.
         assertThat(runRepository.findAll()).singleElement().satisfies(stored -> {
             assertThat(stored.getId()).isEqualTo(runId);
             assertThat(stored.getState()).isEqualTo(RunStatus.SUCCEEDED);
@@ -103,8 +107,35 @@ class AiUsagePersistenceTest {
     }
 
     @Test
+    void runThatWaitsForTheSlotAfterWorkingIsQueuedAndKeepsItsRow() throws Exception {
+        try (AuditRun run = service.openRun("cve-impact", TRIGGER)) {
+            WorkflowRun opened = runRepository.findById(run.getRunId()).orElseThrow();
+            Thread.sleep(5); // the run works (e.g. waits for CI) before it needs the AI
+
+            service.runQueued();
+            WorkflowRun queued = runRepository.findById(run.getRunId()).orElseThrow();
+            assertThat(queued.getState()).isEqualTo(RunStatus.QUEUED);
+            assertThat(queued.getStartedAt()).isEqualTo(opened.getStartedAt());
+            assertThat(queued.getQueuedAt()).isAfter(opened.getStartedAt());
+
+            service.runAdmitted();
+            WorkflowRun admitted = runRepository.findById(run.getRunId()).orElseThrow();
+            assertThat(admitted.getState()).isEqualTo(RunStatus.RUNNING);
+            assertThat(admitted.getStartedAt()).isAfterOrEqualTo(queued.getQueuedAt());
+
+            run.beginCall();
+            service.attemptStarted("claude");
+            service.attemptSucceeded(StopReason.END_TURN);
+        }
+
+        assertThat(runRepository.findAll()).singleElement()
+                .satisfies(stored -> assertThat(stored.getState()).isEqualTo(RunStatus.SUCCEEDED));
+        assertThat(interactionRepository.findAll()).hasSize(1);
+    }
+
+    @Test
     void queuedRunWithoutAiCallsIsKeptAndFinishesWithoutRounds() {
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
             service.runQueued();
             service.runAdmitted();
         }
@@ -118,7 +149,7 @@ class AiUsagePersistenceTest {
 
     @Test
     void runThatWasCancelledWhileQueuedEndsAsError() {
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
             service.runQueued();
             run.fail("Cancelled: interrupted");
         }
@@ -131,7 +162,7 @@ class AiUsagePersistenceTest {
 
     @Test
     void runThatNeverWaitedHasNoQueuedTime() {
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
             run.beginCall();
             service.attemptStarted("claude");
             service.attemptSucceeded(StopReason.END_TURN);
@@ -148,6 +179,34 @@ class AiUsagePersistenceTest {
         service.runAdmitted();
 
         assertThat(runRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void startedRunIsStoredAsRunningAndSucceedsWithoutAiCalls() {
+        try (AuditRun run = service.openRun("cve-impact", TRIGGER)) {
+            WorkflowRun running = runRepository.findById(run.getRunId()).orElseThrow();
+            assertThat(running.getState()).isEqualTo(RunStatus.RUNNING);
+            assertThat(running.getWorkflowType()).isEqualTo("cve-impact");
+            assertThat(running.getQueuedAt()).isNull();
+        }
+
+        assertThat(runRepository.findAll()).singleElement().satisfies(stored -> {
+            assertThat(stored.getState()).isEqualTo(RunStatus.SUCCEEDED);
+            assertThat(stored.getEndedAt()).isNotNull();
+        });
+        assertThat(interactionRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void startedRunThatFailsBeforeItsFirstAiCallEndsAsError() {
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
+            run.fail("Workflow failed: workspace preparation failed");
+        }
+
+        assertThat(runRepository.findAll()).singleElement().satisfies(stored -> {
+            assertThat(stored.getState()).isEqualTo(RunStatus.ERROR);
+            assertThat(stored.getErrorMessage()).isEqualTo("Workflow failed: workspace preparation failed");
+        });
     }
 
     @Test
@@ -174,7 +233,7 @@ class AiUsagePersistenceTest {
         WorkflowRun run = new WorkflowRun();
         run.setWorkflowType("review");
         run.setState(RunStatus.QUEUED);
-        run.setQueuedAt(java.time.Instant.now());
+        run.setQueuedAt(Instant.now());
         run.setStartedAt(run.getQueuedAt());
         return run;
     }
@@ -182,7 +241,7 @@ class AiUsagePersistenceTest {
     @Test
     void workflowRunIsStoredWithRoundsAttemptsToolCallsAndTotals() {
         Long runId;
-        try (AuditRun run = AiAuditContext.openRun("agentic-review", TRIGGER)) {
+        try (AuditRun run = service.openRun("agentic-review", TRIGGER)) {
             // Round 1: the provider is overloaded once, then answers with a tool call.
             run.beginCall();
             service.attemptStarted("claude");
@@ -244,9 +303,9 @@ class AiUsagePersistenceTest {
         FakeProvider provider = new FakeProvider();
         AiClient client = clientFactory.decorate(provider, "claude");
         Long runId;
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
-            assertThat(client.submitReviewPrompt("sys", null, "diff")).isEqualTo("LGTM");
-            assertThatThrownBy(() -> client.chat(List.of(), "hi", "sys", null))
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
+            assertThat(client.chat(List.of(), "diff", List.of(), "sys", null).assistantText()).isEqualTo("LGTM");
+            assertThatThrownBy(() -> client.chat(List.of(), "hi", List.of(), "sys", null))
                     .isInstanceOf(HttpClientErrorException.class);
             runId = run.getRunId();
         }
@@ -259,6 +318,7 @@ class AiUsagePersistenceTest {
         assertThat(interactions).extracting(AiInteraction::getAiIntegrationName).containsOnly("claude");
         assertThat(interactions).extracting(AiInteraction::getCost).as("no prices: tokens only").containsOnlyNulls();
         assertThat(interactions.get(1).getInputTokens()).isEqualTo(10);
+        assertThat(interactions).extracting(AiInteraction::getStopReason).containsExactly(null, "MAX_TOKENS", null);
         assertThat(interactions.get(2).getErrorMessage()).contains("401");
 
         assertThat(runRepository.findById(runId)).isPresent();
@@ -272,9 +332,9 @@ class AiUsagePersistenceTest {
         AiClient after = clientFactory.decorate(new FakeProvider(), "claude",
                 new TokenPrices(new BigDecimal("6"), new BigDecimal("30"), null, null));
         Long runId;
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
-            before.submitReviewPrompt("sys", null, "diff");
-            after.submitReviewPrompt("sys", null, "diff");
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
+            before.chat(List.of(), "diff", List.of(), "sys", null);
+            after.chat(List.of(), "diff", List.of(), "sys", null);
             runId = run.getRunId();
         }
 
@@ -285,7 +345,7 @@ class AiUsagePersistenceTest {
                         new BigDecimal("0.00021"));
     }
 
-    /** Fails the first review request with an outage, then answers; every chat is rejected. */
+    /** Fails the first review request with an outage, then answers; every "hi" chat is rejected. */
     private static final class FakeProvider extends AbstractAiClient {
         private int reviewRequests;
 
@@ -294,27 +354,25 @@ class AiUsagePersistenceTest {
         }
 
         @Override
-        protected String sendReviewRequest(String systemPrompt, String effectiveModel, int maxTokens,
-                                           String userMessage) {
+        public ChatTurn chat(List<AiMessage> history, String message, List<ToolDescriptor> tools,
+                             String systemPrompt, Integer maxTokensOverride) {
+            if ("hi".equals(message)) {
+                throw HttpClientErrorException.create(HttpStatus.UNAUTHORIZED, "401 Unauthorized",
+                        HttpHeaders.EMPTY, new byte[0], null);
+            }
             if (++reviewRequests == 1) {
                 throw HttpServerErrorException.create(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable",
                         HttpHeaders.EMPTY, new byte[0], null);
             }
             reportUsage(10, 5, 0, 0, null, null);
-            return "LGTM";
-        }
-
-        @Override
-        protected String sendChatRequest(String systemPrompt, String effectiveModel, int maxTokens,
-                                         List<AiMessage> messages) {
-            throw HttpClientErrorException.create(HttpStatus.UNAUTHORIZED, "401 Unauthorized",
-                    HttpHeaders.EMPTY, new byte[0], null);
+            // A review cut off by the token budget: the stop reason of a text-only call is stored (#649).
+            return new ChatTurn("LGTM", List.of(), StopReason.MAX_TOKENS, 0L, 0L);
         }
     }
 
     @Test
     void errorCountTakesTheLastFailedAttemptOfEachRound() {
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
             // Round 1: fails once, the retry succeeds — not counted.
             run.beginCall();
             service.attemptStarted("claude");
@@ -341,13 +399,13 @@ class AiUsagePersistenceTest {
             service.attemptFailed(new IllegalStateException("401 Unauthorized"));
         }
 
-        assertThat(service.countErrorsSince(java.time.Instant.EPOCH)).isEqualTo(2);
-        assertThat(service.countErrorsSince(java.time.Instant.now().plusSeconds(60))).isZero();
+        assertThat(service.countErrorsSince(Instant.EPOCH)).isEqualTo(2);
+        assertThat(service.countErrorsSince(Instant.now().plusSeconds(60))).isZero();
     }
 
     @Test
     void failedWorkflowRunStoresItsFailure() {
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
             run.beginCall();
             service.attemptStarted("claude");
             service.attemptSucceeded(StopReason.END_TURN);
@@ -364,13 +422,13 @@ class AiUsagePersistenceTest {
 
     @Test
     void clearKeepsRunningRunsAndRecoveryFailsThem() {
-        try (AuditRun finished = AiAuditContext.openRun("review", TRIGGER)) {
+        try (AuditRun finished = service.openRun("review", TRIGGER)) {
             finished.beginCall();
             service.attemptStarted("claude");
             service.attemptSucceeded(StopReason.END_TURN);
             ToolCallAudit.record("github", "list", "{}", () -> "ok", result -> null);
         }
-        AuditRun running = AiAuditContext.openRun("review", TRIGGER);
+        AuditRun running = service.openRun("review", TRIGGER);
         running.beginCall();
         service.attemptStarted("claude");
 
@@ -392,7 +450,7 @@ class AiUsagePersistenceTest {
     @Test
     void fullPayloadsAreStoredAndTheDashboardCountsFailedRunsAndAllTokens() {
         String big = "{\"messages\":\"" + "x".repeat(150_000) + "\"}";
-        try (AuditRun run = AiAuditContext.openRun("review", TRIGGER)) {
+        try (AuditRun run = service.openRun("review", TRIGGER)) {
             recordUsage(run, "small", 10, 1, "{\"a\":1}", "{\"b\":2}");
             recordUsage(run, "big", 30, 3, big, null);
             run.beginCall();
@@ -407,7 +465,7 @@ class AiUsagePersistenceTest {
         assertThat(payload.rawRequest()).isEqualTo(big);
         assertThat(payload.rawResponse()).isNull();
 
-        assertThat(service.countErrorsSince(java.time.Instant.EPOCH)).isEqualTo(1);
+        assertThat(service.countErrorsSince(Instant.EPOCH)).isEqualTo(1);
         assertThat(service.totalInputTokens()).isEqualTo(40);
     }
 
@@ -422,7 +480,7 @@ class AiUsagePersistenceTest {
     private List<AiInteraction> interactionsOf(Long runId) {
         return interactionRepository.findAll().stream()
                 .filter(interaction -> runId.equals(interaction.getWorkflowRun().getId()))
-                .sorted(java.util.Comparator.comparingInt(AiInteraction::getRoundNumber)
+                .sorted(Comparator.comparingInt(AiInteraction::getRoundNumber)
                         .thenComparingInt(AiInteraction::getAttempt))
                 .toList();
     }
@@ -430,7 +488,7 @@ class AiUsagePersistenceTest {
     private List<AiToolCall> toolCallsOf(Long interactionId) {
         return toolCallRepository.findAll().stream()
                 .filter(call -> interactionId.equals(call.getInteraction().getId()))
-                .sorted(java.util.Comparator.comparingInt(AiToolCall::getSequence))
+                .sorted(Comparator.comparingInt(AiToolCall::getSequence))
                 .toList();
     }
 }

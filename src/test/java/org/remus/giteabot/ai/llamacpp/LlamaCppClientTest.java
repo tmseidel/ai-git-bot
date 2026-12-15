@@ -59,7 +59,7 @@ class LlamaCppClientTest {
 
         LlamaCppClient client = new LlamaCppClient(builder.build(), "configured-router-model", 128);
 
-        assertEquals("Review", client.submitReviewPrompt("review", null, "change"));
+        assertEquals("Review", client.chat(List.of(), "change", List.of(), "review", null).assistantText());
         server.verify();
     }
 
@@ -79,7 +79,7 @@ class LlamaCppClientTest {
                         Continue<|im_end|>
                         <|im_start|>assistant
                         """))
-                .andExpect(jsonPath("$.model").value("router-model"))
+                .andExpect(jsonPath("$.model").value("test-model"))
                 .andExpect(jsonPath("$.max_tokens").value(64))
                 .andExpect(jsonPath("$.stream").value(true))
                 .andExpect(jsonPath("$.stream_options.include_usage").value(true))
@@ -93,8 +93,8 @@ class LlamaCppClientTest {
                 AiMessage.builder().role("user").content("Earlier question").build(),
                 AiMessage.builder().role("assistant").content("Earlier response").build());
 
-        ChatTurn turn = client.chatWithTools(history, "Continue",
-                List.of(new ToolDescriptor("lookup", "Read context", null)), "Output JSON", "router-model", 64);
+        ChatTurn turn = client.chat(history, "Continue",
+                List.of(new ToolDescriptor("lookup", "Read context", null)), "Output JSON", 64);
 
         assertFalse(client.supportsNativeTools());
         assertTrue(turn.toolCalls().isEmpty());

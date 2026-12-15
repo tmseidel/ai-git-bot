@@ -1,6 +1,7 @@
 package org.remus.giteabot.admin;
 
 import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.AiProviderRegistry;
+import org.remus.giteabot.ai.LanguageInstructionAiClient;
 import org.remus.giteabot.ai.ProviderRetryNotifier;
 import org.remus.giteabot.ai.RetryAiClient;
 import org.remus.giteabot.ai.anthropic.AnthropicAiClient;
@@ -29,6 +31,8 @@ import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.AnthropicExtendedThinkingProperties;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.OpenAiProperties;
 
 import java.time.Instant;
 import java.util.List;
@@ -52,11 +56,11 @@ class AiClientFactoryTest {
     void setUp() {
         // Create real provider registry with all providers
         AiProviderRegistry providerRegistry = new AiProviderRegistry(List.of(
-                new AnthropicProviderMetadata(TestRestClientBuilders.fresh(), new AnthropicExtendedThinkingProperties()),
-                new OpenAiProviderMetadata(TestRestClientBuilders.fresh(), new org.remus.giteabot.config.OpenAiProperties()),
-                new GoogleAiProviderMetadata(TestRestClientBuilders.fresh()),
-                new OllamaProviderMetadata(TestRestClientBuilders.fresh()),
-                new LlamaCppProviderMetadata(TestRestClientBuilders.fresh())
+                new AnthropicProviderMetadata(TestRestClientBuilders.aiFresh(), new AnthropicExtendedThinkingProperties()),
+                new OpenAiProviderMetadata(TestRestClientBuilders.aiFresh(), new OpenAiProperties()),
+                new GoogleAiProviderMetadata(TestRestClientBuilders.aiFresh()),
+                new OllamaProviderMetadata(TestRestClientBuilders.aiFresh()),
+                new LlamaCppProviderMetadata(TestRestClientBuilders.aiFresh())
         ));
         aiClientFactory = new AiClientFactory(aiIntegrationService, providerRegistry, aiUsageService,
                 new AiUsageProperties(), new AiRetryProperties(), noRetryNotifier());
@@ -140,6 +144,31 @@ class AiClientFactoryTest {
         integration.setUpdatedAt(Instant.now().plusSeconds(60));
         AiClient second = aiClientFactory.getClient(integration);
         assertNotSame(first, second);
+    }
+
+    @Test
+    void inBotLanguage_withoutALanguage_returnsTheClientItself() {
+        AiClient client = mock(AiClient.class);
+        Bot bot = new Bot();
+
+        assertSame(client, AiClientFactory.inBotLanguage(client, bot));
+        bot.setLanguage("it");
+        assertSame(client, AiClientFactory.inBotLanguage(client, bot));
+        assertNull(AiClientFactory.inBotLanguage(null, bot));
+    }
+
+    @Test
+    void inBotLanguage_withALanguage_appendsTheInstructionToEverySystemPrompt() {
+        AiClient client = mock(AiClient.class);
+        Bot bot = new Bot();
+        bot.setLanguage("pl");
+
+        AiClient decorated = AiClientFactory.inBotLanguage(client, bot);
+        decorated.chat(List.of(), "message", List.of(), "system", null);
+
+        assertInstanceOf(LanguageInstructionAiClient.class, decorated);
+        verify(client).chat(List.of(), "message", List.of(),
+                "system\n\n" + BotLanguages.promptInstruction("pl"), null);
     }
 
     private AiIntegration createIntegration(AiProviderType providerType, String apiKey) {

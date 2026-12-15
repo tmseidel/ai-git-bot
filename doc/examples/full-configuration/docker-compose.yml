@@ -267,10 +267,6 @@ services:
                       "value": "README*.md,docs/**/*.md"
                     },
                     {
-                      "name": "maxToolRounds",
-                      "value": "12"
-                    },
-                    {
                       "name": "suiteLifecycle",
                       "value": "ephemeral"
                     }

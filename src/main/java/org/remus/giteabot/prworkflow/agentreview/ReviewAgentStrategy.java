@@ -21,6 +21,7 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.review.structured.ReviewLookupToolExecutor;
 import org.remus.giteabot.review.structured.ReviewSubmissionToolExecutor;
@@ -145,6 +146,9 @@ public final class ReviewAgentStrategy implements AgentStrategy {
     /** Learned guidance this run received, or {@code null}; rechecked at every round boundary. */
     private final LearnedGuidance guidance;
 
+    /** The bot's response language for progress activities (#680), {@code null} for English. */
+    private final String language;
+
     public ReviewAgentStrategy(String systemPrompt,
                                AgentToolRouter toolRouter,
                                ToolCatalog catalog,
@@ -182,6 +186,30 @@ public final class ReviewAgentStrategy implements AgentStrategy {
                                Lookup lookup,
                                Submission submission,
                                LearnedGuidance guidance) {
+        this(systemPrompt, toolRouter, catalog, mcpToolCatalog, allowedBuiltinTools, responseParser,
+                branchSwitcher, fileFetcher, maxContextRounds, maxToolRounds, maxSubmissionRounds,
+                lookup, submission, guidance, null);
+    }
+
+    /**
+     * @param language the bot's response language code for the progress activities, {@code null}
+     *                 for English
+     */
+    public ReviewAgentStrategy(String systemPrompt,
+                               AgentToolRouter toolRouter,
+                               ToolCatalog catalog,
+                               McpToolCatalog mcpToolCatalog,
+                               Set<String> allowedBuiltinTools,
+                               AiResponseParser responseParser,
+                               BranchSwitcher branchSwitcher,
+                               FileFetcher fileFetcher,
+                               int maxContextRounds,
+                               int maxToolRounds,
+                               int maxSubmissionRounds,
+                               Lookup lookup,
+                               Submission submission,
+                               LearnedGuidance guidance,
+                               String language) {
         this.systemPrompt = systemPrompt;
         this.toolRouter = toolRouter;
         this.catalog = catalog;
@@ -196,6 +224,7 @@ public final class ReviewAgentStrategy implements AgentStrategy {
         this.submission = submission;
         this.lookup = lookup;
         this.guidance = guidance;
+        this.language = language;
     }
 
     @Override
@@ -384,7 +413,7 @@ public final class ReviewAgentStrategy implements AgentStrategy {
         List<String> actions = new ArrayList<>();
         for (String tool : toolNames) {
             if (isLookup(tool)) {
-                actions.add("looked up the published review");
+                actions.add(activity("lookedUp"));
             } else if (ReviewSubmissionToolExecutor.TOOL_NAMES.contains(normalize(tool))) {
                 actions.add(describeSubmission(tool));
             } else {
@@ -392,20 +421,25 @@ public final class ReviewAgentStrategy implements AgentStrategy {
             }
         }
         if (!exploration.isEmpty()) {
-            actions.addFirst("inspected repository: " + String.join(", ", exploration));
+            actions.addFirst(activity("inspected", String.join(", ", exploration)));
         }
         return String.join(" · ", actions);
     }
 
-    private static String describeSubmission(String tool) {
-        return switch (normalize(tool)) {
-            case ReviewSubmissionToolExecutor.UPSERT_FINDING -> "recorded a finding";
-            case ReviewSubmissionToolExecutor.REMOVE_FINDING -> "withdrew a finding";
-            case ReviewSubmissionToolExecutor.SET_ASSESSMENT -> "set the assessment";
-            case ReviewSubmissionToolExecutor.COMPLETE -> "completed the review";
-            case ReviewSubmissionToolExecutor.GET_DRAFT -> "read the draft";
-            default -> "submitted review content";
-        };
+    private String describeSubmission(String tool) {
+        return activity(switch (normalize(tool)) {
+            case ReviewSubmissionToolExecutor.UPSERT_FINDING -> "recordedFinding";
+            case ReviewSubmissionToolExecutor.REMOVE_FINDING -> "withdrewFinding";
+            case ReviewSubmissionToolExecutor.SET_ASSESSMENT -> "setAssessment";
+            case ReviewSubmissionToolExecutor.COMPLETE -> "completedReview";
+            case ReviewSubmissionToolExecutor.GET_DRAFT -> "readDraft";
+            default -> "submitted";
+        });
+    }
+
+    /** A progress activity in the bot's response language. */
+    private String activity(String key, Object... args) {
+        return BotLanguages.text(language, "review.progress." + key, args);
     }
 
     private StepDecision finishOrContinue(AgentRunContext ctx, List<StepDecision.ToolCallResult> results) {
@@ -687,7 +721,7 @@ public final class ReviewAgentStrategy implements AgentStrategy {
                     inspected.add("cat " + requestFiles.size() + " file(s)");
                 }
                 ctx.progressConsumer().accept(new AgentRunContext.ProgressUpdate(round,
-                        "inspected repository: " + String.join(", ", inspected),
+                        activity("inspected", String.join(", ", inspected)),
                         toolRequests.size()));
             }
             String next = structured()

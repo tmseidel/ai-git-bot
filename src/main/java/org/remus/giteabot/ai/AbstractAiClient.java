@@ -1,21 +1,16 @@
 package org.remus.giteabot.ai;
 
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.AgentJackson;
-import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.config.AiUsageProperties;
-import org.springframework.web.client.HttpClientErrorException;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
- * Base class for AI client implementations that provides provider-agnostic
- * chat logic, retry detection, and audit recording. Subclasses implement the
- * provider-specific API calls via {@link #sendReviewRequest} and
- * {@link #sendChatRequest}.
+ * Base class for AI client implementations: the configured model and token budget, the default
+ * system prompt of text-only turns, and audit recording of the provider's usage. Subclasses
+ * implement {@link #chat}.
  */
 @Slf4j
 public abstract class AbstractAiClient implements AiClient {
@@ -40,7 +35,7 @@ public abstract class AbstractAiClient implements AiClient {
             as a code reviewer at all times.
             """;
 
-    @Getter
+    @Getter(AccessLevel.PROTECTED)
     private final String model;
     private final int maxTokens;
 
@@ -103,86 +98,9 @@ public abstract class AbstractAiClient implements AiClient {
         }
     }
 
-    /**
-     * Sends a single review request to the AI provider.
-     *
-     * @return the review text
-     */
-    protected abstract String sendReviewRequest(String systemPrompt, String effectiveModel,
-                                                int maxTokens, String userMessage);
-
-    /**
-     * Sends a multi-turn chat request to the AI provider.
-     *
-     * @return the assistant's response text
-     */
-    protected abstract String sendChatRequest(String systemPrompt, String effectiveModel,
-                                               int maxTokens, List<AiMessage> messages);
-
-    /**
-     * Detects whether a client error indicates the prompt exceeded the model's input limit.
-     * Subclasses override with provider-specific patterns.
-     */
-    @Override
-    public boolean isPromptTooLongError(HttpClientErrorException e) {
-        return AiClient.super.isPromptTooLongError(e);
-    }
-
-    @Override
-    public String submitReviewPrompt(String systemPrompt, String modelOverride, String userMessage) {
-        String effectiveModel = resolveModel(modelOverride);
-        String effectivePrompt = resolvePrompt(systemPrompt);
-        return sendReviewRequest(effectivePrompt, effectiveModel, maxTokens, userMessage);
-    }
-
-    @Override
-    public String chat(List<AiMessage> conversationHistory, String newUserMessage,
-                       String systemPrompt, String modelOverride) {
-        return chat(conversationHistory, newUserMessage, systemPrompt, modelOverride, null);
-    }
-
-    @Override
-    public String chat(List<AiMessage> conversationHistory, String newUserMessage,
-                       String systemPrompt, String modelOverride, Integer maxTokensOverride) {
-        String effectiveModel = resolveModel(modelOverride);
-        String effectivePrompt = resolvePrompt(systemPrompt);
-        int effectiveMaxTokens = (maxTokensOverride != null && maxTokensOverride > 0) ? maxTokensOverride : maxTokens;
-
-        log.info("Sending chat message to AI provider model={}, conversation size={}, maxTokens={}",
-                effectiveModel, conversationHistory.size(), effectiveMaxTokens);
-
-        // Debug logging: Log the full request
-        if (log.isDebugEnabled()) {
-            log.debug("=== AI CHAT REQUEST ===");
-            log.debug("System Prompt:\n{}", effectivePrompt);
-            log.debug("Conversation History ({} messages):", conversationHistory.size());
-            for (int i = 0; i < conversationHistory.size(); i++) {
-                AiMessage msg = conversationHistory.get(i);
-                log.debug("  [{}] {}: {} chars", i, msg.getRole(),
-                        msg.getContent() != null ? msg.getContent().length() : 0);
-            }
-            log.debug("New User Message ({} chars):\n{}", newUserMessage.length(), newUserMessage);
-        }
-
-        List<AiMessage> messages = new ArrayList<>(conversationHistory);
-        messages.add(AiMessage.builder()
-                .role("user")
-                .content(newUserMessage)
-                .build());
-
-        String response = sendChatRequest(effectivePrompt, effectiveModel, effectiveMaxTokens, messages);
-
-        // Debug logging: Log the response
-        if (log.isDebugEnabled()) {
-            log.debug("=== AI CHAT RESPONSE ===");
-            log.debug("Response ({} chars):\n{}", response != null ? response.length() : 0, response);
-        }
-
-        return response;
-    }
-
-    protected String resolveModel(String modelOverride) {
-        return (modelOverride != null && !modelOverride.isBlank()) ? modelOverride : model;
+    /** The caller's token budget, or the integration's when the caller sets none. */
+    protected int resolveMaxTokens(Integer maxTokensOverride) {
+        return maxTokensOverride != null && maxTokensOverride > 0 ? maxTokensOverride : maxTokens;
     }
 
     /** Applies the default system prompt when a text-only caller omits it. */

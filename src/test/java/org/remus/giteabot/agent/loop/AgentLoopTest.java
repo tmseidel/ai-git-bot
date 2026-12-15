@@ -16,6 +16,7 @@ import org.remus.giteabot.agent.session.entity.AgentSession;
 import org.remus.giteabot.agent.session.model.PendingMessage;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.ai.AiAuditContext;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
@@ -28,6 +29,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -75,7 +77,7 @@ class AgentLoopTest {
     @Test
     void run_strategyFinishesImmediately_singleAiCall() {
         AgentLoop loop = loop();
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), eq(8000)))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), eq(8000)))
                 .thenReturn(new ChatTurn("ai-final", List.of(), StopReason.END_TURN, 100, 7));
 
         AgentStrategy strategy = new AgentStrategy() {
@@ -93,8 +95,7 @@ class AgentLoopTest {
 
         assertThat(outcome.success()).isTrue();
         assertThat(outcome.payload()).isEqualTo("payload");
-        verify(aiClient).chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt());
-        verify(aiClient, never()).chat(anyList(), anyString(), anyString(), isNull(), anyInt());
+        verify(aiClient).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
         // The round is flushed once with both the initial user message and the
         // assistant response, instead of one transaction per message.
         verify(sessionService).flushMessages(any(), eq(List.of(
@@ -112,7 +113,7 @@ class AgentLoopTest {
         when(sessionService.toAiMessages(transientSession)).thenReturn(List.of());
 
         AgentLoop loop = loop();
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("review-text"));
 
         LoopOutcome outcome = loop.run(transientCtx, "go", finishingStrategy());
@@ -127,7 +128,7 @@ class AgentLoopTest {
         // Snapshot the history list passed to each call (Mockito captures a live reference).
         List<List<AiMessage>> historySnapshots = new ArrayList<>();
         List<String> userMessages = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenAnswer(inv -> {
                     historySnapshots.add(List.copyOf(inv.getArgument(0)));
                     userMessages.add(inv.getArgument(1));
@@ -171,7 +172,7 @@ class AgentLoopTest {
         AgentLoop loop = loop();
         List<Integer> roundsDuringCalls = new ArrayList<>();
         AtomicInteger aiCalls = new AtomicInteger();
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenAnswer(inv -> {
                     // What the outermost (auditing) client does for every logical call.
                     AiAuditContext.beginCall();
@@ -192,7 +193,7 @@ class AgentLoopTest {
             @Override public LoopOutcome onBudgetExhausted(AgentRunContext c) { return LoopOutcome.fail(c.baseBranch()); }
         };
 
-        try (var run = AiAuditContext.openRun("issue-writer", null)) {
+        try (var run = TestAuditRuns.openUnstored("issue-writer", null)) {
             loop.run(ctx, "kickoff", strategy);
             assertThat(run.isRoundLimitReached()).isFalse();
         }
@@ -207,7 +208,7 @@ class AgentLoopTest {
                 new AgentBudget(2, 3, 3, 8000,
                         8_000, 120_000,
                         200_000, 0.7));
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("a"), ChatTurn.text("b"));
 
         AgentStrategy strategy = new AgentStrategy() {
@@ -221,14 +222,14 @@ class AgentLoopTest {
         };
 
         LoopOutcome outcome;
-        try (var run = AiAuditContext.openRun("issue-writer", null)) {
+        try (var run = TestAuditRuns.openUnstored("issue-writer", null)) {
             outcome = loop.run(ctx, "go", strategy);
             assertThat(run.isRoundLimitReached()).isTrue();
         }
 
         assertThat(outcome.success()).isFalse();
         assertThat(outcome.selectedBranch()).isEqualTo("dead-branch");
-        verify(aiClient, times(2)).chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt());
+        verify(aiClient, times(2)).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
     }
 
     @Test
@@ -236,14 +237,14 @@ class AgentLoopTest {
         AgentLoop loop = loop();
         HttpMessageNotWritableException brokenPipe = new HttpMessageNotWritableException(
                 "Could not write JSON", new SocketException("Broken pipe"));
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenThrow(brokenPipe)
                 .thenReturn(ChatTurn.text("ai-final"));
 
         LoopOutcome outcome = loop.run(ctx, "go", finishingStrategy());
 
         assertThat(outcome.success()).isTrue();
-        verify(aiClient, times(2)).chatWithTools(anyList(), eq("go"), eq(List.of()), eq("sys"), isNull(), eq(8000));
+        verify(aiClient, times(2)).chat(anyList(), eq("go"), eq(List.of()), eq("sys"), eq(8000));
     }
 
     @Test
@@ -251,12 +252,12 @@ class AgentLoopTest {
         AgentLoop loop = loop();
         HttpMessageNotWritableException serializationFailure =
                 new HttpMessageNotWritableException("Could not write JSON");
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenThrow(serializationFailure);
 
         assertThatThrownBy(() -> loop.run(ctx, "go", finishingStrategy()))
                 .isSameAs(serializationFailure);
-        verify(aiClient).chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt());
+        verify(aiClient).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
     }
 
     @ParameterizedTest
@@ -276,7 +277,7 @@ class AgentLoopTest {
         HttpClientErrorException failure = new HttpClientErrorException(HttpStatus.REQUEST_TIMEOUT,
                 "Request Timeout", body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
         List<List<AiMessage>> attempts = new ArrayList<>();
-        when(aiClient.chatWithTools(anyList(), eq("go"), anyList(), eq("sys"), isNull(), eq(8000)))
+        when(aiClient.chat(anyList(), eq("go"), anyList(), eq("sys"), eq(8000)))
                 .thenAnswer(invocation -> {
                     attempts.add(List.copyOf(invocation.getArgument(0)));
                     if (attempts.size() == 1) throw failure;
@@ -313,12 +314,12 @@ class AgentLoopTest {
     void run_http408FailsAgain_surfacesFailureAfterOneRetry() {
         AgentLoop loop = loop();
         HttpClientErrorException failure = new HttpClientErrorException(HttpStatus.REQUEST_TIMEOUT);
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenThrow(failure);
 
         assertThatThrownBy(() -> loop.run(ctx, "go", finishingStrategy())).isSameAs(failure);
 
-        verify(aiClient, times(2)).chatWithTools(anyList(), eq("go"), eq(List.of()), eq("sys"), isNull(), eq(8000));
+        verify(aiClient, times(2)).chat(anyList(), eq("go"), eq(List.of()), eq("sys"), eq(8000));
         verify(sessionService, never()).flushMessages(any(), anyList(), anyLong(), anyLong());
     }
 
@@ -327,12 +328,12 @@ class AgentLoopTest {
     void run_otherHttpErrors_doesNotRetry(int status) {
         AgentLoop loop = loop();
         HttpClientErrorException failure = new HttpClientErrorException(HttpStatus.valueOf(status));
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenThrow(failure);
 
         assertThatThrownBy(() -> loop.run(ctx, "go", finishingStrategy())).isSameAs(failure);
 
-        verify(aiClient).chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt());
+        verify(aiClient).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
     }
 
     @Test
@@ -352,12 +353,12 @@ class AgentLoopTest {
         // retried, matching the streaming clients' contract.
         assertThat(AgentLoop.isTransientNetworkFailure(
                 new ResourceAccessException("I/O error on POST request to \"/api/chat\": Read timed out",
-                        new java.net.SocketTimeoutException("Read timed out")))).isTrue();
+                        new SocketTimeoutException("Read timed out")))).isTrue();
         assertThat(AgentLoop.isTransientNetworkFailure(
                 new ResourceAccessException("Malformed Ollama stream line: Unexpected token"))).isTrue();
         assertThat(AgentLoop.isTransientNetworkFailure(
                 new ResourceAccessException("I/O error on POST request to \"/completion\": Connection reset",
-                        new java.net.SocketException("Connection reset")))).isTrue();
+                        new SocketException("Connection reset")))).isTrue();
     }
 
     // ------------------------------------------------------------------ pinned context
@@ -397,7 +398,7 @@ class AgentLoopTest {
         when(aiClient.isPromptTooLongError(any())).thenReturn(true);
         List<List<AiMessage>> requests = new ArrayList<>();
         AtomicInteger calls = new AtomicInteger();
-        when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
                     int call = calls.incrementAndGet();
                     requests.add(List.copyOf(invocation.getArgument(0)));
@@ -469,7 +470,7 @@ class AgentLoopTest {
             // Round 2: model returns final text and we Finish.
             ChatTurn round2 = new ChatTurn("done", List.of(), StopReason.END_TURN, 0L, 0L);
 
-            when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                     .thenReturn(round1, round2);
 
             AtomicInteger callCount = new AtomicInteger();
@@ -493,7 +494,7 @@ class AgentLoopTest {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<List<AiMessage>> historyCaptor = ArgumentCaptor.forClass(List.class);
             verify(aiClient, times(2))
-                    .chatWithTools(historyCaptor.capture(), anyString(), anyList(), anyString(), isNull(), anyInt());
+                    .chat(historyCaptor.capture(), anyString(), anyList(), anyString(), anyInt());
 
             List<AiMessage> round2History = historyCaptor.getAllValues().get(1);
             // Expect: user("go"), assistant(toolCalls=[call_aaa, call_bbb]), tool(call_aaa), tool(call_bbb)
@@ -540,7 +541,7 @@ class AgentLoopTest {
             // drops the results leaves the turn answered by nothing.
             ToolCall call = new ToolCall("call_aaa", "patch-file", null);
             ChatTurn round1 = new ChatTurn("", List.of(call), StopReason.TOOL_USE, 0L, 0L);
-            when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                     .thenReturn(round1);
 
             AgentStrategy strategy = nativeStrategy(List.of(new ToolDescriptor("patch-file", "patch", null)),
@@ -553,7 +554,7 @@ class AgentLoopTest {
             assertThat(outcome.success()).isTrue();
             // One AI call, one flush: the terminal round carries the pair in its own batch.
             verify(aiClient, times(1))
-                    .chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt());
+                    .chat(anyList(), anyString(), anyList(), anyString(), anyInt());
             verify(sessionService).flushMessages(any(), eq(List.of(
                     new PendingMessage("user", "go"),
                     new PendingMessage("assistant", "",
@@ -570,7 +571,7 @@ class AgentLoopTest {
             ToolCall call = new ToolCall("call_aaa", "cat", null);
             ChatTurn round1 = new ChatTurn("reading", List.of(call), StopReason.TOOL_USE, 0L, 0L);
             ChatTurn round2 = new ChatTurn("final answer", List.of(), StopReason.END_TURN, 0L, 0L);
-            when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                     .thenReturn(round1, round2);
 
             AtomicInteger callCount = new AtomicInteger();
@@ -594,8 +595,8 @@ class AgentLoopTest {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<List<AiMessage>> historyCaptor = ArgumentCaptor.forClass(List.class);
             ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
-            verify(aiClient, times(2)).chatWithTools(historyCaptor.capture(), messageCaptor.capture(),
-                    anyList(), anyString(), isNull(), anyInt());
+            verify(aiClient, times(2)).chat(historyCaptor.capture(), messageCaptor.capture(),
+                    anyList(), anyString(), anyInt());
 
             // The wrap-up instruction is the request's user message — that is how the model
             // learns that the budget is spent and that it has to answer now.
@@ -630,7 +631,7 @@ class AgentLoopTest {
         @Test
         void run_nativeStrategyAndCapableClient_callsChatWithTools() {
             when(aiClient.supportsNativeTools()).thenReturn(true);
-            when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                     .thenReturn(new ChatTurn("done", List.of(), StopReason.END_TURN, 0L, 0L));
 
             ToolDescriptor descriptor = new ToolDescriptor("ping", "ping the server", null);
@@ -640,9 +641,9 @@ class AgentLoopTest {
             assertThat(outcome.success()).isTrue();
             assertThat(outcome.payload()).isEqualTo("native");
             verify(aiClient, times(1))
-                    .chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt());
+                    .chat(anyList(), anyString(), anyList(), anyString(), anyInt());
             verify(aiClient, never())
-                    .chat(anyList(), anyString(), anyString(), isNull(), anyInt());
+                    .chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
         }
 
         /** A legacy client, or a native strategy without descriptors, gets a typed text turn. */
@@ -651,14 +652,13 @@ class AgentLoopTest {
         void run_nativeStrategyFallsBack_usesTypedTextTurnAndLegacyHandler(
                 boolean clientSupportsNativeTools, List<ToolDescriptor> descriptors) {
             when(aiClient.supportsNativeTools()).thenReturn(clientSupportsNativeTools);
-            when(aiClient.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                     .thenReturn(ChatTurn.text("plain text"));
 
             LoopOutcome outcome = nativeLoop().run(ctx, "go", reportingStrategy(descriptors));
 
             assertThat(outcome.payload()).isEqualTo("legacy");
-            verify(aiClient).chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt());
-            verify(aiClient, never()).chat(anyList(), anyString(), anyString(), isNull(), anyInt());
+            verify(aiClient).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
         }
 
         static Stream<Arguments> legacyFallbacks() {
@@ -671,7 +671,7 @@ class AgentLoopTest {
         void run_chatTurnWithToolCalls_isForwardedToStrategy() {
             when(aiClient.supportsNativeTools()).thenReturn(true);
             ToolCall call = new ToolCall("call_1", "ping", null);
-            when(aiClient.chatWithTools(anyList(), anyString(), anyList(), anyString(), isNull(), anyInt()))
+            when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
                     .thenReturn(new ChatTurn("intermediate", List.of(call), StopReason.TOOL_USE, 0L, 0L));
 
             AtomicReference<ChatTurn> seen = new AtomicReference<>();

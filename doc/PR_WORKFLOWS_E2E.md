@@ -51,6 +51,10 @@ Tests**.
 | `suiteLifecycle` | enum | `ephemeral` | What happens to the generated tests after the run — see below. |
 | `promotionThresholdPercent` | integer | `100` | Minimum percent of tests that must pass before a suite is kept/promoted. Lower it (e.g. `80`) to keep partially-green suites. |
 
+The AI agents of this workflow (planner, author, runner) run within the shared `agent.budget.*` limits
+(rounds, tokens per call, history size); see
+[AGENT.md](AGENT.md#configuration-reference).
+
 ## Running it
 
 - **Automatically** on PR open / update, when enabled on the bot.

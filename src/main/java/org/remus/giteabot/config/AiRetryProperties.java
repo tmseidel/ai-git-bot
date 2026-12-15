@@ -22,10 +22,10 @@ public class AiRetryProperties {
     private boolean enabled = true;
 
     /** Attempt budget per AI call, including the first attempt. */
-    private int maxAttempts = 5;
+    private int maxAttempts = 10;
 
     /** Wait before the second attempt. */
-    private Duration initialDelay = Duration.ofSeconds(10);
+    private Duration initialDelay = Duration.ofSeconds(1);
 
     /** Factor applied to the wait after every further failed attempt. */
     private double multiplier = 2.0;

@@ -1,5 +1,8 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +29,8 @@ import java.util.List;
 import java.util.Optional;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,7 +58,7 @@ class ReadmeSyncServiceTest {
     private RepositoryApiClient repoClient;
     private RepositoryPlatform platform;
     private WorkspaceService workspaceService;
-    private final Workspace managedWorkspace = org.mockito.Mockito.mock(Workspace.class);
+    private final Workspace managedWorkspace = Mockito.mock(Workspace.class);
     private ReadmeSyncAgent agent;
     private ReadmeSyncService service;
 
@@ -73,9 +78,9 @@ class ReadmeSyncServiceTest {
     }
 
     private ReadmeSyncService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
-        return new ReadmeSyncService.Request(ctx, GlobSet.of(List.of("README.md")), 12, mode, null);
+        return new ReadmeSyncService.Request(ctx, GlobSet.of(List.of("README.md")), mode, null);
     }
 
     /** issue_comment-style payload: repo + PR number present, but no head ref. */
@@ -183,7 +188,7 @@ class ReadmeSyncServiceTest {
                 platform, "acme", "my-repo", "feature/docs", 42L))
                 .thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(workspace);
-        when(agent.write(any(), any(), any(), anyString(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(agent.write(any(), any(), any(), anyString(), any()))
                 .thenAnswer(invocation -> {
                     ReadmeSyncToolContext toolContext = invocation.getArgument(2);
                     Files.writeString(workspace.resolve("README.md"), "after");
@@ -217,11 +222,11 @@ class ReadmeSyncServiceTest {
                 PullRequestWorkspaceMode.PUSH_BACK)).thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(workspace);
         AiClient failingAi = mock(AiClient.class);
-        when(failingAi.chat(anyList(), anyString(), anyString(), any(), anyInt()))
+        when(failingAi.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
         ReadmeSyncService realAgentService = new ReadmeSyncService(platform, failingAi, new SystemPrompt(),
                 workspaceService, new ReadmeSyncAgent(new ToolCatalog(new AgentConfigProperties()),
-                        mock(ReadmeSyncToolExecutor.class)),
+                        mock(ReadmeSyncToolExecutor.class), new AgentConfigProperties()),
                 mock(WorkflowToolSurfaceFactory.class));
 
         ReadmeSyncService.Result result = realAgentService.run(request(payload, SuiteLifecycleMode.COMMIT_TO_PR));
@@ -232,5 +237,33 @@ class ReadmeSyncServiceTest {
                 contains("unexpected error: OpenRouter request failed (HTTP 429)"));
         verify(repoClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
         verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean(), any(Runnable.class));
+    }
+
+    @Test
+    void postsItsCommentsInTheBotsLanguage() {
+        Bot bot = new Bot();
+        bot.setLanguage("pl");
+        PrWorkflowContext ctx = new PrWorkflowContext(bot, payloadWithoutHeadRef(), 1L, (n, l) -> { }, () -> false);
+
+        ReadmeSyncService.Result result = service.run(
+                new ReadmeSyncService.Request(ctx, GlobSet.of(List.of()), SuiteLifecycleMode.COMMIT_TO_PR, null));
+
+        assertThat(result.summary()).isEqualTo("No include patterns configured");
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(repoClient).postPullRequestComment(eq("acme"), eq("my-repo"), eq(42L), body.capture());
+        assertThat(body.getValue())
+                .contains(BotLanguages.text("pl", "prWorkflow.common.skippedFor", "**PR #42**",
+                        BotLanguages.text("pl", "prWorkflow.readmeSync.noPatterns")))
+                .doesNotContain("Skipped for", "nothing is in scope");
+    }
+
+    @Test
+    void aFailedResultPostsItsReasonInTheBotsLanguageAndKeepsTheEnglishSummary() {
+        ReadmeSyncService.Result result = ReadmeSyncService.Result.failed(
+                LocalizedText.of("prWorkflow.common.pushFailed"));
+
+        assertThat(result.summary()).isEqualTo("git commit/push failed");
+        assertThat(result.posted("pl")).isEqualTo(BotLanguages.text("pl", "prWorkflow.common.pushFailed"));
+        assertThat(ReadmeSyncService.Result.failed("plain").posted("pl")).isEqualTo("plain");
     }
 }

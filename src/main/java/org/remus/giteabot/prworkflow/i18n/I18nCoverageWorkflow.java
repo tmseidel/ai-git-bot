@@ -45,8 +45,6 @@ public class I18nCoverageWorkflow implements PrWorkflow {
 
     public static final String KEY = "i18n-coverage";
 
-    static final int DEFAULT_MAX_TOOL_ROUNDS = 14;
-    static final int ABSOLUTE_MAX_TOOL_ROUNDS = 30;
     static final String DEFAULT_INCLUDED_FILE_PATTERNS =
             "messages_*.properties, i18n/*.json, **/messages_*.properties, **/i18n/*.json";
     /**
@@ -115,13 +113,6 @@ public class I18nCoverageWorkflow implements PrWorkflow {
                                 + "baseline per bundle family — the implicit-default (suffix-less) file such "
                                 + "as messages.properties is used when present, otherwise the first locale "
                                 + "file. A blank value is saved as-is and will not revert to a default."),
-                new WorkflowParamField(I18nCoverageParam.MAX_TOOL_ROUNDS,
-                        "Max tool rounds",
-                        WorkflowParamField.ParamType.INTEGER, false,
-                        String.valueOf(DEFAULT_MAX_TOOL_ROUNDS),
-                        "Upper bound on how many explore/write rounds the agent may take (1-"
-                                + ABSOLUTE_MAX_TOOL_ROUNDS + "). Higher values allow larger translation "
-                                + "updates at higher token cost."),
                 new WorkflowParamField(I18nCoverageParam.SUITE_LIFECYCLE,
                         "Translation-change lifecycle",
                         false,
@@ -150,15 +141,13 @@ public class I18nCoverageWorkflow implements PrWorkflow {
                 strParam(params, I18nCoverageParam.INCLUDED_FILE_PATTERNS, DEFAULT_INCLUDED_FILE_PATTERNS)),
                 problem -> log.warn("i18n-coverage: ignoring included file pattern. {}", problem));
         String baselineLocale = strParam(params, I18nCoverageParam.BASELINE_LOCALE, DEFAULT_BASELINE_LOCALE);
-        int maxToolRounds = Math.clamp(I18nCoverageParam.MAX_TOOL_ROUNDS.readInt(params, DEFAULT_MAX_TOOL_ROUNDS),
-                1, ABSOLUTE_MAX_TOOL_ROUNDS);
         SuiteLifecycleMode lifecycle = resolveLifecycle(params);
         String guidance = context.hint(PrWorkflowContext.HINT_I18N_COVERAGE_GUIDANCE);
 
         context.requireActive("before running i18n-coverage workflow");
 
         I18nCoverageService.Request request = new I18nCoverageService.Request(
-                context, includeGlobs, baselineLocale, maxToolRounds, lifecycle, guidance);
+                context, includeGlobs, baselineLocale, lifecycle, guidance);
         I18nCoverageService.Result result = serviceFactory.create(bot).run(request);
 
         return switch (result.status()) {

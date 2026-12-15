@@ -24,6 +24,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
+import org.remus.giteabot.config.BotLanguages;
+import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -383,5 +385,42 @@ class SuitePromotionServiceTest {
         c.setPath(path);
         c.setContent(content);
         return c;
+    }
+
+    @Test
+    void writesTheFollowUpPrDescriptionInTheBotsLanguageAndKeepsTheTitleEnglish() {
+        PrTestSuite suite = suite(SuiteLifecycleMode.OFFER_AS_PR, 7L,
+                caseAt("login.spec.ts", "// generated login test"));
+        Bot bot = bot();
+        bot.setLanguage("pl");
+        when(repoClient.createPullRequest(eq("acme"), eq("web"), anyString(), anyString(),
+                anyString(), eq("feature/login"))).thenReturn(4242L);
+
+        service.promote(bot, run(99L), suite, "acme", "web", "feature/login");
+
+        ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(repoClient).createPullRequest(eq("acme"), eq("web"), title.capture(), body.capture(),
+                anyString(), eq("feature/login"));
+        assertThat(title.getValue()).isEqualTo("Add E2E tests for PR #7");
+        assertThat(body.getValue())
+                .contains(BotLanguages.text("pl", "prWorkflow.promotion.prBodyOffered", "**#7**"))
+                .contains("**" + BotLanguages.text("pl", "prWorkflow.promotion.prBodyFiles", "`tests/e2e/pr-7/`")
+                        + ":**")
+                .contains("- `tests/e2e/pr-7/login.spec.ts`")
+                .doesNotContain("Parent PR", "automated test promotion", "Tests are added as plain files");
+    }
+
+    @Test
+    void outcomeMessagesStayEnglishForLogsAndFollowTheBotsLanguageWhenPosted() {
+        when(managedWorkspace.commitAndPush(anyString(), anyString(), anyBoolean())).thenReturn(false);
+        PrTestSuite suite = suite(SuiteLifecycleMode.OFFER_AS_PR, 7L, caseAt("a.spec.ts", "x"));
+
+        SuitePromotionService.Outcome out = service.promote(bot(), run(99L), suite, "acme", "web", "feature/x");
+
+        assertThat(out.message()).isEqualTo("git commit/push failed for branch 'ai-tests/pr-7-r99'.");
+        assertThat(out.message("pl"))
+                .isEqualTo(BotLanguages.text("pl", "prWorkflow.promotion.pushFailed", "ai-tests/pr-7-r99"))
+                .doesNotContain("failed for branch");
     }
 }

@@ -4,12 +4,14 @@ import org.junit.jupiter.api.Test;
 import org.remus.giteabot.prworkflow.PrWorkflow;
 import org.remus.giteabot.prworkflow.PrWorkflowRegistry;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -53,8 +55,8 @@ class WorkflowSelectionServiceIntegrationTest {
         String key = wf.key();
         var schema = wf.paramsSchema();
         // Build two distinct valid value-sets covering all fields
-        Map<String, String> firstValues = new java.util.LinkedHashMap<>();
-        Map<String, String> secondValues = new java.util.LinkedHashMap<>();
+        Map<String, String> firstValues = new LinkedHashMap<>();
+        Map<String, String> secondValues = new LinkedHashMap<>();
         for (var field : schema.fields()) {
             firstValues.put(field.name(), sampleValueA(field));
             secondValues.put(field.name(), sampleValueB(field));
@@ -100,7 +102,7 @@ class WorkflowSelectionServiceIntegrationTest {
     void saveSelection_droppingAWorkflow_removesItsParamRows() {
         PrWorkflow wf = pickWorkflowWithParams();
         String key = wf.key();
-        Map<String, String> values = new java.util.LinkedHashMap<>();
+        Map<String, String> values = new LinkedHashMap<>();
         for (var field : wf.paramsSchema().fields()) {
             values.put(field.name(), sampleValueA(field));
         }
@@ -124,7 +126,7 @@ class WorkflowSelectionServiceIntegrationTest {
         assertFalse(present, "selection should be gone after dropping it");
     }
 
-    private static String sampleValueA(org.remus.giteabot.prworkflow.model.WorkflowParamField field) {
+    private static String sampleValueA(WorkflowParamField field) {
         return switch (field.type()) {
             case STRING, TEXT, SECRET -> field.defaultValue() != null && !field.defaultValue().isBlank()
                     ? field.defaultValue() : "alpha";
@@ -135,7 +137,7 @@ class WorkflowSelectionServiceIntegrationTest {
         };
     }
 
-    private static String sampleValueB(org.remus.giteabot.prworkflow.model.WorkflowParamField field) {
+    private static String sampleValueB(WorkflowParamField field) {
         return switch (field.type()) {
             case STRING, TEXT, SECRET -> "BRAVO-" + field.name();
             case BOOLEAN -> "false";

@@ -1,6 +1,6 @@
 # Tiny image for the M6 sample CI-Action dispatch+poll server.
 # Mirrors the M5 sample-mcp-deploy-server layout.
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 

@@ -49,7 +49,7 @@ class LocalProviderUsageAvailabilityTest {
 
         });
 
-        ChatTurn turn = client.chatWithTools(List.of(), "Question", List.of(), "System", null, null);
+        ChatTurn turn = client.chat(List.of(), "Question", List.of(), "System", null);
 
         assertThat(turn.assistantText()).isEqualTo("Answer");
         assertThat(turn.inputTokensReported()).isFalse();
@@ -79,7 +79,7 @@ class LocalProviderUsageAvailabilityTest {
     void retainsAnswerAndReportedOutputZeroWhenInputCounterIsUnavailable(String provider, String inputJson) {
         Fixture fixture = respondingWith(provider, inputJson, "0", null);
 
-        ChatTurn turn = fixture.client().chatWithTools(List.of(), "Question", tools(provider), "System", null, null);
+        ChatTurn turn = fixture.client().chat(List.of(), "Question", tools(provider), "System", null);
 
         assertThat(turn.assistantText()).isEqualTo("Answer");
         assertThat(turn.stopReason()).isEqualTo(StopReason.END_TURN);
@@ -96,7 +96,7 @@ class LocalProviderUsageAvailabilityTest {
     void retainsAnswerAndReportedInputZeroWhenOutputCounterIsUnavailable(String provider, String outputJson) {
         Fixture fixture = respondingWith(provider, "0", outputJson, null);
 
-        ChatTurn turn = fixture.client().chatWithTools(List.of(), "Question", tools(provider), "System", null, null);
+        ChatTurn turn = fixture.client().chat(List.of(), "Question", tools(provider), "System", null);
 
         assertThat(turn.assistantText()).isEqualTo("Answer");
         assertThat(turn.stopReason()).isEqualTo(StopReason.END_TURN);
@@ -127,7 +127,7 @@ class LocalProviderUsageAvailabilityTest {
                                                 boolean inputReported, boolean outputReported, long input, long output) {
         Fixture fixture = respondingWith(provider, inputJson, outputJson, null);
 
-        ChatTurn turn = fixture.client().chatWithTools(List.of(), "Question", tools(provider), "System", null, null);
+        ChatTurn turn = fixture.client().chat(List.of(), "Question", tools(provider), "System", null);
 
         assertThat(turn.assistantText()).isEqualTo("Answer");
         assertThat(turn.stopReason()).isEqualTo(StopReason.END_TURN);
@@ -154,7 +154,7 @@ class LocalProviderUsageAvailabilityTest {
                                                          String outputJson, long input, long output) {
         Fixture fixture = respondingWith(provider, inputJson, outputJson, null);
 
-        String answer = fixture.client().chat(List.of(), "Question", "System", null);
+        String answer = fixture.client().chat(List.of(), "Question", List.of(), "System", null).assistantText();
 
         assertThat(answer).isEqualTo("Answer");
         assertThat(fixture.usageRows()).containsExactly(List.of(input, output, 0L, 0L));
@@ -178,7 +178,7 @@ class LocalProviderUsageAvailabilityTest {
     void invalidCachedMetadataDoesNotDiscardTheTurnOrPrimaryUsage(String provider, String cachedJson) {
         Fixture fixture = respondingWith(provider, "7", "11", cachedJson);
 
-        ChatTurn turn = fixture.client().chatWithTools(List.of(), "Question", tools(provider), "System", null, null);
+        ChatTurn turn = fixture.client().chat(List.of(), "Question", tools(provider), "System", null);
 
         assertThat(turn.assistantText()).isEqualTo("Answer");
         assertThat(turn.stopReason()).isEqualTo(StopReason.END_TURN);
@@ -195,7 +195,7 @@ class LocalProviderUsageAvailabilityTest {
     void publicChatRetainsTheAnswerAndPrimaryAuditWithInvalidCachedMetadata(String provider, String cachedJson) {
         Fixture fixture = respondingWith(provider, "7", "11", cachedJson);
 
-        String answer = fixture.client().chat(List.of(), "Question", "System", null);
+        String answer = fixture.client().chat(List.of(), "Question", List.of(), "System", null).assistantText();
 
         assertThat(answer).isEqualTo("Answer");
         assertThat(fixture.usageRows()).containsExactly(List.of(7L, 11L, 0L, 0L));
@@ -222,7 +222,7 @@ class LocalProviderUsageAvailabilityTest {
     void keepsCachedUsageSeparateFromTheReportedPrompt(String provider, String cachedJson, long cacheRead) {
         Fixture fixture = respondingWith(provider, "7", "11", cachedJson);
 
-        ChatTurn turn = fixture.client().chatWithTools(List.of(), "Question", tools(provider), "System", null, null);
+        ChatTurn turn = fixture.client().chat(List.of(), "Question", tools(provider), "System", null);
 
         assertThat(turn.assistantText()).isEqualTo("Answer");
         assertThat(turn.stopReason()).isEqualTo(StopReason.END_TURN);
@@ -239,7 +239,7 @@ class LocalProviderUsageAvailabilityTest {
     void publicChatKeepsCachedUsageWithPartialPrimaryUsage(String provider, String cachedJson, long cacheRead) {
         Fixture fixture = respondingWith(provider, "7", null, cachedJson);
 
-        String answer = fixture.client().chat(List.of(), "Question", "System", null);
+        String answer = fixture.client().chat(List.of(), "Question", List.of(), "System", null).assistantText();
 
         assertThat(answer).isEqualTo("Answer");
         assertThat(fixture.usageRows()).containsExactly(List.of(7L, 0L, 0L, cacheRead));
@@ -259,7 +259,7 @@ class LocalProviderUsageAvailabilityTest {
     void cachedMetadataDoesNotInventPrimaryCounterAvailability(String provider, List<List<Long>> expectedAudit) {
         Fixture fixture = respondingWith(provider, null, null, "3");
 
-        ChatTurn turn = fixture.client().chatWithTools(List.of(), "Question", tools(provider), "System", null, null);
+        ChatTurn turn = fixture.client().chat(List.of(), "Question", tools(provider), "System", null);
 
         assertThat(turn.assistantText()).isEqualTo("Answer");
         assertThat(turn.stopReason()).isEqualTo(StopReason.END_TURN);

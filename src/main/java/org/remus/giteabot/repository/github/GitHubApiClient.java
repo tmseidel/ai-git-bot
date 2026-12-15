@@ -5,12 +5,16 @@ import org.remus.giteabot.repository.PullRequestHeads;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.github.model.GitHubCommit;
 import org.remus.giteabot.repository.github.model.GitHubEmail;
+import org.remus.giteabot.repository.github.model.GitHubIssue;
+import org.remus.giteabot.repository.github.model.GitHubIssueComment;
 import org.remus.giteabot.repository.github.model.GitHubPrivateUser;
 import org.remus.giteabot.repository.github.model.GitHubPullRequest;
 import org.remus.giteabot.repository.github.model.GitHubReview;
 import org.remus.giteabot.repository.github.model.GitHubReviewComment;
 import org.remus.giteabot.repository.github.model.GitHubTree;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
@@ -26,10 +30,14 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * GitHub-specific implementation of {@link RepositoryApiClient}.
@@ -262,16 +270,16 @@ public class GitHubApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public List<Map<String, Object>> getIssueComments(String owner, String repo, Long issueNumber) {
+    public List<IssueComment> getIssueComments(String owner, String repo, Long issueNumber) {
         log.info("Fetching comments for issue #{} in {}/{}", issueNumber, owner, repo);
-        List<Map<String, Object>> comments = restClient.get()
+        List<GitHubIssueComment> comments = restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/repos/{owner}/{repo}/issues/{issue_number}/comments")
                         .queryParam("per_page", 50)
                         .build(owner, repo, issueNumber))
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
-        return comments != null ? comments : List.of();
+        return comments != null ? comments.stream().map(GitHubIssueComment::toIssueComment).toList() : List.of();
     }
 
     @Override
@@ -370,13 +378,13 @@ public class GitHubApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public Map<String, Object> getIssueDetails(String owner, String repo, Long issueNumber) {
+    public Optional<IssueDetails> getIssueDetails(String owner, String repo, Long issueNumber) {
         log.info("Fetching issue #{} in {}/{}", issueNumber, owner, repo);
-        Map<String, Object> issue = restClient.get()
+        GitHubIssue issue = restClient.get()
                 .uri("/repos/{owner}/{repo}/issues/{issue_number}", owner, repo, issueNumber)
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        return issue != null ? issue : Map.of();
+                .body(GitHubIssue.class);
+        return Optional.ofNullable(issue).map(GitHubIssue::toIssueDetails);
     }
 
     @Override
@@ -394,23 +402,19 @@ public class GitHubApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public List<Map<String, Object>> searchIssues(String owner, String repo, String query) {
+    public List<IssueDetails> searchIssues(String owner, String repo, String query) {
         log.info("Searching issues in {}/{} for '{}'", owner, repo, query);
-        Map<String, Object> result = restClient.get()
+        GitHubIssue.SearchResult result = restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/search/issues")
                         .queryParam("q", "repo:" + owner + "/" + repo + " is:issue " + query)
                         .build())
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        Object items = result != null ? result.get("items") : null;
-        if (items instanceof List<?> list) {
-            return list.stream()
-                    .filter(Map.class::isInstance)
-                    .map(item -> (Map<String, Object>) item)
-                    .toList();
+                .body(GitHubIssue.SearchResult.class);
+        if (result == null || result.getItems() == null) {
+            return List.of();
         }
-        return List.of();
+        return result.getItems().stream().map(GitHubIssue::toIssueDetails).toList();
     }
 
     // ---- Repository operations ----
@@ -504,9 +508,9 @@ public class GitHubApiClient implements RepositoryApiClient {
         // [, branch]) filter -- so we can detect the *new* run we just triggered without
         // mistaking a concurrent, unrelated dispatch for ours.
         String branch = deriveBranchFilter(request.gitRef());
-        java.util.Set<Long> existing = listMatchingRunIds(
+        Set<Long> existing = listMatchingRunIds(
                 request.owner(), request.repo(), request.workflowRef(), branch);
-        var body = new java.util.LinkedHashMap<String, Object>();
+        var body = new LinkedHashMap<String, Object>();
         body.put("ref", request.gitRef());
         if (!request.inputs().isEmpty()) {
             body.put("inputs", request.inputs());
@@ -518,7 +522,7 @@ public class GitHubApiClient implements RepositoryApiClient {
                     .body(body)
                     .retrieve()
                     .toBodilessEntity();
-        } catch (org.springframework.web.client.HttpClientErrorException e) {
+        } catch (HttpClientErrorException e) {
             int status = e.getStatusCode().value();
             if (status == 404) {
                 // GitHub resolves the workflow file via the repository's DEFAULT branch.
@@ -593,7 +597,7 @@ public class GitHubApiClient implements RepositoryApiClient {
             String status = run.get("status") == null ? null : String.valueOf(run.get("status"));
             String conclusion = run.get("conclusion") == null ? null : String.valueOf(run.get("conclusion"));
             return mapGitHubStatus(status, conclusion);
-        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+        } catch (HttpClientErrorException.NotFound e) {
             return WorkflowRunStatus.NOT_FOUND;
         }
     }
@@ -633,9 +637,9 @@ public class GitHubApiClient implements RepositoryApiClient {
      * snapshot so {@link #resolveNewRunId} can detect the run we just
      * triggered without picking up an unrelated concurrent dispatch.
      */
-    private java.util.Set<Long> listMatchingRunIds(
+    private Set<Long> listMatchingRunIds(
             String owner, String repo, String workflow, String branch) {
-        java.util.Set<Long> ids = new java.util.HashSet<>();
+        Set<Long> ids = new HashSet<>();
         for (Map<String, Object> run : listRecentRuns(owner, repo, workflow, branch)) {
             Object id = run.get("id");
             if (id instanceof Number n) ids.add(n.longValue());
@@ -654,7 +658,7 @@ public class GitHubApiClient implements RepositoryApiClient {
      */
     private Long resolveNewRunId(
             String owner, String repo, String workflow, String branch,
-            java.util.Set<Long> existing) {
+            Set<Long> existing) {
         Long bestId = null;
         for (Map<String, Object> run : listRecentRuns(owner, repo, workflow, branch)) {
             Object idObj = run.get("id");
@@ -691,7 +695,7 @@ public class GitHubApiClient implements RepositoryApiClient {
             if (response == null) return List.of();
             Object runs = response.get("workflow_runs");
             if (runs instanceof List<?> list) {
-                List<Map<String, Object>> out = new java.util.ArrayList<>(list.size());
+                List<Map<String, Object>> out = new ArrayList<>(list.size());
                 for (Object item : list) {
                     if (item instanceof Map<?, ?> m) {
                         @SuppressWarnings("unchecked")

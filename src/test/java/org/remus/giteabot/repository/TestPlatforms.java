@@ -17,7 +17,7 @@ public final class TestPlatforms {
     public static final Duration USER_TTL = Duration.ofMinutes(10);
 
     /** A commit identity for workspaces that commit. */
-    public static final RepositoryUser USER = new RepositoryUser("1", "bot", "Bot", "bot@example.com");
+    public static final RepositoryUser USER = new RepositoryUser("1", "bot", "Bot", "bot@example.com", null);
 
     private TestPlatforms() {
     }
@@ -29,7 +29,7 @@ public final class TestPlatforms {
 
     /** Returns a platform authenticating over HTTP with the given credentials. */
     public static RepositoryPlatform of(RepositoryApiClient client, HttpCredentials credentials) {
-        return new RepositoryPlatform(URL, URL, credentials, null, client, USER_TTL) {
+        return new RepositoryPlatform(URL, URL, credentials, null, client, USER_TTL, false) {
         };
     }
 }

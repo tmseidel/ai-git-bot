@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.feedback.model;
 
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -36,7 +37,7 @@ public enum FeedbackVerdict {
         if (raw == null || raw.isBlank()) {
             return Optional.empty();
         }
-        String normalized = raw.trim().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        String normalized = raw.trim().toLowerCase(Locale.ROOT).replace('_', '-');
         for (FeedbackVerdict verdict : values()) {
             if (verdict.token.equals(normalized)) {
                 return Optional.of(verdict);

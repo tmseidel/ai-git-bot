@@ -3,6 +3,8 @@ package org.remus.giteabot.prworkflow.e2e;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.PrWorkflow;
@@ -196,6 +198,7 @@ public class E2ETestWorkflow implements PrWorkflow {
         Bot bot = context.bot();
         WebhookPayload payload = context.payload();
         long prNumber = PrPayloadHydrator.resolvePrNumberOrZero(payload);
+        String language = bot.getLanguage();
 
         Map<String, Object> params = bot.getWorkflowConfiguration() == null
                 ? Map.of()
@@ -208,9 +211,8 @@ public class E2ETestWorkflow implements PrWorkflow {
 
         if (bot.getDeploymentTarget() == null) {
             String comment = E2eTestSummaryRenderer.renderSkipped(prNumber,
-                    "no deployment target is configured on bot '" + bot.getName()
-                            + "'. Configure one under **System settings → Deployment targets** "
-                            + "and assign it to the bot.");
+                    BotLanguages.text(language, "prWorkflow.e2e.noDeploymentTarget", String.valueOf(bot.getName())),
+                    language);
             postPrComment(bot, payload, prNumber, comment);
             context.appendStep("e2e-precheck",
                     "Skipped — bot has no deployment target");
@@ -250,8 +252,8 @@ public class E2ETestWorkflow implements PrWorkflow {
         // E2eTestSlashCommandHandler for re-run / regenerate slash commands.
         postPrComment(bot, payload, prNumber,
                 rerunOnly
-                        ? E2eTestSummaryRenderer.renderRerunStarting(prNumber, framework, lifecycleMode)
-                        : E2eTestSummaryRenderer.renderStarting(prNumber, framework, lifecycleMode));
+                        ? E2eTestSummaryRenderer.renderRerunStarting(prNumber, framework, lifecycleMode, language)
+                        : E2eTestSummaryRenderer.renderStarting(prNumber, framework, lifecycleMode, language));
         context.appendStep("e2e-start",
                 (rerunOnly ? "Re-running existing tests" : "Starting E2E run")
                         + " (framework=" + framework.key()
@@ -273,7 +275,8 @@ public class E2ETestWorkflow implements PrWorkflow {
         } catch (RuntimeException e) {
             log.warn("[Workflow '{}'] Deployment failed: {}", KEY, e.getMessage(), e);
             String comment = E2eTestSummaryRenderer.renderFailed(prNumber,
-                    "deployment orchestration threw: " + e.getMessage());
+                    BotLanguages.text(language, "prWorkflow.e2e.deploymentThrew", String.valueOf(e.getMessage())),
+                    language);
             postPrComment(bot, payload, prNumber, comment);
             return WorkflowResult.failed("Deployment orchestration error: " + e.getMessage());
         }
@@ -282,8 +285,11 @@ public class E2ETestWorkflow implements PrWorkflow {
             String reason = deployment.errorMessage() == null
                     ? ("deployment status " + deployment.status())
                     : deployment.errorMessage();
+            String postedReason = deployment.errorMessage() == null
+                    ? BotLanguages.text(language, "prWorkflow.e2e.deploymentStatus", String.valueOf(deployment.status()))
+                    : deployment.errorMessage();
             String comment = E2eTestSummaryRenderer.renderFailed(prNumber,
-                    "preview deployment did not become ready (" + reason + ").");
+                    BotLanguages.text(language, "prWorkflow.e2e.deploymentNotReady", postedReason), language);
             postPrComment(bot, payload, prNumber, comment);
             return WorkflowResult.failed("Deployment " + deployment.status() + ": " + reason);
         }
@@ -295,7 +301,8 @@ public class E2ETestWorkflow implements PrWorkflow {
         } catch (IOException e) {
             log.warn("[Workflow '{}'] Workspace allocation failed: {}", KEY, e.getMessage(), e);
             String comment = E2eTestSummaryRenderer.renderFailed(prNumber,
-                    "failed to allocate test workspace: " + e.getMessage());
+                    BotLanguages.text(language, "prWorkflow.e2e.workspaceFailed", String.valueOf(e.getMessage())),
+                    language);
             postPrComment(bot, payload, prNumber, comment);
             return WorkflowResult.failed("Workspace allocation failed: " + e.getMessage());
         }
@@ -332,7 +339,7 @@ public class E2ETestWorkflow implements PrWorkflow {
         }
 
         context.appendStep("e2e-runner", outcome.status() + " — " + outcome.summary());
-        String comment = E2eTestSummaryRenderer.render(suite, outcome, deployment.previewUrl());
+        String comment = E2eTestSummaryRenderer.render(suite, outcome, deployment.previewUrl(), language);
         postPrReviewComment(bot, payload, prNumber, comment);
 
         // M7 — offer/commit modes promote immediately when the configured
@@ -418,7 +425,7 @@ public class E2ETestWorkflow implements PrWorkflow {
                 || payload.getPullRequest() == null
                 || payload.getPullRequest().getHead() == null) {
             log.warn("[Workflow '{}'] Cannot promote — payload missing repo / PR head", KEY);
-            return SuitePromotionService.Outcome.failure("payload missing repository or pull-request head");
+            return SuitePromotionService.Outcome.failure(LocalizedText.of("prWorkflow.e2e.promotionPayloadMissing"));
         }
         String owner = payload.getRepository().getOwner().getLogin();
         String repoName = payload.getRepository().getName();
@@ -426,7 +433,7 @@ public class E2ETestWorkflow implements PrWorkflow {
         PrWorkflowRun run = runRepository.findById(context.runId()).orElse(null);
         if (run == null) {
             log.warn("[Workflow '{}'] Cannot promote — run id {} not found", KEY, context.runId());
-            return SuitePromotionService.Outcome.failure("workflow run was not found");
+            return SuitePromotionService.Outcome.failure(LocalizedText.of("prWorkflow.e2e.promotionRunMissing"));
         }
         int passRate = passRatePercent(outcome.attempted(), outcome.failed());
         log.info("[Workflow '{}'] Promoting suite id={} mode={} status={} passRate={}% threshold={}%",
@@ -436,7 +443,7 @@ public class E2ETestWorkflow implements PrWorkflow {
         context.appendStep("e2e-promotion", mode.key() + " — " + out.kind() + (
                 out.message() == null ? "" : (": " + out.message())));
         postPrComment(bot, payload, suite.getPrNumber(),
-                E2eTestSummaryRenderer.renderPromotion(mode, out));
+                E2eTestSummaryRenderer.renderPromotion(mode, out, bot.getLanguage()));
         return out;
     }
 

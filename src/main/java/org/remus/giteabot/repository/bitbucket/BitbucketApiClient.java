@@ -7,9 +7,13 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketAccount;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketCommit;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketEmail;
+import org.remus.giteabot.repository.bitbucket.model.BitbucketIssue;
+import org.remus.giteabot.repository.bitbucket.model.BitbucketIssueComment;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketReviewComment;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketTreeEntry;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.IssueComment;
+import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
 import org.remus.giteabot.repository.model.PullRequestState;
@@ -31,7 +35,10 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,7 +82,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
         BitbucketAccount account = fetchAuthenticatedAccount();
         String email = fetchPrimaryEmail();
         String username = email != null ? email : account.accountId();
-        return new RepositoryUser(account.accountId(), username, account.name(), email);
+        return new RepositoryUser(account.accountId(), username, account.name(), email, account.webUrl());
     }
 
     private BitbucketAccount fetchAuthenticatedAccount() {
@@ -332,7 +339,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
 
     private static String urlEncodePath(String s) {
         // Encode but keep typical safe punctuation in download filenames.
-        return java.net.URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
+        return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     @Override
@@ -348,23 +355,19 @@ public class BitbucketApiClient implements RepositoryApiClient {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
-    public List<Map<String, Object>> getIssueComments(String owner, String repo, Long issueNumber) {
+    public List<IssueComment> getIssueComments(String owner, String repo, Long issueNumber) {
         log.info("Fetching comments for issue #{} in {}/{}", issueNumber, owner, repo);
-        Map<String, Object> result = restClient.get()
+        BitbucketIssueComment.Page page = restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/repositories/{workspace}/{repo}/issues/{issue_id}/comments")
                         .queryParam("pagelen", 50)
                         .build(owner, repo, issueNumber))
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        if (result != null && result.get("values") instanceof List<?> values) {
-            return values.stream()
-                    .filter(Map.class::isInstance)
-                    .map(value -> (Map<String, Object>) value)
-                    .toList();
+                .body(BitbucketIssueComment.Page.class);
+        if (page == null || page.getValues() == null) {
+            return List.of();
         }
-        return List.of();
+        return page.getValues().stream().map(BitbucketIssueComment::toIssueComment).toList();
     }
 
     @Override
@@ -431,14 +434,14 @@ public class BitbucketApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public Map<String, Object> getIssueDetails(String owner, String repo, Long issueNumber) {
+    public Optional<IssueDetails> getIssueDetails(String owner, String repo, Long issueNumber) {
         log.info("Fetching issue #{} in {}/{}", issueNumber, owner, repo);
-        Map<String, Object> issue = restClient.get()
+        BitbucketIssue issue = restClient.get()
                 .uri("/repositories/{workspace}/{repo}/issues/{issue_id}",
                         owner, repo, issueNumber)
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
-        return issue != null ? issue : Map.of();
+                .body(BitbucketIssue.class);
+        return Optional.ofNullable(issue).map(BitbucketIssue::toIssueDetails);
     }
 
     // ---- Repository operations ----
@@ -519,7 +522,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
         log.info("Triggering Bitbucket Pipelines custom pipeline '{}' on branch {} for {}/{}",
                 request.workflowRef(), request.gitRef(), request.owner(), request.repo());
 
-        java.util.LinkedHashMap<String, Object> body = new java.util.LinkedHashMap<>();
+        LinkedHashMap<String, Object> body = new LinkedHashMap<>();
         body.put("target", Map.of(
                 "type", "pipeline_ref_target",
                 "ref_type", "branch",
@@ -527,7 +530,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
                 "selector", Map.of("type", "custom", "pattern", request.workflowRef())
         ));
         if (!request.inputs().isEmpty()) {
-            List<Map<String, Object>> variables = new java.util.ArrayList<>();
+            List<Map<String, Object>> variables = new ArrayList<>();
             request.inputs().forEach((k, v) -> variables.add(Map.of(
                     "key", k, "value", v, "secured", false
             )));
@@ -570,7 +573,7 @@ public class BitbucketApiClient implements RepositoryApiClient {
                 }
             }
             return mapBitbucketStatus(name, resultName);
-        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+        } catch (HttpClientErrorException.NotFound e) {
             return WorkflowRunStatus.NOT_FOUND;
         }
     }

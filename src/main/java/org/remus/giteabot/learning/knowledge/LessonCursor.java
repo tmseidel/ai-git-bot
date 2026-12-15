@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.learning.ListingCursor;
 import org.remus.giteabot.learning.feedback.model.FeedbackScope;
 import org.remus.giteabot.learning.knowledge.model.LessonState;
@@ -28,7 +29,7 @@ public final class LessonCursor {
     public static long decode(String token, FeedbackScope scope, LessonState filter) {
         return ListingCursor.decode(token, KIND, scope, listing(filter))
                 .orElseThrow(() -> new LessonRejectedException("invalid-cursor",
-                        "That page cursor does not belong to this listing. Start again with `learning list`."));
+                        LocalizedText.of("lesson.rejected.invalidCursor")));
     }
 
     private static String listing(LessonState filter) {

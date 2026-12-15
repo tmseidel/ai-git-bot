@@ -35,6 +35,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,7 +48,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -88,7 +88,7 @@ class ReviewAgentStrategyLegacyTest {
     @Test
     void legacyBranchRequestGoesThroughReviewRouterWithoutSwitchingRevision() {
         when(toolRouter.execute(eq(AgentToolRouter.Mode.REVIEW), any()))
-                .thenReturn(new org.remus.giteabot.agent.tools.model.ToolResult(false, -1, "", "Denied"));
+                .thenReturn(new ToolResult(false, -1, "", "Denied"));
         var context = ctx();
         var decision = strategy().step(context,
                 "{\"runTools\":[{\"tool\":\"branch-switcher\",\"args\":[\"other\"]}]}", 1);
@@ -136,7 +136,7 @@ class ReviewAgentStrategyLegacyTest {
     @Test
     void legacyLoopFetchesRequestedFilesBeforeAcceptingTheFinalReview() {
         AiClient client = mock(AiClient.class);
-        when(client.chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt()))
+        when(client.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(new ChatTurn("{\"summary\":\"Let me inspect the file\",\"requestFiles\":[\"Example.java\"]}",
                                 List.of(), StopReason.END_TURN, 100, 12),
                         new ChatTurn("The change correctly handles missing values.", List.of(), StopReason.END_TURN, 120, 20));
@@ -152,8 +152,8 @@ class ReviewAgentStrategyLegacyTest {
         assertEquals("The change correctly handles missing values.", outcome.payload());
         assertEquals(220L, session.getTotalInputTokens());
         assertEquals(32L, session.getTotalOutputTokens());
-        verify(client).chatWithTools(anyList(), contains("FILE-CONTENT"), eq(List.of()), anyString(), isNull(), anyInt());
-        verify(client, times(2)).chatWithTools(anyList(), anyString(), eq(List.of()), anyString(), isNull(), anyInt());
+        verify(client).chat(anyList(), contains("FILE-CONTENT"), eq(List.of()), anyString(), anyInt());
+        verify(client, times(2)).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
     }
 
     @Test
@@ -175,7 +175,7 @@ class ReviewAgentStrategyLegacyTest {
     @ValueSource(booleans = {false, true})
     void reportsContextExplorationInBothToolModes(boolean nativeMode) {
         when(toolRouter.execute(any(), any())).thenReturn(new ToolResult(true, 0, "tool output", ""));
-        var activities = new java.util.ArrayList<AgentRunContext.ProgressUpdate>();
+        var activities = new ArrayList<AgentRunContext.ProgressUpdate>();
         var context = ctx();
         context.setProgressConsumer(activities::add);
 

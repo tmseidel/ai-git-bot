@@ -6,6 +6,7 @@ import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
@@ -79,7 +80,6 @@ public class I18nCoverageService {
     public record Request(PrWorkflowContext context,
                           GlobSet includeGlobs,
                           String baselineLocale,
-                          int maxToolRounds,
                           SuiteLifecycleMode lifecycleMode,
                           String userGuidance) {
     }
@@ -101,10 +101,11 @@ public class I18nCoverageService {
         long prNumber = PrPayloadHydrator.resolvePrNumberOrZero(payload);
         String prTitle = payload.getPullRequest() == null ? null : payload.getPullRequest().getTitle();
         String prBody = payload.getPullRequest() == null ? null : payload.getPullRequest().getBody();
+        String language = context.bot() == null ? null : context.bot().getLanguage();
 
         if (request.includeGlobs().isEmpty()) {
             postComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderSkipped(prNumber,
-                    "no i18n include patterns are configured — nothing is in scope."));
+                    BotLanguages.text(language, "prWorkflow.i18nCoverage.noPatterns"), language));
             return Result.skipped("No include patterns configured");
         }
 
@@ -115,8 +116,7 @@ public class I18nCoverageService {
             log.warn("i18n-coverage: could not resolve PR head branch for PR #{} in {}/{} — skipping",
                     prNumber, owner, repo);
             postComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderSkipped(prNumber,
-                    "could not determine the pull request's head branch, so the workflow was skipped "
-                            + "to avoid writing translations to the wrong branch."));
+                    BotLanguages.text(language, "prWorkflow.i18nCoverage.unresolvedHead"), language));
             return Result.skipped("Unresolved PR head branch");
         }
 
@@ -125,7 +125,7 @@ public class I18nCoverageService {
                     && workspaceService.isAuthoritativePullRequestFromFork(
                             repositoryClient, owner, repo, headBranch, prNumber)) {
                 postComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderFailed(prNumber,
-                        "offer-as-pr is not supported for fork pull requests; no branch was pushed."));
+                        BotLanguages.text(language, "prWorkflow.common.forkOfferNotSupported"), language));
                 return Result.failed("offer-as-pr is not supported for fork pull requests");
             }
             context.requireActive("before preparing i18n-coverage workspace");
@@ -137,12 +137,14 @@ public class I18nCoverageService {
                             repositoryPlatform, owner, repo, headBranch, prNumber);
             if (!ws.success()) {
                 postComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderFailed(prNumber,
-                        "failed to prepare workspace: " + ws.error()));
+                        BotLanguages.text(language, "prWorkflow.common.workspaceFailed", String.valueOf(ws.error())),
+                        language));
                 return Result.failed("Workspace preparation failed");
             }
             try (Workspace workspace = ws.workspace()) {
                 postComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderStarting(
-                        prNumber, request.includeGlobs().patterns(), request.baselineLocale(), request.lifecycleMode()));
+                        prNumber, request.includeGlobs().patterns(), request.baselineLocale(), request.lifecycleMode(),
+                        language));
                 context.appendStep("i18n-coverage-start",
                         "Checking translation coverage (patterns=" + request.includeGlobs()
                                 + ", baseline=" + request.baselineLocale()
@@ -160,7 +162,7 @@ public class I18nCoverageService {
                 if (!report.hasGaps()) {
                     postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderCompletion(
                             prNumber, null, report, false, null,
-                            "All in-scope locale files are already in sync with the baseline."));
+                            BotLanguages.text(language, "prWorkflow.i18nCoverage.alreadyInSync"), language));
                     return Result.success("No translation coverage gaps detected");
                 }
 
@@ -174,11 +176,11 @@ public class I18nCoverageService {
                 context.requireActive("before running i18n-coverage agent");
                 I18nCoverageAgent.Result authored = agent.generate(
                         aiClient, surface, toolContext, kickoff, systemPrompt,
-                        request.includeGlobs().patterns(), request.baselineLocale(), request.maxToolRounds());
+                        request.includeGlobs().patterns(), request.baselineLocale());
 
                 if (!toolContext.touchedAnything()) {
                     postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderCompletion(
-                            prNumber, toolContext, report, false, null, authored.finalAssistantText()));
+                            prNumber, toolContext, report, false, null, authored.finalAssistantText(), language));
                     context.appendStep("i18n-coverage-agent", "Agent produced no translation changes");
                     return Result.success("No translation changes applied");
                 }
@@ -194,14 +196,14 @@ public class I18nCoverageService {
                     log.warn("Aborting i18n-coverage commit for PR #{}: changed files outside i18n "
                             + "scope {}: {}", prNumber, request.includeGlobs(), offending);
                     postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderFailed(prNumber,
-                            "the agent touched files outside the configured i18n scope "
-                                    + "(" + offending + ") — no changes were committed."));
+                            BotLanguages.text(language, "prWorkflow.i18nCoverage.outOfScope", String.valueOf(offending)),
+                            language));
                     context.appendStep("i18n-coverage-commit", "Aborted — out-of-scope files: " + offending);
                     return Result.failed("Out-of-scope files changed");
                 }
 
                 return applyLifecycle(context, owner, repo, prNumber, headBranch, workspace, request,
-                        toolContext, report);
+                        toolContext, report, language);
             }
         } catch (WorkflowCancelledException e) {
             throw e;
@@ -209,20 +211,22 @@ public class I18nCoverageService {
             log.warn("i18n-coverage workflow failed for PR #{} in {}/{}: {}",
                     prNumber, owner, repo, e.getMessage(), e);
             postComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderFailed(prNumber,
-                    "unexpected error: " + e.getMessage()));
+                    BotLanguages.text(language, "prWorkflow.common.unexpectedError", String.valueOf(e.getMessage())),
+                    language));
             return Result.failed(e.getMessage());
         }
     }
 
     private Result applyLifecycle(PrWorkflowContext context, String owner, String repo, long prNumber,
                                   String headBranch, Workspace workspace, Request request,
-                                  I18nCoverageToolContext toolContext, I18nCoverageDetector.Report report) {
+                                  I18nCoverageToolContext toolContext, I18nCoverageDetector.Report report,
+                                  String language) {
         SuiteLifecycleMode mode = request.lifecycleMode();
 
         if (mode == SuiteLifecycleMode.EPHEMERAL) {
             postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderCompletion(
                     prNumber, toolContext, report, false,
-                    "(report-only — not committed)", null));
+                    BotLanguages.text(language, "prWorkflow.common.reportOnly"), null, language));
             context.appendStep("i18n-coverage-commit", "Report-only (ephemeral) — nothing committed");
             return Result.success(toolContext.changeCount() + " translation change(s) proposed (report-only)");
         }
@@ -235,7 +239,7 @@ public class I18nCoverageService {
                     "i18n: sync translation coverage for PR #" + prNumber, true);
             if (!pushed) {
                 postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderCompletion(
-                        prNumber, toolContext, report, false, null, null));
+                        prNumber, toolContext, report, false, null, null, language));
                 context.appendStep("i18n-coverage-commit", "commit/push failed for branch " + workBranch);
                 return Result.failed("git commit/push failed");
             }
@@ -243,7 +247,8 @@ public class I18nCoverageService {
             try {
                 followUp = repositoryClient.createPullRequest(owner, repo,
                         "Sync translation coverage for PR #" + prNumber,
-                        "Automated i18n coverage sync for PR #" + prNumber + ".", workBranch, headBranch);
+                        BotLanguages.text(language, "prWorkflow.i18nCoverage.prBody", String.valueOf(prNumber)),
+                        workBranch, headBranch);
             } catch (RuntimeException e) {
                 log.warn("i18n-coverage: createPullRequest failed for PR #{}: {}", prNumber, e.getMessage());
                 context.appendStep("i18n-coverage-commit", "follow-up PR creation failed: " + e.getMessage());
@@ -253,9 +258,10 @@ public class I18nCoverageService {
                 context.appendStep("i18n-coverage-commit", "follow-up PR creation returned no PR number");
                 return Result.failed("follow-up PR creation failed");
             }
-            String target = "(follow-up PR #" + followUp + " against `" + headBranch + "`)";
+            String target = BotLanguages.text(language, "prWorkflow.common.followUpTarget",
+                    String.valueOf(followUp), "`" + headBranch + "`");
             postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderCompletion(
-                    prNumber, toolContext, report, true, target, null));
+                    prNumber, toolContext, report, true, target, null, language));
             context.appendStep("i18n-coverage-commit",
                     "offer-as-pr — pushed " + workBranch + ", opened PR #" + followUp);
             return Result.success(toolContext.changeCount() + " translation change(s) offered as a follow-up PR");
@@ -266,7 +272,8 @@ public class I18nCoverageService {
                 "i18n: sync translation coverage for PR #" + prNumber, false);
         postReviewComment(owner, repo, prNumber, I18nCoverageSummaryRenderer.renderCompletion(
                 prNumber, toolContext, report, committed,
-                committed ? "and committed to `" + headBranch + "`" : null, null));
+                committed ? BotLanguages.text(language, "prWorkflow.common.committedTo", "`" + headBranch + "`")
+                        : null, null, language));
         context.appendStep("i18n-coverage-commit",
                 committed ? "Committed translation changes to " + headBranch : "Commit skipped / failed");
         return committed

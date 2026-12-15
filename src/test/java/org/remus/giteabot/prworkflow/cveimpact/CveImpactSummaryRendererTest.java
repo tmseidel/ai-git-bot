@@ -16,6 +16,7 @@ import org.remus.giteabot.security.model.VulnerabilitySeverity;
 
 import java.util.List;
 import java.util.Map;
+import org.remus.giteabot.config.BotLanguages;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -57,7 +58,7 @@ class CveImpactSummaryRendererTest {
         CveImpactReport report = new CveImpactReport("O9", 42L, scan(true, ScanStatus.COMPLETE, 0), FIGURES,
                 List.of(affected, mitigated, review, notAffected, limit), "O8");
 
-        String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW);
+        String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW, null);
 
         assertThat(comment)
                 .contains("**PR #42** · trivy 0.77.0 · `feature/x` @ `9f1c2d0` ✓ · `O9`")
@@ -81,7 +82,7 @@ class CveImpactSummaryRendererTest {
                 row("O12-V1", ImpactClassification.AFFECTED_BY_CHANGE, VulnerabilitySeverity.LOW, "r"),
                 row("O12-V2", ImpactClassification.AFFECTED_BY_CHANGE, VulnerabilitySeverity.CRITICAL, "r")), null);
 
-        String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.HIGH);
+        String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.HIGH, null);
 
         assertThat(comment).contains("O12-V2", "Affected by this change (1)", "1 verdict below the minimum severity (HIGH)")
                 .doesNotContain("O12-V1");
@@ -92,7 +93,7 @@ class CveImpactSummaryRendererTest {
         CveImpactReport report = new CveImpactReport("O12", 42L, scan(false, ScanStatus.PARTIAL, 3), FIGURES,
                 List.of(), null);
 
-        String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW);
+        String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW, null);
 
         assertThat(comment).contains("report names a different commit", "import limit",
                 "3 malformed finding(s) of the report", "`9f1c2d0` ✗");
@@ -106,7 +107,7 @@ class CveImpactSummaryRendererTest {
                 null, "pkg`|name", "a|b/package.json", "1.0`", List.of(), null, List.of());
         CveImpactReport report = new CveImpactReport("O1", 1L, null, Map.of(), List.of(hostile), null);
 
-        String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW);
+        String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW, null);
 
         assertThat(comment).doesNotContain("<img", "@admin", "**mark")
                 .contains("&lt;img", "&#64;admin", "\\*\\*mark", "`pkg'\\|name`", "`a\\|b/package.json`");
@@ -117,10 +118,10 @@ class CveImpactSummaryRendererTest {
         CveImpactReport report = new CveImpactReport("O1", 1L, null, FIGURES, List.of(), null);
 
         assertThat(CveImpactSummaryRenderer.needsAttention(report)).isFalse();
-        assertThat(CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW))
+        assertThat(CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW, null))
                 .contains("changes no source or manifest file of an affected ecosystem");
         assertThat(CveImpactSummaryRenderer.renderReport(new CveImpactReport("O1", 1L, null, Map.of(), List.of(),
-                null), VulnerabilitySeverity.LOW)).contains("No known vulnerabilities in this commit.");
+                null), VulnerabilitySeverity.LOW, null)).contains("No known vulnerabilities in this commit.");
     }
 
     @Test
@@ -134,12 +135,38 @@ class CveImpactSummaryRendererTest {
     @Test
     void theDecisionLineNamesTheBlockingFindingsOrLiftsTheRequest() {
         assertThat(CveImpactSummaryRenderer.renderDecision(new FormalDecision(PostReviewAction.REQUEST_CHANGES,
-                List.of("O8-V1", "O8-V3"), VulnerabilitySeverity.HIGH)))
+                List.of("O8-V1", "O8-V3"), VulnerabilitySeverity.HIGH), null))
                 .contains("**Changes requested:** 2 findings at or above *high* are affected by this change "
                         + "(`O8-V1`, `O8-V3`).");
         assertThat(CveImpactSummaryRenderer.renderDecision(new FormalDecision(PostReviewAction.APPROVE, List.of(),
-                VulnerabilitySeverity.CRITICAL))).contains("**Change request lifted:** no finding at or above "
+                VulnerabilitySeverity.CRITICAL), null)).contains("**Change request lifted:** no finding at or above "
                 + "*critical*");
-        assertThat(CveImpactSummaryRenderer.renderDecision(FormalDecision.none(VulnerabilitySeverity.HIGH))).isEmpty();
+        assertThat(CveImpactSummaryRenderer.renderDecision(FormalDecision.none(VulnerabilitySeverity.HIGH), null)).isEmpty();
+    }
+
+    @Test
+    void rendersTheFixedTextsInTheBotsLanguage() {
+        CveImpactReport report = new CveImpactReport("O9", 42L, scan(false, ScanStatus.COMPLETE, 0), FIGURES,
+                List.of(row("O9-V1", ImpactClassification.AFFECTED_BY_CHANGE, VulnerabilitySeverity.HIGH, "why")),
+                "O8");
+
+        String comment = CveImpactSummaryRenderer.renderReport(report, VulnerabilitySeverity.LOW, "pl");
+
+        assertThat(comment)
+                .startsWith("## 🛡️ " + BotLanguages.text("pl", "prWorkflow.cveImpact.title") + "\n")
+                .contains(BotLanguages.text("pl", "prWorkflow.cveImpact.figuresMany", "**67**")
+                        + " (critical 2 · high 21 · medium 30 · low 14)")
+                .contains("> ⚠️ " + BotLanguages.text("pl", "prWorkflow.cveImpact.otherCommit", "`9f1c2d0`"))
+                .contains("### " + BotLanguages.text("pl", "prWorkflow.cveImpact.sectionAffected") + " (1)")
+                .contains("| `O9-V1` |")
+                .contains(" | HIGH | ")
+                .contains("- `O9-V1` (" + BotLanguages.text("pl", "prWorkflow.cveImpact.ai") + "): why")
+                .contains("_" + BotLanguages.text("pl", "prWorkflow.cveImpact.supersedes", "`O8`") + "_")
+                .doesNotContain("Vulnerabilities in this commit", "Affected by this change", "Supersedes");
+        assertThat(CveImpactSummaryRenderer.renderDecision(new FormalDecision(PostReviewAction.REQUEST_CHANGES,
+                List.of("O9-V1"), VulnerabilitySeverity.HIGH), "pl"))
+                .isEqualTo("\n**" + BotLanguages.text("pl", "prWorkflow.cveImpact.changesRequested") + ":** "
+                        + BotLanguages.text("pl", "prWorkflow.cveImpact.requestChangesOne", "1", "*high*", "`O9-V1`")
+                        + "\n");
     }
 }

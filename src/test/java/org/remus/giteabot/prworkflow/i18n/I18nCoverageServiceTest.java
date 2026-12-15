@@ -1,5 +1,8 @@
 package org.remus.giteabot.prworkflow.i18n;
 
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import org.remus.giteabot.config.BotLanguages;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -46,7 +50,7 @@ class I18nCoverageServiceTest {
     private RepositoryApiClient repoClient;
     private RepositoryPlatform platform;
     private WorkspaceService workspaceService;
-    private final Workspace managedWorkspace = org.mockito.Mockito.mock(Workspace.class);
+    private final Workspace managedWorkspace = Mockito.mock(Workspace.class);
     private I18nCoverageAgent agent;
     private I18nCoverageService service;
 
@@ -63,10 +67,10 @@ class I18nCoverageServiceTest {
     }
 
     private I18nCoverageService.Request request(WebhookPayload payload, SuiteLifecycleMode mode) {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new Bot(),
                 payload, 1L, (n, l) -> { }, () -> false);
         return new I18nCoverageService.Request(ctx, GlobSet.of(List.of("i18n/*.properties", "i18n/*.json")),
-                "en", 12, mode, null);
+                "en", mode, null);
     }
 
     private WebhookPayload payloadWithHead(String ref) {
@@ -135,18 +139,17 @@ class I18nCoverageServiceTest {
                 request(payloadWithHead("feature/x"), SuiteLifecycleMode.COMMIT_TO_PR));
 
         assertThat(result.status()).isEqualTo(I18nCoverageService.Result.Status.SUCCESS);
-        verify(agent, never()).generate(any(), any(), any(), anyString(), any(), any(), anyString(),
-                org.mockito.ArgumentMatchers.anyInt());
+        verify(agent, never()).generate(any(), any(), any(), anyString(), any(), any(), anyString());
         verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
         verify(managedWorkspace).close();
     }
 
     @Test
     void emptyIncludePatterns_skips() {
-        PrWorkflowContext ctx = new PrWorkflowContext(new org.remus.giteabot.admin.entity.Bot(),
+        PrWorkflowContext ctx = new PrWorkflowContext(new Bot(),
                 payloadWithHead("feature/x"), 1L, (n, l) -> { }, () -> false);
         I18nCoverageService.Request req = new I18nCoverageService.Request(
-                ctx, GlobSet.of(List.of()), "en", 12, SuiteLifecycleMode.COMMIT_TO_PR, null);
+                ctx, GlobSet.of(List.of()), "en", SuiteLifecycleMode.COMMIT_TO_PR, null);
 
         I18nCoverageService.Result result = service.run(req);
 
@@ -178,8 +181,7 @@ class I18nCoverageServiceTest {
                 .thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(workspace);
         when(repoClient.getPullRequestDiff("acme", "my-repo", 42L)).thenReturn("diff");
-        when(agent.generate(any(), any(), any(), anyString(), any(), any(), anyString(),
-                org.mockito.ArgumentMatchers.anyInt())).thenAnswer(invocation -> {
+        when(agent.generate(any(), any(), any(), anyString(), any(), any(), anyString())).thenAnswer(invocation -> {
                     I18nCoverageToolContext toolContext = invocation.getArgument(2);
                     Files.writeString(workspace.resolve("i18n/messages_de.properties"), "a=1\nb=2");
                     toolContext.recordUpdated("i18n/messages_de.properties");
@@ -249,11 +251,11 @@ class I18nCoverageServiceTest {
                 .thenReturn(WorkspaceResult.success(managedWorkspace));
         when(managedWorkspace.path()).thenReturn(ws);
         AiClient failingAi = mock(AiClient.class);
-        when(failingAi.chat(anyList(), anyString(), anyString(), any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(failingAi.chat(anyList(), anyString(), eq(List.of()), anyString(), ArgumentMatchers.anyInt()))
                 .thenThrow(new IllegalStateException("OpenRouter request failed (HTTP 429)"));
         I18nCoverageService realAgentService = new I18nCoverageService(platform, failingAi, new SystemPrompt(),
                 workspaceService, new I18nCoverageAgent(new ToolCatalog(new AgentConfigProperties()),
-                        mock(I18nToolExecutor.class)),
+                        mock(I18nToolExecutor.class), new AgentConfigProperties()),
                 mock(WorkflowToolSurfaceFactory.class));
 
         I18nCoverageService.Result result = realAgentService.run(
@@ -265,5 +267,33 @@ class I18nCoverageServiceTest {
                 contains("unexpected error: OpenRouter request failed (HTTP 429)"));
         verify(repoClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
         verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
+    }
+
+    @Test
+    void postsItsCommentsInTheBotsLanguage() {
+        Bot bot = new Bot();
+        bot.setLanguage("pl");
+        WebhookPayload payload = new WebhookPayload();
+        WebhookPayload.Repository repository = new WebhookPayload.Repository();
+        repository.setName("my-repo");
+        WebhookPayload.Owner owner = new WebhookPayload.Owner();
+        owner.setLogin("acme");
+        repository.setOwner(owner);
+        payload.setRepository(repository);
+        WebhookPayload.PullRequest pr = new WebhookPayload.PullRequest();
+        pr.setNumber(42L);
+        payload.setPullRequest(pr);
+        PrWorkflowContext ctx = new PrWorkflowContext(bot, payload, 1L, (n, l) -> { }, () -> false);
+
+        I18nCoverageService.Result result = service.run(new I18nCoverageService.Request(
+                ctx, GlobSet.of(List.of()), null, SuiteLifecycleMode.COMMIT_TO_PR, null));
+
+        assertThat(result.summary()).isEqualTo("No include patterns configured");
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(repoClient).postPullRequestComment(eq("acme"), eq("my-repo"), eq(42L), body.capture());
+        assertThat(body.getValue())
+                .contains(BotLanguages.text("pl", "prWorkflow.i18nCoverage.title"))
+                .contains(BotLanguages.text("pl", "prWorkflow.i18nCoverage.noPatterns"))
+                .doesNotContain("Skipped for", "nothing is in scope");
     }
 }

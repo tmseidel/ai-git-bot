@@ -14,6 +14,7 @@ import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.springframework.util.unit.DataSize;
 
+import java.net.UnknownHostException;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -438,7 +439,7 @@ class FileTransferServiceTest {
             if (HOST.equals(host) || OTHER_HOST.equals(host) || "evil.example.test".equals(host)) {
                 return new InetAddress[]{InetAddress.getLoopbackAddress()};
             }
-            throw new java.net.UnknownHostException(host);
+            throw new UnknownHostException(host);
         };
         return new FileTransferService(config, resolver, clientContext);
     }

@@ -6,7 +6,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
+import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,6 +60,12 @@ public class BotService {
      * Clear button in the UI).</p>
      */
     public Bot save(Bot bot, boolean clearSigningSecret) {
+        // Blank means "not set"; an unknown code is refused rather than silently ignored.
+        String language = bot.getLanguage();
+        if (language != null && !language.isBlank() && !BotLanguages.isSupported(language)) {
+            throw new IllegalArgumentException("Unsupported bot language: " + language);
+        }
+        bot.setLanguage(BotLanguages.normalize(language));
         if (bot.getGitIntegration() != null) {
             GitIntegration integration = gitIntegrationRepository.findByIdForUpdate(bot.getGitIntegration().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Git Integration not found"));
@@ -116,6 +124,21 @@ public class BotService {
             return null;
         }
         return encryptionService.decrypt(secret);
+    }
+
+    /**
+     * Persists a {@link Bot#copy() copy} of the given bot under a free {@code "Copy of …"} name,
+     * so a variant (for example the same setup against another AI integration) can be created
+     * without retyping the form. {@link #save(Bot)} gives the copy its own webhook secret.
+     *
+     * @throws IllegalArgumentException if no bot has the given id
+     */
+    public Bot cloneBot(Long sourceId) {
+        Bot source = botRepository.findByIdWithIntegrations(sourceId)
+                .orElseThrow(() -> new IllegalArgumentException("Bot not found"));
+        Bot clone = source.copy();
+        clone.setName(CopyNames.unique(source.getName(), botRepository::existsByName));
+        return save(clone);
     }
 
     public void deleteById(Long id) {

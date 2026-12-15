@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
@@ -128,6 +129,24 @@ class PrWorkflowSlashCommandHandlerTest {
                 .doesNotContain("queue full")
                 .contains("IllegalStateException");
 
+    }
+
+    @Test
+    void dispatchFailure_isReportedInTheBotLanguage() {
+        bot.setLanguage("pl");
+        doThrow(new IllegalStateException("queue full")).when(orchestrator).run(any(), any(), any(), any());
+
+        assertThat(handler.tryHandle(bot, prComment("@ai-bot demo"))).isTrue();
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(client).postPullRequestComment(eq("acme"), eq("repo"), eq(42L), body.capture());
+        assertThat(body.getValue())
+                .startsWith("⚠️ " + BotLanguages.text("pl", "prWorkflow.command.internalError",
+                        "`@bot demo`"))
+                .contains(BotLanguages.text("pl", "prWorkflow.command.dispatchFailed", "demo"))
+                .contains("IllegalStateException")
+                .doesNotContain("Internal error")
+                .doesNotContain("queue full");
     }
 
     @Test

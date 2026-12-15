@@ -1,0 +1,46 @@
+name: Image SBOM test
+
+# Runs the release build and SBOM steps (image-build.yml) for every platform
+# without publishing; the SBOMs end up as the run's artifacts sbom-<arch>.
+# Signing uses a key pair for the run. A manual run can sign keyless instead,
+# to test the release path end to end (GitHub OIDC, Fulcio, verification
+# against the workflow identity); that goes to the public Rekor log.
+
+on:
+  workflow_dispatch:
+    inputs:
+      keyless:
+        description: Sign keyless like a release (recorded in the public Rekor log)
+        type: boolean
+        default: false
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - Dockerfile
+      - pom.xml
+      - .github/scripts/image-sbom.sh
+      - .github/workflows/image-build.yml
+      - .github/workflows/image-sbom-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-sbom-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sbom:
+    name: Image SBOM
+    permissions:
+      contents: read
+      # Only used when a manual run selects keyless signing.
+      id-token: write
+    uses: ./.github/workflows/image-build.yml
+    with:
+      image: localhost:5000/ai-git-bot
+      version: sbom-test
+      publish: false
+      keyless: ${{ inputs.keyless || false }}

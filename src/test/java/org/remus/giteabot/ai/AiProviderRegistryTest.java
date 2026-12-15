@@ -6,6 +6,8 @@ import org.remus.giteabot.ai.google.GoogleAiProviderMetadata;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.ai.model.ModelFlavor;
 import org.remus.giteabot.ai.ollama.OllamaProviderMetadata;
+import org.remus.giteabot.ai.openai.OpenAiProviderMetadata;
+import org.remus.giteabot.config.OpenAiProperties;
 
 import java.util.List;
 
@@ -18,8 +20,8 @@ class AiProviderRegistryTest {
     @Test
     void providerTypesFollowEnumOrderRegardlessOfRegistrationOrder() {
         AiProviderRegistry registry = new AiProviderRegistry(List.of(
-                new OllamaProviderMetadata(TestRestClientBuilders.fresh()),
-                new GoogleAiProviderMetadata(TestRestClientBuilders.fresh())
+                new OllamaProviderMetadata(TestRestClientBuilders.aiFresh()),
+                new GoogleAiProviderMetadata(TestRestClientBuilders.aiFresh())
         ));
 
         assertEquals(List.of(AiProviderType.GOOGLE, AiProviderType.OLLAMA), registry.getProviderTypes());
@@ -30,8 +32,8 @@ class AiProviderRegistryTest {
     @Test
     void googleMetadataExposesApiKeyRequirement() {
         AiProviderRegistry registry = new AiProviderRegistry(List.of(
-                new GoogleAiProviderMetadata(TestRestClientBuilders.fresh()),
-                new OllamaProviderMetadata(TestRestClientBuilders.fresh())
+                new GoogleAiProviderMetadata(TestRestClientBuilders.aiFresh()),
+                new OllamaProviderMetadata(TestRestClientBuilders.aiFresh())
         ));
 
         assertTrue(registry.getApiKeyRequirements().get(AiProviderType.GOOGLE));
@@ -45,11 +47,11 @@ class AiProviderRegistryTest {
     @Test
     void registryExposesProviderFlavors_forOpenAi() {
         AiProviderRegistry registry = new AiProviderRegistry(List.of(
-                new org.remus.giteabot.ai.openai.OpenAiProviderMetadata(TestRestClientBuilders.fresh(),
-                        new org.remus.giteabot.config.OpenAiProperties())
+                new OpenAiProviderMetadata(TestRestClientBuilders.aiFresh(),
+                        new OpenAiProperties())
         ));
 
-        java.util.List<ModelFlavor> flavors = registry.getFlavors().get(AiProviderType.OPENAI);
+        List<ModelFlavor> flavors = registry.getFlavors().get(AiProviderType.OPENAI);
         assertEquals(2, flavors.size());
         assertEquals("standard", flavors.get(0).id());
         assertEquals("no_reasoning", flavors.get(1).id());

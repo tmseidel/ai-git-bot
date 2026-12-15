@@ -48,4 +48,13 @@ public class BotToolSelection {
     /** Snapshot of the {@code ToolKind} (CONTEXT, FILE, VALIDATION, REPOSITORY). */
     @Column(name = "tool_kind", nullable = false, length = 32)
     private String toolKind;
+
+    /** Returns an unsaved copy of this selection that belongs to {@code owner}. */
+    public BotToolSelection copyFor(BotToolConfiguration owner) {
+        BotToolSelection copy = new BotToolSelection();
+        copy.setConfiguration(owner);
+        copy.setToolName(toolName);
+        copy.setToolKind(toolKind);
+        return copy;
+    }
 }

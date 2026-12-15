@@ -13,7 +13,7 @@ class FeedbackLinksTest {
 
     private final FeedbackLinks github = FeedbackLinks.of(new GitHubPlatform("https://api.github.com",
             "https://github.com", new HttpCredentials(null, "token"), null,
-            mock(GitHubApiClient.class), TestPlatforms.USER_TTL), "acme", "web");
+            mock(GitHubApiClient.class), TestPlatforms.USER_TTL, false), "acme", "web");
 
     @Test
     void delegatesToThePlatformForTheBoundRepository() {

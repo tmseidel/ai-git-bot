@@ -1,9 +1,11 @@
 package org.remus.giteabot.prworkflow.config;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.prworkflow.PrWorkflow;
 import org.remus.giteabot.prworkflow.PrWorkflowRegistry;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.prworkflow.model.WorkflowParamField;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -16,6 +18,7 @@ import org.springframework.web.context.WebApplicationContext;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -58,10 +61,10 @@ class WorkflowConfigurationControllerMvcTest {
         String html = mvc.perform(get("/system-settings/workflow-configurations/{id}/workflows", cfgId)
                         .param("lang", "zh_CN"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        var input = java.util.regex.Pattern.compile(
+        var input = Pattern.compile(
                 "<input[^>]*id=\"param-agentic-review-enableProgressComments\"[^>]*>").matcher(html);
         assertTrue(input.find(), "The agentic-review option must render a progress checkbox");
-        org.junit.jupiter.api.Assertions.assertFalse(input.group().contains("checked"));
+        Assertions.assertFalse(input.group().contains("checked"));
         assertTrue(html.contains("审查或追问期间持续更新同一条进度评论"));
     }
 
@@ -156,7 +159,7 @@ class WorkflowConfigurationControllerMvcTest {
         mvc.perform(req).andExpect(status().is3xxRedirection());
     }
 
-    private static String sample(org.remus.giteabot.prworkflow.model.WorkflowParamField field, String tag) {
+    private static String sample(WorkflowParamField field, String tag) {
         return switch (field.type()) {
             case STRING, TEXT, SECRET -> tag + "-" + field.name();
             case BOOLEAN -> Boolean.toString(tag.equals("alpha"));

@@ -1,6 +1,7 @@
 package org.remus.giteabot.util;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -43,7 +44,7 @@ class ProcessSupportTest {
 
     @Test
     void waitFor_terminatesBackgroundChildAfterSuccessfulParentExit(
-            @org.junit.jupiter.api.io.TempDir Path tempDir) throws Exception {
+            @TempDir Path tempDir) throws Exception {
         String executable = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
         Path heartbeat = tempDir.resolve("heartbeat");
         ProcessBuilder processBuilder = new ProcessBuilder(
@@ -64,7 +65,7 @@ class ProcessSupportTest {
 
     @Test
     void runInNewProcessGroup_terminatesBackgroundChildOnTimeout(
-            @org.junit.jupiter.api.io.TempDir Path tempDir) throws Exception {
+            @TempDir Path tempDir) throws Exception {
         String executable = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
         Path heartbeat = tempDir.resolve("heartbeat");
         ProcessBuilder processBuilder = new ProcessBuilder(

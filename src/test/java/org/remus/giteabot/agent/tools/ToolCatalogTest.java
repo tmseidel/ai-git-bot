@@ -57,6 +57,14 @@ class ToolCatalogTest {
         assertThat(catalog.kindOf("mvn")).isEqualTo(ToolKind.VALIDATION);
         assertThat(catalog.isValidation("mvn")).isTrue();
         assertThat(catalog.isSilent("mvn")).isFalse();
+
+        // Moon is a configured binary validator, not a bespoke native tool.
+        assertThat(catalog.kindOf("moon")).isEqualTo(ToolKind.VALIDATION);
+        assertThat(catalog.validationToolNames()).contains("moon");
+        assertThat(catalog.describeFor(ToolRole.CODING, "moon"))
+                .hasValue("Run Moon CI in a Moon workspace (e.g. ci --base HEAD :build).");
+        assertThat(catalog.usageHint("moon"))
+                .hasValueSatisfying(hint -> assertThat(hint).contains("moon ci --base HEAD [targets]"));
     }
 
     @Test

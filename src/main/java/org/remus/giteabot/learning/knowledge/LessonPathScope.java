@@ -1,5 +1,6 @@
 package org.remus.giteabot.learning.knowledge;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.util.GlobSet;
 import org.remus.giteabot.util.Globs;
 
@@ -40,8 +41,7 @@ public final class LessonPathScope {
         Set<String> patterns = new LinkedHashSet<>();
         if (line == null || line.isBlank()) {
             throw new LessonRejectedException("invalid-paths",
-                    "`paths:` needs at least one pattern, for example `paths: src/main/java/**`. "
-                            + "Use `paths: **` for the whole repository.");
+                    LocalizedText.of("lesson.rejected.paths.empty"));
         }
         for (String token : Globs.split(line, c -> c == ',' || Character.isWhitespace(c))) {
             String pattern = token.startsWith("./") ? token.substring(2) : token;
@@ -50,7 +50,7 @@ public final class LessonPathScope {
         }
         if (patterns.size() > MAX_PATTERNS) {
             throw new LessonRejectedException("invalid-paths",
-                    "A lesson can name at most " + MAX_PATTERNS + " path patterns.");
+                    LocalizedText.of("lesson.rejected.paths.tooMany", MAX_PATTERNS));
         }
         if (patterns.contains(EVERYTHING)) {
             return List.of();
@@ -101,29 +101,28 @@ public final class LessonPathScope {
     }
 
     private static void validate(String pattern) {
-        String problem = null;
+        LocalizedText problem = null;
         if (pattern.length() > MAX_PATTERN_CHARS) {
-            problem = "is longer than " + MAX_PATTERN_CHARS + " characters";
+            problem = LocalizedText.of("lesson.rejected.paths.tooLong", pattern, MAX_PATTERN_CHARS);
         } else if (pattern.startsWith("//") || pattern.matches("^!?[A-Za-z]:.*")) {
-            problem = "is absolute; patterns are relative to the repository root (a single leading `/` "
-                    + "anchors a pattern there)";
+            problem = LocalizedText.of("lesson.rejected.paths.absolute", pattern);
         } else if (pattern.contains("\\")) {
-            problem = "contains a backslash; use `/` between directories";
+            problem = LocalizedText.of("lesson.rejected.paths.backslash", pattern);
         } else if (pattern.equals("..") || pattern.startsWith("../") || pattern.contains("/../")
                 || pattern.endsWith("/..")) {
-            problem = "leaves the repository with `..`";
+            problem = LocalizedText.of("lesson.rejected.paths.parent", pattern);
         } else if (pattern.chars().anyMatch(Character::isISOControl)) {
-            problem = "contains control characters";
+            problem = LocalizedText.of("lesson.rejected.paths.control", pattern);
         } else {
             try {
                 Globs.validate(pattern);
             } catch (IllegalArgumentException e) {
-                problem = "is not a valid glob pattern (" + e.getMessage() + ")";
+                // The matcher's own reason stays English: it quotes the glob syntax it refused.
+                problem = LocalizedText.of("lesson.rejected.paths.invalidGlob", pattern, e.getMessage());
             }
         }
         if (problem != null) {
-            throw new LessonRejectedException("invalid-paths",
-                    "Path pattern `" + pattern + "` " + problem + ".");
+            throw new LessonRejectedException("invalid-paths", problem);
         }
     }
 }

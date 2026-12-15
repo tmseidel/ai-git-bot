@@ -29,7 +29,8 @@ public class ReadmeSyncServiceFactory {
         if (bot.getSystemPrompt() == null) {
             throw new IllegalStateException("Bot must have a system prompt assigned");
         }
-        AiClient aiClient = aiClientFactory.getClient(bot.getAiIntegration());
+        AiClient aiClient = AiClientFactory.inBotLanguage(
+                aiClientFactory.getClient(bot.getAiIntegration()), bot);
         RepositoryPlatform platform = repositoryPlatformFactory.getPlatform(bot.getGitIntegration());
         return new ReadmeSyncService(platform, aiClient, bot.getSystemPrompt(),
                 workspaceService, agent, surfaceFactory);

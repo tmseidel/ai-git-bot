@@ -1,7 +1,10 @@
 package org.remus.giteabot.prworkflow.config;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.EncryptionService;
 import org.remus.giteabot.admin.entity.Bot;
@@ -50,11 +53,11 @@ class DeploymentTargetServiceTest {
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         service = new DeploymentTargetService(repository, botRepository, encryptionService,
                 mcpConfigurationRepository, mcpToolSelectionService);
-        entityManager = mock(jakarta.persistence.EntityManager.class);
+        entityManager = mock(EntityManager.class);
         service.setEntityManager(entityManager);
     }
 
-    private jakarta.persistence.EntityManager entityManager;
+    private EntityManager entityManager;
 
     private DeploymentTarget newTarget() {
         DeploymentTarget t = new DeploymentTarget();
@@ -121,7 +124,7 @@ class DeploymentTargetServiceTest {
         t.setId(42L);
         when(repository.existsByNameAndIdNot("ci", 42L)).thenReturn(false);
 
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(repository, entityManager);
+        InOrder order = Mockito.inOrder(repository, entityManager);
 
         service.save(t);
 
@@ -292,7 +295,7 @@ class DeploymentTargetServiceTest {
         enc2.setId(2L);
         enc2.setName("ci2");
         enc2.setConfigJson("ENC({\"k\":\"v2\"})");
-        when(repository.findAll()).thenReturn(java.util.List.of(enc1, enc2));
+        when(repository.findAll()).thenReturn(List.of(enc1, enc2));
         service.findAll();
         verify(entityManager).detach(enc1);
         verify(entityManager).detach(enc2);

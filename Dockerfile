@@ -8,14 +8,25 @@ FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-alpine AS build
 
 WORKDIR /app
 
-# Cache Maven dependencies in a separate layer
+# Cache Maven dependencies in a separate layer. The application SBOM
+# (target/classes/META-INF/sbom/application.cdx.json) is generated here too: it
+# depends only on pom.xml, and cyclonedx-maven-plugin needs online mode.
 COPY pom.xml .
 RUN apk add --no-cache maven && \
-    mvn dependency:go-offline -B
+    mvn dependency:go-offline generate-resources -B
 
-# Build the application (source changes don't bust the dependency cache)
+# Build the application (source changes don't bust the dependency cache).
+# No `clean`: it would delete the SBOM generated above (the offline build below
+# skips cyclonedx-maven-plugin with a warning).
 COPY src ./src
-RUN mvn clean package -DskipTests -o
+RUN mvn package -DskipTests -o
+
+# --- Application SBOM ---
+#
+# CI exports this stage (`--target app-sbom`) without pulling the runtime image
+# (see .github/scripts/image-sbom.sh). Must stay before the runtime stage, the default target.
+FROM scratch AS app-sbom
+COPY --from=build /app/target/classes/META-INF/sbom/application.cdx.json /application.cdx.json
 
 # --- Runtime image ---
 #
@@ -57,8 +68,11 @@ RUN set -eux; \
     mkdir -p /etc/apt/apt.conf.d; \
     printf 'Acquire::Retries "3";\nAcquire::http::Timeout "120";\nAcquire::https::Timeout "120";\n' > /etc/apt/apt.conf.d/99-docker; \
     apt-get update; \
+    apt-get install -y --no-install-recommends software-properties-common gnupg; \
+    add-apt-repository -y ppa:dotnet/backports; \
+    apt-get update; \
     apt-get install -y --no-install-recommends \
-        ca-certificates curl wget git openssh-client bash gnupg lsb-release apt-transport-https \
+        ca-certificates curl wget git openssh-client bash lsb-release apt-transport-https \
         unzip xz-utils tini \
         universal-ctags \
         maven \
@@ -68,6 +82,8 @@ RUN set -eux; \
         ruby ruby-bundler \
         sudo \
         ubuntu-keyring \
+        dotnet-sdk-10.0 \
+        dotnet-sdk-11.0 \
     && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
@@ -89,14 +105,13 @@ RUN set -eux; \
     corepack enable
 
 # ---------------------------------------------------------------------------
-# .NET 10 SDK (Microsoft package feed)
+# Moon CLI — Moon monorepo validation binary (Moon v2+).
+# Pin the CLI version so runtime images are reproducible across rebuilds.
 # ---------------------------------------------------------------------------
-RUN wget -q https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb \
-        -O /tmp/ms.deb && \
-    dpkg -i /tmp/ms.deb && rm /tmp/ms.deb && \
-    apt-get update && apt-get install -y --no-install-recommends dotnet-sdk-10.0 && \
-    rm -rf /var/lib/apt/lists/* && \
-    dotnet --info
+ARG MOON_VERSION=2.5.5
+RUN set -eux; \
+    npm install --global "@moonrepo/cli@${MOON_VERSION}"; \
+    moon --version
 
 # ---------------------------------------------------------------------------
 # k6 — used by the PR-workflow `k6` test framework.
@@ -285,6 +300,9 @@ ENV PATH="${GOPATH}/bin:/usr/lib/go/bin:${PATH}"
 
 WORKDIR /app
 COPY --from=build --chown=appuser:appgroup /app/target/*.jar app.jar
+
+# Application SBOM (also embedded in app.jar). See doc/SBOM.md.
+COPY --from=app-sbom --chown=appuser:appgroup /application.cdx.json /app/sbom.cdx.json
 
 # Copy prompts directory - these serve as defaults
 # They can be overridden by mounting a volume at runtime

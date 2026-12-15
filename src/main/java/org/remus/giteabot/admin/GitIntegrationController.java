@@ -136,19 +136,22 @@ public class GitIntegrationController {
     /**
      * JSON answer of {@link #testConnection}. {@code organizationRequired} asks the form for an Azure DevOps
      * organization the URL does not name; {@code email} is {@code null} when the token may not read it.
+     * {@code webBaseUrl} is the address the bot publishes its links on, {@code null} unless the test
+     * succeeded.
      */
     public record ConnectionTestResponse(boolean success, boolean organizationRequired, String message,
-                                         String detail, String username, String displayName, String email) {
+                                         String detail, String username, String displayName, String email,
+                                         String webBaseUrl) {
 
         static ConnectionTestResponse of(GitConnectionTestResult result, String message) {
             RepositoryUser user = result.user();
             if (user == null) {
                 return new ConnectionTestResponse(false, result.organizationRequired(), message, result.detail(),
-                        null, null, null);
+                        null, null, null, null);
             }
             String email = RepositoryUser.FALLBACK_EMAIL.equals(user.email()) ? null : user.email();
             return new ConnectionTestResponse(true, false, message, result.detail(),
-                    user.username(), user.displayName(), email);
+                    user.username(), user.displayName(), email, result.webBaseUrl());
         }
     }
 
@@ -240,6 +243,36 @@ public class GitIntegrationController {
             log.warn("Saved the Git Integration, but could not resolve the account its token authenticates as ({})",
                     e.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * Creates a copy of the integration and opens it in edit mode: the stored token and a manually
+     * entered SSH key are carried over, so usually only the name needs changing.
+     */
+    @PostMapping("/{id}/clone")
+    public String clone(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        try {
+            GitIntegrationService.ClonedGitIntegration clone = gitIntegrationService.cloneIntegration(id);
+            redirectAttributes.addFlashAttribute("success", messageSource.getMessage(
+                    "flash.gitCloned", null, LocaleContextHolder.getLocale()));
+            if (clone.sshSetupRequired()) {
+                redirectAttributes.addFlashAttribute("warning", messageSource.getMessage(
+                        "flash.gitClonedSshSetupRequired", null, LocaleContextHolder.getLocale()));
+            }
+            return "redirect:/git-integrations/" + clone.integration().getId() + "/edit";
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.gitNotFound", null, LocaleContextHolder.getLocale()));
+        } catch (IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.gitCloneDeletionPending", null, LocaleContextHolder.getLocale()));
+        } catch (Exception e) {
+            // Like the other failures here, the exception's message stays out of the log and the page.
+            log.error("Failed to clone Git Integration {} ({})", id, e.getClass().getSimpleName());
+            redirectAttributes.addFlashAttribute("error", messageSource.getMessage(
+                    "flash.cloneFailed", null, LocaleContextHolder.getLocale()));
+        }
+        return "redirect:/git-integrations";
     }
 
     @PostMapping("/{id}/delete")

@@ -65,7 +65,10 @@ public class AiInteraction {
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;
 
-    /** How long the request to the provider took; {@code null} while running, and for legacy records. */
+    /**
+     * How long the request to the provider took: the HTTP exchange with it ({@link org.remus.giteabot.ai.ProviderExchangeTimer}),
+     * without the bot's own work around it; {@code null} while running, and for legacy records.
+     */
     @Column(name = "duration_ms")
     private Long durationMs;
 

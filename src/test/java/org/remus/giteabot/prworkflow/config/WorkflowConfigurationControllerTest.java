@@ -5,6 +5,7 @@ import org.remus.giteabot.config.TestMessageSources;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
 import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
@@ -52,7 +53,7 @@ class WorkflowConfigurationControllerTest {
                 configurationService, mock(WorkflowSelectionService.class));
 
         String view = controller.save(new WorkflowConfiguration(),
-                mock(org.springframework.ui.Model.class), new RedirectAttributesModelMap());
+                mock(Model.class), new RedirectAttributesModelMap());
 
         assertEquals("system-settings/workflow-configurations/form", view);
     }
@@ -67,7 +68,7 @@ class WorkflowConfigurationControllerTest {
                 configurationService, mock(WorkflowSelectionService.class));
 
         String view = controller.save(new WorkflowConfiguration(),
-                mock(org.springframework.ui.Model.class), new RedirectAttributesModelMap());
+                mock(Model.class), new RedirectAttributesModelMap());
 
         assertEquals("redirect:/system-settings/workflow-configurations/42/workflows", view);
     }

@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -427,14 +428,14 @@ class ReviewSubmissionToolExecutorTest {
         return arguments;
     }
 
-    private static ObjectNode upsertArgs(java.util.function.Consumer<ObjectNode> edit) {
+    private static ObjectNode upsertArgs(Consumer<ObjectNode> edit) {
         ObjectNode arguments = findingArgs("op-1", "settings-auth");
         edit.accept(arguments);
         return arguments;
     }
 
     private static ObjectNode evidenceEntry(ObjectNode arguments,
-                                           java.util.function.Consumer<ObjectNode> edit) {
+                                           Consumer<ObjectNode> edit) {
         arguments.remove("evidence");
         ObjectNode entry = arguments.putArray("evidence").addObject();
         entry.put("path", "src/A.java");

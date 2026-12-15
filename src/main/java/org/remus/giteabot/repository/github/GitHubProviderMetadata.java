@@ -89,7 +89,8 @@ public class GitHubProviderMetadata extends AbstractRepositoryProviderMetadata {
         RestClient restClient = buildRestClient(integration, decryptedToken);
         String cloneUrl = resolveCloneUrl(integration);
         return new GitHubPlatform(resolveApiUrl(integration), cloneUrl, httpCredentials, sshCredentials,
-                new GitHubApiClient(restClient, isGitHubCom(cloneUrl)), userTtl);
+                new GitHubApiClient(restClient, isGitHubCom(cloneUrl)), userTtl,
+                integration.isFullClone());
     }
 
     /** Whether the web URL is github.com rather than a GitHub Enterprise instance. */

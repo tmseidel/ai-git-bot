@@ -1,5 +1,6 @@
 package org.remus.giteabot.metrics;
 
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,13 +28,13 @@ class PrometheusEndpointIntegrationTest {
         mockMvc.perform(get("/actuator/prometheus"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("jvm_memory_used_bytes")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("giteabot_reviews")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("giteabot_findings")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("giteabot_ai_errors")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("giteabot_audit_tool_calls")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("giteabot_agent_sessions")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("giteabot_ai_usage_input_tokens")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("giteabot_ai_usage_output_tokens")));
+                .andExpect(content().string(Matchers.containsString("jvm_memory_used_bytes")))
+                .andExpect(content().string(Matchers.containsString("giteabot_reviews")))
+                .andExpect(content().string(Matchers.containsString("giteabot_findings")))
+                .andExpect(content().string(Matchers.containsString("giteabot_ai_errors")))
+                .andExpect(content().string(Matchers.containsString("giteabot_audit_tool_calls")))
+                .andExpect(content().string(Matchers.containsString("giteabot_agent_sessions")))
+                .andExpect(content().string(Matchers.containsString("giteabot_ai_usage_input_tokens")))
+                .andExpect(content().string(Matchers.containsString("giteabot_ai_usage_output_tokens")));
     }
 }
