@@ -139,7 +139,7 @@ public class PublishedReviewLookup {
         }
         List<String> requested = references.stream()
                 .filter(reference -> reference != null && !reference.isBlank())
-                .map(reference -> reference.trim().toUpperCase(Locale.ROOT))
+                .map(String::trim)
                 .distinct()
                 .limit(MAX_SEARCH_HITS)
                 .toList();

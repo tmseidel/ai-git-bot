@@ -5,6 +5,7 @@ import org.remus.giteabot.agent.tools.builtin.WorkspaceTool;
 import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.review.structured.PublishedReviewLookup;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -15,7 +16,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class GetPrFindingTool implements WorkspaceTool {
 
-    private final PublishedReviewLookup lookup;
+    private final ObjectProvider<PublishedReviewLookup> lookup;
 
     @Override
     public Set<String> names() {
@@ -27,6 +28,10 @@ public class GetPrFindingTool implements WorkspaceTool {
         if (arguments == null || arguments.isEmpty()) {
             return ToolResult.failure("get-pr-finding requires one or more finding references");
         }
-        return new ToolResult(true, 0, lookup.findingsByReferences(arguments), "");
+        PublishedReviewLookup reviewLookup = lookup.getIfAvailable();
+        if (reviewLookup == null) {
+            return ToolResult.failure("PR finding lookup is unavailable in this context");
+        }
+        return new ToolResult(true, 0, reviewLookup.findingsByReferences(arguments), "");
     }
 }
