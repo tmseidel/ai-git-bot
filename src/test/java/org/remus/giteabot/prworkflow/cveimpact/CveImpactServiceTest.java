@@ -39,6 +39,7 @@ import org.remus.giteabot.util.Globs;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.remus.giteabot.config.BotLanguages;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -407,5 +408,38 @@ class CveImpactServiceTest {
         verify(client, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
         verify(client).postPullRequestComment(eq("acme"), eq("web"), eq(5L), anyString());
         verify(recorder, never()).changeRequestPending(any(), anyLong());
+    }
+
+    @Test
+    void postsItsCommentsInTheBotsLanguageAndKeepsTheRunSummaryEnglish() {
+        bot.setLanguage("pl");
+        target.setTimeoutSeconds(1);
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty());
+
+        CveImpactService.Result result = service.run(request(false));
+
+        assertThat(result.summary()).isEqualTo("timed out after 1s waiting for the scan report.");
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(client).postPullRequestComment(eq("acme"), eq("web"), eq(5L), comment.capture());
+        assertThat(comment.getValue())
+                .contains(BotLanguages.text("pl", "prWorkflow.cveImpact.failed", "**PR #5**",
+                        BotLanguages.text("pl", "prWorkflow.cveImpact.timedOut", "1")))
+                .doesNotContain("timed out", "could not be completed");
+    }
+
+    @Test
+    void postsTheReportAndTheDecisionInTheBotsLanguage() {
+        bot.setLanguage("pl");
+        when(recorder.scanOfRun(RUN_ID)).thenReturn(Optional.empty(), Optional.of(scan(1L, "head1234567")));
+        storeOutput(1L, List.of(affectedRow()));
+
+        service.run(request(false, FormalDecisionMode.REQUEST_CHANGES_ON_AFFECTED));
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(client).postReview(eq("acme"), eq("web"), eq(5L), body.capture(), eq(PostReviewAction.REQUEST_CHANGES));
+        assertThat(body.getValue())
+                .contains(BotLanguages.text("pl", "prWorkflow.cveImpact.sectionAffected") + " (1)")
+                .contains("**" + BotLanguages.text("pl", "prWorkflow.cveImpact.changesRequested") + ":**")
+                .doesNotContain("Affected by this change", "Changes requested");
     }
 }

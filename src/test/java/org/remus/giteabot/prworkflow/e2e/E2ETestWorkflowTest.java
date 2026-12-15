@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
@@ -50,6 +51,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import org.remus.giteabot.config.BotLanguages;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -318,7 +320,7 @@ class E2ETestWorkflowTest {
         when(runRepository.findById(42L)).thenReturn(Optional.of(runEntity));
         when(suitePromotionService.promote(any(), any(), any(), eq("acme"), eq("web"), eq("feature/x")))
                 .thenReturn(SuitePromotionService.Outcome
-                        .failure("push failed"));
+                        .failure(LocalizedText.of("prWorkflow.common.pushFailed")));
 
         WorkflowResult result = w.run(ctx(bot, payload));
 
@@ -507,5 +509,63 @@ class E2ETestWorkflowTest {
         @Override public <S extends PrTestSuite> long count(Example<S> example) { throw new UnsupportedOperationException(); }
         @Override public <S extends PrTestSuite> boolean exists(Example<S> example) { throw new UnsupportedOperationException(); }
         @Override public <S extends PrTestSuite, R> R findBy(Example<S> example, Function<FluentQuery.FetchableFluentQuery<S>, R> fn) { throw new UnsupportedOperationException(); }
+    }
+
+    @Test
+    void postsItsCommentsInTheBotsLanguage() {
+        Bot bot = bot(null);
+        bot.setLanguage("pl");
+        WebhookPayload payload = payload("acme", "web", 12L, "abc12345");
+
+        WorkflowResult result = workflow.run(ctx(bot, payload));
+
+        assertThat(result.summary()).isEqualTo("No deployment target on bot");
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(repoClient).postPullRequestComment(eq("acme"), eq("web"), eq(12L), body.capture());
+        assertThat(body.getValue())
+                .contains(BotLanguages.text("pl", "prWorkflow.e2e.runTitle", "12"))
+                .contains(BotLanguages.text("pl", "prWorkflow.e2e.skipped",
+                        BotLanguages.text("pl", "prWorkflow.e2e.noDeploymentTarget", "ai_bot")))
+                .doesNotContain("no deployment target", "E2E Test Run");
+    }
+
+    @Test
+    void postsThePromotionCommentInTheBotsLanguage() {
+        TestSuiteRunner passing = new TestSuiteRunner() {
+            @Override public E2eTestFramework framework() { return E2eTestFramework.PLAYWRIGHT; }
+            @Override public TestSuiteOutcome run(TestSuiteRequest request) {
+                return TestSuiteOutcome.passed("all green", 1);
+            }
+        };
+        E2ETestWorkflow w = new E2ETestWorkflow(deploymentOrchestrator, suiteRepository,
+                workspaceManager, new TestSuiteRunnerRegistry(List.of(passing)),
+                selectionService, repositoryPlatformFactory,
+                suitePromotionService, runRepository);
+        Bot bot = bot(new DeploymentTarget());
+        bot.setLanguage("pl");
+        WebhookPayload payload = payload("acme", "web", 22L, "headYY");
+        payload.getPullRequest().getHead().setRef("feature/x");
+        when(deploymentOrchestrator.requestDeployment(any()))
+                .thenReturn(DeploymentResult.ready("https://x", "{}"));
+        when(selectionService.resolveParams(anyLong(), eq(E2ETestWorkflow.KEY)))
+                .thenReturn(Map.of("suiteLifecycle", "offer-as-pr"));
+        PrWorkflowRun runEntity = new PrWorkflowRun();
+        runEntity.setId(42L);
+        when(runRepository.findById(42L)).thenReturn(Optional.of(runEntity));
+        when(suitePromotionService.promote(any(), any(), any(), eq("acme"), eq("web"), eq("feature/x")))
+                .thenReturn(SuitePromotionService.Outcome
+                        .promoted(4242L, "ai-tests/pr-22", List.of("tests/e2e/pr-22/a.spec.ts")));
+
+        w.run(ctx(bot, payload));
+
+        ArgumentCaptor<String> bodies = ArgumentCaptor.forClass(String.class);
+        verify(repoClient, Mockito.atLeast(2))
+                .postPullRequestComment(eq("acme"), eq("web"), eq(22L), bodies.capture());
+        assertThat(bodies.getAllValues())
+                .anyMatch(b -> b.contains(BotLanguages.text("pl", "prWorkflow.e2e.promotionTitle"))
+                        && b.contains(BotLanguages.text("pl", "prWorkflow.e2e.promoted",
+                        "**#4242**", "`ai-tests/pr-22`", "1")))
+                .anyMatch(b -> b.contains(BotLanguages.text("pl", "prWorkflow.e2e.starting")))
+                .noneMatch(b -> b.contains("Suite promotion") || b.contains("Starting end-to-end"));
     }
 }

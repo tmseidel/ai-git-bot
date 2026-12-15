@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.prworkflow.e2e.model.SuiteLifecycleMode;
 import org.remus.giteabot.repository.ArtifactCommentRenderer;
 import org.remus.giteabot.util.TextSupport;
@@ -13,35 +14,39 @@ import java.util.regex.Pattern;
  * Renders the Markdown PR comments posted by the {@link ReadmeSyncWorkflow} /
  * {@code ReadmeSyncService}: the "starting" acknowledgement, the skipped
  * notice, the failure notice and the final completion summary.
+ *
+ * <p>The fixed texts are in the bot's response language ({@code language}, English when
+ * {@code null}); paths, patterns, lifecycle keys and the agent's explanation are quoted as they are.</p>
  */
 public final class ReadmeSyncSummaryRenderer {
-
-    private static final String HEADER = "## 📝 README Sync";
 
     private ReadmeSyncSummaryRenderer() {
     }
 
-    public static String renderStarting(long prNumber, List<String> patterns, SuiteLifecycleMode mode) {
-        return HEADER + "\n\n"
-                + "Checking whether the code changes in **PR #" + prNumber
-                + "** require documentation updates.\n\n"
-                + "- Documentation scope: " + renderPatterns(patterns) + "\n"
-                + "- Lifecycle: `" + mode.key() + "`\n";
+    public static String renderStarting(long prNumber, List<String> patterns, SuiteLifecycleMode mode,
+                                        String language) {
+        return header(language) + "\n\n"
+                + t(language, "prWorkflow.readmeSync.checking", "**PR #" + prNumber + "**") + "\n\n"
+                + "- " + t(language, "prWorkflow.readmeSync.scope") + ": " + renderPatterns(patterns, language) + "\n"
+                + "- " + t(language, "prWorkflow.common.lifecycle") + ": `" + mode.key() + "`\n";
     }
 
-    public static String renderSkipped(long prNumber, String reason) {
-        return HEADER + "\n\n"
-                + "Skipped for **PR #" + prNumber + "** — " + reason + "\n";
+    public static String renderSkipped(long prNumber, String reason, String language) {
+        return header(language) + "\n\n"
+                + t(language, "prWorkflow.common.skippedFor", "**PR #" + prNumber + "**", reason) + "\n";
     }
 
-    public static String renderFailed(long prNumber, String reason) {
-        return HEADER + "\n\n"
-                + "❌ README sync could not be completed for **PR #" + prNumber + "**: " + reason + "\n";
+    public static String renderFailed(long prNumber, String reason, String language) {
+        return header(language) + "\n\n"
+                + "❌ " + t(language, "prWorkflow.readmeSync.failed", "**PR #" + prNumber + "**", reason) + "\n";
     }
 
-    /** Adds a reviewable diff preview, using the existing inline-text size budget. */
-    public static String renderFailed(long prNumber, String reason, String diff) {
-        String failure = renderFailed(prNumber, reason);
+    /**
+     * Adds a reviewable diff preview, using the existing inline-text size budget. Named apart from
+     * {@link #renderFailed(long, String, String)}, whose third argument is the language.
+     */
+    public static String renderFailedWithDiff(long prNumber, String reason, String diff, String language) {
+        String failure = renderFailed(prNumber, reason, language);
         if (diff == null || diff.isBlank()) {
             return failure;
         }
@@ -57,9 +62,9 @@ public final class ReadmeSyncSummaryRenderer {
         int longestFence = Pattern.compile("`+").matcher(preview).results()
                 .mapToInt(match -> match.end() - match.start()).max().orElse(0);
         String fence = "`".repeat(Math.max(3, longestFence + 1));
-        return failure + "\nGenerated documentation diff (publication did not complete successfully; "
-                + "check the run log before applying):\n\n" + fence + "diff\n" + preview + "\n" + fence + "\n"
-                + (truncated ? "\n**Diff truncated — not a complete patch; do not apply it as one.**\n" : "");
+        return failure + "\n" + t(language, "prWorkflow.readmeSync.diffPreview") + ":\n\n"
+                + fence + "diff\n" + preview + "\n" + fence + "\n"
+                + (truncated ? "\n**" + t(language, "prWorkflow.readmeSync.diffTruncated") + "**\n" : "");
     }
 
     /**
@@ -71,10 +76,11 @@ public final class ReadmeSyncSummaryRenderer {
                                           ReadmeSyncToolContext ctx,
                                           boolean committed,
                                           String targetDescription,
-                                          String noChangeExplanation) {
-        StringBuilder sb = new StringBuilder(HEADER).append("\n\n");
+                                          String noChangeExplanation,
+                                          String language) {
+        StringBuilder sb = new StringBuilder(header(language)).append("\n\n");
         if (ctx == null || !ctx.touchedAnything()) {
-            sb.append("No documentation changes were needed for **PR #").append(prNumber).append("**.");
+            sb.append(t(language, "prWorkflow.readmeSync.noChanges", "**PR #" + prNumber + "**"));
             if (noChangeExplanation != null && !noChangeExplanation.isBlank()) {
                 sb.append("\n\n> ").append(TextSupport.collapseWhitespace(noChangeExplanation));
             }
@@ -82,22 +88,18 @@ public final class ReadmeSyncSummaryRenderer {
             return sb.toString();
         }
 
-        sb.append("Documentation was updated for **PR #").append(prNumber).append("**");
+        sb.append(t(language, "prWorkflow.readmeSync.updated", "**PR #" + prNumber + "**"));
         if (targetDescription != null && !targetDescription.isBlank()) {
             sb.append(' ').append(targetDescription);
         }
         sb.append(".\n\n");
 
-        appendSection(sb, "Added", ctx.created());
-        appendSection(sb, "Updated", ctx.updated());
-        appendSection(sb, "Deleted", ctx.deleted());
+        appendSection(sb, t(language, "prWorkflow.common.added"), ctx.created());
+        appendSection(sb, t(language, "prWorkflow.common.updated"), ctx.updated());
+        appendSection(sb, t(language, "prWorkflow.common.deleted"), ctx.deleted());
 
         if (!committed) {
-            sb.append("""
-                    
-                    > ⚠️ The changes were prepared but could not be committed/pushed — \
-                    see the run log for details.
-                    """);
+            sb.append("\n> ⚠️ ").append(t(language, "prWorkflow.common.notCommitted")).append('\n');
         }
         return sb.toString();
     }
@@ -113,9 +115,18 @@ public final class ReadmeSyncSummaryRenderer {
         sb.append('\n');
     }
 
-    private static String renderPatterns(List<String> patterns) {
+    private static String header(String language) {
+        return "## 📝 " + t(language, "prWorkflow.readmeSync.title");
+    }
+
+    /** A fixed text in the bot's language; arguments are passed as strings (no locale number format). */
+    private static String t(String language, String key, Object... args) {
+        return LocalizedText.of(key, args).in(language);
+    }
+
+    private static String renderPatterns(List<String> patterns, String language) {
         if (patterns == null || patterns.isEmpty()) {
-            return "_(none configured)_";
+            return "_(" + t(language, "prWorkflow.common.noneConfigured") + ")_";
         }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < patterns.size(); i++) {

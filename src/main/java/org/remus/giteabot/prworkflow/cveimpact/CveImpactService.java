@@ -3,6 +3,8 @@ package org.remus.giteabot.prworkflow.cveimpact;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.validation.WorkspaceService;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.PrWorkflowRunService;
@@ -64,6 +66,8 @@ import java.util.regex.Pattern;
  *
  * <p>The run does not hold the AI concurrency slot while it waits for CI (see
  * {@link CveImpactWorkflow}); the assessment takes it only for the agent call.</p>
+ *
+ * <p>The comments are posted in the bot's response language; the run summary stays English.</p>
  */
 @Slf4j
 public class CveImpactService {
@@ -138,6 +142,7 @@ public class CveImpactService {
         String owner = payload.getRepository().getOwner().getLogin();
         String repo = payload.getRepository().getName();
         long prNumber = PrPayloadHydrator.resolvePrNumberOrZero(payload);
+        String language = bot == null ? null : bot.getLanguage();
 
         // ---- 1. Pin the head commit. The base commit is only read for evidence on removed lines.
         PullRequestDetails details = details(owner, repo, prNumber);
@@ -150,7 +155,7 @@ public class CveImpactService {
                 pr == null || pr.getBase() == null ? null : pr.getBase().getSha());
         if (headSha == null) {
             postComment(owner, repo, prNumber, CveImpactSummaryRenderer.renderSkipped(prNumber,
-                    "the pull request's head commit could not be determined."));
+                    BotLanguages.text(language, "prWorkflow.cveImpact.noHeadCommit"), language));
             return Result.skipped("Head commit unknown");
         }
 
@@ -168,20 +173,21 @@ public class CveImpactService {
         if (target == null || target.getStrategyType() != DeploymentStrategyType.CI_ACTION_CVE_REPORT) {
             postComment(owner, repo, prNumber, CveImpactSummaryRenderer.renderSkipped(prNumber,
                     target == null
-                            ? "the configured CVE report target does not exist."
-                            : "the configured target is not of type `CI_ACTION_CVE_REPORT`."));
+                            ? BotLanguages.text(language, "prWorkflow.cveImpact.noTarget")
+                            : BotLanguages.text(language, "prWorkflow.cveImpact.wrongTargetType",
+                                    "`CI_ACTION_CVE_REPORT`"), language));
             return Result.skipped("CVE report target missing or of the wrong type");
         }
         RepositoryType provider = bot.getGitIntegration() == null ? null : bot.getGitIntegration().getProviderType();
         Long gitIntegrationId = bot.getGitIntegration() == null ? null : bot.getGitIntegration().getId();
         if (provider == RepositoryType.AZURE_DEVOPS) {
             postComment(owner, repo, prNumber, CveImpactSummaryRenderer.renderSkipped(prNumber,
-                    "Azure DevOps cannot dispatch a CI job for the scan."));
+                    BotLanguages.text(language, "prWorkflow.cveImpact.azureDevOps"), language));
             return Result.skipped("Provider cannot dispatch CI jobs");
         }
         if (provider != RepositoryType.GITHUB && isFork(owner, repo, headRef, prNumber)) {
             postComment(owner, repo, prNumber, CveImpactSummaryRenderer.renderSkipped(prNumber,
-                    "this provider cannot run the scan job for a pull request from a fork."));
+                    BotLanguages.text(language, "prWorkflow.cveImpact.fork"), language));
             return Result.skipped("Fork pull request");
         }
 
@@ -197,18 +203,20 @@ public class CveImpactService {
             throw e;
         } catch (RuntimeException e) {
             log.warn("cve-impact: dispatch failed for PR #{} in {}/{}: {}", prNumber, owner, repo, e.getMessage());
-            return fail(owner, repo, prNumber, "the CI scan job could not be dispatched: " + e.getMessage());
+            return fail(owner, repo, prNumber, LocalizedText.of("prWorkflow.cveImpact.dispatchFailed",
+                    String.valueOf(e.getMessage())), language);
         }
         if (dispatched.status() == DeploymentStatus.REJECTED || dispatched.status() == DeploymentStatus.FAILED) {
-            return fail(owner, repo, prNumber, "the CI scan job could not be dispatched: "
-                    + (dispatched.errorMessage() == null ? dispatched.status() : dispatched.errorMessage()));
+            return fail(owner, repo, prNumber, LocalizedText.of("prWorkflow.cveImpact.dispatchFailed",
+                    String.valueOf(dispatched.errorMessage() == null ? dispatched.status() : dispatched.errorMessage())),
+                    language);
         }
         context.appendStep("cve-impact-dispatch", "Dispatched the CVE scan job for " + headRef + " @ "
                 + shortSha(headSha) + "; waiting up to " + target.getTimeoutSeconds() + "s");
 
         WaitOutcome waited = awaitReport(context.runId(), target.getTimeoutSeconds());
         if (waited.failure() != null) {
-            return fail(owner, repo, prNumber, waited.failure());
+            return fail(owner, repo, prNumber, waited.failure(), language);
         }
         runService.resumeFromDeploy(context.runId(), null);
         SecurityScan scan = waited.scan();
@@ -233,11 +241,11 @@ public class CveImpactService {
                 output);
         CveImpactReport report = recorder.load(output.id(), scan.getId());
         FormalDecision decision = decide(request, scope, scan.getId(), report);
-        String body = CveImpactSummaryRenderer.renderReport(report, request.minSeverity());
+        String body = CveImpactSummaryRenderer.renderReport(report, request.minSeverity(), language);
         String posted = null;
         if (decision.action() != PostReviewAction.NONE) {
             posted = publishDecision(context, owner, repo, prNumber, scan.getId(),
-                    body + "\n" + CveImpactSummaryRenderer.renderDecision(decision), decision);
+                    body + "\n" + CveImpactSummaryRenderer.renderDecision(decision, language), decision);
         } else if (CveImpactSummaryRenderer.needsAttention(report) || request.commentWhenUnaffected()) {
             postComment(owner, repo, prNumber, body);
         }
@@ -316,8 +324,8 @@ public class CveImpactService {
         }
     }
 
-    /** What the wait for the report ended with. */
-    record WaitOutcome(SecurityScan scan, String failure) {
+    /** What the wait for the report ended with; {@code failure} is posted in the bot's language. */
+    record WaitOutcome(SecurityScan scan, LocalizedText failure) {
     }
 
     /**
@@ -334,19 +342,21 @@ public class CveImpactService {
                 throw new WorkflowCancelledException("Run " + runId + " was superseded while waiting for the CVE scan");
             }
             if (run.getStatus() == PrWorkflowRunStatus.FAILED) {
-                return new WaitOutcome(null, "the CI scan job reported a failure"
-                        + (run.getSummary() == null ? "." : ": " + run.getSummary()));
+                return new WaitOutcome(null, run.getSummary() == null
+                        ? LocalizedText.of("prWorkflow.cveImpact.ciReportedFailure")
+                        : LocalizedText.of("prWorkflow.cveImpact.ciReportedFailureWith", run.getSummary()));
             }
             Optional<SecurityScan> scan = recorder.scanOfRun(runId);
             if (scan.isPresent()) {
                 return new WaitOutcome(scan.get(), null);
             }
             if (ciFinished) {
-                return new WaitOutcome(null, "the CI scan job finished without uploading a report.");
+                return new WaitOutcome(null, LocalizedText.of("prWorkflow.cveImpact.noReport"));
             }
             long remainingMillis = (deadline - System.nanoTime()) / 1_000_000L;
             if (remainingMillis <= 0) {
-                return new WaitOutcome(null, "timed out after " + timeoutSeconds + "s waiting for the scan report.");
+                return new WaitOutcome(null, LocalizedText.of("prWorkflow.cveImpact.timedOut",
+                        String.valueOf(timeoutSeconds)));
             }
             DeploymentCallbackNotifier.CallbackResult callback;
             try {
@@ -359,8 +369,9 @@ public class CveImpactService {
                 continue;
             }
             if (callback.status() == DeploymentStatus.FAILED || callback.status() == DeploymentStatus.REJECTED) {
-                return new WaitOutcome(null, "the CI scan job failed"
-                        + (callback.errorMessage() == null ? "." : ": " + callback.errorMessage()));
+                return new WaitOutcome(null, callback.errorMessage() == null
+                        ? LocalizedText.of("prWorkflow.cveImpact.ciFailed")
+                        : LocalizedText.of("prWorkflow.cveImpact.ciFailedWith", callback.errorMessage()));
             }
             if (callback.status() == DeploymentStatus.READY) {
                 // Either the upload is in (the next check sees it), or the CI run finished
@@ -370,9 +381,10 @@ public class CveImpactService {
         }
     }
 
-    private Result fail(String owner, String repo, long prNumber, String reason) {
-        postComment(owner, repo, prNumber, CveImpactSummaryRenderer.renderFailed(prNumber, reason));
-        return Result.failed(reason);
+    /** Posts the failure in the bot's language; the run summary keeps the English text. */
+    private Result fail(String owner, String repo, long prNumber, LocalizedText reason, String language) {
+        postComment(owner, repo, prNumber, CveImpactSummaryRenderer.renderFailed(prNumber, reason.in(language), language));
+        return Result.failed(reason.english());
     }
 
     private PullRequestDetails details(String owner, String repo, long prNumber) {

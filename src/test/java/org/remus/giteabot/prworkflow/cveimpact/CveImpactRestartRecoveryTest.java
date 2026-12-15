@@ -13,6 +13,7 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 
 import java.util.List;
 import java.util.Optional;
+import org.remus.giteabot.config.BotLanguages;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -58,5 +59,35 @@ class CveImpactRestartRecoveryTest {
         verify(runService, never()).complete(eq(2L), any(), any());
         verify(client).postPullRequestComment(eq("acme"), eq("web"), eq(5L), contains("@bot cve-impact"));
         verify(client, never()).postPullRequestComment(anyString(), anyString(), anyLong(), contains("e2e"));
+    }
+
+    @Test
+    void postsTheRestartNoticeInTheBotsLanguage() {
+        PrWorkflowRunRepository runRepository = mock(PrWorkflowRunRepository.class);
+        PrWorkflowRunService runService = mock(PrWorkflowRunService.class);
+        BotRepository botRepository = mock(BotRepository.class);
+        RepositoryPlatformFactory platformFactory = mock(RepositoryPlatformFactory.class);
+        RepositoryApiClient client = mock(RepositoryApiClient.class);
+        PrWorkflowRun cve = new PrWorkflowRun();
+        cve.setId(1L);
+        cve.setBotId(7L);
+        cve.setRepoOwner("acme");
+        cve.setRepoName("web");
+        cve.setPrNumber(5L);
+        cve.setWorkflowKey(CveImpactWorkflow.KEY);
+        when(runRepository.findByStatusOrderByStartedAtAsc(PrWorkflowRunStatus.WAITING_DEPLOY)).thenReturn(List.of(cve));
+        Bot bot = new Bot();
+        bot.setLanguage("pl");
+        bot.setGitIntegration(new GitIntegration());
+        when(botRepository.findByIdWithIntegrations(7L)).thenReturn(Optional.of(bot));
+        when(platformFactory.getApiClient(any())).thenReturn(client);
+
+        new CveImpactRestartRecovery(runRepository, runService, botRepository, platformFactory)
+                .failRunsInterruptedByRestart();
+
+        verify(runService).complete(1L, PrWorkflowRunStatus.FAILED, CveImpactRestartRecovery.SUMMARY);
+        verify(client).postPullRequestComment(eq("acme"), eq("web"), eq(5L), contains(
+                BotLanguages.text("pl", "prWorkflow.cveImpact.restarted", "`@bot cve-impact`")));
+        verify(client, never()).postPullRequestComment(anyString(), anyString(), anyLong(), contains("restarted"));
     }
 }

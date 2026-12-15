@@ -8,6 +8,8 @@ import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
+import org.remus.giteabot.config.BotLanguages;
+import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
 import org.remus.giteabot.prworkflow.e2e.entity.PrTestCase;
 import org.remus.giteabot.prworkflow.e2e.entity.PrTestSuite;
@@ -65,6 +67,10 @@ import java.util.Set;
  * <p>Failures are surfaced as {@link Outcome#failure} — the caller is
  * expected to log and continue. The original workflow run is never
  * rolled back.</p>
+ *
+ * <p>The follow-up PR description is written in the bot's response language; its title and the
+ * commit message stay English. Outcome messages keep their key, so the comment can show them in
+ * the bot's language while logs and the run summary stay English.</p>
  */
 @Slf4j
 @Service
@@ -81,18 +87,19 @@ public class SuitePromotionService {
             return promoteInternal(bot, run, suite, repoOwner, repoName, featureBranch);
         } catch (RuntimeException e) {
             log.error("M7 promotion failed unexpectedly for {}/{}", repoOwner, repoName, e);
-            return Outcome.failure("Unexpected promotion failure: " + e.getMessage());
+            return Outcome.failure(LocalizedText.of("prWorkflow.promotion.unexpectedFailure",
+                    String.valueOf(e.getMessage())));
         }
     }
 
     private Outcome promoteInternal(Bot bot, PrWorkflowRun run, PrTestSuite suite,
                                     String repoOwner, String repoName, String featureBranch) {
         if (suite == null || suite.getCases() == null || suite.getCases().isEmpty()) {
-            return Outcome.skipped("No generated test cases to promote.");
+            return Outcome.skipped(LocalizedText.of("prWorkflow.promotion.noCases"));
         }
         SuiteLifecycleMode mode = suite.getLifecycleMode();
         if (mode == null || mode == SuiteLifecycleMode.EPHEMERAL) {
-            return Outcome.skipped("Suite is " + mode + " — no promotion action.");
+            return Outcome.skipped(LocalizedText.of("prWorkflow.promotion.noAction", String.valueOf(mode)));
         }
         if (run.getFollowUpPrNumber() != null) {
             return Outcome.alreadyPromoted(run.getFollowUpPrNumber());
@@ -102,7 +109,8 @@ public class SuitePromotionService {
         try {
             platform = repositoryPlatformFactory.getPlatform(bot.getGitIntegration());
         } catch (RuntimeException e) {
-            return Outcome.failure("Failed to obtain repository client: " + e.getMessage());
+            return Outcome.failure(LocalizedText.of("prWorkflow.promotion.clientFailed",
+                    String.valueOf(e.getMessage())));
         }
         RepositoryApiClient client = platform.getClient();
 
@@ -110,7 +118,7 @@ public class SuitePromotionService {
         if (mode == SuiteLifecycleMode.OFFER_AS_PR
                 && workspaceService.isAuthoritativePullRequestFromFork(
                         client, repoOwner, repoName, featureBranch, prNumber)) {
-            return Outcome.failure("offer-as-pr is not supported for fork pull requests; no branch was pushed.");
+            return Outcome.failure(LocalizedText.of("prWorkflow.common.forkOfferNotSupported"));
         }
         String baseBranch = switch (mode) {
             case PROMOTE_ON_MERGE -> client.getDefaultBranch(repoOwner, repoName);
@@ -118,7 +126,7 @@ public class SuitePromotionService {
             case EPHEMERAL -> throw new IllegalStateException("EPHEMERAL rejected above");
         };
         if (baseBranch == null || baseBranch.isBlank()) {
-            return Outcome.failure("Cannot determine base branch for mode " + mode);
+            return Outcome.failure(LocalizedText.of("prWorkflow.promotion.noBaseBranch", String.valueOf(mode)));
         }
 
         String targetDir = (mode == SuiteLifecycleMode.PROMOTE_ON_MERGE)
@@ -145,24 +153,26 @@ public class SuitePromotionService {
                         platform, repoOwner, repoName, baseBranch,
                         mode == SuiteLifecycleMode.PROMOTE_ON_MERGE ? null : prNumber);
         if (!ws.success()) {
-            return Outcome.failure("Workspace preparation failed: " + ws.error());
+            return Outcome.failure(LocalizedText.of("prWorkflow.promotion.workspaceFailed",
+                    String.valueOf(ws.error())));
         }
         try (Workspace workspace = ws.workspace()) {
             final List<String> writtenPaths;
             try {
                 writtenPaths = writeCases(workspace.path(), targetDir, suite.getCases());
             } catch (IOException e) {
-                return Outcome.failure("Failed to write E2E test cases: " + e.getMessage());
+                return Outcome.failure(LocalizedText.of("prWorkflow.promotion.writeFailed",
+                        String.valueOf(e.getMessage())));
             }
             if (writtenPaths.isEmpty()) {
-                return Outcome.failure("Failed to write E2E test cases: no files were written.");
+                return Outcome.failure(LocalizedText.of("prWorkflow.promotion.noFilesWritten"));
             }
 
             boolean pushed = workspace.commitAndPush(workBranch,
                     commitMessage(mode, prNumber),
                     mode != SuiteLifecycleMode.COMMIT_TO_PR);
             if (!pushed) {
-                return Outcome.failure("git commit/push failed for branch '" + workBranch + "'.");
+                return Outcome.failure(LocalizedText.of("prWorkflow.promotion.pushFailed", workBranch));
             }
 
             if (mode == SuiteLifecycleMode.COMMIT_TO_PR) {
@@ -174,16 +184,18 @@ public class SuitePromotionService {
             String title = (mode == SuiteLifecycleMode.PROMOTE_ON_MERGE)
                     ? "Promote E2E tests from merged PR #" + prNumber
                     : "Add E2E tests for PR #" + prNumber;
-            String body = renderPrBody(mode, prNumber, targetDir, writtenPaths);
+            String body = renderPrBody(mode, prNumber, targetDir, writtenPaths,
+                    bot == null ? null : bot.getLanguage());
             Long followUpPr;
             try {
                 followUpPr = client.createPullRequest(repoOwner, repoName, title, body,
                         workBranch, baseBranch);
             } catch (RuntimeException e) {
-                return Outcome.failure("createPullRequest failed: " + e.getMessage());
+                return Outcome.failure(LocalizedText.of("prWorkflow.promotion.createPrFailed",
+                        String.valueOf(e.getMessage())));
             }
             if (followUpPr == null) {
-                return Outcome.failure("createPullRequest returned null.");
+                return Outcome.failure(LocalizedText.of("prWorkflow.promotion.createPrReturnedNull"));
             }
 
             run.setFollowUpPrNumber(followUpPr);
@@ -277,30 +289,22 @@ public class SuitePromotionService {
     }
 
     private String renderPrBody(SuiteLifecycleMode mode, long prNumber,
-                                String targetDir, List<String> paths) {
+                                String targetDir, List<String> paths, String language) {
         StringBuilder sb = new StringBuilder();
-        sb.append(" **AI-Git-Bot** — automated test promotion (`")
-                .append(mode.key()).append("`).\n\n");
-        if (mode == SuiteLifecycleMode.PROMOTE_ON_MERGE) {
-            sb.append("Parent PR **#").append(prNumber)
-                    .append("** has been merged. The bot generated the following ")
-                    .append("end-to-end tests during the parent PR's E2E workflow ")
-                    .append("and is now promoting them into the repository.\n\n");
-        } else {
-            sb.append("Parent PR: **#").append(prNumber)
-                    .append("**. The bot generated the following end-to-end tests ")
-                    .append("during the parent PR's E2E workflow and is offering ")
-                    .append("them as a separate review.\n\n");
-        }
-        sb.append("**Files under `").append(targetDir).append("/`:**\n\n");
+        sb.append(" **AI-Git-Bot** — ")
+                .append(BotLanguages.text(language, "prWorkflow.promotion.prBodyIntro", "`" + mode.key() + "`"))
+                .append("\n\n");
+        String parent = "**#" + prNumber + "**";
+        sb.append(BotLanguages.text(language, mode == SuiteLifecycleMode.PROMOTE_ON_MERGE
+                ? "prWorkflow.promotion.prBodyMerged" : "prWorkflow.promotion.prBodyOffered", parent))
+                .append("\n\n");
+        sb.append("**").append(BotLanguages.text(language, "prWorkflow.promotion.prBodyFiles",
+                "`" + targetDir + "/`")).append(":**\n\n");
         for (String p : paths) {
             sb.append("- `").append(p).append("`\n");
         }
         sb.append("\n---\n");
-        sb.append("> Tests are added as plain files — the standard CI is the ")
-                .append("source of truth. Please review for hidden assumptions, ")
-                .append("flaky selectors, and any secret/credential leakage before ")
-                .append("merging.\n");
+        sb.append("> ").append(BotLanguages.text(language, "prWorkflow.promotion.prBodyReview")).append('\n');
         return sb.toString();
     }
 
@@ -310,9 +314,19 @@ public class SuitePromotionService {
      * promotion never throws.
      */
     public record Outcome(Kind kind, Long followUpPrNumber, String branch,
-                          List<String> writtenPaths, String message) {
+                          List<String> writtenPaths, LocalizedText reason) {
 
         public enum Kind { PROMOTED, COMMITTED, ALREADY_PROMOTED, SKIPPED, FAILED }
+
+        /** The English message, for logs and the run summary; {@code null} when there is none. */
+        public String message() {
+            return reason == null ? null : reason.english();
+        }
+
+        /** The message in the bot's response language (English when {@code null}). */
+        public String message(String language) {
+            return reason == null ? null : reason.in(language);
+        }
 
         public static Outcome promoted(long prNumber, String branch, List<String> paths) {
             return new Outcome(Kind.PROMOTED, prNumber, branch, List.copyOf(paths), null);
@@ -324,14 +338,14 @@ public class SuitePromotionService {
 
         public static Outcome alreadyPromoted(long prNumber) {
             return new Outcome(Kind.ALREADY_PROMOTED, prNumber, null, List.of(),
-                    "Follow-up PR #" + prNumber + " already exists for this run.");
+                    LocalizedText.of("prWorkflow.promotion.alreadyExists", String.valueOf(prNumber)));
         }
 
-        public static Outcome skipped(String reason) {
+        public static Outcome skipped(LocalizedText reason) {
             return new Outcome(Kind.SKIPPED, null, null, List.of(), reason);
         }
 
-        public static Outcome failure(String reason) {
+        public static Outcome failure(LocalizedText reason) {
             return new Outcome(Kind.FAILED, null, null, List.of(), reason);
         }
 

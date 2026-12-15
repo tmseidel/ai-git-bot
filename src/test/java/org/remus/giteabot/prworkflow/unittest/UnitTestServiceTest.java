@@ -32,6 +32,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.remus.giteabot.config.BotLanguages;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -183,5 +184,22 @@ class UnitTestServiceTest {
         head.setRef("feature/test");
         payload.getPullRequest().setHead(head);
         return payload;
+    }
+
+    @Test
+    void postsItsCommentsInTheBotsLanguage() {
+        Bot bot = new Bot();
+        bot.setLanguage("pl");
+        PrWorkflowContext context = new PrWorkflowContext(bot, payload(), 1L, (name, log) -> { }, () -> false);
+        when(repositoryClient.getPullRequestDiff("acme", "repo", 42L)).thenReturn("");
+
+        UnitTestService.Result result = service.generate(new UnitTestService.Request(
+                context, null, 1, 1, SuiteLifecycleMode.EPHEMERAL));
+
+        assertThat(result.summary()).isEqualTo("No diff");
+        verify(repositoryClient).postPullRequestComment(eq("acme"), eq("repo"), eq(42L), argThat(body ->
+                body.contains(BotLanguages.text("pl", "prWorkflow.unitTest.title"))
+                        && body.contains(BotLanguages.text("pl", "prWorkflow.common.noDiff"))
+                        && !body.contains("the pull request has no diff")));
     }
 }
