@@ -43,6 +43,17 @@ class ToolCatalogTest {
     }
 
     @Test
+    void prFindingLookupIsAvailableOnlyToTheCodingAgent() {
+        assertThat(catalog.kindOf("get-pr-finding")).isEqualTo(ToolKind.CONTEXT);
+        assertThat(catalog.describeFor(ToolRole.CODING, "get-pr-finding")).isPresent();
+        assertThat(catalog.describeFor(ToolRole.WRITER, "get-pr-finding")).isEmpty();
+        assertThat(catalog.nativeDescriptors(ToolRole.CODING, McpToolCatalog.empty(), null))
+                .extracting(ToolDescriptor::name).contains("get-pr-finding");
+        assertThat(catalog.nativeDescriptors(ToolRole.WRITER, McpToolCatalog.empty(), null))
+                .extracting(ToolDescriptor::name).doesNotContain("get-pr-finding");
+    }
+
+    @Test
     void fileToolsAreClassifiedAsFile() {
         for (String name : catalog.fileToolNames()) {
             assertThat(catalog.kindOf(name)).as(name).isEqualTo(ToolKind.FILE);

@@ -180,6 +180,14 @@ final class BuiltinToolDefinitions {
             silentAlias("ripgrep", ToolKind.CONTEXT),
             silentAlias("grep",    ToolKind.CONTEXT),
 
+            // ---- published PR findings (coding) ----
+            entry("get-pr-finding", ToolKind.CONTEXT, EnumSet.of(ToolRole.CODING),
+                    "Retrieve only the requested published PR review findings by reference. " +
+                            "Pass one or more references such as O82-1 or O82-F1 in the references array.",
+                    objectSchema(
+                            arrayProp("references", "One or more finding references, e.g. [\"O82-1\", \"O82-4\"] (also accepts O82-F1)."),
+                            required("references"))),
+
             // ---- read-only repository helpers (writer + review) ----
             entry("get-issue", ToolKind.REPOSITORY, EnumSet.of(ToolRole.WRITER, ToolRole.REVIEW),
                     "Fetch the body and metadata of an issue by number (args: issue number).",
