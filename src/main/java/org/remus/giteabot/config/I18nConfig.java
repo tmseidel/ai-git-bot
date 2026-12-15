@@ -43,6 +43,7 @@ public class I18nConfig {
             new LocaleOption("es", "Español"),
             new LocaleOption("pt", "Português"),
             new LocaleOption("pl", "Polski"),
+            new LocaleOption("ru", "Русский"),
             new LocaleOption("ja", "日本語"),
             new LocaleOption("zh_CN", "简体中文"));
 
@@ -69,6 +70,7 @@ public class I18nConfig {
             case "es" -> Locale.of("es");
             case "pt" -> Locale.of("pt");
             case "pl" -> Locale.of("pl");
+            case "ru" -> Locale.of("ru");
             case "ja" -> Locale.JAPANESE;
             default -> Locale.ENGLISH;
         };
