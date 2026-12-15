@@ -180,6 +180,65 @@ class IssueImplementationServiceTest {
     }
 
     @Test
+    void resolveMergeConflicts_runsTheCodingLoopInAnUnsavedSessionWithoutBranchOrPullRequest() {
+        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("""
+                        ```json
+                        {
+                          "summary": "Kept the renamed call and the new argument",
+                          "runTools": [
+                            {"id": "w1", "tool": "write-file", "args": ["src/Feature.java", "public class Feature {}"]},
+                            {"id": "v1", "tool": "mvn", "args": ["compile", "-q", "-B"]}
+                          ]
+                        }
+                        ```
+                        """));
+        when(toolExecutionService.executeFileTool(eq(workspace), eq("write-file"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "File written: src/Feature.java", ""));
+        when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "BUILD SUCCESS", ""));
+
+        IssueImplementationService.ConflictResolutionResult result = service.resolveMergeConflicts(
+                workspace, "testowner", "testrepo", 7L, "Add feature", "feature", "Resolve the merge conflicts.");
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.summary()).isEqualTo("Kept the renamed call and the new argument");
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(aiClient).chat(anyList(), prompt.capture(), eq(List.of()), anyString(), anyInt());
+        assertThat(prompt.getValue()).startsWith("Resolve the merge conflicts.");
+        verify(toolExecutionService).executeTool(eq(workspace), eq("mvn"), anyList());
+        verify(sessionService, never()).createSession(anyString(), anyString(), any(), anyString());
+        verify(sessionService, never()).setStatus(any(), any());
+        verify(workspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
+        verify(repositoryClient, never()).createPullRequest(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void resolveMergeConflicts_failingValidationIsNotASuccess() {
+        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("""
+                        ```json
+                        {"summary": "try", "runTools": [
+                          {"id": "w1", "tool": "write-file", "args": ["src/Feature.java", "broken"]},
+                          {"id": "v1", "tool": "mvn", "args": ["compile"]}
+                        ]}
+                        ```
+                        """));
+        when(toolExecutionService.executeFileTool(eq(workspace), eq("write-file"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "File written", ""));
+        when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
+                .thenReturn(new ToolResult(false, 1, "", "COMPILATION ERROR"));
+
+        IssueImplementationService.ConflictResolutionResult result = service.resolveMergeConflicts(
+                workspace, "testowner", "testrepo", 7L, "Add feature", "feature", "Resolve the merge conflicts.");
+
+        assertThat(result.success()).isFalse();
+        verify(workspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
+    }
+
+    @Test
     void handleIssueAssigned_excludesBotAuthoredIssueCommentsFromPromptContext() {
         // The bot's comments are recognised by the id of the account the platform reports.
         when(repositoryClient.getAuthenticatedUser(any()))

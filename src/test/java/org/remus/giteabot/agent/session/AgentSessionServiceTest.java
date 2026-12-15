@@ -18,6 +18,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -160,6 +161,15 @@ class AgentSessionServiceTest {
             assertThat(session.getLastPlanSummary()).isNull();
             assertThat(session.getLastPlanJson()).isNull();
             assertThat(session.getLastPlanAt()).isNull();
+        }
+
+        @Test
+        void recordPlanOnAnUnsavedSessionTouchesNoRepository() {
+            AgentSession transientSession = new AgentSession("o", "r", 7L, "PR");
+
+            assertThat(service().recordPlan(transientSession, "summary", "{}")).isSameAs(transientSession);
+
+            verifyNoInteractions(repository);
         }
 
         @Test

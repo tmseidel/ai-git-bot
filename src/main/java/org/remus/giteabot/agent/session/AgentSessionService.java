@@ -201,10 +201,14 @@ public class AgentSessionService {
      *                Capped to {@link #PLAN_SUMMARY_MAX_CHARS} and collapsed to one line, because the
      *                native prose paths pass the model's full turn here and the column is bounded.
      * @param rawJson raw JSON representation of the plan; may be {@code null}
-     * @return the managed entity with the updated plan
+     * @return the managed entity with the updated plan; an unsaved session (no id, e.g. the
+     *         pr-maintenance conflict resolution) is returned unchanged, as there is nothing to persist
      */
     @Transactional
     public AgentSession recordPlan(AgentSession session, String summary, String rawJson) {
+        if (session.getId() == null) {
+            return session;
+        }
         // Mutate only a managed proxy and return it. Persisting via the managed
         // entity avoids merge() on a (possibly detached) caller object whose
         // messages collection may reference rows deleted by a prior compaction.

@@ -56,6 +56,7 @@ import org.remus.giteabot.prworkflow.cveimpact.CveImpactSlashCommandHandler;
 import org.remus.giteabot.prworkflow.e2e.E2eTestPrCloseHandler;
 import org.remus.giteabot.prworkflow.e2e.E2eTestSlashCommandHandler;
 import org.remus.giteabot.prworkflow.i18n.I18nCoverageSlashCommandHandler;
+import org.remus.giteabot.prworkflow.maintenance.PrMaintenanceSlashCommandHandler;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.readmesync.ReadmeSyncSlashCommandHandler;
 import org.remus.giteabot.prworkflow.review.CodeReviewService;
@@ -147,6 +148,7 @@ class BotWebhookServiceTest {
     @Mock private ReadmeSyncSlashCommandHandler readmeSyncSlashCommandHandler;
     @Mock private I18nCoverageSlashCommandHandler i18nCoverageSlashCommandHandler;
     @Mock private CveImpactSlashCommandHandler cveImpactSlashCommandHandler;
+    @Mock private PrMaintenanceSlashCommandHandler prMaintenanceSlashCommandHandler;
     @Mock private WorkflowSelectionService workflowSelectionService;
     @Mock private FeedbackCommandHandler feedbackCommandHandler;
     @Mock private LearningCommandHandler learningCommandHandler;
@@ -192,7 +194,7 @@ class BotWebhookServiceTest {
                 e2eTestSlashCommandHandler, unitTestSlashCommandHandler,
                 agentReviewSlashCommandHandler, readmeSyncSlashCommandHandler,
                 i18nCoverageSlashCommandHandler, cveImpactSlashCommandHandler,
-                feedbackCommandHandler, learningCommandHandler, workflowSelectionService,
+                prMaintenanceSlashCommandHandler, feedbackCommandHandler, learningCommandHandler, workflowSelectionService,
                 issueWorkflowOrchestrator, prOutcomeService);
         codingIssueConfiguration = namedConfiguration(101L, "coding-issue-cfg");
         writerIssueConfiguration = namedConfiguration(102L, "writer-issue-cfg");
@@ -469,6 +471,33 @@ class BotWebhookServiceTest {
     }
 
     @Test
+    void resolveConflictsComment_isHandledBeforeTheAgentSessionRouting() {
+        Bot bot = createBot("bot", "claude_bot");
+        WebhookPayload payload = buildPrCommentPayload("Test", "my-repo", 140L, 1055L,
+                "@claude_bot resolve-conflicts");
+        when(prMaintenanceSlashCommandHandler.tryHandle(bot, payload)).thenReturn(true);
+
+        botWebhookService.handlePrComment(bot, payload);
+
+        verify(prMaintenanceSlashCommandHandler).tryHandle(bot, payload);
+        verify(agentSessionService, never()).getSessionByPr(any(), any(), any());
+        verify(agentSessionService, never()).getSessionByIssue(any(), any(), any());
+        verify(e2eTestSlashCommandHandler, never()).tryHandle(any(), any());
+    }
+
+    @Test
+    void resolveConflictsComment_fromACallerOutsideTheWhitelist_runsNothing() {
+        Bot bot = createBot("bot", "claude_bot");
+        when(botService.getAllowedUsernames(bot)).thenReturn(Set.of("someone-else"));
+        WebhookPayload payload = buildPrCommentPayload("Test", "my-repo", 140L, 1055L,
+                "@claude_bot resolve-conflicts");
+
+        botWebhookService.handlePrComment(bot, payload);
+
+        verify(prMaintenanceSlashCommandHandler, never()).tryHandle(any(), any());
+    }
+
+    @Test
     void reviewPullRequest_opened_addsEyesReactionToPullRequest() {
         Bot bot = createBot("review", "review_bot");
         WebhookPayload payload = openedPrPayload();
@@ -477,7 +506,7 @@ class BotWebhookServiceTest {
 
         verify(repositoryApiClient).addPullRequestReaction(
                 "Test", "my-repo", 42L, Reactions.EYES);
-        verify(prWorkflowOrchestrator).runAll(bot, payload);
+        verify(prWorkflowOrchestrator).runAll(eq(bot), eq(payload), any());
     }
 
     @Test
@@ -489,7 +518,7 @@ class BotWebhookServiceTest {
         botWebhookService.reviewPullRequest(bot, payload, WebhookEventKind.PR_OPENED);
 
         verify(repositoryApiClient, never()).addPullRequestReaction(any(), any(), any(), any());
-        verify(prWorkflowOrchestrator).runAll(bot, payload);
+        verify(prWorkflowOrchestrator).runAll(eq(bot), eq(payload), any());
     }
 
     @Test
@@ -501,7 +530,7 @@ class BotWebhookServiceTest {
 
         verify(repositoryApiClient).addPullRequestReaction(
                 "Test", "my-repo", 42L, Reactions.EYES);
-        verify(prWorkflowOrchestrator).runAll(bot, payload);
+        verify(prWorkflowOrchestrator).runAll(eq(bot), eq(payload), any());
     }
 
     @Test
@@ -513,7 +542,7 @@ class BotWebhookServiceTest {
 
         verify(repositoryApiClient).addPullRequestReaction(
                 "Test", "my-repo", 42L, Reactions.EYES);
-        verify(prWorkflowOrchestrator).runAll(bot, payload);
+        verify(prWorkflowOrchestrator).runAll(bot, payload, WebhookEventKind.PR_REVIEWER_ADDED);
     }
 
     @Test
@@ -525,7 +554,7 @@ class BotWebhookServiceTest {
         botWebhookService.reviewPullRequest(bot, payload, WebhookEventKind.PR_OPENED);
 
         verify(repositoryApiClient, never()).addPullRequestReaction(any(), any(), any(), any());
-        verify(prWorkflowOrchestrator).runAll(bot, payload);
+        verify(prWorkflowOrchestrator).runAll(eq(bot), eq(payload), any());
     }
 
     @Test
@@ -537,7 +566,7 @@ class BotWebhookServiceTest {
         botWebhookService.reviewPullRequest(bot, payload, WebhookEventKind.PR_OPENED);
 
         verify(repositoryPlatformFactory, never()).getApiClient(any());
-        verify(prWorkflowOrchestrator, never()).runAll(bot, payload);
+        verify(prWorkflowOrchestrator, never()).runAll(eq(bot), eq(payload), any());
     }
 
     @Test
@@ -548,7 +577,7 @@ class BotWebhookServiceTest {
         botWebhookService.reviewPullRequest(bot, payload, WebhookEventKind.PR_REOPENED);
 
         verify(repositoryApiClient, never()).addPullRequestReaction(any(), any(), any(), any());
-        verify(prWorkflowOrchestrator).runAll(bot, payload);
+        verify(prWorkflowOrchestrator).runAll(eq(bot), eq(payload), any());
     }
 
     @Test
@@ -560,7 +589,7 @@ class BotWebhookServiceTest {
 
         botWebhookService.reviewPullRequest(bot, payload, WebhookEventKind.PR_OPENED);
 
-        verify(prWorkflowOrchestrator).runAll(bot, payload);
+        verify(prWorkflowOrchestrator).runAll(eq(bot), eq(payload), any());
     }
 
     /**
@@ -602,7 +631,7 @@ class BotWebhookServiceTest {
             Bot bot = createBot("b", "ai_bot");
             bot.setBranchFilter(branchFilter);
             botWebhookService.reviewPullRequest(bot, prPayloadWithBase(targetBranch), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class), any());
         }
 
         @Test
@@ -610,7 +639,7 @@ class BotWebhookServiceTest {
             Bot bot = createBot("b", "ai_bot");
             bot.setBranchFilter("releases/*");
             botWebhookService.reviewPullRequest(bot, prPayloadWithBase("main"), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class), any());
             verify(aiClientFactory, never()).getClient(any());
             verify(repositoryPlatformFactory, never()).getApiClient(any());
         }
@@ -620,7 +649,7 @@ class BotWebhookServiceTest {
             Bot bot = createBot("b", "ai_bot");
             bot.setBranchFilter("develop");
             botWebhookService.reviewPullRequest(bot, prPayloadNoBase(), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class), any());
         }
 
         /** A "review again" comment on GitHub: the pull request is derived from the issue. */
@@ -652,7 +681,7 @@ class BotWebhookServiceTest {
 
             botWebhookService.reviewPullRequest(bot, payload, WebhookEventKind.PR_SYNCHRONIZED);
 
-            verify(prWorkflowOrchestrator).runAll(bot, payload);
+            verify(prWorkflowOrchestrator).runAll(eq(bot), eq(payload), any());
             assertEquals("feature/x", payload.getPullRequest().getHead().getRef());
             assertEquals("abc123", payload.getPullRequest().getHead().getSha());
             assertEquals("main", payload.getPullRequest().getBase().getRef());
@@ -666,7 +695,7 @@ class BotWebhookServiceTest {
 
             botWebhookService.reviewPullRequest(bot, prPayloadWithoutHeadAndBase(), WebhookEventKind.PR_SYNCHRONIZED);
 
-            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class), any());
         }
 
         @Test
@@ -681,7 +710,7 @@ class BotWebhookServiceTest {
             head.setRef("feature/x");
             payload.getPullRequest().setHead(head);
             botWebhookService.reviewPullRequest(bot, payload, WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class), any());
         }
     }
 
@@ -718,7 +747,7 @@ class BotWebhookServiceTest {
             Bot bot = createBot("b", "ai_bot");
             bot.setSourceBranchFilter(sourceBranchFilter);
             botWebhookService.reviewPullRequest(bot, prPayload("main", sourceBranch), WebhookEventKind.PR_OPENED);
-            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(prWorkflowOrchestrator).runAll(any(Bot.class), any(WebhookPayload.class), any());
         }
 
         @Test
@@ -728,7 +757,7 @@ class BotWebhookServiceTest {
             CompletableFuture<Boolean> result = botWebhookService.reviewPullRequest(bot,
                     prPayload("main", "renovate/patch-x"), WebhookEventKind.PR_OPENED);
             assertFalse(result.join());
-            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class), any());
             verify(aiClientFactory, never()).getClient(any());
             verify(repositoryPlatformFactory, never()).getApiClient(any());
         }
@@ -738,7 +767,7 @@ class BotWebhookServiceTest {
             Bot bot = createBot("b", "ai_bot");
             bot.setSourceBranchFilter("feature/*");
             botWebhookService.reviewPullRequest(bot, prPayload("main", null), WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class), any());
         }
 
         @Test
@@ -749,7 +778,7 @@ class BotWebhookServiceTest {
             bot.setSourceBranchFilter("feature/*");
             botWebhookService.reviewPullRequest(bot, prPayload("feature/base", "renovate/x"),
                     WebhookEventKind.PR_SYNCHRONIZED);
-            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class));
+            verify(prWorkflowOrchestrator, never()).runAll(any(Bot.class), any(WebhookPayload.class), any());
         }
 
         @ParameterizedTest(name = "target {0}, source {1} -> runs {2}")
@@ -764,7 +793,7 @@ class BotWebhookServiceTest {
             botWebhookService.reviewPullRequest(bot, prPayload(targetBranch, sourceBranch),
                     WebhookEventKind.PR_SYNCHRONIZED);
             verify(prWorkflowOrchestrator, runs ? times(1) : never())
-                    .runAll(any(Bot.class), any(WebhookPayload.class));
+                    .runAll(any(Bot.class), any(WebhookPayload.class), any());
         }
     }
 

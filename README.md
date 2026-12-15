@@ -17,6 +17,7 @@
 - ✏️ Improve issues
 - 🧭 Triage and route new issues
 - 🤖 Turn issues into pull requests
+- 🔀 Keep pull requests mergeable: merge the base branch and resolve conflicts
 - 🎬 Create and run E2E tests
 - 📝 Keep documentation in sync with the code
 - 🌍 Keep translations in sync across locale files
@@ -243,6 +244,7 @@ Assign an issue to a bot with the Coding Agent issue workflow and it can create 
 | **[PR Review](doc/PR_WORKFLOWS_REVIEW.md)** | PR opened or review re-requested | Review comments and findings |
 | **[Interactive Q&A](doc/PR_WORKFLOWS_REVIEW.md)** | `@bot` mention in PR comments | Context-aware conversation |
 | **[Issue → Code](doc/CODING_AGENT.md)** | Issue assigned to a bot with the Coding Agent issue workflow | Pull request |
+| **[PR Maintenance](doc/PR_WORKFLOWS_PR_MAINTENANCE.md)** | Bot assigned to a PR, or `@bot resolve-conflicts` | Base branch merged in; conflicts resolved and validated by the coding agent, or handed over to a human |
 | **[Issue → Better Issue](doc/WRITER_AGENT.md)** | Issue assigned to a bot with the Writer Agent issue workflow | Structured issue with acceptance criteria |
 | **[Issue → Right Assignee](doc/ISSUE_TRIAGE.md)** | Issue opened or assigned to a bot with the Issue Triage issue workflow | Routing reason comment and issue assignment |
 | **[Issue Workflows](doc/ISSUE_WORKFLOWS.md)** | Configurable per bot | Pluggable issue-assigned behavior, independent from PR workflows |
@@ -428,6 +430,19 @@ The bot:
 3. Implements the change
 4. Runs project validation
 5. Opens a pull request
+
+---
+
+### 🔀 PR Maintenance
+
+Keep pull requests mergeable while the base branch moves on — also the ones the coding agent opened.
+
+Assign the bot to a pull request or comment `@bot resolve-conflicts`, and the bot:
+
+1. Merges the base branch into the pull request's branch
+2. Lets the coding agent resolve the conflicts and run your project's validation
+3. Pushes the merge commit — never a rebase or force-push
+4. Hands the pull request over to a human when the conflicts cannot be resolved safely
 
 ---
 ## Quick Start
