@@ -65,6 +65,12 @@ public class McpOrchestrationService {
             List.of(ProtocolVersions.MCP_2024_11_05));
 
     private static final String CLIENT_NAME = "ai-git-bot";
+    /**
+     * The top-level keywords kept in a tool's input schema: those the 1.x SDK's {@code McpSchema.JsonSchema}
+     * record kept. See {@link #inputSchema(McpSchema.Tool)}.
+     */
+    private static final Set<String> SCHEMA_KEYWORDS =
+            Set.of("type", "properties", "required", "additionalProperties", "$defs", "definitions");
 
     private final ObjectMapper objectMapper = JsonMappers.lenient();
     private final Map<CacheKey, McpToolCatalog> toolCache = new ConcurrentHashMap<>();
@@ -126,7 +132,9 @@ public class McpOrchestrationService {
                 progress.initialized = true;
                 Map<String, Object> arguments = parseArguments(args);
                 McpSchema.CallToolResult result = client.callTool(
-                        new McpSchema.CallToolRequest(toolDefinition.name(), arguments));
+                        McpSchema.CallToolRequest.builder(toolDefinition.name())
+                                .arguments(arguments)
+                                .build());
                 boolean isError = Boolean.TRUE.equals(result.isError());
                 String output = formatToolResult(result);
                 return new ToolResult(!isError, isError ? 1 : 0, truncateOutput(output), isError ? output : "");
@@ -219,16 +227,30 @@ public class McpOrchestrationService {
     }
 
     private McpToolDefinition toDefinition(String serverName, McpSchema.Tool tool) {
-        Map<String, Object> inputSchema = tool.inputSchema() == null
-                ? Map.of()
-                : objectMapper.convertValue(tool.inputSchema(), new TypeReference<>() {});
         return new McpToolDefinition(
                 serverName,
                 tool.name(),
                 tool.title(),
                 tool.description(),
-                inputSchema,
+                inputSchema(tool),
                 "mcp:" + serverName + ":" + tool.name());
+    }
+
+    /**
+     * The tool's input schema reduced to the top-level keywords in {@link #SCHEMA_KEYWORDS}. The schema
+     * is passed unchanged to the AI provider, where Gemini's {@code parameters} rejects any keyword
+     * outside its OpenAPI subset, and servers commonly declare others such as {@code $schema} (zod) or
+     * {@code oneOf}. The 1.x SDK parsed the schema into a record holding exactly these keywords and
+     * dropped the rest; the 2.x SDK hands over the raw map, so the allowlist keeps the 1.x behaviour.
+     * Nested schemas inside {@code properties} are passed on unchanged, as they were in 1.x.
+     */
+    private static Map<String, Object> inputSchema(McpSchema.Tool tool) {
+        if (tool.inputSchema() == null) {
+            return Map.of();
+        }
+        Map<String, Object> schema = new LinkedHashMap<>(tool.inputSchema());
+        schema.keySet().retainAll(SCHEMA_KEYWORDS);
+        return schema;
     }
 
     private McpSyncClient createClient(McpServerDefinition server, McpConnectionAttempt attempt,
@@ -238,7 +260,7 @@ public class McpOrchestrationService {
                 .requestTimeout(requestTimeout)
                 .loggingConsumer(notification -> log.debug(notification.data()))
                 .initializationTimeout(requestTimeout)
-                .clientInfo(new McpSchema.Implementation(CLIENT_NAME, applicationVersion.get()))
+                .clientInfo(McpSchema.Implementation.builder(CLIENT_NAME, applicationVersion.get()).build())
                 .build();
     }
 
@@ -256,7 +278,7 @@ public class McpOrchestrationService {
             return HttpClientSseClientTransport.builder(endpoint.baseUri())
                     .sseEndpoint(endpoint.endpoint())
                     .clientBuilder(clientBuilder)
-                    .httpRequestCustomizer((request, method, uri, body, context) ->
+                    .addHttpRequestCustomizer((request, method, uri, body, context) ->
                             applyHeaders(request, server, progress))
                     .build();
         }
@@ -264,7 +286,7 @@ public class McpOrchestrationService {
                 .endpoint(endpoint.endpoint())
                 .clientBuilder(clientBuilder)
                 .supportedProtocolVersions(attempt.protocolVersions())
-                .httpRequestCustomizer((request, method, uri, body, context) ->
+                .addHttpRequestCustomizer((request, method, uri, body, context) ->
                         applyHeaders(request, server, progress))
                 .build();
     }
@@ -296,8 +318,8 @@ public class McpOrchestrationService {
     /**
      * When an OAuth-authenticated server rejects the request, drops the token the attempt used (unless another
      * thread has replaced it already) so the next pass requests a new one. The streamable-HTTP transport
-     * reports a 401/403 as a dedicated exception. The SSE transport of the MCP SDK (1.1.2) reports it as a
-     * generic error without the status code, so for an SSE server a failure of the {@code initialize}
+     * reports a 401/403 as a dedicated exception. The SSE transport of the MCP SDK reports it as a
+     * generic transport error, so for an SSE server a failure of the {@code initialize}
      * handshake counts as a possible rejection. A later failure does not: the tool call may have run
      * already, and a retry would run it again.
      *
