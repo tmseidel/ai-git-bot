@@ -63,6 +63,9 @@ class PublishedReviewLookupContractTest {
         String assessment = lookup.byReference(1L, 2L, "acme", repo, 1L, reference + "-A");
         assertTrue(assessment.contains("Assessment " + reference + "-A · FINDINGS_PRESENT"));
         assertTrue(assessment.contains("Small change with one stray edit."));
+
+        assertTrue(lookup.byReference(1L, 2L, "acme", repo, 1L, reference + "-1")
+                .contains("is not a review reference"));
     }
 
     @Test
