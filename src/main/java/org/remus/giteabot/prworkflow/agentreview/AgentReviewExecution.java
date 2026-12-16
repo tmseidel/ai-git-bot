@@ -425,8 +425,9 @@ public class AgentReviewExecution {
     /**
      * Makes the draft a follow-up of the pull request's previous review of this bot, when there is
      * one: the agent then accounts for that review's findings, and new findings below blocker are
-     * bound to the code changed since it. When the commit the previous review reviewed is gone (a
-     * force push), the follow-up still accounts for the findings but new findings are not bound.
+     * bound to the code changed since it. When the changes since then cannot be determined (the
+     * reviewed commit is gone after a force push, or the diff is too large to read completely), the
+     * follow-up still accounts for the findings but new findings are not bound.
      */
     private FollowUpContext followUp(ReviewDraftHandle draft, Workspace workspace, Long prNumber) {
         Optional<PreviousReview> previous = reviewService.startFollowUp(draft.reviewId());
@@ -449,8 +450,8 @@ public class AgentReviewExecution {
             log.warn("Could not diff PR #{} against {} reviewed by {}: {}", prNumber, fromSha,
                     previous.get().reference(), e.getMessage());
         }
-        log.info("Agentic review of PR #{} follows up {}; the reviewed commit {} is not available, so new "
-                + "findings are not bound to the changes since then", prNumber, previous.get().reference(), fromSha);
+        log.info("Agentic review of PR #{} follows up {}; the changes since the reviewed commit {} cannot be "
+                + "determined, so new findings are not bound to them", prNumber, previous.get().reference(), fromSha);
         return new FollowUpContext(previous.get(), null, null);
     }
 

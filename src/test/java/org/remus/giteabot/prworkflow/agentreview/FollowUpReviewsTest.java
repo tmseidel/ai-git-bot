@@ -81,7 +81,7 @@ class FollowUpReviewsTest {
 
         String section = FollowUpReviews.kickoffSection(new FollowUpContext(previous, null, null));
 
-        assertThat(section).contains("is no longer available").contains("O41 reported no findings")
+        assertThat(section).contains("cannot be determined").contains("O41 reported no findings")
                 .doesNotContain("### Changes since");
     }
 }

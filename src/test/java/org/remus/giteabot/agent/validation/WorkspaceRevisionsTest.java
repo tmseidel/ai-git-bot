@@ -73,6 +73,40 @@ class WorkspaceRevisionsTest {
     }
 
     @Test
+    void aDiffLargerThanTheCapturedGitOutputIsReturnedCompletely() throws IOException {
+        // More than the 1 MiB Git output capture, spread over many files: none may be lost.
+        String block = ("x".repeat(99) + "\n").repeat(1_000);
+        for (int i = 0; i < 15; i++) {
+            Files.writeString(seed.resolve("big-" + i + ".txt"), block);
+        }
+        commit("big");
+        TestGit.run(seed, "push", "-q", "origin", "feature");
+        assertThat(workspace.fetchBranch("feature").success()).isTrue();
+        TestGit.run(workspace.path(), "reset", "-q", "--hard", "origin/feature");
+        WorkspaceRevisions revisions = new WorkspaceRevisions(workspace, 60);
+
+        assertThat(revisions.ensureCommit(first)).isTrue();
+        String diff = revisions.diffSince(first, 0);
+
+        assertThat(diff.length()).isGreaterThan(1024 * 1024);
+        for (int i = 0; i < 15; i++) {
+            assertThat(diff).contains("+++ b/big-" + i + ".txt");
+        }
+        assertThat(diff).endsWith("x".repeat(99) + "\n");
+        try (var files = Files.list(workspace.path().getParent())) {
+            assertThat(files.map(path -> path.getFileName().toString())).noneMatch(name -> name.endsWith(".diff"));
+        }
+    }
+
+    @Test
+    void aDiffOverTheLimitIsRefusedInsteadOfCut() {
+        WorkspaceRevisions revisions = new WorkspaceRevisions(workspace, 60, 20);
+
+        assertThat(revisions.ensureCommit(first)).isTrue();
+        assertThat(revisions.diffSince(first, 0)).isNull();
+    }
+
+    @Test
     void anUnknownOrMalformedCommitIsNotAvailable() {
         WorkspaceRevisions revisions = new WorkspaceRevisions(workspace, 60);
 

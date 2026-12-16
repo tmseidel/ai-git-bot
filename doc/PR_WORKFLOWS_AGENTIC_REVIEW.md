@@ -108,9 +108,10 @@ instead of a fresh review reporting a different set:
 - The comment starts with the progress (`Re-review of O41: 2 resolved · 1 still
   open · 0 new`), marks each carried-over finding with the finding it continues,
   and lists the resolved findings with their reasons.
-- When the previously reviewed commit no longer exists (for example after a
-  force push), the previous findings are still accounted for, but new findings
-  are not restricted.
+- When the changes since the previous review cannot be determined — the
+  previously reviewed commit no longer exists (for example after a force push)
+  or the diff exceeds 32 MiB — the previous findings are still accounted for,
+  but new findings are not restricted.
 
 The links are stored with the findings, so the
 [review-quality](USER_GUIDE.md#resolved-persisting-and-new) figures for resolved,
