@@ -1,20 +1,24 @@
 package org.remus.giteabot.prworkflow.maintenance;
 
 import org.remus.giteabot.config.model.LocalizedText;
+import org.remus.giteabot.prworkflow.maintenance.model.RefusedReference;
+import org.remus.giteabot.review.structured.model.PublishedFinding;
 import org.remus.giteabot.util.TextSupport;
 
 import java.util.Collection;
+import java.util.List;
 
 /**
  * Renders the Markdown PR comments of the {@link PrMaintenanceWorkflow}: up to date, merged without
  * conflicts, conflicts resolved, the hand-over to a human, the head-moved notice and the
- * skipped/failed notices. Fixed texts are in the bot's response language ({@code language}, English
+ * skipped/failed notices, and the replies to {@code @bot fix} (fixed, not fixed, refused). Fixed texts are in the bot's response language ({@code language}, English
  * when {@code null}); branch names and paths are shown as code, the agent's summaries and notes are
  * escaped Markdown text.
  */
 public final class PrMaintenanceSummaryRenderer {
 
     static final int MAX_NOTE_CHARS = 1_000;
+    static final int MAX_TITLE_CHARS = 200;
 
     private PrMaintenanceSummaryRenderer() {
     }
@@ -73,6 +77,95 @@ public final class PrMaintenanceSummaryRenderer {
     public static String renderFailed(long prNumber, String reason, String language) {
         return header(language) + "\n\n"
                 + "❌ " + t(language, "prWorkflow.prMaintenance.failed", "**PR #" + prNumber + "**", reason) + "\n";
+    }
+
+    // ------------------------------------------------------------------ @bot fix (#723)
+
+    /**
+     * The fix was pushed as one commit.
+     *
+     * @param commitUrl browser link of the commit, or {@code null} when the provider's is not known
+     */
+    public static String renderFixed(List<PublishedFinding> findings, String headBranch, String commitSha,
+                                     String commitUrl, String agentSummary, List<RefusedReference> refused,
+                                     String language) {
+        StringBuilder sb = new StringBuilder(fixHeader(language)).append("\n\n");
+        sb.append("✅ ").append(t(language, "prWorkflow.prMaintenance.fix.fixed", references(findings),
+                branch(headBranch), commit(commitSha, commitUrl))).append("\n\n");
+        appendFindings(sb, findings);
+        appendNote(sb, agentSummary, language);
+        appendRefused(sb, refused, language);
+        return sb.toString();
+    }
+
+    /** Nothing was pushed: the agent changed nothing, gave up, failed validation or a check refused. */
+    public static String renderNotFixed(List<PublishedFinding> findings, String reason, String agentNote,
+                                        List<RefusedReference> refused, String language) {
+        StringBuilder sb = new StringBuilder(fixHeader(language)).append("\n\n");
+        sb.append("⚠️ ").append(t(language, "prWorkflow.prMaintenance.fix.notFixed", references(findings), reason))
+                .append("\n\n");
+        appendFindings(sb, findings);
+        appendNote(sb, agentNote, language);
+        appendRefused(sb, refused, language);
+        return sb.toString();
+    }
+
+    /** No reference of the command can be fixed; no AI request was made. */
+    public static String renderNothingToFix(List<RefusedReference> refused, String language) {
+        StringBuilder sb = new StringBuilder(fixHeader(language)).append("\n\n");
+        sb.append("⚠️ ").append(t(language, "prWorkflow.prMaintenance.fix.nothingToFix")).append("\n\n");
+        appendRefused(sb, refused, language);
+        return sb.toString();
+    }
+
+    /** The command names more references than {@code maxFindingsPerFix}; no AI request was made. */
+    public static String renderTooManyFindings(int count, int max, String language) {
+        return fixHeader(language) + "\n\n"
+                + "⚠️ " + t(language, "prWorkflow.prMaintenance.fix.tooMany", String.valueOf(count),
+                String.valueOf(max)) + "\n";
+    }
+
+    public static String renderFixHeadMoved(String headBranch, String command, String language) {
+        return fixHeader(language) + "\n\n"
+                + "⏹️ " + t(language, "prWorkflow.prMaintenance.fix.headMoved", branch(headBranch),
+                "`" + code(command) + "`") + "\n";
+    }
+
+    private static void appendFindings(StringBuilder sb, List<PublishedFinding> findings) {
+        for (PublishedFinding finding : findings) {
+            sb.append("- `").append(code(finding.reference())).append("` · ")
+                    .append(escape(TextSupport.abbreviate(TextSupport.collapseWhitespace(finding.title()),
+                            MAX_TITLE_CHARS)))
+                    .append('\n');
+        }
+        if (!findings.isEmpty()) {
+            sb.append('\n');
+        }
+    }
+
+    private static void appendRefused(StringBuilder sb, List<RefusedReference> refused, String language) {
+        if (refused == null || refused.isEmpty()) {
+            return;
+        }
+        sb.append("**").append(t(language, "prWorkflow.prMaintenance.fix.refusedTitle")).append("**:\n");
+        for (RefusedReference reference : refused) {
+            sb.append("- `").append(code(reference.reference())).append("`: ").append(reference.reason())
+                    .append('\n');
+        }
+        sb.append('\n');
+    }
+
+    private static String references(List<PublishedFinding> findings) {
+        return String.join(", ", findings.stream().map(finding -> "`" + code(finding.reference()) + "`").toList());
+    }
+
+    private static String commit(String sha, String url) {
+        String shortSha = sha == null ? "" : sha.substring(0, Math.min(10, sha.length()));
+        return url == null ? "`" + code(shortSha) + "`" : "[`" + code(shortSha) + "`](" + url + ")";
+    }
+
+    private static String fixHeader(String language) {
+        return "## 🛠️ " + t(language, "prWorkflow.prMaintenance.fix.title");
     }
 
     private static void appendFiles(StringBuilder sb, Collection<String> files, String language) {

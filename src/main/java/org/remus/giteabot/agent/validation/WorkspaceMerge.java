@@ -126,8 +126,13 @@ public class WorkspaceMerge {
      */
     public boolean mergeInProgressOn(String branch) {
         CommandResult mergeHead = workspace.git(LOCAL_TIMEOUT_SECONDS, "rev-parse", "-q", "--verify", "MERGE_HEAD");
+        return mergeHead.success() && branch != null && branch.equals(currentBranch());
+    }
+
+    /** The branch the checkout is on, or {@code null} on a detached head or when Git cannot tell. */
+    public String currentBranch() {
         CommandResult current = workspace.git(LOCAL_TIMEOUT_SECONDS, "symbolic-ref", "--short", "-q", "HEAD");
-        return mergeHead.success() && current.success() && lastLine(current.output()).equals(branch);
+        return current.success() ? lastLine(current.output()) : null;
     }
 
     /** Stages the working-tree state of {@code paths}, deletions included ({@code git add -A}). */

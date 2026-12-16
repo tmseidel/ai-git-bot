@@ -13,7 +13,9 @@ import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.repository.model.GitTransport;
 import org.remus.giteabot.repository.model.RepositoryType;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.remus.giteabot.repository.model.PostReviewAction;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,6 +37,35 @@ class GitIntegrationServiceTest {
 
     @InjectMocks
     private GitIntegrationService gitIntegrationService;
+
+    private static GitIntegration integration(long id, RepositoryType type, String url) {
+        GitIntegration integration = new GitIntegration();
+        integration.setId(id);
+        integration.setProviderType(type);
+        integration.setUrl(url);
+        return integration;
+    }
+
+    @Test
+    void findIdsOnSameHost_returnsEveryIntegrationOfTheSameProviderAndUrl() {
+        GitIntegration review = integration(1L, RepositoryType.GITEA, "http://localhost:3000");
+        when(gitIntegrationRepository.findById(1L)).thenReturn(Optional.of(review));
+        when(gitIntegrationRepository.findAll()).thenReturn(List.of(review,
+                integration(2L, RepositoryType.BITBUCKET, "https://bitbucket.org"),
+                integration(17L, RepositoryType.GITEA, "HTTP://LOCALHOST:3000/"),
+                integration(18L, RepositoryType.GITEA, "http://localhost:3001"),
+                integration(19L, RepositoryType.GITHUB, "http://localhost:3000")));
+
+        assertEquals(Set.of(1L, 17L), gitIntegrationService.findIdsOnSameHost(1L));
+    }
+
+    @Test
+    void findIdsOnSameHost_isEmptyForAnUnknownIntegration() {
+        when(gitIntegrationRepository.findById(5L)).thenReturn(Optional.empty());
+
+        assertTrue(gitIntegrationService.findIdsOnSameHost(5L).isEmpty());
+        assertTrue(gitIntegrationService.findIdsOnSameHost(null).isEmpty());
+    }
 
     @Test
     void save_encryptsToken() {

@@ -13,7 +13,13 @@ public enum PrMaintenanceParam implements WorkflowParamName {
      * Upper bound on the conflicted files the agent resolves; above it the run hands the pull
      * request over to a human without calling the AI.
      */
-    MAX_CONFLICTED_FILES("maxConflictedFiles");
+    MAX_CONFLICTED_FILES("maxConflictedFiles"),
+
+    /**
+     * Upper bound on the finding references one {@code @bot fix} command may name; a command with
+     * more is refused without calling the AI.
+     */
+    MAX_FINDINGS_PER_FIX("maxFindingsPerFix");
 
     private final String key;
 

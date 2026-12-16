@@ -63,6 +63,21 @@ public class IssueImplementationService {
     /** The agent's display name in its comments; not translated (#689). */
     private static final String AGENT_NAME = "AI Agent";
 
+    /**
+     * Appended to the task of every pull-request edit ({@link #resolveMergeConflicts},
+     * {@link #fixReviewFindings}): the rules of the bot's issue-implementation prompt — the system
+     * prompt of these runs as well — apply to the change as to an issue implementation; only what
+     * the prompt says about branches, commits and pull requests yields to the task.
+     */
+    static final String PULL_REQUEST_EDIT_RULES = """
+            ## Rules for this change
+
+            Your system prompt is this bot's issue-implementation prompt. Apply its rules to this change \
+            exactly as you would when implementing an issue: its coding conventions, style, documentation, \
+            testing and validation requirements, and anything else it asks of a code change. Where it \
+            describes creating branches, commits, pull requests or issue comments, the task above takes \
+            precedence: you work on the pull request's existing branch, and the bot commits and pushes.""";
+
     private final RepositoryPlatform repositoryPlatform;
     private final RepositoryApiClient repositoryClient;
     private final AiClient aiClient;
@@ -354,13 +369,13 @@ public class IssueImplementationService {
     }
 
     /**
-     * Outcome of {@link #resolveMergeConflicts}.
+     * Outcome of {@link #resolveMergeConflicts} and {@link #fixReviewFindings}.
      *
      * @param success whether the coding agent finished with workspace changes and, when validation
      *                is enabled, passing validation
      * @param summary the agent's final summary or answer, may be {@code null}
      */
-    public record ConflictResolutionResult(boolean success, String summary) {
+    public record PullRequestEditResult(boolean success, String summary) {
     }
 
     /**
@@ -371,19 +386,41 @@ public class IssueImplementationService {
      * session that owns the pull request stays untouched; creates no branch, commit or pull
      * request — the caller commits and pushes the merge.
      */
-    public ConflictResolutionResult resolveMergeConflicts(Workspace workspace, String owner, String repo,
-                                                         Long prNumber, String prTitle, String headBranch,
-                                                         String userMessage) {
+    public PullRequestEditResult resolveMergeConflicts(Workspace workspace, String owner, String repo,
+                                                      Long prNumber, String prTitle, String headBranch,
+                                                      String userMessage) {
+        log.info("Starting conflict resolution for PR #{} in {}/{}", prNumber, owner, repo);
+        return editPullRequest(workspace, owner, repo, prNumber, prTitle, headBranch, userMessage);
+    }
+
+    /**
+     * Lets the coding agent fix review findings on the pull request's head branch checked out in
+     * {@code workspace} ({@code @bot fix O12-F3}, #723) — the same loop, strategy, session handling
+     * and validation as {@link #resolveMergeConflicts}, started with {@code userMessage}; creates no
+     * branch, commit or pull request — the caller commits and pushes the fix.
+     */
+    public PullRequestEditResult fixReviewFindings(Workspace workspace, String owner, String repo,
+                                                  Long prNumber, String prTitle, String headBranch,
+                                                  String userMessage) {
+        log.info("Starting review-finding fix for PR #{} in {}/{}", prNumber, owner, repo);
+        return editPullRequest(workspace, owner, repo, prNumber, prTitle, headBranch, userMessage);
+    }
+
+    private PullRequestEditResult editPullRequest(Workspace workspace, String owner, String repo,
+                                                  Long prNumber, String prTitle, String headBranch,
+                                                  String userMessage) {
         AgentSession session = new AgentSession(owner, repo, prNumber, prTitle);
         AgentRunContext ctx = AgentRunContext.forPullRequest(session, owner, repo, prNumber, workspace, headBranch);
-        log.info("Starting conflict resolution for PR #{} in {}/{}", prNumber, owner, repo);
+        // The bot's issue-implementation prompt is the system prompt; the task names it, so its
+        // rules are applied to the change even though the task is not an issue.
         ToolImplementationLoopResult result = runToolImplementationLoop(ctx,
-                withLanguageInstruction(userMessage), resolveAgentSystemPrompt());
+                withLanguageInstruction(userMessage.stripTrailing() + "\n\n" + PULL_REQUEST_EDIT_RULES),
+                resolveAgentSystemPrompt());
         if (result.answer() != null) {
-            // The agent answered without finishing a resolution: nothing to commit.
-            return new ConflictResolutionResult(false, result.answer().text());
+            // The agent answered without finishing the change: nothing to commit.
+            return new PullRequestEditResult(false, result.answer().text());
         }
-        return new ConflictResolutionResult(result.success(),
+        return new PullRequestEditResult(result.success(),
                 result.plan() != null ? result.plan().getSummary() : null);
     }
 

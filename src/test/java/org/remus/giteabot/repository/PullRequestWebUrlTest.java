@@ -172,6 +172,30 @@ class PullRequestWebUrlTest {
     }
 
     @Test
+    void commitLinksFollowEachProvidersPath() {
+        String sha = "0123456789abcdef0123456789abcdef01234567";
+        assertThat(gitea("https://git.example/").getCommitWebUrl("acme", "web", sha))
+                .contains("https://git.example/acme/web/commit/" + sha);
+        assertThat(github("https://github.com").getCommitWebUrl("acme", "web", sha))
+                .contains("https://github.com/acme/web/commit/" + sha);
+        assertThat(gitlab().getCommitWebUrl("group/sub", "web", sha))
+                .contains("https://gitlab.com/group/sub/web/-/commit/" + sha);
+        assertThat(bitbucket().getCommitWebUrl("acme", "web", sha))
+                .contains("https://bitbucket.org/acme/web/commits/" + sha);
+        assertThat(azure("https://dev.azure.com").getCommitWebUrl("contoso", "MyProject/my-service", sha))
+                .contains("https://dev.azure.com/contoso/MyProject/_git/my-service/commit/" + sha);
+    }
+
+    @Test
+    void commitLinksNeedAHexadecimalCommitId() {
+        GiteaPlatform platform = gitea("https://git.example/");
+        assertThat(platform.getCommitWebUrl("acme", "web", null)).isEmpty();
+        assertThat(platform.getCommitWebUrl("acme", "web", "abc")).isEmpty();
+        assertThat(platform.getCommitWebUrl("acme", "web", "main?x=<script>")).isEmpty();
+        assertThat(platform.getCommitWebUrl("acme", "web", "abc1234")).contains("https://git.example/acme/web/commit/abc1234");
+    }
+
+    @Test
     void issueLinksExistOnlyWhereTheIssuePageIsKnown() {
         assertThat(gitea("https://git.example/").getIssueWebUrl("acme", "web", 7L))
                 .contains("https://git.example/acme/web/issues/7");
