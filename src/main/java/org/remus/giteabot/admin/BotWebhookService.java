@@ -25,6 +25,7 @@ import org.remus.giteabot.prworkflow.e2e.E2eTestSlashCommandHandler;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.cveimpact.CveImpactSlashCommandHandler;
 import org.remus.giteabot.prworkflow.i18n.I18nCoverageSlashCommandHandler;
+import org.remus.giteabot.prworkflow.maintenance.PrMaintenanceSlashCommandHandler;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.remus.giteabot.prworkflow.readmesync.ReadmeSyncSlashCommandHandler;
@@ -100,6 +101,7 @@ public class BotWebhookService {
     private final ReadmeSyncSlashCommandHandler readmeSyncSlashCommandHandler;
     private final I18nCoverageSlashCommandHandler i18nCoverageSlashCommandHandler;
     private final CveImpactSlashCommandHandler cveImpactSlashCommandHandler;
+    private final PrMaintenanceSlashCommandHandler prMaintenanceSlashCommandHandler;
     private final FeedbackCommandHandler feedbackCommandHandler;
     private final LearningCommandHandler learningCommandHandler;
     private final WorkflowSelectionService workflowSelectionService;
@@ -117,6 +119,7 @@ public class BotWebhookService {
                              ReadmeSyncSlashCommandHandler readmeSyncSlashCommandHandler,
                              I18nCoverageSlashCommandHandler i18nCoverageSlashCommandHandler,
                              CveImpactSlashCommandHandler cveImpactSlashCommandHandler,
+                             PrMaintenanceSlashCommandHandler prMaintenanceSlashCommandHandler,
                              FeedbackCommandHandler feedbackCommandHandler,
                              LearningCommandHandler learningCommandHandler,
                              WorkflowSelectionService workflowSelectionService,
@@ -133,6 +136,7 @@ public class BotWebhookService {
         this.readmeSyncSlashCommandHandler = readmeSyncSlashCommandHandler;
         this.i18nCoverageSlashCommandHandler = i18nCoverageSlashCommandHandler;
         this.cveImpactSlashCommandHandler = cveImpactSlashCommandHandler;
+        this.prMaintenanceSlashCommandHandler = prMaintenanceSlashCommandHandler;
         this.feedbackCommandHandler = feedbackCommandHandler;
         this.learningCommandHandler = learningCommandHandler;
         this.workflowSelectionService = workflowSelectionService;
@@ -173,7 +177,7 @@ public class BotWebhookService {
         }
         acknowledgePullRequest(bot, payload, trigger);
         try {
-            boolean reviewed = prWorkflowOrchestrator.runAll(bot, payload).stream()
+            boolean reviewed = prWorkflowOrchestrator.runAll(bot, payload, trigger).stream()
                     .map(PrWorkflowRun::getStatus)
                     .anyMatch(status -> status != PrWorkflowRunStatus.FAILED);
             return CompletableFuture.completedFuture(reviewed);
@@ -334,6 +338,9 @@ public class BotWebhookService {
      * all other commenters are ignored, the pull request's author included
      * ({@link #isCallerAllowed}).
      * <p>
+     * {@code @bot resolve-conflicts} is handled first, on every pull request
+     * ({@link PrMaintenanceSlashCommandHandler}).
+     * <p>
      * Routes to the configured issue-assigned workflow(s) when an agent session exists for the
      * PR (i.e. the PR was created by the issue workflow and can be continued — the comment is a
      * follow-up in the same flow lifecycle).  For manually created PRs (no active session), the
@@ -356,6 +363,11 @@ public class BotWebhookService {
         }
         Long prNumber = payload.getPullRequest().getNumber();
 
+        // @bot resolve-conflicts must reach the pr-maintenance workflow on agent-session PRs
+        // as well, so it is checked before the comment is routed to the coding agent.
+        if (prMaintenanceSlashCommandHandler.tryHandle(bot, payload)) {
+            return;
+        }
         findAgentSession(bot, payload).ifPresentOrElse(
                 session -> continueIssueWorkflow(bot, payload, session, prNumber),
                 () -> handleReviewComment(bot, payload, prNumber));

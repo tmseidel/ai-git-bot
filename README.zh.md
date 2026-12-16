@@ -16,6 +16,7 @@
 - ✏️ 改进 issue
 - 🧭 分类并分派新 issue
 - 🤖 将 issue 转化为拉取请求
+- 🔀 保持拉取请求可合并：合并基础分支并解决冲突
 - 🎬 创建和运行 E2E 测试
 - 📝 让文档与代码保持同步
 - 🌍 让翻译在各语言文件间保持同步
@@ -237,6 +238,7 @@ Bot 直接在线程中回答，并保持对话上下文。
 | **[PR 审查](doc/PR_WORKFLOWS_REVIEW.md)** | PR 打开或审查重新请求 | 审查评论和发现 |
 | **[交互式问答](doc/PR_WORKFLOWS_REVIEW.md)** | PR 评论中的 `@bot` 提及 | 上下文感知对话 |
 | **[Issue → 代码](doc/CODING_AGENT.md)** | Issue 分配给配置了编码代理 issue 工作流的 bot | 拉取请求 |
+| **[PR 维护](doc/PR_WORKFLOWS_PR_MAINTENANCE.md)** | Bot 被分配到 PR，或 `@bot resolve-conflicts` | 合并基础分支；冲突由编码代理解决并验证，否则转交给人工处理 |
 | **[Issue → 改进](doc/WRITER_AGENT.md)** | Issue 分配给配置了写作代理 issue 工作流的 bot | 带验收标准的结构化 issue |
 | **[Issue → 合适的负责人](doc/ISSUE_TRIAGE.md)** | Issue 打开或分配给配置了分类分派 issue 工作流的 bot | 分派理由评论和 issue 分派 |
 | **[Issue 工作流](doc/ISSUE_WORKFLOWS.md)** | 每个 bot 独立配置 | 可插拔的 issue 分派行为，独立于 PR 工作流 |
@@ -363,6 +365,19 @@ Bot 执行：
 3. 实现变更
 4. 运行项目验证
 5. 打开拉取请求
+
+---
+
+### 🔀 PR 维护
+
+在基础分支不断前进时保持拉取请求可合并——包括编码代理打开的拉取请求。
+
+将 bot 分配到拉取请求，或评论 `@bot resolve-conflicts`，bot 会：
+
+1. 将基础分支合并到拉取请求的分支
+2. 让编码代理解决冲突并运行项目验证
+3. 推送合并提交——从不变基，也从不强制推送
+4. 无法安全解决冲突时，将拉取请求转交给人工处理
 
 ---
 

@@ -354,6 +354,40 @@ public class IssueImplementationService {
     }
 
     /**
+     * Outcome of {@link #resolveMergeConflicts}.
+     *
+     * @param success whether the coding agent finished with workspace changes and, when validation
+     *                is enabled, passing validation
+     * @param summary the agent's final summary or answer, may be {@code null}
+     */
+    public record ConflictResolutionResult(boolean success, String summary) {
+    }
+
+    /**
+     * Lets the coding agent resolve the conflicts of a merge that stopped in {@code workspace} —
+     * the same loop and strategy as an issue implementation (context rounds, file tools, mandatory
+     * validation with retries, progress comments on the pull request), started with
+     * {@code userMessage} instead of an issue. Runs in a fresh, unsaved session, so an agent
+     * session that owns the pull request stays untouched; creates no branch, commit or pull
+     * request — the caller commits and pushes the merge.
+     */
+    public ConflictResolutionResult resolveMergeConflicts(Workspace workspace, String owner, String repo,
+                                                         Long prNumber, String prTitle, String headBranch,
+                                                         String userMessage) {
+        AgentSession session = new AgentSession(owner, repo, prNumber, prTitle);
+        AgentRunContext ctx = AgentRunContext.forPullRequest(session, owner, repo, prNumber, workspace, headBranch);
+        log.info("Starting conflict resolution for PR #{} in {}/{}", prNumber, owner, repo);
+        ToolImplementationLoopResult result = runToolImplementationLoop(ctx,
+                withLanguageInstruction(userMessage), resolveAgentSystemPrompt());
+        if (result.answer() != null) {
+            // The agent answered without finishing a resolution: nothing to commit.
+            return new ConflictResolutionResult(false, result.answer().text());
+        }
+        return new ConflictResolutionResult(result.success(),
+                result.plan() != null ? result.plan().getSummary() : null);
+    }
+
+    /**
      * Handles a comment on an issue that mentions the bot.
      */
     public void handleIssueComment(WebhookPayload payload) {

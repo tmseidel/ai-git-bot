@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.model.WorkflowResult;
@@ -44,6 +45,17 @@ public interface PrWorkflow extends WorkflowDescriptor {
      * the bot's other workflows while it waits.
      */
     default boolean holdsAiPermitForWholeRun() {
+        return true;
+    }
+
+    /**
+     * Whether {@link PrWorkflowOrchestrator#runAll} starts this workflow for an automatic trigger —
+     * the webhook event that asked for the bot's PR workflows (opened, synchronized, reviewer added,
+     * assigned, or a "review again" comment). Every trigger by default; a workflow that should only
+     * run on some of them (e.g. on assignment) overrides it. Slash commands run their workflow
+     * directly ({@link PrWorkflowOrchestrator#run}) and are not filtered by this.
+     */
+    default boolean runsOn(WebhookEventKind trigger) {
         return true;
     }
 }

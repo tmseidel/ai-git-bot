@@ -354,6 +354,11 @@ public class Workspace implements AutoCloseable {
         return repositoryRemote;
     }
 
+    /** The commit identity, or {@code null} for an unmanaged workspace. */
+    RepositoryUser repositoryUser() {
+        return repositoryUser;
+    }
+
     void setAuthentication(String repositoryRemote, RepositoryCredentials repositoryCredentials,
                            boolean usesAuthorizationHeader) {
         this.repositoryRemote = repositoryRemote;

@@ -208,10 +208,14 @@
     </section>
 
     <section>
-      <h2><span class="num">4</span> Vulnerabilities <span class="wf">cve-impact</span></h2>
+      <h2><span class="num">4</span> CVEs &amp; conflicts <span class="wf">cve-impact · pr-maintenance</span></h2>
       <div class="cmd">
         <div class="sig">@bot cve-impact</div>
         <div class="what">New CI scan of the PR head; the AI judges whether the change makes the software affected by a known CVE, or mitigates one.</div>
+      </div>
+      <div class="cmd">
+        <div class="sig">@bot resolve-conflicts</div>
+        <div class="what">Merges the base branch in; the coding agent resolves conflicts.</div>
       </div>
     </section>
   </div>
@@ -222,7 +226,7 @@
       <h2><span class="num">5</span> Full-stack QA / E2E <span class="wf">e2e-test</span></h2>
       <div class="cmd">
         <div class="sig">@bot rerun-tests</div>
-        <div class="what">Re-runs the latest generated E2E suite against the preview. No re-planning, no LLM authoring.</div>
+        <div class="what">Re-runs the latest E2E suite on the preview; no re-planning, no LLM.</div>
         <div class="ex">after an app fix or a flaky run</div>
       </div>
       <div class="cmd">
@@ -230,7 +234,7 @@
         <div class="what">Full plan &rarr; author &rarr; run cycle again. Any text after the command is handed to the test planner.</div>
         <div class="ex">@bot regenerate-tests also cover the empty state</div>
       </div>
-      <p class="small">Singular forms (<code>rerun-test</code>, <code>regenerate-test</code>) work too. Reports show framework, preview URL, commit SHA, outcome and a per-test table.</p>
+      <p class="small">Singular forms (<code>rerun-test</code>, <code>regenerate-test</code>) work too.</p>
     </section>
 
     <section>
@@ -241,7 +245,7 @@
       </div>
       <div class="cmd">
         <div class="sig">@bot rerun-unit-tests</div>
-        <div class="what">Regenerates and re-runs the unit-test workflow &mdash; after PR changes, or when the first suite missed the point.</div>
+        <div class="what">Regenerates and re-runs the unit tests, e.g. after PR changes.</div>
       </div>
     </section>
 
@@ -254,7 +258,7 @@
       </div>
       <div class="cmd o">
         <div class="sig">@bot regenerate-i18n <i>[instruction]</i></div>
-        <div class="what">Fills missing / outdated keys across locale files. Extra text steers wording.</div>
+        <div class="what">Fills missing / outdated locale keys. Extra text steers the wording.</div>
         <div class="ex">@bot regenerate-i18n use "flâner" in French</div>
       </div>
     </section>
@@ -364,6 +368,7 @@ inspect the enclosing security filter.</div>
         <ol class="route">
           <li><b>feedback / learning</b> commands (always first &mdash; a reason may contain "review again")</li>
           <li><b>review again</b> phrasing &mdash; unless the PR belongs to an agent session</li>
+          <li><code>resolve-conflicts</code> &mdash; agent-session PRs included</li>
           <li><b>agent-session PR</b> &rarr; instruction to the coding / writer agent</li>
           <li><code>rerun-tests</code> · <code>regenerate-tests</code></li>
           <li><code>generate-tests</code> · <code>rerun-unit-tests</code></li>
