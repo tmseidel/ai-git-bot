@@ -1,19 +1,47 @@
 package org.remus.giteabot.reviewquality;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.TypedQuery;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.aiusage.entity.AiInteraction;
+import org.remus.giteabot.aiusage.entity.AiInteraction_;
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback_;
 import org.remus.giteabot.learning.feedback.model.FeedbackState;
-import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLesson;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLessonRevision;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLessonRevision_;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLesson_;
+import org.remus.giteabot.learning.knowledge.entity.LessonUsage;
+import org.remus.giteabot.learning.knowledge.entity.LessonUsage_;
 import org.remus.giteabot.learning.knowledge.LessonPathScope;
 import org.remus.giteabot.review.structured.FindingCategories;
 import org.remus.giteabot.review.structured.StructuredReviewService;
-import org.remus.giteabot.review.structured.model.ReviewConclusion;
-import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.review.structured.entity.ReviewAssessment;
+import org.remus.giteabot.review.structured.entity.ReviewAssessment_;
+import org.remus.giteabot.review.structured.entity.ReviewFinding;
+import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
+import org.remus.giteabot.review.structured.entity.ReviewFindingLocation_;
+import org.remus.giteabot.review.structured.entity.ReviewFinding_;
+import org.remus.giteabot.review.structured.entity.ReviewRecord;
+import org.remus.giteabot.review.structured.entity.ReviewRecord_;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput_;
 import org.remus.giteabot.review.structured.model.ReviewState;
 import org.remus.giteabot.reviewquality.entity.PrOutcome;
+import org.remus.giteabot.reviewquality.entity.PrOutcome_;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun_;
 import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.DataSince;
 import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.Dataset;
 import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.FeedbackFact;
@@ -22,17 +50,18 @@ import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.OutcomeFact;
 import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.PrKey;
 import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.ReviewFact;
 import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.RunUsage;
-import org.remus.giteabot.reviewquality.model.ReviewQualityFilterForm;
+import org.remus.giteabot.util.RepositoryScope;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -52,161 +81,237 @@ public class ReviewQualityLoader {
     private final EntityManager entityManager;
     private final BotRepository botRepository;
 
-    /** The scope of the page: bot and repository filters. */
-    public record Scope(Long bot, String owner, String repo) {
-
-        static Scope of(ReviewQualityFilterForm filter) {
-            return new Scope(filter.getBot(), filter.owner(), filter.repo());
-        }
-    }
-
     /** An active lesson revision, for the Accuracy tab. */
     public record ActiveLesson(long lessonId, String reference, Long botId, String owner, String repo,
                                long revisionId, int revision, String category, List<String> paths,
                                Instant activatedAt, boolean reviewRequired, long usage) {
+
+        public ActiveLesson {
+            owner = TextSupport.lowerOrNull(owner);
+            repo = TextSupport.lowerOrNull(repo);
+        }
     }
 
     /** Reviews created since {@code since} with their findings, feedback, outcomes and AI usage. */
     @Transactional(readOnly = true)
-    public Dataset load(Scope scope, Instant since) {
+    public Dataset load(RepositoryScope scope, Instant since) {
         return new Dataset(reviews(scope, since), firstFinalized(scope, since), findings(scope, since),
                 feedback(scope, since), outcomes(scope, since), runs(scope, since), botNames(), dataSince());
     }
 
     /** Lesson revisions active now, with the number of reviews each was supplied to. */
     @Transactional(readOnly = true)
-    public List<ActiveLesson> activeLessons(Scope scope) {
-        Where where = new Where("v.lessonId = l.id AND l.activeRevision = v.revisionNumber "
-                + "AND v.activatedAt IS NOT NULL AND l.workflowKey = :key").param("key", WORKFLOW_KEY);
-        scope(where, scope, "l.botId", "l.repoOwner", "l.repoName");
-        List<Object[]> rows = where.bind(entityManager.createQuery("SELECT l.id, l.reference, l.botId, "
-                + "l.repoOwner, l.repoName, v.id, v.revisionNumber, v.category, v.pathScopes, v.activatedAt, "
-                + "l.reviewRequired FROM KnowledgeLesson l, KnowledgeLessonRevision v WHERE " + where
-                + " ORDER BY v.activatedAt DESC, l.id DESC", Object[].class)).getResultList();
-        Map<Long, Long> usage = new HashMap<>();
-        Where usageWhere = new Where("l.id = u.lessonId AND l.workflowKey = :key").param("key", WORKFLOW_KEY);
-        scope(usageWhere, scope, "l.botId", "l.repoOwner", "l.repoName");
-        for (Object[] row : usageWhere.bind(entityManager.createQuery("SELECT u.revisionId, COUNT(u) "
-                + "FROM LessonUsage u, KnowledgeLesson l WHERE " + usageWhere + " GROUP BY u.revisionId",
-                Object[].class)).getResultList()) {
-            usage.put((Long) row[0], ((Number) row[1]).longValue());
-        }
+    public List<ActiveLesson> activeLessons(RepositoryScope scope) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<KnowledgeLesson> lesson = query.from(KnowledgeLesson.class);
+        Root<KnowledgeLessonRevision> revision = query.from(KnowledgeLessonRevision.class);
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(revision.get(KnowledgeLessonRevision_.lessonId),
+                lesson.get(KnowledgeLesson_.id)));
+        predicates.add(cb.equal(lesson.get(KnowledgeLesson_.activeRevision),
+                revision.get(KnowledgeLessonRevision_.revisionNumber)));
+        predicates.add(cb.isNotNull(revision.get(KnowledgeLessonRevision_.activatedAt)));
+        predicates.add(cb.equal(lesson.get(KnowledgeLesson_.workflowKey), WORKFLOW_KEY));
+        predicates.addAll(scope.predicates(cb, lesson.get(KnowledgeLesson_.botId),
+                lesson.get(KnowledgeLesson_.repoOwner), lesson.get(KnowledgeLesson_.repoName)));
+        Path<Long> lessonId = lesson.get(KnowledgeLesson_.id);
+        Path<String> reference = lesson.get(KnowledgeLesson_.reference);
+        Path<Long> botId = lesson.get(KnowledgeLesson_.botId);
+        Path<String> repoOwner = lesson.get(KnowledgeLesson_.repoOwner);
+        Path<String> repoName = lesson.get(KnowledgeLesson_.repoName);
+        Path<Long> revisionId = revision.get(KnowledgeLessonRevision_.id);
+        Path<Integer> revisionNumber = revision.get(KnowledgeLessonRevision_.revisionNumber);
+        Path<String> category = revision.get(KnowledgeLessonRevision_.category);
+        Path<String> pathScopes = revision.get(KnowledgeLessonRevision_.pathScopes);
+        Path<Instant> activatedAt = revision.get(KnowledgeLessonRevision_.activatedAt);
+        Path<Boolean> reviewRequired = lesson.get(KnowledgeLesson_.reviewRequired);
+        query.select(cb.tuple(lessonId, reference, botId, repoOwner, repoName, revisionId, revisionNumber,
+                        category, pathScopes, activatedAt, reviewRequired))
+                .where(predicates)
+                .orderBy(cb.desc(activatedAt), cb.desc(lessonId));
+        List<Tuple> rows = entityManager.createQuery(query).getResultList();
+        Map<Long, Long> usage = usage(scope);
         List<ActiveLesson> lessons = new ArrayList<>();
-        for (Object[] row : rows) {
-            long revisionId = (Long) row[5];
-            lessons.add(new ActiveLesson((Long) row[0], (String) row[1], (Long) row[2], lower(row[3]),
-                    lower(row[4]), revisionId, ((Number) row[6]).intValue(),
-                    row[7] == null ? null : FindingCategories.normalize((String) row[7]),
-                    LessonPathScope.deserialize((String) row[8]), (Instant) row[9], (Boolean) row[10],
-                    usage.getOrDefault(revisionId, 0L)));
+        for (Tuple row : rows) {
+            String rawCategory = row.get(category);
+            lessons.add(new ActiveLesson(row.get(lessonId), row.get(reference), row.get(botId),
+                    row.get(repoOwner), row.get(repoName), row.get(revisionId),
+                    row.get(revisionNumber), rawCategory == null ? null : FindingCategories.normalize(rawCategory),
+                    LessonPathScope.deserialize(row.get(pathScopes)), row.get(activatedAt), row.get(reviewRequired),
+                    usage.getOrDefault(row.get(revisionId), 0L)));
         }
         return lessons;
     }
 
+    private Map<Long, Long> usage(RepositoryScope scope) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<LessonUsage> usage = query.from(LessonUsage.class);
+        Root<KnowledgeLesson> lesson = query.from(KnowledgeLesson.class);
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(lesson.get(KnowledgeLesson_.id), usage.get(LessonUsage_.lessonId)));
+        predicates.add(cb.equal(lesson.get(KnowledgeLesson_.workflowKey), WORKFLOW_KEY));
+        predicates.addAll(scope.predicates(cb, lesson.get(KnowledgeLesson_.botId),
+                lesson.get(KnowledgeLesson_.repoOwner), lesson.get(KnowledgeLesson_.repoName)));
+        Path<Long> revisionId = usage.get(LessonUsage_.revisionId);
+        Expression<Long> count = cb.count(usage);
+        query.select(cb.tuple(revisionId, count)).where(predicates).groupBy(revisionId);
+        Map<Long, Long> totals = new HashMap<>();
+        for (Tuple row : entityManager.createQuery(query).getResultList()) {
+            totals.put(row.get(revisionId), row.get(count));
+        }
+        return totals;
+    }
+
     // ------------------------------------------------------------------ reads
 
-    private List<ReviewFact> reviews(Scope scope, Instant since) {
-        Where where = outputs(scope, since);
-        List<ReviewFact> reviews = new ArrayList<>();
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT r.id, o.id, o.reference, o.botId, "
-                + "o.gitIntegrationId, o.repoOwner, o.repoName, o.prNumber, o.prAuthor, o.prTitle, "
-                + "o.workflowRunId, r.state, o.createdAt, a.conclusion, r.diffFiles, r.diffAdditions, "
-                + "r.diffDeletions, r.fingerprinted FROM ReviewRecord r JOIN r.output o LEFT JOIN r.assessment a "
-                + "WHERE " + where + " ORDER BY o.createdAt, o.id", Object[].class)).getResultList()) {
-            if (row[3] == null || row[7] == null) {
-                continue;
-            }
-            reviews.add(new ReviewFact((Long) row[0], (Long) row[1], (String) row[2], (Long) row[3], (Long) row[4],
-                    lower(row[5]), lower(row[6]), (Long) row[7], (String) row[8], (String) row[9], (Long) row[10],
-                    (ReviewState) row[11], (Instant) row[12], (ReviewConclusion) row[13], (Integer) row[14],
-                    (Integer) row[15], (Integer) row[16], Boolean.TRUE.equals(row[17])));
-        }
-        return reviews;
+    private List<ReviewFact> reviews(RepositoryScope scope, Instant since) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<ReviewFact> query = cb.createQuery(ReviewFact.class);
+        Root<ReviewRecord> review = query.from(ReviewRecord.class);
+        Join<ReviewRecord, WorkflowOutput> output = review.join(ReviewRecord_.output);
+        Join<ReviewRecord, ReviewAssessment> assessment = review.join(ReviewRecord_.assessment, JoinType.LEFT);
+        query.select(cb.construct(ReviewFact.class,
+                        review.get(ReviewRecord_.id),
+                        output.get(WorkflowOutput_.id),
+                        output.get(WorkflowOutput_.reference),
+                        output.get(WorkflowOutput_.botId),
+                        output.get(WorkflowOutput_.gitIntegrationId),
+                        output.get(WorkflowOutput_.repoOwner),
+                        output.get(WorkflowOutput_.repoName),
+                        output.get(WorkflowOutput_.prNumber),
+                        output.get(WorkflowOutput_.prAuthor),
+                        output.get(WorkflowOutput_.prTitle),
+                        output.get(WorkflowOutput_.workflowRunId),
+                        review.get(ReviewRecord_.state),
+                        output.get(WorkflowOutput_.createdAt),
+                        assessment.get(ReviewAssessment_.conclusion),
+                        review.get(ReviewRecord_.diffFiles),
+                        review.get(ReviewRecord_.diffAdditions),
+                        review.get(ReviewRecord_.diffDeletions),
+                        review.get(ReviewRecord_.fingerprinted)))
+                .where(outputs(cb, output, scope, since))
+                .orderBy(cb.asc(output.get(WorkflowOutput_.createdAt)), cb.asc(output.get(WorkflowOutput_.id)));
+        return entityManager.createQuery(query).getResultList();
     }
 
     /** First finalized review of every pull request with a finalized review since {@code since}. */
-    private Map<PrKey, Instant> firstFinalized(Scope scope, Instant since) {
-        Where where = new Where("o.workflowKey = :key AND r.state = :finalized")
-                .param("key", WORKFLOW_KEY).param("finalized", ReviewState.FINALIZED);
-        scope(where, scope, "o.botId", "o.repoOwner", "o.repoName");
+    private Map<PrKey, Instant> firstFinalized(RepositoryScope scope, Instant since) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<ReviewRecord> review = query.from(ReviewRecord.class);
+        Join<ReviewRecord, WorkflowOutput> output = review.join(ReviewRecord_.output);
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(output.get(WorkflowOutput_.workflowKey), WORKFLOW_KEY));
+        predicates.add(cb.equal(review.get(ReviewRecord_.state), ReviewState.FINALIZED));
+        predicates.addAll(scope.predicates(cb, output.get(WorkflowOutput_.botId),
+                output.get(WorkflowOutput_.repoOwner), output.get(WorkflowOutput_.repoName)));
+        Path<Long> integrationId = output.get(WorkflowOutput_.gitIntegrationId);
+        Path<Long> botId = output.get(WorkflowOutput_.botId);
+        Expression<String> repoOwner = cb.lower(output.get(WorkflowOutput_.repoOwner));
+        Expression<String> repoName = cb.lower(output.get(WorkflowOutput_.repoName));
+        Path<Long> prNumber = output.get(WorkflowOutput_.prNumber);
+        Path<Instant> createdAt = output.get(WorkflowOutput_.createdAt);
+        Expression<Instant> first = cb.least(createdAt);
+        query.select(cb.tuple(integrationId, botId, repoOwner, repoName, prNumber, first))
+                .where(predicates)
+                .groupBy(integrationId, botId, repoOwner, repoName, prNumber)
+                .having(cb.greaterThanOrEqualTo(cb.greatest(createdAt), since));
         Map<PrKey, Instant> firsts = new HashMap<>();
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT o.gitIntegrationId, o.botId, "
-                        + "LOWER(o.repoOwner), LOWER(o.repoName), o.prNumber, MIN(o.createdAt) "
-                        + "FROM ReviewRecord r JOIN r.output o WHERE " + where + " GROUP BY o.gitIntegrationId, "
-                        + "o.botId, LOWER(o.repoOwner), LOWER(o.repoName), o.prNumber "
-                        + "HAVING MAX(o.createdAt) >= :since", Object[].class))
-                .setParameter("since", since).getResultList()) {
-            if (row[1] == null || row[4] == null) {
+        for (Tuple row : entityManager.createQuery(query).getResultList()) {
+            if (row.get(botId) == null || row.get(prNumber) == null) {
                 continue;
             }
-            firsts.put(new PrKey((Long) row[0], (Long) row[1], (String) row[2], (String) row[3], (Long) row[4]),
-                    (Instant) row[5]);
+            firsts.put(new PrKey(row.get(integrationId), row.get(botId), row.get(repoOwner), row.get(repoName),
+                    row.get(prNumber)), row.get(first));
         }
         return firsts;
     }
 
-    private List<FindingFact> findings(Scope scope, Instant since) {
-        Where where = outputs(scope, since).and("f.withdrawn = false AND r.state = :finalized")
-                .param("finalized", ReviewState.FINALIZED);
-        List<FindingFact> findings = new ArrayList<>();
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT f.id, r.id, f.severity, f.category, "
-                + "f.originFindingId, l.path FROM ReviewFinding f JOIN f.review r JOIN r.output o "
-                + "LEFT JOIN f.locations l ON l.position = 0 WHERE " + where, Object[].class)).getResultList()) {
-            findings.add(new FindingFact((Long) row[0], (Long) row[1], (ReviewSeverity) row[2],
-                    FindingCategories.normalize((String) row[3]), (Long) row[4], (String) row[5]));
-        }
-        return findings;
+    private List<FindingFact> findings(RepositoryScope scope, Instant since) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<FindingFact> query = cb.createQuery(FindingFact.class);
+        Root<ReviewFinding> finding = query.from(ReviewFinding.class);
+        Join<ReviewFinding, ReviewRecord> review = finding.join(ReviewFinding_.review);
+        Join<ReviewRecord, WorkflowOutput> output = review.join(ReviewRecord_.output);
+        Join<ReviewFinding, ReviewFindingLocation> location = finding.join(ReviewFinding_.locations, JoinType.LEFT);
+        location.on(cb.equal(location.get(ReviewFindingLocation_.position), 0));
+        List<Predicate> predicates = outputs(cb, output, scope, since);
+        predicates.add(cb.isFalse(finding.get(ReviewFinding_.withdrawn)));
+        predicates.add(cb.equal(review.get(ReviewRecord_.state), ReviewState.FINALIZED));
+        query.select(cb.construct(FindingFact.class,
+                        finding.get(ReviewFinding_.id),
+                        review.get(ReviewRecord_.id),
+                        finding.get(ReviewFinding_.severity),
+                        finding.get(ReviewFinding_.category),
+                        finding.get(ReviewFinding_.originFindingId),
+                        location.get(ReviewFindingLocation_.path)))
+                .where(predicates);
+        return entityManager.createQuery(query).getResultList();
     }
 
-    private List<FeedbackFact> feedback(Scope scope, Instant since) {
-        Where where = outputs(scope, since).and("o.id = fb.outputId AND fb.state = :effective")
-                .param("effective", FeedbackState.EFFECTIVE);
-        List<FeedbackFact> feedback = new ArrayList<>();
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT fb.outputId, fb.findingId, fb.verdict, "
-                + "fb.createdAt FROM WorkflowFeedback fb, WorkflowOutput o WHERE " + where, Object[].class))
-                .getResultList()) {
-            feedback.add(new FeedbackFact((Long) row[0], (Long) row[1], (FeedbackVerdict) row[2], (Instant) row[3]));
-        }
-        return feedback;
+    private List<FeedbackFact> feedback(RepositoryScope scope, Instant since) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<FeedbackFact> query = cb.createQuery(FeedbackFact.class);
+        Root<WorkflowFeedback> feedback = query.from(WorkflowFeedback.class);
+        Root<WorkflowOutput> output = query.from(WorkflowOutput.class);
+        List<Predicate> predicates = outputs(cb, output, scope, since);
+        predicates.add(cb.equal(output.get(WorkflowOutput_.id), feedback.get(WorkflowFeedback_.outputId)));
+        predicates.add(cb.equal(feedback.get(WorkflowFeedback_.state), FeedbackState.EFFECTIVE));
+        query.select(cb.construct(FeedbackFact.class, feedback.get(WorkflowFeedback_.outputId),
+                        feedback.get(WorkflowFeedback_.findingId), feedback.get(WorkflowFeedback_.verdict),
+                        feedback.get(WorkflowFeedback_.createdAt)))
+                .where(predicates);
+        return entityManager.createQuery(query).getResultList();
     }
 
-    private Map<PrKey, OutcomeFact> outcomes(Scope scope, Instant since) {
-        Where where = new Where("p.closedAt >= :since").param("since", since);
-        if (scope.bot() != null) {
-            where.and("p.botId = :bot").param("bot", scope.bot());
-        }
-        if (scope.owner() != null && scope.repo() != null) {
-            where.and("p.repoOwner = :owner AND p.repoName = :repo")
-                    .param("owner", scope.owner()).param("repo", scope.repo());
-        }
+    private Map<PrKey, OutcomeFact> outcomes(RepositoryScope scope, Instant since) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<PrOutcome> query = cb.createQuery(PrOutcome.class);
+        Root<PrOutcome> outcome = query.from(PrOutcome.class);
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.greaterThanOrEqualTo(outcome.get(PrOutcome_.closedAt), since));
+        // Outcomes are stored lower-cased.
+        predicates.addAll(scope.lowerCasedPredicates(cb, outcome.get(PrOutcome_.botId),
+                outcome.get(PrOutcome_.repoOwner), outcome.get(PrOutcome_.repoName)));
+        query.select(outcome).where(predicates);
         Map<PrKey, OutcomeFact> outcomes = new HashMap<>();
-        for (PrOutcome outcome : where.bind(entityManager.createQuery("SELECT p FROM PrOutcome p WHERE " + where,
-                PrOutcome.class)).getResultList()) {
-            outcomes.put(new PrKey(outcome.getGitIntegrationId(), outcome.getBotId(), outcome.getRepoOwner(),
-                    outcome.getRepoName(), outcome.getPrNumber()), new OutcomeFact(outcome.getState(),
-                    outcome.getClosedAt()));
+        for (PrOutcome record : entityManager.createQuery(query).getResultList()) {
+            outcomes.put(new PrKey(record.getGitIntegrationId(), record.getBotId(), record.getRepoOwner(),
+                    record.getRepoName(), record.getPrNumber()), new OutcomeFact(record.getState(),
+                    record.getClosedAt()));
         }
         return outcomes;
     }
 
-    private List<RunUsage> runs(Scope scope, Instant since) {
-        Where where = new Where("w.workflowType = :key AND w.startedAt >= :since")
-                .param("key", WORKFLOW_KEY).param("since", since);
-        scope(where, scope, "w.botId", "w.repoOwner", "w.repoName");
-        List<RunUsage> runs = new ArrayList<>();
+    private List<RunUsage> runs(RepositoryScope scope, Instant since) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<RunUsage> query = cb.createQuery(RunUsage.class);
+        Root<AiInteraction> interaction = query.from(AiInteraction.class);
+        Join<AiInteraction, WorkflowRun> run = interaction.join(AiInteraction_.workflowRun);
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(run.get(WorkflowRun_.workflowType), WORKFLOW_KEY));
+        predicates.add(cb.greaterThanOrEqualTo(run.get(WorkflowRun_.startedAt), since));
+        predicates.addAll(scope.predicates(cb, run.get(WorkflowRun_.botId), run.get(WorkflowRun_.repoOwner),
+                run.get(WorkflowRun_.repoName)));
+        Path<Long> runId = run.get(WorkflowRun_.id);
+        Path<Long> botId = run.get(WorkflowRun_.botId);
+        Path<String> repoOwner = run.get(WorkflowRun_.repoOwner);
+        Path<String> repoName = run.get(WorkflowRun_.repoName);
+        Path<Long> number = run.get(WorkflowRun_.triggerNumber);
+        Path<Instant> startedAt = run.get(WorkflowRun_.startedAt);
         // The cost is the one stored when each interaction ended; today's prices play no part.
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT w.id, w.botId, w.repoOwner, w.repoName, "
-                + "w.triggerNumber, w.startedAt, SUM(i.cost), "
-                + "SUM(CASE WHEN i.cost IS NOT NULL THEN i.inputTokens + i.outputTokens ELSE 0 END), "
-                + "SUM(CASE WHEN i.cost IS NULL THEN i.inputTokens + i.outputTokens ELSE 0 END) "
-                + "FROM AiInteraction i JOIN i.workflowRun w WHERE " + where
-                + " GROUP BY w.id, w.botId, w.repoOwner, w.repoName, w.triggerNumber, w.startedAt",
-                Object[].class)).getResultList()) {
-            runs.add(new RunUsage((Long) row[0], (Long) row[1], lower(row[2]), lower(row[3]), (Long) row[4],
-                    (Instant) row[5], row[6] == null ? 0 : ((Number) row[6]).doubleValue(), number(row[7]),
-                    number(row[8])));
-        }
-        return runs;
+        Path<BigDecimal> cost = interaction.get(AiInteraction_.cost);
+        Expression<Long> tokens = cb.sum(interaction.get(AiInteraction_.inputTokens),
+                interaction.get(AiInteraction_.outputTokens));
+        query.select(cb.construct(RunUsage.class, runId, botId, repoOwner, repoName, number, startedAt,
+                        cb.coalesce(cb.sum(cost), BigDecimal.ZERO),
+                        cb.coalesce(cb.sum(cb.<Long>selectCase().when(cb.isNotNull(cost), tokens).otherwise(0L)), 0L),
+                        cb.coalesce(cb.sum(cb.<Long>selectCase().when(cb.isNull(cost), tokens).otherwise(0L)), 0L)))
+                .where(predicates)
+                .groupBy(runId, botId, repoOwner, repoName, number, startedAt);
+        return entityManager.createQuery(query).getResultList();
     }
 
     private DataSince dataSince() {
@@ -255,59 +360,13 @@ public class ReviewQualityLoader {
         return names;
     }
 
-    private static Where outputs(Scope scope, Instant since) {
-        Where where = new Where("o.workflowKey = :key AND o.createdAt >= :since")
-                .param("key", WORKFLOW_KEY).param("since", since);
-        scope(where, scope, "o.botId", "o.repoOwner", "o.repoName");
-        return where;
-    }
-
-    private static void scope(Where where, Scope scope, String bot, String owner, String repo) {
-        if (scope.bot() != null) {
-            where.and(bot + " = :bot").param("bot", scope.bot());
-        }
-        if (scope.owner() != null && scope.repo() != null) {
-            where.and("LOWER(" + owner + ") = :owner AND LOWER(" + repo + ") = :repo")
-                    .param("owner", scope.owner()).param("repo", scope.repo());
-        }
-    }
-
-    private static String lower(Object value) {
-        return value == null ? null : ((String) value).toLowerCase(Locale.ROOT);
-    }
-
-    private static long number(Object value) {
-        return value == null ? 0L : ((Number) value).longValue();
-    }
-
-    /** A JPQL condition with its parameters. */
-    private static final class Where {
-
-        private final StringBuilder condition;
-        private final Map<String, Object> params = new LinkedHashMap<>();
-
-        Where(String first) {
-            this.condition = new StringBuilder(first);
-        }
-
-        Where and(String next) {
-            condition.append(" AND ").append(next);
-            return this;
-        }
-
-        Where param(String name, Object value) {
-            params.put(name, value);
-            return this;
-        }
-
-        <T> TypedQuery<T> bind(TypedQuery<T> query) {
-            params.forEach(query::setParameter);
-            return query;
-        }
-
-        @Override
-        public String toString() {
-            return condition.toString();
-        }
+    private static List<Predicate> outputs(CriteriaBuilder cb, Path<WorkflowOutput> output,
+                                           RepositoryScope scope, Instant since) {
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(output.get(WorkflowOutput_.workflowKey), WORKFLOW_KEY));
+        predicates.add(cb.greaterThanOrEqualTo(output.get(WorkflowOutput_.createdAt), since));
+        predicates.addAll(scope.predicates(cb, output.get(WorkflowOutput_.botId),
+                output.get(WorkflowOutput_.repoOwner), output.get(WorkflowOutput_.repoName)));
+        return predicates;
     }
 }

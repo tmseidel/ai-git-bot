@@ -3,7 +3,6 @@ package org.remus.giteabot.reviewquality;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.config.ReviewQualityProperties;
 import org.remus.giteabot.reviewquality.ReviewQualityLoader.ActiveLesson;
-import org.remus.giteabot.reviewquality.ReviewQualityLoader.Scope;
 import org.remus.giteabot.reviewquality.entity.ReviewQualitySettings;
 import org.remus.giteabot.reviewquality.model.ReviewQualityFacts;
 import org.remus.giteabot.reviewquality.model.ReviewQualityFacts.PrKey;
@@ -96,7 +95,7 @@ public class ReviewQualityService {
 
     @Transactional(readOnly = true)
     public AccuracyView accuracy(ReviewQualityFilterForm filter, Locale locale) {
-        List<ActiveLesson> lessons = loader.activeLessons(Scope.of(filter));
+        List<ActiveLesson> lessons = loader.activeLessons(filter.repositoryScope());
         Instant floor = clock.instant().minus(MAX_LESSON_LOOKBACK_DAYS, ChronoUnit.DAYS);
         Instant earliest = lessons.stream().map(ActiveLesson::activatedAt)
                 .map(at -> at.minus(AccuracyTab.LESSON_WINDOW_DAYS, ChronoUnit.DAYS))
@@ -131,7 +130,7 @@ public class ReviewQualityService {
             since = alsoSince;
         }
         ReviewQualityFigures.Inputs inputs = new ReviewQualityFigures.Inputs(
-                loader.load(Scope.of(filter), since), window, comparison, filter.severities(), filter.monthly(),
+                loader.load(filter.repositoryScope(), since), window, comparison, filter.severities(), filter.monthly(),
                 properties.effectiveMinSample(), settingsService.current(), now);
         return new ReviewQualityFigures(inputs, texts(locale), locale);
     }

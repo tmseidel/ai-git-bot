@@ -5,7 +5,9 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.aiusage.entity.AiInteraction;
+import org.remus.giteabot.aiusage.entity.AiInteraction_;
 import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun_;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.springframework.data.jpa.domain.Specification;
@@ -23,42 +25,42 @@ final class WorkflowRunSpecifications {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (filter.runId() != null) {
-                predicates.add(cb.equal(root.get("id"), filter.runId()));
+                predicates.add(cb.equal(root.get(WorkflowRun_.id), filter.runId()));
             }
             if (filter.project() != null && !filter.project().isBlank()) {
                 // Compared as the whole path: where owner and name meet is not unique. GitLab
                 // subgroups put the extra slashes in the owner, Azure DevOps (project/repository)
                 // in the name, and legacy runs had to guess from "owner/repo#n".
                 predicates.add(cb.equal(
-                        cb.concat(cb.concat(root.get("repoOwner"), "/"), root.get("repoName")),
+                        cb.concat(cb.concat(root.get(WorkflowRun_.repoOwner), "/"), root.get(WorkflowRun_.repoName)),
                         filter.project().strip()));
             }
             if (filter.number() != null) {
-                predicates.add(cb.equal(root.get("triggerNumber"), filter.number()));
+                predicates.add(cb.equal(root.get(WorkflowRun_.triggerNumber), filter.number()));
             }
             if (filter.workflowType() != null && !filter.workflowType().isBlank()) {
-                predicates.add(cb.equal(root.get("workflowType"), filter.workflowType()));
+                predicates.add(cb.equal(root.get(WorkflowRun_.workflowType), filter.workflowType()));
             }
             if (filter.botId() != null) {
-                predicates.add(cb.equal(root.get("botId"), filter.botId()));
+                predicates.add(cb.equal(root.get(WorkflowRun_.botId), filter.botId()));
             }
             if (filter.state() != null) {
-                predicates.add(cb.equal(root.get("state"), filter.state()));
+                predicates.add(cb.equal(root.get(WorkflowRun_.state), filter.state()));
             }
             if (filter.startedFrom() != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("startedAt"), filter.startedFrom()));
+                predicates.add(cb.greaterThanOrEqualTo(root.get(WorkflowRun_.startedAt), filter.startedFrom()));
             }
             if (filter.startedUntil() != null) {
-                predicates.add(cb.lessThan(root.get("startedAt"), filter.startedUntil()));
+                predicates.add(cb.lessThan(root.get(WorkflowRun_.startedAt), filter.startedUntil()));
             }
             if (filter.onlyWarnings()) {
                 // Output truncated is derived: any interaction of the run stopped at max_tokens.
                 Subquery<Long> truncated = query.subquery(Long.class);
                 Root<AiInteraction> interaction = truncated.from(AiInteraction.class);
-                truncated.select(interaction.get("id")).where(
-                        cb.equal(interaction.get("workflowRun"), root),
-                        cb.equal(interaction.get("stopReason"), StopReason.MAX_TOKENS.name()));
-                predicates.add(cb.or(cb.isTrue(root.get("roundLimitReached")), cb.exists(truncated)));
+                truncated.select(interaction.get(AiInteraction_.id)).where(
+                        cb.equal(interaction.get(AiInteraction_.workflowRun), root),
+                        cb.equal(interaction.get(AiInteraction_.stopReason), StopReason.MAX_TOKENS.name()));
+                predicates.add(cb.or(cb.isTrue(root.get(WorkflowRun_.roundLimitReached)), cb.exists(truncated)));
             }
             if (filter.onlyFailedCalls()) {
                 // A failed AI call: a failed interaction that is the last attempt of its round,
@@ -67,13 +69,13 @@ final class WorkflowRunSpecifications {
                 Root<AiInteraction> interaction = failed.from(AiInteraction.class);
                 Subquery<Long> later = failed.subquery(Long.class);
                 Root<AiInteraction> retry = later.from(AiInteraction.class);
-                later.select(retry.get("id")).where(
-                        cb.equal(retry.get("workflowRun"), interaction.get("workflowRun")),
-                        cb.equal(retry.get("roundNumber"), interaction.get("roundNumber")),
-                        cb.greaterThan(retry.get("attempt"), interaction.<Integer>get("attempt")));
-                failed.select(interaction.get("id")).where(
-                        cb.equal(interaction.get("workflowRun"), root),
-                        cb.equal(interaction.get("status"), RunStatus.ERROR),
+                later.select(retry.get(AiInteraction_.id)).where(
+                        cb.equal(retry.get(AiInteraction_.workflowRun), interaction.get(AiInteraction_.workflowRun)),
+                        cb.equal(retry.get(AiInteraction_.roundNumber), interaction.get(AiInteraction_.roundNumber)),
+                        cb.greaterThan(retry.get(AiInteraction_.attempt), interaction.get(AiInteraction_.attempt)));
+                failed.select(interaction.get(AiInteraction_.id)).where(
+                        cb.equal(interaction.get(AiInteraction_.workflowRun), root),
+                        cb.equal(interaction.get(AiInteraction_.status), RunStatus.ERROR),
                         cb.not(cb.exists(later)));
                 predicates.add(cb.exists(failed));
             }
@@ -84,8 +86,8 @@ final class WorkflowRunSpecifications {
     /** Runs after {@code last} in newest-first order (by start, then id): the export's next batch. */
     static Specification<WorkflowRun> startedBefore(WorkflowRun last) {
         return (root, query, cb) -> cb.or(
-                cb.lessThan(root.get("startedAt"), last.getStartedAt()),
-                cb.and(cb.equal(root.get("startedAt"), last.getStartedAt()),
-                        cb.lessThan(root.get("id"), last.getId())));
+                cb.lessThan(root.get(WorkflowRun_.startedAt), last.getStartedAt()),
+                cb.and(cb.equal(root.get(WorkflowRun_.startedAt), last.getStartedAt()),
+                        cb.lessThan(root.get(WorkflowRun_.id), last.getId())));
     }
 }

@@ -20,6 +20,11 @@ WORKDIR /app
 # Cache Maven dependencies in a separate layer. The application SBOM
 # (target/classes/META-INF/sbom/application.cdx.json) is generated here too: it
 # depends only on pom.xml, and cyclonedx-maven-plugin needs online mode.
+# go-offline skips the compiler's annotationProcessorPaths, so the JPA metamodel
+# generator (hibernate-processor, same version as Hibernate) is fetched explicitly.
+# Remove that fetch once maven-dependency-plugin 3.12.0+ is in use: from 3.12.0
+# go-offline resolves annotationProcessorPaths itself (MDEP-907,
+# https://github.com/apache/maven-dependency-plugin/pull/1792).
 ARG MAVEN_VERSION
 ARG MAVEN_SHA512
 RUN set -eux; \
@@ -33,7 +38,8 @@ RUN set -eux; \
     mvn --version
 
 COPY pom.xml .
-RUN mvn dependency:go-offline generate-resources -B
+RUN mvn dependency:go-offline generate-resources -B && \
+    mvn dependency:get -B -Dartifact=org.hibernate.orm:hibernate-processor:$(mvn help:evaluate -q -DforceStdout -Dexpression=hibernate.version)
 
 # Build the application (source changes don't bust the dependency cache).
 # No `clean`: it would delete the SBOM generated above (the offline build below

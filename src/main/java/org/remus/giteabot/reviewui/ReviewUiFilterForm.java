@@ -1,11 +1,11 @@
 package org.remus.giteabot.reviewui;
 
 import lombok.Data;
+import org.remus.giteabot.util.RepositoryScope;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
 
@@ -50,18 +50,11 @@ public class ReviewUiFilterForm {
     /** Rows per page, as on the Workflow runs page. */
     private int size = DEFAULT_PAGE_SIZE;
 
-    /** Lower-cased repository owner of {@link #project}, or {@code null}. */
-    public String owner() {
-        int slash = slash();
-        return slash > 0 ? project.substring(0, slash).trim().toLowerCase(Locale.ROOT) : null;
+    /** The bot and repository this filter selects. */
+    public RepositoryScope repositoryScope() {
+        return RepositoryScope.of(getBot(), project);
     }
 
-    /** Lower-cased repository name of {@link #project}, or {@code null}. */
-    public String repo() {
-        int slash = slash();
-        return slash > 0 && slash < project.length() - 1
-                ? project.substring(slash + 1).trim().toLowerCase(Locale.ROOT) : null;
-    }
 
     public String effectiveLessonState() {
         return lessonState == null || lessonState.isBlank() ? ALL : lessonState;
@@ -125,9 +118,5 @@ public class ReviewUiFilterForm {
 
     private static boolean present(Object value) {
         return value != null && !(value instanceof Boolean b && !b) && !(value instanceof String s && s.isBlank());
-    }
-
-    private int slash() {
-        return project == null ? -1 : project.indexOf('/');
     }
 }
