@@ -28,6 +28,7 @@ import org.remus.giteabot.review.structured.entity.ReferenceSequence;
 import org.remus.giteabot.review.structured.entity.ReviewAssessment;
 import org.remus.giteabot.review.structured.entity.ReviewFinding;
 import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
+import org.remus.giteabot.review.structured.entity.ReviewFindingResolution;
 import org.remus.giteabot.review.structured.entity.ReviewPublication;
 import org.remus.giteabot.review.structured.entity.ReviewRecord;
 import org.remus.giteabot.review.structured.entity.ReviewToolOperation;
@@ -101,6 +102,7 @@ class ConfigCoverageTest {
         NOT_A_TABLE.put(ReviewRecord.class, "structured review draft/final record");
         NOT_A_TABLE.put(ReviewFinding.class, "structured review finding");
         NOT_A_TABLE.put(ReviewFindingLocation.class, "structured review finding location");
+        NOT_A_TABLE.put(ReviewFindingResolution.class, "previous finding a follow-up review resolved");
         NOT_A_TABLE.put(ReviewAssessment.class, "structured review assessment");
         NOT_A_TABLE.put(ReviewToolOperation.class, "review tool receipts");
         NOT_A_TABLE.put(ReviewPublication.class, "review publication log");

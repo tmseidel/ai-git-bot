@@ -96,6 +96,13 @@ public class ReviewRecord {
     @Column(name = "finalized_at")
     private Instant finalizedAt;
 
+    /**
+     * The pull request's previous finalized review this one follows up on: every active finding
+     * of it is carried over or resolved here. {@code null} for the first review of a pull request.
+     */
+    @Column(name = "follow_up_of_review_id")
+    private Long followUpOfReviewId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -112,6 +119,13 @@ public class ReviewRecord {
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private ReviewAssessment assessment;
+
+    /** Previous findings this follow-up declared resolved. */
+    @OneToMany(mappedBy = "review", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id ASC")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<ReviewFindingResolution> resolutions = new ArrayList<>();
 
     @PrePersist
     void prePersist() {

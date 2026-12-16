@@ -59,8 +59,8 @@ public enum ToolKind {
 
     /**
      * The agentic-review submission protocol: {@code review-upsert-finding},
-     * {@code review-remove-finding}, {@code review-get-draft}, {@code review-set-assessment}
-     * and {@code review-complete}. These tools mutate only the current review draft through
+     * {@code review-remove-finding}, {@code review-get-draft}, {@code review-set-assessment},
+     * {@code review-complete} and, for follow-up reviews, {@code review-resolve-finding}. These tools mutate only the current review draft through
      * {@code ReviewSubmissionToolExecutor}; they never touch the workspace, so the generic
      * repository router must refuse rather than execute them. Silent.
      */

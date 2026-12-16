@@ -70,6 +70,9 @@ public class ReviewCommentRenderer {
         out.append("# \uD83E\uDD16 ").append(texts.get("title")).append(" · ")
                 .append(inline(review.reference())).append("\n\n");
         out.append(verdictLine(review, texts)).append("\n\n");
+        if (review.followUp() != null) {
+            out.append(followUpLine(review, texts)).append("\n\n");
+        }
 
         out.append("## \uD83D\uDCDD ").append(texts.get("assessment")).append(" · ")
                 .append(inline(review.assessmentReference())).append("\n\n");
@@ -80,6 +83,7 @@ public class ReviewCommentRenderer {
         }
 
         appendFindings(out, review, links, texts);
+        appendResolved(out, review, texts);
         appendCoverage(out, review, texts);
         appendFooter(out, texts);
         return out.toString().stripTrailing();
@@ -90,6 +94,10 @@ public class ReviewCommentRenderer {
 
         String get(String key) {
             return BotLanguages.text(language, "review.comment." + key);
+        }
+
+        String get(String key, Object... args) {
+            return BotLanguages.text(language, "review.comment." + key, args);
         }
 
         String notSpecified() {
@@ -107,6 +115,34 @@ public class ReviewCommentRenderer {
         FinalizedReview.SeverityCounts counts = review.counts();
         return verdict + " — " + count("BLOCKER", counts.blocker()) + " · "
                 + count("MEDIUM", counts.medium()) + " · " + count("LOW", counts.low());
+    }
+
+    /**
+     * A follow-up review's progress against the previous review: how many of its findings were
+     * resolved, how many are still open, and how many findings are new.
+     */
+    private static String followUpLine(FinalizedReview review, Texts texts) {
+        FinalizedReview.FollowUp followUp = review.followUp();
+        long stillOpen = review.findings().stream().filter(finding -> finding.continues() != null).count();
+        long added = review.findings().size() - stillOpen;
+        return "\uD83D\uDD01 " + texts.get("followUp.progress", inline(followUp.previousReference()),
+                String.valueOf(followUp.resolved().size()), String.valueOf(stillOpen), String.valueOf(added));
+    }
+
+    /** The previous review's findings this follow-up found fixed, with the reason. */
+    private static void appendResolved(StringBuilder out, FinalizedReview review, Texts texts) {
+        if (review.followUp() == null || review.followUp().resolved().isEmpty()) {
+            return;
+        }
+        out.append("## ✅ ").append(texts.get("followUp.resolved",
+                        inline(review.followUp().previousReference())))
+                .append(" · ").append(review.followUp().resolved().size()).append("\n\n");
+        for (FinalizedReview.Resolved resolved : review.followUp().resolved()) {
+            out.append("- ~~`").append(inline(resolved.reference())).append("` · ")
+                    .append(inline(resolved.title())).append("~~ — ").append(inline(resolved.reason()))
+                    .append('\n');
+        }
+        out.append('\n');
     }
 
     private static String count(String severity, int value) {
@@ -134,6 +170,10 @@ public class ReviewCommentRenderer {
         out.append("### ").append(severityIcon(finding.severity())).append(' ')
                 .append(finding.severity()).append(" · `").append(inline(finding.reference()))
                 .append("` · ").append(inline(finding.title())).append("\n\n");
+        if (finding.continues() != null) {
+            out.append("_").append(texts.get("followUp.stillOpen", "`" + inline(finding.continues()) + "`"))
+                    .append("_\n\n");
+        }
 
         appendField(out, texts.get("explanation"), finding.explanation(), texts);
 

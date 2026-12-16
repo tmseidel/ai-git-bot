@@ -17,6 +17,7 @@ import org.remus.giteabot.agent.tools.AgentToolRouter;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.ToolExecutionService;
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.validation.WorkspaceRevisions;
 import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
@@ -34,12 +35,15 @@ import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewContext;
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
+import org.remus.giteabot.prworkflow.agentreview.model.FollowUpContext;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.review.structured.ReviewLookupToolExecutor;
 import org.remus.giteabot.review.structured.ReviewSnapshotService;
 import org.remus.giteabot.review.structured.ReviewSubmissionToolExecutor;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.review.structured.model.FollowUpScope;
+import org.remus.giteabot.review.structured.model.PreviousReview;
 import org.remus.giteabot.review.structured.model.ReviewDraftHandle;
 import org.remus.giteabot.review.structured.model.ReviewDraftRequest;
 import org.remus.giteabot.review.structured.model.ReviewInvocation;
@@ -70,6 +74,9 @@ import java.util.function.Consumer;
  */
 @Slf4j
 public class AgentReviewExecution {
+
+    /** Time budget for fetching the previously reviewed commit, which may need the whole history. */
+    static final int HISTORY_FETCH_TIMEOUT_SECONDS = 300;
 
     public enum Outcome { FINALIZED, NO_DIFF, FAILED }
 
@@ -224,9 +231,10 @@ public class AgentReviewExecution {
             LoopOutcome outcome;
             try (Workspace workspace = wsResult.workspace()) {
                 AgentSession session = new AgentSession(owner, repo, prNumber, prTitle);
+                FollowUpContext followUp = followUp(draft, workspace, prNumber);
                 outcome = runReviewLoop(session, workspace, owner, repo, prNumber, headBranch,
                         diffSummary, prTitle, prBody, systemPrompt, draft, options, progress,
-                        guidance);
+                        guidance, followUp);
             }
             cancelIfRevoked(guidance, "Agentic review", prNumber);
             if (!outcome.success() || !(outcome.payload() instanceof String reference)
@@ -414,21 +422,59 @@ public class AgentReviewExecution {
         return head != null ? head.getRef() : null;
     }
 
+    /**
+     * Makes the draft a follow-up of the pull request's previous review of this bot, when there is
+     * one: the agent then accounts for that review's findings, and new findings below blocker are
+     * bound to the code changed since it. When the commit the previous review reviewed is gone (a
+     * force push), the follow-up still accounts for the findings but new findings are not bound.
+     */
+    private FollowUpContext followUp(ReviewDraftHandle draft, Workspace workspace, Long prNumber) {
+        Optional<PreviousReview> previous = reviewService.startFollowUp(draft.reviewId());
+        if (previous.isEmpty()) {
+            return null;
+        }
+        String fromSha = previous.get().headSha();
+        try {
+            WorkspaceRevisions revisions = new WorkspaceRevisions(workspace, HISTORY_FETCH_TIMEOUT_SECONDS);
+            if (revisions.ensureCommit(fromSha)) {
+                String zeroContext = revisions.diffSince(fromSha, 0);
+                String diff = revisions.diffSince(fromSha, 3);
+                if (zeroContext != null && diff != null) {
+                    log.info("Agentic review of PR #{} follows up {} (changes since {})", prNumber,
+                            previous.get().reference(), fromSha);
+                    return new FollowUpContext(previous.get(), FollowUpReviews.scope(fromSha, zeroContext), diff);
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not diff PR #{} against {} reviewed by {}: {}", prNumber, fromSha,
+                    previous.get().reference(), e.getMessage());
+        }
+        log.info("Agentic review of PR #{} follows up {}; the reviewed commit {} is not available, so new "
+                + "findings are not bound to the changes since then", prNumber, previous.get().reference(), fromSha);
+        return new FollowUpContext(previous.get(), null, null);
+    }
+
     // ------------------------------------------------------------------ loop wiring
 
     private LoopOutcome runReviewLoop(AgentSession session, Workspace workspace, String owner,
                                       String repo, Long prNumber, String headBranch,
                                       DiffSummary diffSummary, String prTitle, String prBody,
                                       String systemPrompt, ReviewDraftHandle draft, Options options,
-                                      ReviewProgress progress, LearnedGuidance guidance) {
-        String userMessage = withGuidance(buildKickoffMessage(prTitle, prBody, diffSummary), guidance);
+                                      ReviewProgress progress, LearnedGuidance guidance,
+                                      FollowUpContext followUp) {
+        String kickoff = buildKickoffMessage(prTitle, prBody, diffSummary);
+        if (followUp != null) {
+            kickoff += FollowUpReviews.kickoffSection(followUp);
+        }
+        String userMessage = withGuidance(kickoff, guidance);
 
         int explorationRounds = explorationRounds();
         // Submissions are one AI round each (finding, correction, assessment), so the budget has to
         // fit a full review: half the exploration budget could not hold five findings plus the
         // assessment, and completion is charged separately (never) on top.
         int submissionRounds = Math.max(8, explorationRounds);
-        ReviewInvocation invocation = invocation(draft, owner, repo, prNumber, options.runId());
+        ReviewInvocation invocation = invocation(draft, owner, repo, prNumber, options.runId(),
+                followUp == null ? null : followUp.scope());
         ReviewAgentStrategy strategy = new ReviewAgentStrategy(systemPrompt, toolRouter, toolCatalog,
                 context.mcpToolCatalog(), context.allowedBuiltinTools(), responseParser,
                 branchSwitcher, this::fetchFiles, agentConfig.getBudget().getMaxContextRounds(),
@@ -469,11 +515,11 @@ public class AgentReviewExecution {
     }
 
     private ReviewInvocation invocation(ReviewDraftHandle draft, String owner, String repo,
-                                        Long prNumber, Long runId) {
+                                        Long prNumber, Long runId, FollowUpScope followUpScope) {
         return new ReviewInvocation(draft.reviewId(), bot.getId(),
                 bot.getGitIntegration() != null ? bot.getGitIntegration().getId() : null,
                 owner, repo, prNumber, runId,
-                () -> Thread.currentThread().isInterrupted());
+                () -> Thread.currentThread().isInterrupted(), followUpScope);
     }
 
     // ------------------------------------------------------------------ learned guidance

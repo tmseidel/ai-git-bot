@@ -400,6 +400,18 @@ final class BuiltinToolDefinitions {
                             prop("expectedDraftRevision", "integer", "The draftRevision being completed."),
                             prop("expectedFindingCount", "integer", "Number of findings still active in the draft."),
                             required("operationId", "expectedDraftRevision", "expectedFindingCount"))),
+            entry("review-resolve-finding", ToolKind.REVIEW_OUTPUT, EnumSet.of(ToolRole.REVIEW_OUTPUT),
+                    "Follow-up reviews only: declare a finding of the previous review fixed at the current "
+                            + "head, after you checked the code. Send its `reference` (e.g. `O41-F2`) and the "
+                            + "`reason` it is resolved. A previous finding that is still present is carried over "
+                            + "with `continues` on `review-upsert-finding` instead. Every previous finding must be "
+                            + "resolved or carried over before `review-complete`. Resolving invalidates the "
+                            + "assessment, so set it again before completing.",
+                    objectSchema(
+                            prop("operationId", "string", "Unique ID for this call; reuse it only when retrying the identical call."),
+                            prop("reference", "string", "The previous review's finding, e.g. O41-F2."),
+                            prop("reason", "string", "What in the current code fixes it, in one or two sentences."),
+                            required("operationId", "reference", "reason"))),
 
             // ---- agentic-review lookup (READ-ONLY; advertised to reviews and follow-ups) ----
             // A follow-up runs without conversation history, so this is how an agent resolves a
@@ -531,6 +543,9 @@ final class BuiltinToolDefinitions {
         putString(props, "clientKey", "Stable draft-local key for this finding, e.g. \"settings-auth\". Reuse it to correct the same finding.");
         props.putObject("expectedRevision").put("type", "integer")
                 .put("description", "When correcting an existing finding: its current revision. Omit when creating.");
+        putString(props, "continues", "Follow-up reviews only: the previous review's finding this one carries "
+                + "over because the problem is still present at the current head, e.g. \"O41-F2\". Omit for a new "
+                + "finding.");
         ObjectNode severity = props.putObject("severity");
         severity.put("type", "string");
         severity.put("description", "How serious the problem is. BLOCKER — must be fixed before "
