@@ -481,7 +481,7 @@ public class McpOrchestrationService {
             server.headers().forEach((name, value) -> setHeader(request, name, expose(value)));
         }
         if (!hasConfiguredHeader(server, "user-agent")) {
-            request.header("User-Agent", "ai-git-bot/1.4.0-SNAPSHOT");
+            request.header("User-Agent", CLIENT_NAME + "/" + applicationVersion.get());
         }
         String authorization = hasConfiguredHeader(server, "authorization") ? null : authorizationValue(server, progress);
         if (authorization != null) {
