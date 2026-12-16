@@ -7,6 +7,9 @@ import java.util.List;
  * decision and later feedback/evaluation see, and nothing the model can rewrite.
  * Findings are ordered by ordinal (their stable identity); display order is the
  * renderer's decision.
+ *
+ * @param followUp what a follow-up review did with the previous review's findings, {@code null}
+ *                 for the first review of a pull request
  */
 public record FinalizedReview(
         String reference,
@@ -18,7 +21,34 @@ public record FinalizedReview(
         String coverageNote,
         SeverityCounts counts,
         List<Finding> findings,
-        String contentHash) {
+        String contentHash,
+        FollowUp followUp) {
+
+    /** A first review (no previous review to account for). */
+    public FinalizedReview(String reference, String assessmentReference, ReviewConclusion conclusion,
+                           String summary, String reviewedAreas, String limitations, String coverageNote,
+                           SeverityCounts counts, List<Finding> findings, String contentHash) {
+        this(reference, assessmentReference, conclusion, summary, reviewedAreas, limitations, coverageNote,
+                counts, findings, contentHash, null);
+    }
+
+    /**
+     * How a follow-up review accounted for the previous review's findings: the ones it resolved
+     * (with the agent's reason); the carried-over ones are the findings with
+     * {@link Finding#continues()} set.
+     *
+     * @param previousReference the previous review, e.g. {@code O41}
+     */
+    public record FollowUp(String previousReference, List<Resolved> resolved) {
+
+        public FollowUp {
+            resolved = resolved == null ? List.of() : List.copyOf(resolved);
+        }
+    }
+
+    /** A previous finding the follow-up found fixed at the reviewed head. */
+    public record Resolved(String reference, ReviewSeverity severity, String title, String reason) {
+    }
 
     /** Severity totals computed from the persisted findings. */
     public record SeverityCounts(int blocker, int medium, int low) {
@@ -38,6 +68,10 @@ public record FinalizedReview(
         }
     }
 
+    /**
+     * @param continues the previous review's finding this one carries over (e.g. {@code O41-F2}),
+     *                  {@code null} for a new finding
+     */
     public record Finding(
             String reference,
             ReviewSeverity severity,
@@ -46,7 +80,14 @@ public record FinalizedReview(
             String explanation,
             String impact,
             String recommendation,
-            List<Location> locations) {
+            List<Location> locations,
+            String continues) {
+
+        /** A new finding (it carries over nothing). */
+        public Finding(String reference, ReviewSeverity severity, String category, String title,
+                       String explanation, String impact, String recommendation, List<Location> locations) {
+            this(reference, severity, category, title, explanation, impact, recommendation, locations, null);
+        }
     }
 
     public record Location(

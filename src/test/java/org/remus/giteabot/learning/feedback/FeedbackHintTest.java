@@ -11,7 +11,7 @@ class FeedbackHintTest {
     @Test
     void withoutALanguage_keepsTheEnglishHint() {
         assertThat(FeedbackHint.forReview("@ai_bot", "O12", null)).isEqualTo("---\n"
-                + "Feedback on this review is welcome: answer with `@ai_bot feedback <target> <verdict> <why>`, "
+                + "Feedback on this review is welcome: answer with `@ai_bot feedback <target> <verdict> [why]`, "
                 + "for example `@ai_bot feedback O12-F1 incorrect The check already exists in the filter`. "
                 + "Verdicts: " + FeedbackVerdict.tokens() + ". Targets: `O12` for the whole review, "
                 + "`O12`-style for one finding, or `O12-A` for the assessment. Feedback only records your "
@@ -27,7 +27,7 @@ class FeedbackHintTest {
         assertThat(hint)
                 .startsWith("---\n")
                 .isNotEqualTo(FeedbackHint.forReview("@ai_bot", "O12", null))
-                .contains("`@ai_bot feedback <target> <verdict> <why>`")
+                .contains("`@ai_bot feedback <target> <verdict> [why]`")
                 .contains("`@ai_bot feedback O12-F1 incorrect The check already exists in the filter`")
                 .contains(FeedbackVerdict.tokens())
                 .contains("`O12-A`")

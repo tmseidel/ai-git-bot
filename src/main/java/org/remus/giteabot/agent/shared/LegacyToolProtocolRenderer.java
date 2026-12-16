@@ -280,7 +280,11 @@ public final class LegacyToolProtocolRenderer {
         sb.append("Available review tools: ").append(joinBackticked(reviewTools)).append(".\n");
         sb.append("Order: submit every finding, then set the overall assessment, then call "
                 + "`review-complete` alone in its own turn. `review-complete` must never share a "
-                + "turn with another call.\n\n");
+                + "turn with another call.\n");
+        sb.append("Follow-up review (the task lists a previous review): carry each previous finding that is "
+                + "still present over with `\"continues\":\"O41-F2\"` in `review-upsert-finding`, resolve each "
+                + "fixed one with `review-resolve-finding` (`reference`, `reason`), and report new findings only in "
+                + "code changed since the previous review unless they are BLOCKER.\n\n");
 
         sb.append("Rules:\n");
         sb.append("- A turn mixes either exploration calls or review calls, never both.\n");

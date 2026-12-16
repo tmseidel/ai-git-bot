@@ -90,6 +90,33 @@ The model submits findings individually and sets the assessment once; the
 comment is built from those records, not from a prose reply. A reply written as
 text is not published.
 
+### Reviewing a pull request again
+
+When the pull request already has a completed review of the same bot, the new
+review is a *re-review* of it, so that fixing findings visibly reduces them
+instead of a fresh review reporting a different set:
+
+- The model receives the previous review's findings and the changes since the
+  commit that review reviewed. It must account for every previous finding: one
+  that is still present is reported again and linked to it (`continues`), one
+  that is fixed is resolved with a reason. The review cannot complete while a
+  previous finding is neither.
+- New findings must point into code changed since the previous review. A
+  problem in unchanged code is reported only when it is a blocker; the bot
+  refuses other new findings there. This keeps a re-review from listing
+  problems that already existed but were not reported the first time.
+- The comment starts with the progress (`Re-review of O41: 2 resolved · 1 still
+  open · 0 new`), marks each carried-over finding with the finding it continues,
+  and lists the resolved findings with their reasons.
+- When the changes since the previous review cannot be determined — the
+  previously reviewed commit no longer exists (for example after a force push)
+  or the diff exceeds 32 MiB — the previous findings are still accounted for,
+  but new findings are not restricted.
+
+The links are stored with the findings, so the
+[review-quality](USER_GUIDE.md#resolved-persisting-and-new) figures for resolved,
+persisting and new findings are exact for re-reviews.
+
 ### New commits during a review
 
 Right before publishing, the bot compares the pull request's current head with

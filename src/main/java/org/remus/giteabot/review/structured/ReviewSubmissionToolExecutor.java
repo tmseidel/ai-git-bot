@@ -9,6 +9,7 @@ import org.remus.giteabot.review.structured.model.DraftSnapshot;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.FindingDraft;
 import org.remus.giteabot.review.structured.model.FindingHandle;
+import org.remus.giteabot.review.structured.model.FollowUpProgress;
 import org.remus.giteabot.review.structured.model.LocationDraft;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
 import org.remus.giteabot.review.structured.model.ReviewDraftHandle;
@@ -33,8 +34,10 @@ import java.util.TreeSet;
 import java.util.function.Supplier;
 
 /**
- * Executes the agentic-review submission protocol: the five tools that mutate only the current
- * review draft.
+ * Executes the agentic-review submission protocol: the tools that mutate only the current review
+ * draft. In a follow-up review, {@code review-resolve-finding} and the {@code continues} argument of
+ * {@code review-upsert-finding} account for the previous review's findings, and new findings below
+ * blocker are bound to the invocation's {@link ReviewInvocation#followUpScope()}.
  *
  * <p>Everything the operation needs is trusted: the draft, its repository, bot, run and attempt
  * come from the {@link ReviewInvocation} the review service built, never from tool arguments, so
@@ -57,9 +60,10 @@ public class ReviewSubmissionToolExecutor {
     public static final String GET_DRAFT = "review-get-draft";
     public static final String SET_ASSESSMENT = "review-set-assessment";
     public static final String COMPLETE = "review-complete";
+    public static final String RESOLVE_FINDING = "review-resolve-finding";
 
     public static final Set<String> TOOL_NAMES =
-            Set.of(UPSERT_FINDING, REMOVE_FINDING, GET_DRAFT, SET_ASSESSMENT, COMPLETE);
+            Set.of(UPSERT_FINDING, REMOVE_FINDING, GET_DRAFT, SET_ASSESSMENT, COMPLETE, RESOLVE_FINDING);
 
     static final int MAX_OPERATION_ID_CHARS = 128;
 
@@ -188,6 +192,7 @@ public class ReviewSubmissionToolExecutor {
             case REMOVE_FINDING -> applyRemoveFinding(invocation, arguments);
             case SET_ASSESSMENT -> applySetAssessment(invocation, arguments);
             case COMPLETE -> applyComplete(invocation, arguments);
+            case RESOLVE_FINDING -> applyResolveFinding(invocation, arguments);
             default -> throw new IllegalStateException("Unhandled review tool: " + tool);
         };
     }
@@ -203,7 +208,8 @@ public class ReviewSubmissionToolExecutor {
                 requireText(arguments, "recommendation", 4_000),
                 evidence(arguments));
         Integer expectedRevision = optionalInt(arguments, "expectedRevision");
-        FindingHandle handle = reviewService.upsertFinding(invocation.reviewId(), expectedRevision, draft);
+        FindingHandle handle = reviewService.upsertFinding(invocation.reviewId(), expectedRevision, draft,
+                optionalText(arguments, "continues"), invocation.followUpScope());
 
         ObjectNode receipt = JSON.createObjectNode();
         receipt.put("ok", true);
@@ -227,6 +233,18 @@ public class ReviewSubmissionToolExecutor {
         receipt.put("reference", ReviewReferences.finding(handle.outputReference(), findingId));
         receipt.put("withdrawn", true);
         appendDraftState(receipt, invocation.reviewId());
+        return receipt.toString();
+    }
+
+    private String applyResolveFinding(ReviewInvocation invocation, JsonNode arguments) {
+        String reference = requireText(arguments, "reference", 64);
+        String reason = requireText(arguments, "reason", 2_000);
+        ReviewDraftHandle handle = reviewService.resolveFinding(invocation.reviewId(), reference, reason);
+
+        ObjectNode receipt = JSON.createObjectNode();
+        receipt.put("ok", true);
+        receipt.put("resolved", reference.strip().toUpperCase());
+        appendDraftState(receipt, handle.reviewId());
         return receipt.toString();
     }
 
@@ -302,6 +320,22 @@ public class ReviewSubmissionToolExecutor {
             entry.put("title", finding.title());
         }
         draft.put("activeFindingCount", snapshot.findings().size());
+        reviewService.findFollowUpProgress(scope.reviewId()).ifPresent(progress -> {
+            ObjectNode previous = draft.putObject("previousReview");
+            previous.put("reference", progress.previousReference());
+            ArrayNode entries = previous.putArray("findings");
+            for (FollowUpProgress.Entry entry : progress.entries()) {
+                ObjectNode node = entries.addObject();
+                node.put("reference", entry.reference());
+                node.put("severity", entry.severity().name());
+                node.put("title", entry.title());
+                node.put("status", entry.status().name());
+                if (entry.carriedOverBy() != null) {
+                    node.put("carriedOverBy", entry.carriedOverBy());
+                }
+            }
+            previous.put("stillOpen", progress.open().size());
+        });
         return draft.toString();
     }
 

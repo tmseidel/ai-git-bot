@@ -546,7 +546,7 @@ Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 da
 
 ### Resolved, persisting and new
 
-When an agentic review is finalized, each of its findings is matched against the findings of the previous review of the same pull request: the same file and titles sharing at least half of their words, or the same category, nearby lines and some shared words. A finding that matches continues the earlier one; the rest are new. This is a heuristic, not proof that the same problem was meant. Reviews finalized before this was introduced are not matched, so **Resolved** shows "–" for pull requests whose reviews predate it.
+When an agentic review is finalized, each of its findings is matched against the findings of the previous review of the same pull request: the same file and titles sharing at least half of their words, or the same category, nearby lines and some shared words. A finding that matches continues the earlier one; the rest are new. This is a heuristic, not proof that the same problem was meant. A re-review (see [Reviewing a pull request again](PR_WORKFLOWS_AGENTIC_REVIEW.md#reviewing-a-pull-request-again)) does not need it: the model states which earlier finding each finding continues and why each other one is resolved, so those links are used as they are. Reviews finalized before this was introduced are not matched, so **Resolved** shows "–" for pull requests whose reviews predate it.
 
 ### Cost and return
 
