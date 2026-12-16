@@ -14,6 +14,7 @@ import org.remus.giteabot.notification.CommentAcknowledgement;
 import org.remus.giteabot.prworkflow.review.enrichment.PrContextEnricher;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.Review;
 import org.remus.giteabot.repository.model.ReviewComment;
@@ -103,12 +104,13 @@ public class CodeReviewService {
     }
 
                                                                                                                                             /**
-     * Reviews the pull request's diff and posts the review.
+     * Reviews the pull request's diff and posts the review, submitted with {@code action} as the
+     * bot's review state.
      *
      * @return {@code true} when a review was posted, {@code false} when there was no diff to review
      * @throws RuntimeException when the review failed, e.g. because every AI call failed
      */
-    public boolean reviewPullRequest(WebhookPayload payload, String promptName) {
+    public boolean reviewPullRequest(WebhookPayload payload, String promptName, PostReviewAction action) {
         String owner = payload.getRepository().getOwner().getLogin();
         String repo = payload.getRepository().getName();
         Long prNumber = payload.getPullRequest().getNumber();
@@ -175,7 +177,7 @@ public class CodeReviewService {
 
 
             String commentBody = formatReviewComment(review);
-            repositoryClient.postReviewComment(owner, repo, prNumber, commentBody);
+            repositoryClient.postReview(owner, repo, prNumber, commentBody, action);
 
             // Compact context window to reduce memory/token usage for subsequent calls
             sessionService.compactContextWindow(session);

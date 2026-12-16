@@ -163,19 +163,6 @@
                             </div>
                         </div>
 
-                        <div class="col-md-6" id="postReviewActionField" style="display: none;">
-                            <label for="postReviewAction" class="form-label" th:text="#{label.postReviewAction}">Post-review Action</label>
-                            <select class="form-select" id="postReviewAction" th:field="*{postReviewAction}">
-                                <option th:each="action : ${postReviewActions}"
-                                        th:value="${action}"
-                                        th:text="${action == T(org.remus.giteabot.repository.model.PostReviewAction).NONE ? #messages.msg('postReviewAction.none') : (action == T(org.remus.giteabot.repository.model.PostReviewAction).APPROVE ? #messages.msg('postReviewAction.approve') : #messages.msg('postReviewAction.requestChanges'))}">
-                                </option>
-                            </select>
-                            <div class="form-text" th:text="#{help.git.postReviewAction}">
-                                Defaults to no automatic approve or request-changes action. Currently supported by GitLab.
-                            </div>
-                        </div>
-
                         <div class="col-12">
                             <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" id="fullClone"
@@ -283,14 +270,12 @@
                 const tokenLabel = document.getElementById('tokenLabel');
                 const tokenDescription = document.getElementById('tokenDescription');
                 const reviewTriggerNotice = document.getElementById('reviewTriggerNotice');
-                const postReviewActionField = document.getElementById('postReviewActionField');
                 const transportField = document.getElementById('transportField');
                 const transportInput = document.getElementById('transport');
 
                 // Reset visibility
                 urlField.style.display = 'block';
                 reviewTriggerNotice.style.display = 'none';
-                postReviewActionField.style.display = 'none';
                 transportField.style.display = 'none';
 
                 if (providerType === 'GITEA') {
@@ -319,7 +304,6 @@
                     tokenLabel.textContent = /*[[#{label.personalAccessToken}]]*/ 'Personal Access Token';
                     tokenDescription.textContent = /*[[#{help.git.gitlabToken}]]*/ 'A GitLab Personal Access Token with api and read_repository scopes. See GitLab Settings → Access Tokens.';
                     reviewTriggerNotice.style.display = 'block';
-                    postReviewActionField.style.display = 'block';
                 } else if (providerType === 'BITBUCKET') {
                     // Bitbucket: Atlassian API token (URL is fixed)
                     urlField.style.display = 'none';
@@ -336,7 +320,6 @@
                     tokenLabel.textContent = /*[[#{label.personalAccessToken}]]*/ 'Personal Access Token';
                     tokenDescription.textContent = /*[[#{help.git.azureDevopsToken}]]*/ 'An Azure DevOps Personal Access Token with Code (read & write), Pull Request Threads (read & write) and Identity (read) scopes. Create one under User settings → Personal access tokens.';
                     reviewTriggerNotice.style.display = 'block';
-                    postReviewActionField.style.display = 'block';
                 } else {
                     // Default / no selection
                     urlField.style.display = 'block';
