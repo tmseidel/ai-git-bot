@@ -134,18 +134,20 @@ public class PublishedReviewLookup {
     @Transactional(readOnly = true)
     public String findingsByReferences(List<String> references) {
         if (references == null || references.isEmpty()
-                || references.stream().allMatch(reference -> reference == null || reference.isBlank())) {
+                || references.stream().allMatch(TextSupport::isBlank)) {
             return "Pass one or more finding references, for example O82-1 or O82-F1.";
         }
         List<String> requested = references.stream()
-                .filter(reference -> reference != null && !reference.isBlank())
+                .filter(reference -> !TextSupport.isBlank(reference))
                 .map(String::trim)
                 .distinct()
                 .limit(MAX_SEARCH_HITS)
                 .toList();
         StringBuilder out = new StringBuilder();
         for (String reference : requested) {
-            Optional<FeedbackTargetView> parsed = FeedbackTargetView.parse(reference);
+            String canonicalReference = reference.matches("(?i)O[1-9][0-9]*-[1-9][0-9]*")
+                    ? reference.replaceFirst("-", "-F") : reference;
+            Optional<FeedbackTargetView> parsed = FeedbackTargetView.parse(canonicalReference);
             if (parsed.isEmpty() || parsed.get().kind() != FeedbackTargetView.Kind.FINDING) {
                 out.append(reference).append(": not a finding reference (expected O82-1 or O82-F1).\n\n");
                 continue;
@@ -366,17 +368,9 @@ public class PublishedReviewLookup {
             boolean assessment = trimmed.endsWith("-A");
             String withoutSuffix = assessment ? trimmed.substring(0, trimmed.length() - 2) : trimmed;
             int f = withoutSuffix.lastIndexOf("-F");
-            if (f < 0) {
-                int separator = withoutSuffix.lastIndexOf('-');
-                if (separator > 0 && separator < withoutSuffix.length() - 1
-                        && withoutSuffix.substring(separator + 1).chars().allMatch(Character::isDigit)) {
-                    f = separator;
-                }
-            }
             if (f > 0) {
                 try {
-                    int ordinal = Integer.parseInt(withoutSuffix.substring(
-                            f + (withoutSuffix.startsWith("-F", f) ? 2 : 1)));
+                    int ordinal = Integer.parseInt(withoutSuffix.substring(f + 2));
                     if (ordinal < 1 || !withoutSuffix.substring(0, f).matches("O[1-9][0-9]*")) {
                         return Optional.empty();
                     }
