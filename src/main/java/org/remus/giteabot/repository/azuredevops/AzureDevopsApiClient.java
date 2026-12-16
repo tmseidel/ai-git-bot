@@ -3,6 +3,7 @@ package org.remus.giteabot.repository.azuredevops;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.validation.GitDiffService;
 import org.remus.giteabot.repository.OwnerRequiredException;
+import org.remus.giteabot.repository.PullRequestHeads;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.azuredevops.model.AzureDevopsReview;
 import org.remus.giteabot.repository.azuredevops.model.AzureDevopsReviewComment;
@@ -20,6 +21,7 @@ import org.remus.giteabot.repository.model.CommentId;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
+import org.remus.giteabot.repository.model.PullRequestHead;
 import org.remus.giteabot.repository.model.PullRequestState;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
@@ -38,6 +40,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -572,9 +575,14 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
     @Override
     public Optional<PullRequestDetails> getPullRequestDetails(String owner, String repo,
                                                                Long pullNumber) {
+        return Optional.ofNullable(fetchPullRequest(owner, repo, pullNumber))
+                .map(AzureDevopsApiClient::toPullRequestDetails);
+    }
+
+    private Map<String, Object> fetchPullRequest(String owner, String repo, Long pullNumber) {
         AzureDevopsAddress addr = AzureDevopsAddress.parse(owner, repo);
         Scope scope = repositoryScope(addr);
-        Map<String, Object> pr = call(() -> restClient.get()
+        return call(() -> restClient.get()
                 .uri(builder -> builder
                         .path(scope.path() + "/pullRequests/{prId}")
                         .queryParam("api-version", API_VERSION)
@@ -583,7 +591,57 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
                 .body(new ParameterizedTypeReference<>() {
                 }),
                 null, "fetch PR #{} details in {}", pullNumber, repo);
-        return Optional.ofNullable(pr).map(AzureDevopsApiClient::toPullRequestDetails);
+    }
+
+    @Override
+    public boolean requiresAuthoritativePullRequestHead() {
+        return true;
+    }
+
+    /**
+     * Resolves the repository that owns the pull request's source branch. Azure DevOps reports a
+     * {@code forkSource} only for a pull request from a fork; without one, or when it names the
+     * target repository itself, the source is {@code owner/repo} and the caller's coordinates are
+     * returned unchanged. A fork lives in the same organization (Azure DevOps has no
+     * cross-organization forks) and is reported as {@code Project/Repository} of its
+     * {@code forkSource}. Incomplete coordinates fail instead of reporting the target: a fork
+     * mistaken for the target would let a {@code PUSH_BACK} workspace commit to a target branch
+     * that merely shares the contributor's branch name.
+     */
+    @Override
+    public PullRequestHead getPullRequestHead(String owner, String repo, Long pullNumber,
+                                              String expectedBranch) {
+        Map<String, Object> pr = fetchPullRequest(owner, repo, pullNumber);
+        if (pr == null) {
+            throw new IllegalStateException("Azure DevOps did not return pull request #" + pullNumber);
+        }
+        String branch = PullRequestHeads.requiredString(stringOrNull(pr.get("sourceRefName")),
+                "Azure DevOps pull request source branch is missing");
+        String expected = PullRequestHeads.normalizeBranch(expectedBranch);
+        String actual = PullRequestHeads.normalizeBranch(branch);
+        if (expected == null || !Objects.equals(actual, expected)) {
+            throw new IllegalStateException("Azure DevOps pull request source branch '" + actual
+                    + "' does not match expected branch '" + expected + "'");
+        }
+        String sha = PullRequestHeads.nonBlank(commitIdOf(pr.get("lastMergeSourceCommit")));
+        if (!(pr.get("forkSource") instanceof Map<?, ?> forkSource)) {
+            return new PullRequestHead(owner, repo, actual, sha);
+        }
+        Map<?, ?> fork = forkSource.get("repository") instanceof Map<?, ?> map ? map : Map.of();
+        String forkId = PullRequestHeads.nonBlank(stringOrNull(fork.get("id")));
+        String targetId = pr.get("repository") instanceof Map<?, ?> target
+                ? PullRequestHeads.nonBlank(stringOrNull(target.get("id"))) : null;
+        if (forkId != null && forkId.equalsIgnoreCase(targetId)) {
+            return new PullRequestHead(owner, repo, actual, sha);
+        }
+        String name = PullRequestHeads.nonBlank(stringOrNull(fork.get("name")));
+        String project = fork.get("project") instanceof Map<?, ?> forkProject
+                ? PullRequestHeads.nonBlank(stringOrNull(forkProject.get("name"))) : null;
+        if (name == null || project == null) {
+            throw new IllegalStateException("Azure DevOps pull request #" + pullNumber
+                    + " comes from a fork whose project or repository name is missing");
+        }
+        return new PullRequestHead(owner, project + "/" + name, actual, sha);
     }
 
     /**

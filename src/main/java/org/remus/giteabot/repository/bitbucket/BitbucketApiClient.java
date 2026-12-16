@@ -3,6 +3,7 @@ package org.remus.giteabot.repository.bitbucket;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.repository.ArtifactCommentRenderer;
 import org.remus.giteabot.repository.ArtifactUploadSupport;
+import org.remus.giteabot.repository.PullRequestHeads;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketAccount;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketCommit;
@@ -16,6 +17,7 @@ import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
+import org.remus.giteabot.repository.model.PullRequestHead;
 import org.remus.giteabot.repository.model.PullRequestState;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
@@ -41,6 +43,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -121,6 +124,63 @@ public class BitbucketApiClient implements RepositoryApiClient {
     }
 
     // ---- Pull request operations ----
+
+    @Override
+    public boolean requiresAuthoritativePullRequestHead() {
+        return true;
+    }
+
+    /**
+     * Resolves the repository that owns the pull request's source branch. A pull request whose
+     * source and destination are the same repository (same {@code uuid}, or same
+     * {@code full_name} when Bitbucket reports no uuid) comes from {@code owner/repo} itself, so
+     * the caller's coordinates are returned unchanged; any other source is a fork, reported as its
+     * {@code workspace/repo_slug}. Incomplete coordinates fail instead of reporting the destination:
+     * a fork mistaken for the destination would let a {@code PUSH_BACK} workspace commit to a
+     * destination branch that merely shares the contributor's branch name.
+     */
+    @Override
+    public PullRequestHead getPullRequestHead(String owner, String repo, Long pullNumber,
+                                              String expectedBranch) {
+        Map<String, Object> pr = fetchPullRequest(owner, repo, pullNumber);
+        if (pr == null) {
+            throw new IllegalStateException("Bitbucket did not return pull request #" + pullNumber);
+        }
+        Map<?, ?> source = object(pr.get("source"));
+        String branch = PullRequestHeads.requiredString(string(object(source.get("branch")).get("name")),
+                "Bitbucket pull request source branch is missing");
+        String expected = PullRequestHeads.normalizeBranch(expectedBranch);
+        String actual = PullRequestHeads.normalizeBranch(branch);
+        if (expected == null || !Objects.equals(actual, expected)) {
+            throw new IllegalStateException("Bitbucket pull request source branch '" + actual
+                    + "' does not match expected branch '" + expected + "'");
+        }
+        Map<?, ?> sourceRepository = object(source.get("repository"));
+        Map<?, ?> destinationRepository = object(object(pr.get("destination")).get("repository"));
+        String sha = PullRequestHeads.nonBlank(string(object(source.get("commit")).get("hash")));
+        if (sameRepository(sourceRepository, destinationRepository)) {
+            return new PullRequestHead(owner, repo, actual, sha);
+        }
+        String fullName = PullRequestHeads.requiredString(string(sourceRepository.get("full_name")),
+                "Bitbucket pull request source repository is missing");
+        int separator = fullName.indexOf('/');
+        if (separator <= 0 || separator == fullName.length() - 1 || fullName.indexOf('/', separator + 1) >= 0) {
+            throw new IllegalStateException("Bitbucket source repository '" + fullName
+                    + "' is not a workspace/repository path");
+        }
+        return new PullRequestHead(fullName.substring(0, separator), fullName.substring(separator + 1), actual, sha);
+    }
+
+    private static boolean sameRepository(Map<?, ?> source, Map<?, ?> destination) {
+        String sourceUuid = PullRequestHeads.nonBlank(string(source.get("uuid")));
+        String destinationUuid = PullRequestHeads.nonBlank(string(destination.get("uuid")));
+        if (sourceUuid != null && destinationUuid != null) {
+            return sourceUuid.equalsIgnoreCase(destinationUuid);
+        }
+        String sourceName = PullRequestHeads.nonBlank(string(source.get("full_name")));
+        String destinationName = PullRequestHeads.nonBlank(string(destination.get("full_name")));
+        return sourceName != null && sourceName.equalsIgnoreCase(destinationName);
+    }
 
     /** Reads PR details, expanding the source and destination hashes in their respective repositories. */
     @Override

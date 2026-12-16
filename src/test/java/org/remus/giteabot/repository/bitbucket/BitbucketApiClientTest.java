@@ -15,6 +15,7 @@ import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
+import org.remus.giteabot.repository.model.PullRequestHead;
 import org.remus.giteabot.repository.model.PullRequestState;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
@@ -125,6 +126,66 @@ class BitbucketApiClientTest {
                         "feature/fix", headSha, "main", baseSha),
                 client.getPullRequestDetails("workspace", "repo", 7L).orElseThrow());
         server.verify();
+    }
+
+    @Test
+    void requiresAuthoritativePullRequestHead() {
+        assertTrue(client.requiresAuthoritativePullRequestHead());
+    }
+
+    private void expectPullRequest(String sourceRepository, String destinationRepository) {
+        server.expect(requestTo("https://api.bitbucket.org/2.0/repositories/workspace/repo/pullrequests/7"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"state":"OPEN",
+                         "source":{"branch":{"name":"feature/fix"},"commit":{"hash":"abc123456789"},
+                                   "repository":%s},
+                         "destination":{"branch":{"name":"main"},"commit":{"hash":"def123456789"},
+                                        "repository":%s}}
+                        """.formatted(sourceRepository, destinationRepository), MediaType.APPLICATION_JSON));
+    }
+
+    @Test
+    void getPullRequestHead_sameRepositoryKeepsTheCallersCoordinates() {
+        expectPullRequest("{\"full_name\":\"Workspace/Repo\",\"uuid\":\"{1}\"}",
+                "{\"full_name\":\"workspace/repo\",\"uuid\":\"{1}\"}");
+
+        assertEquals(new PullRequestHead("workspace", "repo", "feature/fix", "abc123456789"),
+                client.getPullRequestHead("workspace", "repo", 7L, "refs/heads/feature/fix"));
+        server.verify();
+    }
+
+    @Test
+    void getPullRequestHead_withoutUuidsComparesTheFullNames() {
+        expectPullRequest("{\"full_name\":\"workspace/repo\"}", "{\"full_name\":\"workspace/repo\"}");
+
+        assertEquals(new PullRequestHead("workspace", "repo", "feature/fix", "abc123456789"),
+                client.getPullRequestHead("workspace", "repo", 7L, "feature/fix"));
+    }
+
+    @Test
+    void getPullRequestHead_reportsAForkAsItsOwnWorkspaceAndRepository() {
+        expectPullRequest("{\"full_name\":\"contributor/fork\",\"uuid\":\"{2}\"}",
+                "{\"full_name\":\"workspace/repo\",\"uuid\":\"{1}\"}");
+
+        assertEquals(new PullRequestHead("contributor", "fork", "feature/fix", "abc123456789"),
+                client.getPullRequestHead("workspace", "repo", 7L, "feature/fix"));
+    }
+
+    @Test
+    void getPullRequestHead_failsInsteadOfReportingTheDestinationForAnUnidentifiableSource() {
+        expectPullRequest("{\"uuid\":\"{2}\"}", "{\"full_name\":\"workspace/repo\",\"uuid\":\"{1}\"}");
+
+        assertThrows(IllegalStateException.class,
+                () -> client.getPullRequestHead("workspace", "repo", 7L, "feature/fix"));
+    }
+
+    @Test
+    void getPullRequestHead_failsForAnotherBranch() {
+        expectPullRequest("{\"full_name\":\"workspace/repo\"}", "{\"full_name\":\"workspace/repo\"}");
+
+        assertThrows(IllegalStateException.class,
+                () -> client.getPullRequestHead("workspace", "repo", 7L, "feature/other"));
     }
 
     @ParameterizedTest
