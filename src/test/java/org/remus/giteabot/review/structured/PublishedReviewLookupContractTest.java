@@ -63,6 +63,25 @@ class PublishedReviewLookupContractTest {
         String assessment = lookup.byReference(1L, 2L, "acme", repo, 1L, reference + "-A");
         assertTrue(assessment.contains("Assessment " + reference + "-A · FINDINGS_PRESENT"));
         assertTrue(assessment.contains("Small change with one stray edit."));
+
+        assertTrue(lookup.byReference(1L, 2L, "acme", repo, 1L, reference + "-1")
+                .contains("is not a review reference"));
+    }
+
+    @Test
+    void retrievesOnlyRequestedFindingsByGlobalReference() {
+        String repo = "web-" + UUID.randomUUID();
+        String reference = finalizedReview(repo, "Stray title edit", "README.md");
+
+        String result = lookup.findingsByReferences(List.of(reference + "-1", reference + "-F1",
+                "O999999-1", "not-a-reference"));
+
+        assertTrue(result.contains(reference + "-F1 · MEDIUM · Stray title edit"));
+        assertTrue(result.contains("Why: The title line gains scratch text."));
+        assertTrue(result.contains("O999999-1: no published review was found."));
+        assertTrue(result.contains("not-a-reference: not a finding reference"));
+        assertFalse(result.contains("Assessment " + reference));
+        assertFalse(result.contains("Findings:"));
     }
 
     @Test

@@ -130,6 +130,58 @@ public class PublishedReviewLookup {
         return bound(out);
     }
 
+    /** Reads only the requested findings, resolving their globally unique public references. */
+    @Transactional(readOnly = true)
+    public String findingsByReferences(List<String> references) {
+        if (references == null || references.isEmpty()
+                || references.stream().allMatch(TextSupport::isBlank)) {
+            return "Pass one or more finding references, for example O82-1 or O82-F1.";
+        }
+        List<String> requested = references.stream()
+                .filter(reference -> !TextSupport.isBlank(reference))
+                .map(String::trim)
+                .distinct()
+                .limit(MAX_SEARCH_HITS)
+                .toList();
+        StringBuilder out = new StringBuilder();
+        for (String reference : requested) {
+            String canonicalReference = reference.matches("(?i)O[1-9][0-9]*-[1-9][0-9]*")
+                    ? reference.replaceFirst("-", "-F") : reference;
+            Optional<FeedbackTargetView> parsed = FeedbackTargetView.parse(canonicalReference);
+            if (parsed.isEmpty() || parsed.get().kind() != FeedbackTargetView.Kind.FINDING) {
+                out.append(reference).append(": not a finding reference (expected O82-1 or O82-F1).\n\n");
+                continue;
+            }
+            FeedbackTargetView target = parsed.get();
+            WorkflowOutput output = outputRepository.findByReference(target.outputReference())
+                    .filter(candidate -> StructuredReviewService.WORKFLOW_KEY.equals(candidate.getWorkflowKey()))
+                    .orElse(null);
+            ReviewRecord record = output == null ? null
+                    : reviewRepository.findByOutputId(output.getId())
+                            .filter(candidate -> candidate.getState() == ReviewState.FINALIZED)
+                            .orElse(null);
+            if (record == null) {
+                out.append(reference).append(": no published review was found.\n\n");
+                continue;
+            }
+            Published published = new Published(output, record);
+            ReviewFinding finding = published.activeFindings().stream()
+                    .filter(candidate -> candidate.getOrdinal() == target.ordinal())
+                    .findFirst().orElse(null);
+            if (finding == null) {
+                out.append(reference).append(": finding is not part of review ")
+                        .append(output.getReference())
+                        .append(" (it may have been withdrawn before publication).\n\n");
+                continue;
+            }
+            out.append(findingBlock(published, finding, true)).append('\n');
+        }
+        if (references.size() > MAX_SEARCH_HITS) {
+            out.append("Only the first ").append(MAX_SEARCH_HITS).append(" references were read.\n");
+        }
+        return out.isEmpty() ? "No finding references were supplied." : bound(out);
+    }
+
     /** Findings whose title, explanation, category or path contains {@code query}. */
     @Transactional(readOnly = true)
     public String search(Long gitIntegrationId, Long botId, String repoOwner, String repoName,
@@ -319,6 +371,9 @@ public class PublishedReviewLookup {
             if (f > 0) {
                 try {
                     int ordinal = Integer.parseInt(withoutSuffix.substring(f + 2));
+                    if (ordinal < 1 || !withoutSuffix.substring(0, f).matches("O[1-9][0-9]*")) {
+                        return Optional.empty();
+                    }
                     return Optional.of(new FeedbackTargetView(Kind.FINDING,
                             withoutSuffix.substring(0, f), ordinal));
                 } catch (NumberFormatException e) {
