@@ -3,6 +3,8 @@ package org.remus.giteabot.systemsettings;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.admin.AdminUserRepository;
 import org.remus.giteabot.admin.SecurityConfig;
+import org.remus.giteabot.mcpserver.McpServerAccessService;
+import org.remus.giteabot.mcpserver.model.McpServerStatus;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
@@ -70,6 +73,9 @@ class SystemSettingsPageMvcTest {
     @MockitoBean
     private AdminUserRepository adminUserRepository;
 
+    @MockitoBean
+    private McpServerAccessService mcpServerAccessService;
+
     @Test
     void generalSettingsOffersTheConfigurationDownload() throws Exception {
         when(systemPromptService.findAll()).thenReturn(List.of());
@@ -80,6 +86,7 @@ class SystemSettingsPageMvcTest {
         when(workflowConfigurationService.findAll(org.remus.giteabot.prworkflow.config.model
                 .WorkflowConfigurationKind.ISSUE)).thenReturn(List.of());
         when(deploymentTargetService.findAll()).thenReturn(List.of());
+        when(mcpServerAccessService.status("admin")).thenReturn(new McpServerStatus(false, null, false, 65535));
 
         mockMvc.perform(get("/system-settings").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
@@ -87,6 +94,34 @@ class SystemSettingsPageMvcTest {
                 .andExpect(content().string(containsString("href=\"/config/export\"")))
                 .andExpect(content().string(containsString("Configuration document")))
                 .andExpect(content().string(containsString("Download")))
+                .andExpect(content().string(not(containsString("??"))));
+    }
+
+    @Test
+    void generalSettingsShowTheMcpServerSwitchEndpointAndPayloadPrerequisite() throws Exception {
+        when(mcpServerAccessService.status("admin")).thenReturn(new McpServerStatus(true, null, false, 65535));
+
+        mockMvc.perform(get("/system-settings").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"mcpServerEnabled\"")))
+                .andExpect(content().string(containsString("checked")))
+                .andExpect(content().string(containsString("http://localhost/mcp")))
+                .andExpect(content().string(containsString("AI_USAGE_RAW_PAYLOADS_ENABLED=true")))
+                .andExpect(content().string(containsString("Generate token")))
+                .andExpect(content().string(not(containsString("id=\"mcpServerRevokeToken\""))))
+                .andExpect(content().string(not(containsString("??"))));
+    }
+
+    @Test
+    void anExistingTokenCanBeRegeneratedOrRevokedAndTheCaptureLimitIsNamed() throws Exception {
+        when(mcpServerAccessService.status("admin")).thenReturn(
+                new McpServerStatus(false, Instant.parse("2026-12-01T10:00:00Z"), true, 65535));
+
+        mockMvc.perform(get("/system-settings").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"mcpServerRevokeToken\"")))
+                .andExpect(content().string(containsString("Regenerate token")))
+                .andExpect(content().string(containsString("cut at 65,535 characters")))
                 .andExpect(content().string(not(containsString("??"))));
     }
 }

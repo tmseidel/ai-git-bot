@@ -16,6 +16,7 @@ import org.remus.giteabot.aiusage.entity.AiInteraction;
 import org.remus.giteabot.aiusage.entity.AiToolCall;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.aiusage.model.InteractionRow;
+import org.remus.giteabot.aiusage.model.ToolCallRow;
 import org.remus.giteabot.aiusage.model.ToolTotals;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.workflowrun.entity.WorkflowRun;
@@ -293,6 +294,37 @@ public class WorkflowRunQueryService {
 
     public boolean rawPayloadsEnabled() {
         return usageProperties.isRawPayloadsEnabled();
+    }
+
+    /**
+     * The length at which raw payloads are cut when they are captured ({@code ai-usage.max-raw-payload-length}),
+     * or 0 when they are stored in full.
+     */
+    public int maxRawPayloadLength() {
+        return Math.max(0, usageProperties.getMaxRawPayloadLength());
+    }
+
+    /** One interaction without its raw payloads, or empty when it does not exist. */
+    @Transactional(readOnly = true)
+    public Optional<InteractionRow> interaction(long id) {
+        return interactionRepository.findRowById(id);
+    }
+
+    /** The tool calls of one run without their arguments, in interaction and sequence order. */
+    @Transactional(readOnly = true)
+    public List<ToolCallRow> toolCallRowsOfRun(long runId) {
+        return toolCallRepository.findRowsByRunId(runId);
+    }
+
+    /**
+     * A page of the tool calls of one run with their arguments, in interaction and sequence order.
+     *
+     * @param page     0-based page
+     * @param pageSize rows per page, at most {@value #MAX_PAGE_SIZE}; the default when not positive
+     */
+    @Transactional(readOnly = true)
+    public Page<AiToolCall> toolCallsOfRun(long runId, int page, int pageSize) {
+        return toolCallRepository.findPageByRunId(runId, PageRequest.of(Math.max(0, page), effectivePageSize(pageSize)));
     }
 
     /**

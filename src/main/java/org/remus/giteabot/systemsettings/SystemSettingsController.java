@@ -2,6 +2,8 @@ package org.remus.giteabot.systemsettings;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.mcpserver.McpServerAccessService;
+import org.remus.giteabot.mcpserver.UsageMcpServerConfig;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
@@ -11,6 +13,7 @@ import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.remus.giteabot.systemsettings.model.BotToolSelectionRow;
 import org.remus.giteabot.systemsettings.model.McpToolSelectionRow;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.util.List;
 import java.util.Map;
@@ -40,10 +44,11 @@ public class SystemSettingsController {
     private final BotToolSelectionService botToolSelectionService;
     private final WorkflowConfigurationService workflowConfigurationService;
     private final DeploymentTargetService deploymentTargetService;
+    private final McpServerAccessService mcpServerAccessService;
     private final MessageSource messageSource;
 
     @GetMapping
-    public String list(Model model) {
+    public String list(Model model, Authentication authentication) {
         model.addAttribute("systemPrompts", systemPromptService.findAll());
         model.addAttribute("mcpConfigurations", mcpConfigurationService.findAll());
         model.addAttribute("botToolConfigurations", botToolConfigurationService.findAll());
@@ -52,6 +57,10 @@ public class SystemSettingsController {
         model.addAttribute("issueWorkflowConfigurations",
                 workflowConfigurationService.findAll(WorkflowConfigurationKind.ISSUE));
         model.addAttribute("deploymentTargets", deploymentTargetService.findAll());
+        model.addAttribute("mcpServer", mcpServerAccessService.status(
+                authentication != null ? authentication.getName() : null));
+        model.addAttribute("mcpServerUrl", ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path(UsageMcpServerConfig.ENDPOINT).toUriString());
         model.addAttribute("activeNav", "system-settings");
         return "system-settings/list";
     }

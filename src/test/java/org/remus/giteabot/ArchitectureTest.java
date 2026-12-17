@@ -13,6 +13,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.MappedSuperclass;
+import org.remus.giteabot.workflowrun.WorkflowRunQueryService;
 import org.springframework.data.repository.Repository;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -185,6 +186,32 @@ class ArchitectureTest {
                 && (javaClass.isAnnotatedWith(Component.class)
                 || javaClass.isMetaAnnotatedWith(Component.class)
                 || javaClass.isAssignableTo(Repository.class));
+    }
+
+    /**
+     * The MCP server for workflow-run usage data is read-only: of the workflow-run and AI-usage
+     * features it uses the read side ({@link WorkflowRunQueryService}) and their data types, never
+     * a service that records or clears usage, and no Spring Data repository but its own.
+     */
+    @ArchTest
+    static final ArchRule mcp_server_reads_usage_through_the_query_service_only =
+            noClasses().that().resideInAPackage(BASE + ".mcpserver..")
+                    .should().dependOnClassesThat(DescribedPredicate.describe(
+                            "are workflow-run or AI-usage classes other than WorkflowRunQueryService and data types,"
+                                    + " or repositories of other features",
+                            ArchitectureTest::isForbiddenForTheMcpServer));
+
+    private static boolean isForbiddenForTheMcpServer(JavaClass javaClass) {
+        String pkg = javaClass.getPackageName();
+        if (!pkg.startsWith(BASE) || pkg.startsWith(BASE + ".mcpserver")) {
+            return false;
+        }
+        if (!javaClass.isAnnotation() && javaClass.isAssignableTo(Repository.class)) {
+            return true;
+        }
+        boolean usageFeature = pkg.startsWith(BASE + ".workflowrun") || pkg.startsWith(BASE + ".aiusage");
+        boolean dataType = pkg.endsWith(".model") || pkg.endsWith(".entity");
+        return usageFeature && !dataType && !javaClass.isEquivalentTo(WorkflowRunQueryService.class);
     }
 
     /** The {@code ai} package (incl. its context thread-locals) stays

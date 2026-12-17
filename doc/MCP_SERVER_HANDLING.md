@@ -2,6 +2,8 @@
 
 This document describes how MCP servers are configured, how tool whitelisting works, where selected tools are shown in bot configuration, and how MCP calls are made transparent during issue implementation.
 
+It covers the MCP servers the bots call. AI-Git-Bot can also be an MCP server itself, giving an AI agent read-only access to its workflow runs: see [MCP Server for Workflow-Run Data](MCP_USAGE_SERVER.md).
+
 ## Scope
 
 - MCP servers are configured in **System settings → MCP configurations**.

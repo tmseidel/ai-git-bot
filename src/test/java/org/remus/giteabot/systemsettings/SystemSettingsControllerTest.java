@@ -3,6 +3,7 @@ package org.remus.giteabot.systemsettings;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.remus.giteabot.config.TestMessageSources;
+import org.remus.giteabot.mcpserver.McpServerAccessService;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
@@ -31,6 +32,7 @@ class SystemSettingsControllerTest {
                 mcpToolSelectionService, botToolConfigurationService, botToolSelectionService,
                 mock(WorkflowConfigurationService.class),
                 mock(DeploymentTargetService.class),
+                mock(McpServerAccessService.class),
                 TestMessageSources.messages());
     }
 

@@ -432,6 +432,10 @@ Raw payload capture is **disabled by default** because the payloads can be large
 
 Runs recorded before this page existed (from the former usage and error logs) appear as runs of type **Legacy**, one per pull request or issue. Such a run can cover several workflows.
 
+### Reading runs from an AI agent (MCP)
+
+The same data can be read by an AI agent through a read-only MCP server at `/mcp`, with the filters of this page. It is off by default: enable it and generate your personal access token under **System settings → General application settings → MCP server**. Endpoint, tools, paging and a client configuration are described in [MCP Server for Workflow-Run Data](MCP_USAGE_SERVER.md).
+
 ## Reviews
 
 The Reviews page (`/reviews`, menu **Analysis/Reports**) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
