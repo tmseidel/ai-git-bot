@@ -16,7 +16,6 @@ import org.remus.giteabot.repository.model.RepositoryType;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import org.remus.giteabot.repository.model.PostReviewAction;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -669,7 +668,6 @@ class GitIntegrationServiceTest {
         source.setToken("stored-token-ciphertext");
         source.setSshPrivateKey("stored-key-ciphertext");
         source.setSshKnownHosts("|1|abcdefghijklmnop|qrstuvwxyz012345 ssh-ed25519 AAAA");
-        source.setPostReviewAction(PostReviewAction.APPROVE);
         source.setFullClone(true);
         when(gitIntegrationRepository.findById(7L)).thenReturn(Optional.of(source));
         when(gitIntegrationRepository.saveAndFlush(any(GitIntegration.class)))
@@ -683,7 +681,6 @@ class GitIntegrationServiceTest {
         assertEquals("Copy of Gitea", clone.getName());
         assertEquals(RepositoryType.GITEA, clone.getProviderType());
         assertEquals("https://gitea.example.com", clone.getUrl());
-        assertEquals(PostReviewAction.APPROVE, clone.getPostReviewAction());
         assertTrue(clone.isFullClone());
         assertEquals("stored-token-ciphertext", clone.getToken());
         assertEquals(GitTransport.SSH, clone.getTransport());

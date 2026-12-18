@@ -34,3 +34,29 @@ The public address comes from the provider's own configuration:
 
 Until the bot has read its account from the provider, for example while the provider is
 unreachable, links keep using the integration's URL as before.
+
+## Post-review action moves to the PR Review workflow
+
+Up to 1.34, the **Post-review Action** (approve or request changes after every review) was a
+setting of the Git integration, although only the PR Review workflow used it. From 1.35 on, it
+is the **Post-review action** of the PR Review workflow, under **System settings → Workflow
+configurations → Workflows → PR Review**, and the Git integration form no longer shows it. It
+is now offered for every provider that supports it: GitHub, Gitea, GitLab and Azure DevOps. See
+[Post-review action](PR_WORKFLOWS_REVIEW.md#post-review-action).
+
+Agentic PR Review and CVE impact never used the Git integration's setting; their own formal
+decisions are unchanged.
+
+The upgrade carries the setting over where the result is unambiguous:
+
+| Before the upgrade | After the upgrade |
+|---|---|
+| Every bot using a workflow configuration has a Git integration with the same Post-review Action | That workflow configuration's PR Review gets this action. |
+| Bots sharing a workflow configuration have Git integrations with different Post-review Actions | The PR Review gets **None**. Set the action you want; to keep different actions, give those bots separate workflow configurations. |
+| A bot has no workflow configuration | **None**. Assign the bot a workflow configuration and set the action there. |
+| Post-review Action **None** everywhere | Nothing changes. |
+
+| Who | What to do |
+|---|---|
+| Everyone who used a Post-review Action other than **None** | After upgrading, open the PR Review settings of your bots' workflow configurations and check the **Post-review action**. |
+| Configuration files (`gitIntegrations[].postReviewAction`) | The key is ignored on import. Set `postReviewAction` in the `review` workflow's `params` instead. |

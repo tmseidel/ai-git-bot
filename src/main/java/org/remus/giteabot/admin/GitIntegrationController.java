@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.admin.model.GitConnectionTestResult;
 import org.remus.giteabot.repository.model.GitTransport;
-import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.springframework.http.MediaType;
@@ -57,7 +56,6 @@ public class GitIntegrationController {
         model.addAttribute("integration", new GitIntegration());
         model.addAttribute("providerTypes", RepositoryType.values());
         model.addAttribute("transportTypes", GitTransport.values());
-        model.addAttribute("postReviewActions", PostReviewAction.values());
         model.addAttribute("sshEncryptionEnabled", gitIntegrationService.isEncryptionEnabled());
         model.addAttribute("activeNav", "git-integrations");
         return "git-integrations/form";
@@ -70,7 +68,6 @@ public class GitIntegrationController {
                     model.addAttribute("integration", integration);
                     model.addAttribute("providerTypes", RepositoryType.values());
                     model.addAttribute("transportTypes", GitTransport.values());
-                    model.addAttribute("postReviewActions", PostReviewAction.values());
                     model.addAttribute("sshEncryptionEnabled", gitIntegrationService.isEncryptionEnabled());
                     model.addAttribute("activeNav", "git-integrations");
                     return "git-integrations/form";

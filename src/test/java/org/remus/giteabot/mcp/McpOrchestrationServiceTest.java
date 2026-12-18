@@ -16,6 +16,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -72,6 +73,36 @@ class McpOrchestrationServiceTest {
         HttpRequest built = request.build();
         assertEquals("Bearer s3cret", built.headers().firstValue("Authorization").orElseThrow());
         assertEquals("prefix-header-value", built.headers().firstValue("X-Api-Key").orElseThrow());
+    }
+
+    @Test
+    void applyHeaders_sendsTheApplicationVersionAsUserAgent() {
+        Properties entries = new Properties();
+        entries.put("version", "9.8.7");
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+        beanFactory.addBean("buildProperties", new BuildProperties(entries));
+        McpOrchestrationService versioned = new McpOrchestrationService(serverDiscovery, encryptionService,
+                new ApplicationVersion(beanFactory.getBeanProvider(BuildProperties.class)), oauthTokenProvider);
+        McpServerDefinition server = server("""
+                [{"name":"github","type":"url","url":"https://example.test/mcp"}]
+                """);
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("https://example.test/mcp")).GET();
+
+        versioned.applyHeaders(request, server, new McpOrchestrationService.AttemptProgress());
+
+        assertEquals("ai-git-bot/9.8.7", request.build().headers().firstValue("User-Agent").orElseThrow());
+    }
+
+    @Test
+    void applyHeaders_keepsAConfiguredUserAgent() {
+        McpServerDefinition server = server("""
+                [{"name":"github","type":"url","url":"https://example.test/mcp","headers":{"user-agent":"custom/1"}}]
+                """);
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("https://example.test/mcp")).GET();
+
+        service.applyHeaders(request, server, new McpOrchestrationService.AttemptProgress());
+
+        assertEquals(List.of("custom/1"), request.build().headers().allValues("User-Agent"));
     }
 
     @Test

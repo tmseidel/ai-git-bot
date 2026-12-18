@@ -127,7 +127,6 @@ public class GitIntegrationService {
         current.setProviderType(integration.getProviderType());
         current.setUrl(integration.getUrl());
         current.setTransport(integration.getTransport());
-        current.setPostReviewAction(integration.getPostReviewAction());
         current.setFullClone(integration.isFullClone());
 
         String token = integration.getToken();
@@ -236,7 +235,7 @@ public class GitIntegrationService {
         // Check persistence constraints before revoking a working remote key.
         if (TextSupport.isBlank(integration.getName()) || integration.getName().length() > 255
                 || integration.getProviderType() == null || TextSupport.isBlank(integration.getUrl())
-                || integration.getUrl().length() > 255 || integration.getPostReviewAction() == null) {
+                || integration.getUrl().length() > 255) {
             throw new IllegalArgumentException("Invalid Git integration fields");
         }
         if (!TextSupport.isBlank(integration.getToken())

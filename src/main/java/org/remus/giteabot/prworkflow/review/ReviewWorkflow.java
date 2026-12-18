@@ -13,9 +13,11 @@ import org.remus.giteabot.prworkflow.model.WorkflowParamField;
 import org.remus.giteabot.prworkflow.model.WorkflowParamsSchema;
 import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -84,8 +86,7 @@ public class ReviewWorkflow implements PrWorkflow {
     public String description() {
         return "Posts an AI code review as a single PR comment whenever a pull request is opened "
                 + "or updated, responds to @-mentions and inline review comments with conversational "
-                + "follow-ups, and optionally approves or requests changes based on the bot's "
-                + "configured post-review action.";
+                + "follow-ups, and optionally approves or requests changes after each review.";
     }
 
     @Override
@@ -117,7 +118,20 @@ public class ReviewWorkflow implements PrWorkflow {
                         "Comma-separated glob or filename patterns for files to exclude from the "
                                 + "review diff (e.g. *.lock, *.min.js, package-lock.json, **/generated/**). "
                                 + "Matching file sections are stripped before the diff is sent to the AI, "
-                                + "reducing token usage and noise. Leave blank to review all files."));
+                                + "reducing token usage and noise. Leave blank to review all files."),
+                new WorkflowParamField(ReviewParam.POST_REVIEW_ACTION,
+                        "Post-review action",
+                        false,
+                        PostReviewAction.NONE.name(),
+                        "Formal review state the bot submits after every review it posts, whatever "
+                                + "the review says. Supported by GitHub, Gitea, GitLab and Azure DevOps.",
+                        List.of(new WorkflowParamField.EnumOption(PostReviewAction.NONE.name(), "None",
+                                        "Only the review comment is posted (default)."),
+                                new WorkflowParamField.EnumOption(PostReviewAction.APPROVE.name(), "Approve",
+                                        "Approve the pull request after every review."),
+                                new WorkflowParamField.EnumOption(PostReviewAction.REQUEST_CHANGES.name(),
+                                        "Request changes",
+                                        "Request changes on the pull request after every review."))));
     }
 
     @Override
@@ -142,10 +156,12 @@ public class ReviewWorkflow implements PrWorkflow {
         int retryTruncatedChunkChars = ReviewParam.RETRY_TRUNCATED_CHUNK_CHARS.readInt(params,
                 chunkingProperties.getRetryTruncatedChunkChars());
         String excludedFilePatterns = strParam(params, ReviewParam.EXCLUDED_FILE_PATTERNS, "");
+        PostReviewAction postReviewAction = ReviewParam.POST_REVIEW_ACTION.readEnum(params,
+                PostReviewAction.class, PostReviewAction.NONE);
 
         return switch (action) {
             case ACTION_REVIEW -> doReview(context, maxDiffCharsPerChunk, maxDiffChunks,
-                    retryTruncatedChunkChars, excludedFilePatterns);
+                    retryTruncatedChunkChars, excludedFilePatterns, postReviewAction);
             case ACTION_BOT_COMMAND -> doBotCommand(context, maxDiffCharsPerChunk, maxDiffChunks,
                     retryTruncatedChunkChars, excludedFilePatterns);
             case ACTION_INLINE_COMMENT -> doInlineComment(context, maxDiffCharsPerChunk, maxDiffChunks,
@@ -168,7 +184,8 @@ public class ReviewWorkflow implements PrWorkflow {
     /** Automated PR diff review on open/update. */
     private WorkflowResult doReview(PrWorkflowContext context,
                                     int maxDiffCharsPerChunk, int maxDiffChunks,
-                                    int retryTruncatedChunkChars, String excludedFilePatterns) {
+                                    int retryTruncatedChunkChars, String excludedFilePatterns,
+                                    PostReviewAction postReviewAction) {
         Bot bot = context.bot();
         WebhookPayload payload = context.payload();
         RepositoryApiClient repositoryClient = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());
@@ -177,22 +194,11 @@ public class ReviewWorkflow implements PrWorkflow {
 
         boolean reviewed = codeReviewServiceFactory.create(bot, repositoryClient,
                         maxDiffCharsPerChunk, maxDiffChunks, retryTruncatedChunkChars, excludedFilePatterns)
-                .reviewPullRequest(payload, null);
+                .reviewPullRequest(payload, null, postReviewAction);
 
-        context.appendStep("review",
-                reviewed ? "Posted review comment for PR" : "Skipped — no diff or no eligible content");
-
-        if (reviewed && bot.getGitIntegration() != null) {
-            context.requireActive("before posting post-review action");
-
-            String owner = payload.getRepository().getOwner().getLogin();
-            String repo = payload.getRepository().getName();
-            Long prNumber = payload.getPullRequest().getNumber();
-            repositoryClient.postReviewAction(owner, repo, prNumber,
-                    bot.getGitIntegration().getPostReviewAction());
-            context.appendStep("post-review-action",
-                    "Forwarded post-review action: " + bot.getGitIntegration().getPostReviewAction());
-        }
+        context.appendStep("review", !reviewed ? "Skipped — no diff or no eligible content"
+                : postReviewAction == PostReviewAction.NONE ? "Posted review comment for PR"
+                : "Posted review for PR with post-review action " + postReviewAction);
 
         return reviewed
                 ? WorkflowResult.success("Review posted")
