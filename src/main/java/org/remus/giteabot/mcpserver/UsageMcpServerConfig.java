@@ -60,6 +60,9 @@ public class UsageMcpServerConfig {
                 .serverInfo("ai-git-bot-usage", version.get())
                 .instructions(INSTRUCTIONS)
                 .capabilities(McpSchema.ServerCapabilities.builder().tools(false).build())
+                // The tools bind and check their arguments themselves (ToolArgumentReader), naming the
+                // refused argument and value; the SDK's schema check would answer first, less precisely.
+                .validateToolInputs(false)
                 .tools(tools.specifications())
                 .build();
     }

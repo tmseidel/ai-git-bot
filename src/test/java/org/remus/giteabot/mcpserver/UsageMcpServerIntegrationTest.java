@@ -177,13 +177,15 @@ class UsageMcpServerIntegrationTest {
     void theInputSchemasAreGeneratedFromTheArgumentRecords() {
         McpSyncClient client = client();
 
-        Map<String, McpSchema.JsonSchema> schemas = new LinkedHashMap<>();
-        client.listTools().tools().forEach(tool -> schemas.put(tool.name(), tool.inputSchema()));
+        Map<String, JsonNode> schemas = new LinkedHashMap<>();
+        client.listTools().tools().forEach(tool ->
+                schemas.put(tool.name(), objectMapper.valueToTree(tool.inputSchema())));
 
-        McpSchema.JsonSchema listRuns = schemas.get("list_workflow_runs");
-        assertThat(listRuns.additionalProperties()).isFalse();
-        assertThat(listRuns.required()).isEmpty();
-        JsonNode properties = objectMapper.valueToTree(listRuns.properties());
+        JsonNode listRuns = schemas.get("list_workflow_runs");
+        assertThat(listRuns.get("type").asString()).isEqualTo("object");
+        assertThat(listRuns.get("additionalProperties").asBoolean()).isFalse();
+        assertThat(listRuns.get("required")).isEmpty();
+        JsonNode properties = listRuns.get("properties");
         assertThat(properties.get("state").get("enum").toString())
                 .isEqualTo("[\"QUEUED\",\"RUNNING\",\"SUCCEEDED\",\"ERROR\"]");
         assertThat(properties.get("size").get("type").asString()).isEqualTo("integer");
@@ -191,8 +193,9 @@ class UsageMcpServerIntegrationTest {
         assertThat(properties.get("size").get("default").asInt()).isEqualTo(20);
         assertThat(properties.get("dir").get("default").asString()).isEqualTo("DESC");
         assertThat(properties.get("project").get("description").asString()).isEqualTo("owner/name");
-        assertThat(schemas.get("get_workflow_run").required()).containsExactly("runId");
-        assertThat(schemas.get("get_interaction_payload").required()).containsExactly("interactionId", "part");
+        assertThat(schemas.get("get_workflow_run").get("required").toString()).isEqualTo("[\"runId\"]");
+        assertThat(schemas.get("get_interaction_payload").get("required").toString())
+                .isEqualTo("[\"interactionId\",\"part\"]");
     }
 
     @Test
