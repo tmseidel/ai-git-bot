@@ -54,4 +54,19 @@ class TextSupportTest {
         assertThat(TextSupport.nullToEmpty(null)).isEmpty();
         assertThat(TextSupport.nullToEmpty("x")).isEqualTo("x");
     }
+
+    @Test
+    void blankToNull_stripsAndTurnsBlankIntoNull() {
+        assertThat(TextSupport.blankToNull(null)).isNull();
+        assertThat(TextSupport.blankToNull(" \t")).isNull();
+        assertThat(TextSupport.blankToNull(" owner/repo ")).isEqualTo("owner/repo");
+    }
+
+    @Test
+    void firstLine_isTheFirstNonBlankLineStripped() {
+        assertThat(TextSupport.firstLine("\n  boom \r\nat line 2")).isEqualTo("boom");
+        assertThat(TextSupport.firstLine("single")).isEqualTo("single");
+        assertThat(TextSupport.firstLine(" \n\t")).isNull();
+        assertThat(TextSupport.firstLine(null)).isNull();
+    }
 }

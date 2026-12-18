@@ -79,4 +79,15 @@ public final class TextSupport {
     public static String nullToEmpty(String value) {
         return value == null ? "" : value;
     }
+
+    /** {@code value} stripped, or {@code null} for {@code null} and for strings of only whitespace. */
+    public static String blankToNull(String value) {
+        return isBlank(value) ? null : value.strip();
+    }
+
+    /** The first line of {@code value} that is not blank, stripped; {@code null} when there is none. */
+    public static String firstLine(String value) {
+        return value == null ? null : value.lines().filter(line -> !line.isBlank()).map(String::strip)
+                .findFirst().orElse(null);
+    }
 }

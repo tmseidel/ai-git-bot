@@ -5,16 +5,14 @@ import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.mcpserver.entity.McpAccessToken;
 import org.remus.giteabot.mcpserver.entity.McpServerSettings;
 import org.remus.giteabot.mcpserver.model.McpServerStatus;
+import org.remus.giteabot.util.Digests;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Optional;
 
 /**
@@ -80,7 +78,7 @@ public class McpServerAccessService {
         // Updated in place: deleting and inserting in one flush would hit the unique owner first.
         McpAccessToken stored = tokenRepository.findByOwner(limit(owner)).orElseGet(McpAccessToken::new);
         stored.setOwner(limit(owner));
-        stored.setTokenHash(hash(token));
+        stored.setTokenHash(Digests.sha256Hex(token));
         stored.setCreatedAt(Instant.now());
         tokenRepository.save(stored);
         return token;
@@ -100,19 +98,10 @@ public class McpServerAccessService {
         if (token == null || !token.startsWith(TOKEN_PREFIX)) {
             return Optional.empty();
         }
-        return tokenRepository.findByTokenHash(hash(token)).map(McpAccessToken::getOwner);
-    }
-
-    static String hash(String token) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
-        }
+        return tokenRepository.findByTokenHash(Digests.sha256Hex(token)).map(McpAccessToken::getOwner);
     }
 
     private static String limit(String value) {
-        return value == null || value.length() <= MAX_OWNER_LENGTH ? value : value.substring(0, MAX_OWNER_LENGTH);
+        return TextSupport.truncate(value, MAX_OWNER_LENGTH);
     }
 }

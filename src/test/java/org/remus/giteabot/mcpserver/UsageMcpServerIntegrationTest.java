@@ -174,6 +174,51 @@ class UsageMcpServerIntegrationTest {
     }
 
     @Test
+    void theInputSchemasAreGeneratedFromTheArgumentRecords() {
+        McpSyncClient client = client();
+
+        Map<String, McpSchema.JsonSchema> schemas = new LinkedHashMap<>();
+        client.listTools().tools().forEach(tool -> schemas.put(tool.name(), tool.inputSchema()));
+
+        McpSchema.JsonSchema listRuns = schemas.get("list_workflow_runs");
+        assertThat(listRuns.additionalProperties()).isFalse();
+        assertThat(listRuns.required()).isEmpty();
+        JsonNode properties = objectMapper.valueToTree(listRuns.properties());
+        assertThat(properties.get("state").get("enum").toString())
+                .isEqualTo("[\"QUEUED\",\"RUNNING\",\"SUCCEEDED\",\"ERROR\"]");
+        assertThat(properties.get("size").get("type").asString()).isEqualTo("integer");
+        assertThat(properties.get("size").get("maximum").asInt()).isEqualTo(100);
+        assertThat(properties.get("size").get("default").asInt()).isEqualTo(20);
+        assertThat(properties.get("dir").get("default").asString()).isEqualTo("DESC");
+        assertThat(properties.get("project").get("description").asString()).isEqualTo("owner/name");
+        assertThat(schemas.get("get_workflow_run").required()).containsExactly("runId");
+        assertThat(schemas.get("get_interaction_payload").required()).containsExactly("interactionId", "part");
+    }
+
+    @Test
+    void argumentsOfTheWrongTypeOrOutOfBoundsAreRefusedByName() {
+        McpSyncClient client = client();
+
+        McpSchema.CallToolResult missing = rawCall(client, "get_workflow_run", Map.of());
+        assertThat(missing.isError()).isTrue();
+        assertThat(text(missing)).isEqualTo("runId: required");
+
+        McpSchema.CallToolResult fraction = rawCall(client, "get_workflow_run", Map.of("runId", 2.5));
+        assertThat(fraction.isError()).isTrue();
+        assertThat(text(fraction)).startsWith("runId: expected a whole number");
+
+        McpSchema.CallToolResult tooLarge = rawCall(client, "list_run_tool_calls",
+                Map.of("runId", 1, "argumentsLimit", 70_000));
+        assertThat(tooLarge.isError()).isTrue();
+        assertThat(text(tooLarge)).isEqualTo("argumentsLimit: must be at most 65535, got 70000");
+
+        McpSchema.CallToolResult badPart = rawCall(client, "get_interaction_payload",
+                Map.of("interactionId", 1, "part", "body"));
+        assertThat(badPart.isError()).isTrue();
+        assertThat(text(badPart)).isEqualTo("part: expected one of [REQUEST, RESPONSE], got 'body'");
+    }
+
+    @Test
     void listWorkflowRunsHonoursTheFiltersAndPagesWithoutOverlap() {
         Instant start = Instant.parse("2026-12-01T10:00:00Z");
         List<Long> ids = new ArrayList<>();
@@ -185,6 +230,8 @@ class UsageMcpServerIntegrationTest {
         JsonNode all = call(client, "list_workflow_runs", Map.of("project", project));
         assertThat(all.get("totalRuns").asLong()).isEqualTo(5);
         assertThat(runIds(all)).containsExactly(ids.get(4), ids.get(3), ids.get(2), ids.get(1), ids.get(0));
+        assertThat(all.get("runs").get(4).get("started").asString()).isEqualTo("2026-12-01T10:00:00Z");
+        assertThat(all.get("runs").get(4).get("trigger").asString()).isEqualTo("PULL_REQUEST");
 
         JsonNode failed = call(client, "list_workflow_runs", Map.of("project", project, "state", "error"));
         assertThat(runIds(failed)).containsExactly(ids.get(3), ids.get(1));

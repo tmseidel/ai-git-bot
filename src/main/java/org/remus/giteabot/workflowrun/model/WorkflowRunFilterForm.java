@@ -10,10 +10,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -69,46 +66,6 @@ public class WorkflowRunFilterForm {
 
     public boolean isAscending() {
         return "asc".equalsIgnoreCase(dir);
-    }
-
-    /**
-     * Why the values of this form would be ignored, one message per parameter; empty when every
-     * value is understood. The page ignores such values (a hand-edited URL still shows runs); API
-     * callers such as the MCP server refuse them instead of returning an unexpectedly wide result.
-     */
-    public List<String> invalidParameters() {
-        List<String> problems = new ArrayList<>();
-        if (state != null && !state.isBlank() && selectedState() == null) {
-            problems.add("state: unknown value '" + state.strip() + "', expected one of "
-                    + Arrays.toString(RunStatus.values()));
-        }
-        if (tz != null && !tz.isBlank()) {
-            try {
-                ZoneId.of(tz.strip());
-            } catch (DateTimeException e) {
-                problems.add("tz: unknown time zone '" + tz.strip() + "'");
-            }
-        }
-        for (Map.Entry<String, String> date : Map.of("from", nullToEmpty(from), "to", nullToEmpty(to)).entrySet()) {
-            String value = date.getValue();
-            if (!value.isBlank()) {
-                try {
-                    LocalDateTime.parse(value.strip());
-                } catch (DateTimeParseException e) {
-                    problems.add(date.getKey() + ": cannot parse '" + value.strip()
-                            + "', expected a local date-time such as 2026-12-01T00:00");
-                }
-            }
-        }
-        if (dir != null && !dir.isBlank() && !"asc".equalsIgnoreCase(dir) && !"desc".equalsIgnoreCase(dir)) {
-            problems.add("dir: unknown value '" + dir.strip() + "', expected asc or desc");
-        }
-        problems.sort(null);
-        return problems;
-    }
-
-    private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
     }
 
     /**

@@ -63,6 +63,8 @@ Any other MCP client that supports the Streamable HTTP transport and custom head
 
 All tools return compact JSON as text. Absent values and `false` flags are left out. Times are ISO-8601 instants (UTC), durations are milliseconds.
 
+Each tool's input schema lists its arguments with their types, allowed values, bounds and defaults. Enum values (`state`, `dir`, `part`) are accepted in any case. Every tool refuses an unknown argument, a value of the wrong type (for example `2.5` for a whole number) or a value out of bounds with an error that names the argument, such as `argumentsLimit: must be at most 65535, got 70000`.
+
 ### `list_workflow_runs`
 
 The runs matching the filters, newest first, one compact row each: `id`, `type`, `state`, `botId`, `bot`, `project`, `trigger`, `number`, `started`, `ended`, `durationMs`, `queuedMs`, `rounds`, the token counters (`inputTokens`, `outputTokens`, `cacheWriteTokens`, `cacheReadTokens`), `modelMs`, `toolCalls`, `failedToolCalls`, `toolMs`, the warnings `roundLimitReached` and `outputTruncated`, and `error` (the first line of the run's error, cut at 200 characters). No prompt, response or tool bodies.
@@ -83,7 +85,7 @@ The filters are those of the Workflow runs page, and a filter returns the same r
 | `tz` | (browser time zone) | IANA zone for `from`/`to`, e.g. `Europe/Berlin`; default: the server's zone |
 | `page` | pager | 1-based, default 1 |
 | `size` | Rows per page | default 20, at most 100; a larger value is lowered to 100 |
-| `dir` | sort | `desc` (default) or `asc`, by start time |
+| `dir` | sort | `DESC` (default) or `ASC`, by start time |
 
 The response carries `page`, `size` (the size used), `totalPages`, `totalRuns` and `runs`. Pages do not overlap as long as no run starts or is cleared in between. An unknown argument, an unknown state or time zone, an unparsable date or a wrong type is refused with an error that names the argument, never answered with a wider result.
 
@@ -101,7 +103,7 @@ Tool results are not recorded with the tool call. The model receives them in the
 
 ### `get_interaction_payload`
 
-Arguments: `interactionId`, `part` (`request` or `response`), `offset` (default 0), `limit` (default 20,000, at most 200,000). One part of one interaction's raw payload, in the same window shape as `arguments` above (`length`, `offset`, `returned`, `truncated`, `nextOffset`, `content`), plus `runId` and, for a payload cut when it was captured, `cutAtCapture` and `captureLimit`. An interaction recorded without a payload returns `"captured": false`.
+Arguments: `interactionId`, `part` (`REQUEST` or `RESPONSE`), `offset` (default 0), `limit` (default 20,000, at most 200,000). One part of one interaction's raw payload, in the same window shape as `arguments` above (`length`, `offset`, `returned`, `truncated`, `nextOffset`, `content`), plus `runId` and, for a payload cut when it was captured, `cutAtCapture` and `captureLimit`. An interaction recorded without a payload returns `"captured": false`.
 
 ## Security notes
 
