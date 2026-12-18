@@ -494,6 +494,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
         log.info("Tool implementation loop for issue #{}, attempt {}/{}",
                 ctx.issueNumber(), attempt, maxRetries);
 
+        // Null (not listed) for rounds that neither change files nor run validation, as in native mode.
         statusComment.add(notificationService.describeAiThinking(aiResponse));
 
         ImplementationPlan plan = responseParser.parseAiResponse(aiResponse);

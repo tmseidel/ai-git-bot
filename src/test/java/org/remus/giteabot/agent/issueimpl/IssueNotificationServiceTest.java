@@ -73,6 +73,49 @@ class IssueNotificationServiceTest {
     }
 
     @Test
+    void legacyWorkItem_isNullForRoundsThatOnlyReadTheRepository() {
+        assertThat(service.describeAiThinking("Let me look.\n```json\n"
+                + "{\"requestFiles\": [\"a.txt\"], \"requestTools\": [{\"tool\": \"rg\", \"args\": [\"x\"]}]}\n```"))
+                .isNull();
+        assertThat(service.describeAiThinking("{\"runTools\": [{\"tool\": \"cat\", \"args\": [\"a.txt\"]}]}"))
+                .isNull();
+        assertThat(service.describeAiThinking("Just prose, no plan.")).isNull();
+    }
+
+    @Test
+    void legacyWorkItem_listsRoundsThatChangeFiles() {
+        String item = service.describeAiThinking("{\"summary\": \"Edit\", "
+                + "\"runTools\": [{\"tool\": \"write-file\", \"args\": [\"a.txt\", \"y\"]}]}");
+
+        assertThat(item).contains("📝 **" + text("notice.codingAgent.summary") + "**: Edit");
+    }
+
+    @Test
+    void workItem_closesACodeFenceTheCutLeavesOpen() {
+        String item = service.describeNativeToolPlan("Here:\n```java\n" + "x".repeat(1000) + "\n```\nDone.",
+                List.of(request("w1", "write-file", "a.txt")));
+
+        assertThat(item).startsWith("Here:\n```java\n" + "x".repeat(600 - 14) + "…\n```\n\n");
+        assertThat(item.lines().filter(l -> l.startsWith("```")).count()).isEqualTo(2);
+    }
+
+    @Test
+    void workItem_keepsTheClosingFenceOfALongerOpeningFence() {
+        String item = service.describeNativeToolPlan("````md\n```\n" + "x".repeat(1000),
+                List.of(request("w1", "write-file", "a.txt")));
+
+        assertThat(item).startsWith("````md\n```\n" + "x".repeat(600 - 11) + "…\n````\n\n");
+    }
+
+    @Test
+    void workItem_leavesTextWithClosedFencesAlone() {
+        String item = service.describeNativeToolPlan("Before\n~~~\ncode\n~~~\nafter",
+                List.of(request("w1", "write-file", "a.txt")));
+
+        assertThat(item).startsWith("Before\n~~~\ncode\n~~~\nafter\n\n");
+    }
+
+    @Test
     void successComments_useTheTranslatedTextsAndKeepTheAgentName() {
         service.postSuccessComment("o", "r", 1L, null, 5L);
         service.postFollowUpSuccessComment("o", "r", 1L, ImplementationPlan.builder().summary("S2").build(), 6L);

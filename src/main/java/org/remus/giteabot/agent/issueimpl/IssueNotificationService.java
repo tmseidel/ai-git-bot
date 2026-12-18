@@ -59,11 +59,17 @@ public class IssueNotificationService {
     /**
      * The work item of a legacy-mode round for the run's status comment: the model's reasoning
      * (without the JSON envelope), the plan summary, and the files, repository tools and
-     * validation tools it requests. {@code null} when the response carries none of these.
+     * validation tools it requests. {@code null} when the round neither changes files nor runs
+     * validation: like in native mode, rounds that only read the repository are not listed.
      */
     public String describeAiThinking(String aiResponse) {
-        String thinking = responseParser.extractNonJsonResponse(aiResponse);
         ImplementationPlan plan = responseParser.parseAiResponse(aiResponse);
+        boolean hasWork = plan != null && plan.getEffectiveToolRequests().stream()
+                .anyMatch(r -> catalog.mutatesWorkspace(r.getTool()) || catalog.isValidation(r.getTool()));
+        if (!hasWork) {
+            return null;
+        }
+        String thinking = responseParser.extractNonJsonResponse(aiResponse);
         String summary = (plan != null && plan.getSummary() != null) ? plan.getSummary() : null;
 
         StringBuilder item = new StringBuilder();
@@ -208,10 +214,37 @@ public class IssueNotificationService {
 
     /**
      * The model's text as shown in a work item: cut at {@value #MAX_REASONING_CHARS} characters,
-     * so a long explanation does not push the activity list out of view.
+     * so a long explanation does not push the activity list out of view. A code fence the cut
+     * leaves open is closed, otherwise the rest of the status comment would render as code.
      */
     private static String reasoning(String text) {
-        return TextSupport.abbreviate(text.strip(), MAX_REASONING_CHARS);
+        String cut = TextSupport.abbreviate(text.strip(), MAX_REASONING_CHARS);
+        String open = null;
+        for (String line : cut.lines().toList()) {
+            String fence = fenceMarker(line.stripLeading());
+            if (fence == null) {
+                continue;
+            }
+            if (open == null) {
+                open = fence;
+            } else if (fence.charAt(0) == open.charAt(0) && fence.length() >= open.length()
+                    && line.stripLeading().substring(fence.length()).isBlank()) {
+                open = null;
+            }
+        }
+        return open == null ? cut : cut + "\n" + open;
+    }
+
+    /** The run of at least three backticks or tildes {@code line} starts with, or {@code null}. */
+    private static String fenceMarker(String line) {
+        if (line.isEmpty() || (line.charAt(0) != '`' && line.charAt(0) != '~')) {
+            return null;
+        }
+        int end = 0;
+        while (end < line.length() && line.charAt(end) == line.charAt(0)) {
+            end++;
+        }
+        return end >= 3 ? line.substring(0, end) : null;
     }
 
     /** {@code **Summary**: <plan summary>}, with a placeholder when the plan has none. */
