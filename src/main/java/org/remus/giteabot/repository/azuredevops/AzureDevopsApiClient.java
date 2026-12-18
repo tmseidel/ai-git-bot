@@ -12,6 +12,7 @@ import org.remus.giteabot.repository.azuredevops.model.CommentPosition;
 import org.remus.giteabot.repository.azuredevops.model.CommentThreadContext;
 import org.remus.giteabot.repository.azuredevops.model.ConnectionData;
 import org.remus.giteabot.repository.azuredevops.model.GitCommitRef;
+import org.remus.giteabot.repository.azuredevops.model.GitPullRequest;
 import org.remus.giteabot.repository.azuredevops.model.GitPullRequestCommentThread;
 import org.remus.giteabot.repository.azuredevops.model.GitPullRequestIteration;
 import org.remus.giteabot.repository.azuredevops.model.IdentityRef;
@@ -22,7 +23,6 @@ import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
 import org.remus.giteabot.repository.model.PullRequestHead;
-import org.remus.giteabot.repository.model.PullRequestState;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.Review;
@@ -576,10 +576,10 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
     public Optional<PullRequestDetails> getPullRequestDetails(String owner, String repo,
                                                                Long pullNumber) {
         return Optional.ofNullable(fetchPullRequest(owner, repo, pullNumber))
-                .map(AzureDevopsApiClient::toPullRequestDetails);
+                .map(GitPullRequest::toPullRequestDetails);
     }
 
-    private Map<String, Object> fetchPullRequest(String owner, String repo, Long pullNumber) {
+    private GitPullRequest fetchPullRequest(String owner, String repo, Long pullNumber) {
         AzureDevopsAddress addr = AzureDevopsAddress.parse(owner, repo);
         Scope scope = repositoryScope(addr);
         return call(() -> restClient.get()
@@ -588,8 +588,7 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
                         .queryParam("api-version", API_VERSION)
                         .build(vars(scope, pullNumber)))
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {
-                }),
+                .body(GitPullRequest.class),
                 null, "fetch PR #{} details in {}", pullNumber, repo);
     }
 
@@ -611,11 +610,11 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
     @Override
     public PullRequestHead getPullRequestHead(String owner, String repo, Long pullNumber,
                                               String expectedBranch) {
-        Map<String, Object> pr = fetchPullRequest(owner, repo, pullNumber);
+        GitPullRequest pr = fetchPullRequest(owner, repo, pullNumber);
         if (pr == null) {
             throw new IllegalStateException("Azure DevOps did not return pull request #" + pullNumber);
         }
-        String branch = PullRequestHeads.requiredString(stringOrNull(pr.get("sourceRefName")),
+        String branch = PullRequestHeads.requiredString(pr.sourceRefName(),
                 "Azure DevOps pull request source branch is missing");
         String expected = PullRequestHeads.normalizeBranch(expectedBranch);
         String actual = PullRequestHeads.normalizeBranch(branch);
@@ -623,52 +622,23 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
             throw new IllegalStateException("Azure DevOps pull request source branch '" + actual
                     + "' does not match expected branch '" + expected + "'");
         }
-        String sha = PullRequestHeads.nonBlank(commitIdOf(pr.get("lastMergeSourceCommit")));
-        if (!(pr.get("forkSource") instanceof Map<?, ?> forkSource)) {
+        String sha = PullRequestHeads.nonBlank(pr.lastMergeSourceCommitId());
+        if (pr.forkSource() == null) {
             return new PullRequestHead(owner, repo, actual, sha);
         }
-        Map<?, ?> fork = forkSource.get("repository") instanceof Map<?, ?> map ? map : Map.of();
-        String forkId = PullRequestHeads.nonBlank(stringOrNull(fork.get("id")));
-        String targetId = pr.get("repository") instanceof Map<?, ?> target
-                ? PullRequestHeads.nonBlank(stringOrNull(target.get("id"))) : null;
+        GitPullRequest.GitRepository fork = pr.forkSource().repository();
+        String forkId = fork == null ? null : PullRequestHeads.nonBlank(fork.id());
+        String targetId = PullRequestHeads.nonBlank(pr.repositoryId());
         if (forkId != null && forkId.equalsIgnoreCase(targetId)) {
             return new PullRequestHead(owner, repo, actual, sha);
         }
-        String name = PullRequestHeads.nonBlank(stringOrNull(fork.get("name")));
-        String project = fork.get("project") instanceof Map<?, ?> forkProject
-                ? PullRequestHeads.nonBlank(stringOrNull(forkProject.get("name"))) : null;
+        String name = fork == null ? null : PullRequestHeads.nonBlank(fork.name());
+        String project = fork == null ? null : PullRequestHeads.nonBlank(fork.projectName());
         if (name == null || project == null) {
             throw new IllegalStateException("Azure DevOps pull request #" + pullNumber
                     + " comes from a fork whose project or repository name is missing");
         }
         return new PullRequestHead(owner, project + "/" + name, actual, sha);
-    }
-
-    /**
-     * Maps an Azure DevOps pull request onto {@link PullRequestDetails}. Azure DevOps
-     * reports the lifecycle as {@code status} ({@code active}, {@code completed},
-     * {@code abandoned}) and the head / base as {@code sourceRefName} /
-     * {@code targetRefName} plus {@code lastMergeSourceCommit} / {@code lastMergeTargetCommit}.
-     */
-    private static PullRequestDetails toPullRequestDetails(Map<String, Object> pr) {
-        PullRequestState state = switch (String.valueOf(pr.get("status"))) {
-            case "active" -> PullRequestState.OPEN;
-            case "completed" -> PullRequestState.MERGED;
-            case "abandoned" -> PullRequestState.CLOSED_WITHOUT_MERGE;
-            default -> null;
-        };
-        return new PullRequestDetails(
-                stringOrNull(pr.get("title")),
-                stringOrNull(pr.get("description")),
-                state,
-                stringOrNull(pr.get("sourceRefName")),
-                commitIdOf(pr.get("lastMergeSourceCommit")),
-                stringOrNull(pr.get("targetRefName")),
-                commitIdOf(pr.get("lastMergeTargetCommit")));
-    }
-
-    private static String commitIdOf(Object commit) {
-        return commit instanceof Map<?, ?> map ? stringOrNull(map.get("commitId")) : null;
     }
 
     private static String stringOrNull(Object value) {
