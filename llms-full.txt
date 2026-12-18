@@ -152,6 +152,10 @@ Supported AI/provider styles include:
 - `doc/MIGRATION_1.12_TO_1.13.md`
 - `doc/MIGRATION_1.13_TO_1.14.md`
 - `doc/MIGRATION_1.14_TO_1.15.md`
+- `doc/MIGRATION_1.31_TO_1.32.md`
+- `doc/MIGRATION_1.33_TO_1.34.md`
+- `doc/MIGRATION_1.34_TO_1.35.md`
+- `doc/MIGRATION_1.35_TO_1.36.md`
 
 ### Prompt templates
 

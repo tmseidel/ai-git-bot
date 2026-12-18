@@ -7,8 +7,10 @@ It covers the MCP servers the bots call. AI-Git-Bot can also be an MCP server it
 ## Scope
 
 - MCP servers are configured in **System settings → MCP configurations**.
-- Only remote transports are supported (HTTP/HTTPS/WS/WSS/SSE).
+- Only remote transports are supported: Streamable HTTP (HTTP/HTTPS/WS/WSS) and HTTP+SSE. HTTP+SSE is deprecated by the MCP specification in favour of Streamable HTTP; use it only for servers that offer nothing else.
 - Local `stdio` MCP transport is intentionally rejected.
+
+For the concrete operator steps, see [Migration 1.35 → 1.36](MIGRATION_1.35_TO_1.36.md).
 
 <img src="screenshots/mcp/screenshot_system_settings.png" alt="System Settings with MCP-Configuration" width="600"/>
 
