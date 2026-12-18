@@ -1,3 +1,12 @@
+# Apache Maven for both stages: the build stage builds this application with it,
+# the runtime stage offers it to the build-validation agents (which also build
+# this project, so it must satisfy the pom's requireMavenVersion). The binary
+# distribution from Maven Central, pinned by its SHA-512 (the .sha512 file next to
+# it). When bumping MAVEN_VERSION, update MAVEN_SHA512 from
+# https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/<version>/apache-maven-<version>-bin.tar.gz.sha512
+ARG MAVEN_VERSION=3.10.3
+ARG MAVEN_SHA512=7d3df2acfb4fd2a6e0e2bd19509e336484cc7c205e6c26bdba4cf5656a6513ee64d97e8de0350eb484b8e905c9b4b0058b9a14086293fed788599b593a3c16ff
+
 # --- Build stage ---
 #
 # Pinned to $BUILDPLATFORM: the artifact we produce is a plain JVM jar and is
@@ -11,9 +20,20 @@ WORKDIR /app
 # Cache Maven dependencies in a separate layer. The application SBOM
 # (target/classes/META-INF/sbom/application.cdx.json) is generated here too: it
 # depends only on pom.xml, and cyclonedx-maven-plugin needs online mode.
+ARG MAVEN_VERSION
+ARG MAVEN_SHA512
+RUN set -eux; \
+    wget -q -O /tmp/maven.tar.gz \
+        "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.tar.gz"; \
+    echo "${MAVEN_SHA512}  /tmp/maven.tar.gz" | sha512sum -c -; \
+    mkdir -p /opt/maven; \
+    tar -xzf /tmp/maven.tar.gz -C /opt/maven --strip-components=1; \
+    rm /tmp/maven.tar.gz; \
+    ln -s /opt/maven/bin/mvn /usr/local/bin/mvn; \
+    mvn --version
+
 COPY pom.xml .
-RUN apk add --no-cache maven && \
-    mvn dependency:go-offline generate-resources -B
+RUN mvn dependency:go-offline generate-resources -B
 
 # Build the application (source changes don't bust the dependency cache).
 # No `clean`: it would delete the SBOM generated above (the offline build below
@@ -58,7 +78,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # ---------------------------------------------------------------------------
 # Base utilities + AI-agent build toolchain
-# (Java/Maven, Python, Go, C/C++, Ruby — Node.js, .NET, k6, Rust and ripgrep are
+# (Python, Go, C/C++, Ruby — Maven, Node.js, .NET, k6, Rust and ripgrep are
 # installed below from upstream channels to get current versions and avoid
 # the patchy Ubuntu repos.)
 # ---------------------------------------------------------------------------
@@ -75,7 +95,6 @@ RUN set -eux; \
         ca-certificates curl wget git openssh-client bash lsb-release apt-transport-https \
         unzip xz-utils tini \
         universal-ctags \
-        maven \
         python3 python3-pip python3-venv \
         golang-go \
         gcc g++ make cmake \
@@ -85,6 +104,23 @@ RUN set -eux; \
         dotnet-sdk-10.0 \
         dotnet-sdk-11.0 \
     && rm -rf /var/lib/apt/lists/*
+
+# ---------------------------------------------------------------------------
+# Apache Maven (version and checksum: see the ARGs at the top). Ubuntu's package
+# is too old for projects that require a current Maven, this one included.
+# ---------------------------------------------------------------------------
+ARG MAVEN_VERSION
+ARG MAVEN_SHA512
+ENV MAVEN_HOME=/opt/maven
+RUN set -eux; \
+    curl -fsSL -o /tmp/maven.tar.gz \
+        "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.tar.gz"; \
+    echo "${MAVEN_SHA512}  /tmp/maven.tar.gz" | sha512sum -c -; \
+    mkdir -p "${MAVEN_HOME}"; \
+    tar -xzf /tmp/maven.tar.gz -C "${MAVEN_HOME}" --strip-components=1; \
+    rm /tmp/maven.tar.gz; \
+    ln -s "${MAVEN_HOME}/bin/mvn" /usr/local/bin/mvn; \
+    JAVA_HOME=/opt/java/openjdk mvn --version
 
 # ---------------------------------------------------------------------------
 # Node.js 22 LTS (NodeSource) — required by Playwright, Cypress and the
