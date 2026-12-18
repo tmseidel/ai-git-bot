@@ -376,15 +376,25 @@ public class GitLabApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public void postIssueComment(String owner, String repo, Long issueNumber, String body) {
+    public CommentId postIssueComment(String owner, String repo, Long issueNumber, String body) {
         log.info("Posting note on issue #{} in {}/{}", issueNumber, owner, repo);
         String projectPath = encodeProjectPath(owner, repo);
-        gitlabRestClient.post()
+        Map<?, ?> response = gitlabRestClient.post()
                 .uri("/api/v4/projects/{projectPath}/issues/{iid}/notes", projectPath, issueNumber)
                 .body(Map.of("body", body))
                 .retrieve()
-                .toBodilessEntity();
+                .body(Map.class);
         log.info("Note posted successfully");
+        return RepositoryApiClient.commentId(response);
+    }
+
+    @Override
+    public void updateIssueComment(String owner, String repo, Long issueNumber, CommentId commentId, String body) {
+        String projectPath = encodeProjectPath(owner, repo);
+        gitlabRestClient.put()
+                .uri("/api/v4/projects/{projectPath}/issues/{iid}/notes/{note_id}",
+                        projectPath, issueNumber, commentId)
+                .body(Map.of("body", body)).retrieve().toBodilessEntity();
     }
 
     @Override

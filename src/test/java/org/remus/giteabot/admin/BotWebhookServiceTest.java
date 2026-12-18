@@ -932,7 +932,7 @@ class BotWebhookServiceTest {
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
         doThrow(new RuntimeException("kickoff comment failed"))
-                .doNothing()
+                .doReturn(null)
                 .when(repositoryApiClient).postIssueComment(eq("Test"), eq("my-repo"), eq(12L), any());
 
         botWebhookService.handleIssueAssigned(bot, payload);
