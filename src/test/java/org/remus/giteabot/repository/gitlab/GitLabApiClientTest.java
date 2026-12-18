@@ -21,6 +21,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,11 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
  * {@link RepositoryApiClient} and exposes the expected base URL, clone URL, and token.
  */
 class GitLabApiClientTest {
+
+    private static final String NOTES =
+            "https://gitlab.example.com/api/v4/projects/owner%2Frepo/merge_requests/7/notes";
+    private static final String APPROVE =
+            "https://gitlab.example.com/api/v4/projects/owner%2Frepo/merge_requests/7/approve";
 
     private static final String BASE_URL = "https://gitlab.example.com";
 
@@ -88,6 +94,33 @@ class GitLabApiClientTest {
                 .andRespond(withSuccess());
 
         client.addIssueReaction("owner", "repo", 12L, "eyes");
+
+        server.verify();
+    }
+
+    @Test
+    void postReview_refusedApproval_keepsTheAlreadyPostedReviewWithoutPostingItAgain() {
+        // GitLab answers 401 e.g. when the bot approves a merge request it already approved.
+        server.expect(requestTo(NOTES))
+                .andExpect(jsonPath("$.body").value("The findings"))
+                .andRespond(withSuccess("{\"id\":1}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(APPROVE))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        client.postReview("owner", "repo", 7L, "The findings", PostReviewAction.APPROVE);
+
+        server.verify();
+    }
+
+    @Test
+    void postReview_uncertainApproval_isRethrown() {
+        server.expect(requestTo(NOTES))
+                .andRespond(withSuccess("{\"id\":1}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(APPROVE))
+                .andRespond(withServerError());
+
+        assertThrows(HttpServerErrorException.class,
+                () -> client.postReview("owner", "repo", 7L, "The findings", PostReviewAction.APPROVE));
 
         server.verify();
     }

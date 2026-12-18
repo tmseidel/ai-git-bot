@@ -132,7 +132,6 @@ In the bot's web UI:
      - For gitlab.com: `https://gitlab.com`
      - For self-managed: `https://gitlab.yourdomain.com`
     - Enter the Personal Access Token you created above
-    - Leave **Post-review Action** as **None** unless you explicitly want the bot to approve the MR or request changes after each review
     - The bot's username is read from GitLab with the token (e.g., `ai-code-reviewer`). It is used to detect and ignore the bot's own actions, and the mention alias is derived as `@ai-code-reviewer`
     - Click **Save**
 
@@ -145,16 +144,7 @@ In the bot's web UI:
 - New commits: pushing to the MR runs another review only when **Run workflow when PR head is updated** is enabled on the bot. Otherwise re-request the bot when you want a fresh review.
 - Comments: a MR comment or inline code comment that mentions the bot is answered whoever wrote it, a "review again" request included. With a **User Whitelist** on the bot, the commenter must be listed.
 - **Public repositories:** without a **User Whitelist**, anyone who can comment can make the bot run its PR workflows (a "review again" request, slash commands) and spend AI tokens. Set a whitelist on bots that serve repositories where people you don't trust can comment. See [User Whitelist](USER_GUIDE.md#per-bot-user-whitelist-token-spend-guard).
-
-### Post-review Action
-
-GitLab integrations support the optional **Post-review Action** setting:
-
-- **None** (default): post the AI review only.
-- **Approve merge request**: approve the merge request after the AI review is posted.
-- **Request changes**: set the bot's review to **Requested changes** after the AI review is posted. GitLab only allows this while the bot is a reviewer of the merge request; otherwise only the review is posted.
-
-Existing integrations default to **None** after migration.
+- Request changes: with the **Post-review action** of the [PR Review](PR_WORKFLOWS_REVIEW.md#post-review-action) workflow set to **Request changes**, GitLab sets the bot's review to **Requested changes** only while the bot is a reviewer of the merge request; otherwise only the review is posted.
 
 ## Self-Managed GitLab
 

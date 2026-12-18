@@ -19,6 +19,7 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.gitea.model.GiteaReview;
 import org.remus.giteabot.repository.gitea.model.GiteaReviewComment;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.session.SessionService;
 import org.remus.giteabot.session.entity.ReviewSession;
@@ -90,12 +91,33 @@ class CodeReviewServiceTest {
         when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
                 .thenReturn(ChatTurn.text("Looks good!"));
 
-        codeReviewService.reviewPullRequest(payload, null);
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
 
-        verify(repositoryClient).postReviewComment(
-                eq("testowner"), eq("testrepo"), eq(1L), contains("Looks good!"));
+        verify(repositoryClient).postReview(
+                eq("testowner"), eq("testrepo"), eq(1L), contains("Looks good!"), eq(PostReviewAction.NONE));
         verify(sessionService).getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY);
         verify(sessionService, times(2)).addMessage(any(), anyString(), anyString());
+    }
+
+    @Test
+    void reviewPullRequest_submitsTheReviewWithTheGivenAction() {
+        stubReview("Looks good!");
+
+        codeReviewService.reviewPullRequest(createTestPayload(), null, PostReviewAction.APPROVE);
+
+        verify(repositoryClient).postReview(
+                eq("testowner"), eq("testrepo"), eq(1L), contains("Looks good!"), eq(PostReviewAction.APPROVE));
+        verify(repositoryClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
+    }
+
+    private void stubReview(String review) {
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY)).thenReturn(session);
+        when(sessionService.addMessage(any(), anyString(), anyString())).thenReturn(session);
+        when(repositoryClient.getPullRequestDiff("testowner", "testrepo", 1L))
+                .thenReturn("diff --git a/file.txt b/file.txt\n+new line");
+        when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
+                .thenReturn(ChatTurn.text(review));
     }
 
     @ParameterizedTest
@@ -111,10 +133,10 @@ class CodeReviewServiceTest {
         when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
                 .thenReturn(new ChatTurn("", List.of(), stopReason, 0L, 0L));
 
-        codeReviewService.reviewPullRequest(payload, null);
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
 
         ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
-        verify(repositoryClient).postReviewComment(eq("testowner"), eq("testrepo"), eq(1L), comment.capture());
+        verify(repositoryClient).postReview(eq("testowner"), eq("testrepo"), eq(1L), comment.capture(), eq(PostReviewAction.NONE));
         assertTrue(comment.getValue().contains(EMPTY_REVIEW));
         assertEquals(hint, comment.getValue().contains(TOKEN_BUDGET_HINT));
     }
@@ -130,10 +152,10 @@ class CodeReviewServiceTest {
                 .thenThrow(new IllegalStateException("HTTP 429"));
 
         RuntimeException thrown = assertThrows(RuntimeException.class,
-                () -> codeReviewService.reviewPullRequest(payload, null));
+                () -> codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE));
 
         assertEquals("All 1 chunk(s) failed during review", thrown.getMessage());
-        verify(repositoryClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
         verify(sessionService, never()).addMessage(any(), anyString(), anyString());
     }
 
@@ -149,10 +171,10 @@ class CodeReviewServiceTest {
         when(aiClient.chat(anyList(), anyString(), eq(List.of()), eq(TEST_PROMPT), any())).thenThrow(aiFailure);
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> codeReviewService.reviewPullRequest(payload, null));
+                () -> codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE));
 
         assertEquals(aiFailure, thrown);
-        verify(repositoryClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
     }
 
     @Test
@@ -177,7 +199,7 @@ class CodeReviewServiceTest {
         when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
                 .thenReturn(ChatTurn.text("Looks good!"));
 
-        codeReviewService.reviewPullRequest(payload, null);
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
 
         ArgumentCaptor<String> userMessage = ArgumentCaptor.forClass(String.class);
         verify(aiClient).chat(eq(List.of()), userMessage.capture(), eq(List.of()), eq(TEST_PROMPT), any());
@@ -194,10 +216,10 @@ class CodeReviewServiceTest {
         when(repositoryClient.getPullRequestDiff("testowner", "testrepo", 1L))
                 .thenReturn("");
 
-        codeReviewService.reviewPullRequest(payload, null);
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
 
         verify(aiClient, never()).chat(any(), any(), any(), any(), any());
-        verify(repositoryClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
+        verify(repositoryClient, never()).postReview(anyString(), anyString(), anyLong(), anyString(), any());
     }
 
     @Test
@@ -212,10 +234,10 @@ class CodeReviewServiceTest {
         when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
                 .thenReturn(ChatTurn.text("Bot prompt used."));
 
-        codeReviewService.reviewPullRequest(payload, "security");
+        codeReviewService.reviewPullRequest(payload, "security", PostReviewAction.NONE);
 
-        verify(repositoryClient).postReviewComment(
-                eq("testowner"), eq("testrepo"), eq(1L), contains("Bot prompt used."));
+        verify(repositoryClient).postReview(
+                eq("testowner"), eq("testrepo"), eq(1L), contains("Bot prompt used."), eq(PostReviewAction.NONE));
     }
 
     @Test
@@ -233,10 +255,10 @@ class CodeReviewServiceTest {
         when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq("Configured review prompt"), any()))
                 .thenReturn(ChatTurn.text("Configured prompt used."));
 
-        codeReviewService.reviewPullRequest(payload, null);
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
 
-        verify(repositoryClient).postReviewComment(
-                eq("testowner"), eq("testrepo"), eq(1L), contains("Configured prompt used."));
+        verify(repositoryClient).postReview(
+                eq("testowner"), eq("testrepo"), eq(1L), contains("Configured prompt used."), eq(PostReviewAction.NONE));
     }
 
     @Test
@@ -257,7 +279,7 @@ class CodeReviewServiceTest {
         when(aiClient.chat(anyList(), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
                 .thenReturn(ChatTurn.text("Updated review"));
 
-        codeReviewService.reviewPullRequest(payload, null);
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
 
         ArgumentCaptor<String> modelInput = ArgumentCaptor.forClass(String.class);
         verify(aiClient).chat(anyList(), modelInput.capture(), eq(List.of()), eq(TEST_PROMPT), any());
@@ -286,7 +308,7 @@ class CodeReviewServiceTest {
                 .thenReturn(latestFileContent);
         when(aiClient.chat(anyList(), anyString(), eq(List.of()), eq(TEST_PROMPT), any())).thenReturn(ChatTurn.text("Updated review"));
 
-        assertTrue(codeReviewService.reviewPullRequest(payload, null));
+        assertTrue(codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE));
 
         ArgumentCaptor<String> modelInput = ArgumentCaptor.forClass(String.class);
         verify(aiClient).chat(eq(history), modelInput.capture(), eq(List.of()), eq(TEST_PROMPT), any());
@@ -846,10 +868,10 @@ class CodeReviewServiceTest {
                 .thenReturn(new ChatTurn("", List.of(), StopReason.MAX_TOKENS, 0L, 0L))
                 .thenThrow(new IllegalStateException("HTTP 500"));
 
-        codeReviewService.reviewPullRequest(payload, null);
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
 
         ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
-        verify(repositoryClient).postReviewComment(eq("testowner"), eq("testrepo"), eq(1L), comment.capture());
+        verify(repositoryClient).postReview(eq("testowner"), eq("testrepo"), eq(1L), comment.capture(), eq(PostReviewAction.NONE));
         assertThat(comment.getValue())
                 .startsWith("## 🤖 " + BotLanguages.text("pl", "review.classic.title") + "\n\n")
                 .contains("### " + BotLanguages.text("pl", "review.classic.chunk", "1", "2"))
@@ -983,10 +1005,10 @@ class CodeReviewServiceTest {
         when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
                 .thenReturn(ChatTurn.text(""));
 
-        codeReviewService.reviewPullRequest(payload, null);
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
 
-        verify(repositoryClient).postReviewComment(
-                eq("testowner"), eq("testrepo"), eq(1L), contains("was empty or could not be generated"));
+        verify(repositoryClient).postReview(
+                eq("testowner"), eq("testrepo"), eq(1L), contains("was empty or could not be generated"), eq(PostReviewAction.NONE));
         verify(sessionService).addMessage(eq(session), eq("user"), contains("Test PR"));
         verify(sessionService).addMessage(eq(session), eq("assistant"), contains("was empty or could not be generated"));
     }

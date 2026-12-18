@@ -16,7 +16,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.model.GitTransport;
-import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.RepositoryType;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.SshEndpoint;
@@ -162,8 +161,7 @@ class GitIntegrationControllerTest {
                         .param("name", "My Gitea")
                         .param("providerType", "GITEA")
                         .param("url", "https://gitea.example.com")
-                        .param("token", "gitea-token")
-                        .param("postReviewAction", "NONE"))
+                        .param("token", "gitea-token"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/git-integrations"));
 
@@ -172,7 +170,6 @@ class GitIntegrationControllerTest {
                                 && RepositoryType.GITEA.equals(integration.getProviderType())
                                 && "https://gitea.example.com".equals(integration.getUrl())
                                 && "gitea-token".equals(integration.getToken())
-                                && PostReviewAction.NONE.equals(integration.getPostReviewAction())
                 ),
                 eq(false), eq(false));
     }
@@ -186,7 +183,6 @@ class GitIntegrationControllerTest {
                         .param("providerType", "GITEA")
                         .param("url", "https://gitea.example.com")
                         .param("token", "gitea-token")
-                        .param("postReviewAction", "NONE")
                         .param("fullClone", "true")
                         .param("_fullClone", "on"))
                 .andExpect(status().is3xxRedirection());
@@ -209,8 +205,7 @@ class GitIntegrationControllerTest {
                         .param("name", "My Gitea")
                         .param("providerType", "GITEA")
                         .param("url", "https://gitea.example.com")
-                        .param("token", "gitea-token")
-                        .param("postReviewAction", "NONE"))
+                        .param("token", "gitea-token"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attributeExists("success"))
                 .andExpect(flash().attributeCount(1));
@@ -234,8 +229,7 @@ class GitIntegrationControllerTest {
                         .param("name", "My Gitea")
                         .param("providerType", "GITEA")
                         .param("url", "https://gitea.example.com")
-                        .param("token", "gitea-token")
-                        .param("postReviewAction", "NONE"))
+                        .param("token", "gitea-token"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(flash().attributeExists("success"))
                 .andExpect(flash().attributeCount(1))
@@ -276,8 +270,7 @@ class GitIntegrationControllerTest {
                         .param("providerType", "GITEA")
                         .param("url", "https://gitea.example.com")
                         .param("token", "")
-                        .param("clearToken", "true")
-                        .param("postReviewAction", "NONE"))
+                        .param("clearToken", "true"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/git-integrations"));
 
@@ -298,8 +291,7 @@ class GitIntegrationControllerTest {
                         .param("transport", "SSH")
                         .param("token", "gitea-token")
                         .param("sshPrivateKey", "pasted-private-key")
-                        .param("sshKnownHosts", "gitea.example.com ssh-ed25519 host-key")
-                        .param("postReviewAction", "NONE"))
+                        .param("sshKnownHosts", "gitea.example.com ssh-ed25519 host-key"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/git-integrations"));
 
@@ -344,8 +336,7 @@ class GitIntegrationControllerTest {
                         .param("transport", "SSH")
                         .param("token", "")
                         .param("sshPrivateKey", "replacement-private-key")
-                        .param("sshKnownHosts", "")
-                        .param("postReviewAction", "NONE"))
+                        .param("sshKnownHosts", ""))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/git-integrations"))
                 .andExpect(flash().attributeExists("success"))
@@ -367,8 +358,7 @@ class GitIntegrationControllerTest {
                         .param("name", "My Gitea")
                         .param("providerType", "GITEA")
                         .param("url", "https://gitea.example.com")
-                        .param("clearSshCredentials", "true")
-                        .param("postReviewAction", "NONE"))
+                        .param("clearSshCredentials", "true"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/git-integrations"));
 
@@ -391,8 +381,7 @@ class GitIntegrationControllerTest {
                         .param("url", "https://gitea.example.com")
                         .param("transport", "HTTP")
                         .param("sshPrivateKey", "pasted-private-key")
-                        .param("sshKnownHosts", "gitea.example.com ssh-ed25519 host-key")
-                        .param("postReviewAction", "NONE"))
+                        .param("sshKnownHosts", "gitea.example.com ssh-ed25519 host-key"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/git-integrations"));
 
