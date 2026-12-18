@@ -200,7 +200,7 @@ class IssueImplementationServiceTest {
         when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
                 .thenReturn(new ToolResult(true, 0, "BUILD SUCCESS", ""));
 
-        IssueImplementationService.ConflictResolutionResult result = service.resolveMergeConflicts(
+        IssueImplementationService.PullRequestEditResult result = service.resolveMergeConflicts(
                 workspace, "testowner", "testrepo", 7L, "Add feature", "feature", "Resolve the merge conflicts.");
 
         assertThat(result.success()).isTrue();
@@ -326,10 +326,45 @@ class IssueImplementationServiceTest {
         when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
                 .thenReturn(new ToolResult(false, 1, "", "COMPILATION ERROR"));
 
-        IssueImplementationService.ConflictResolutionResult result = service.resolveMergeConflicts(
+        IssueImplementationService.PullRequestEditResult result = service.resolveMergeConflicts(
                 workspace, "testowner", "testrepo", 7L, "Add feature", "feature", "Resolve the merge conflicts.");
 
         assertThat(result.success()).isFalse();
+        verify(workspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
+    }
+
+    @Test
+    void fixReviewFindings_appliesTheBotsIssueImplementationPromptAndNamesItInTheKickoff() {
+        AgentConfigProperties agentConfig = new AgentConfigProperties();
+        agentConfig.setEnabled(true);
+        IssueImplementationService configured = new IssueImplementationService(new IssueImplementationContext(
+                repositoryPlatform, aiClient, "Always add Javadoc to public methods.", null, null,
+                McpToolCatalog.empty(), null, 200_000, null), collaborators(agentConfig));
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("""
+                        ```json
+                        {"summary": "Guarded the null case", "runTools": [
+                          {"id": "w1", "tool": "write-file", "args": ["src/Feature.java", "public class Feature {}"]},
+                          {"id": "v1", "tool": "mvn", "args": ["compile"]}
+                        ]}
+                        ```
+                        """));
+        when(toolExecutionService.executeFileTool(eq(workspace), eq("write-file"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "File written", ""));
+        when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "BUILD SUCCESS", ""));
+
+        IssueImplementationService.PullRequestEditResult result = configured.fixReviewFindings(
+                workspace, "testowner", "testrepo", 7L, "Add feature", "feature", "Fix O12-F3.");
+
+        assertThat(result.success()).isTrue();
+        ArgumentCaptor<String> kickoff = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
+        verify(aiClient).chat(anyList(), kickoff.capture(), eq(List.of()), systemPrompt.capture(), anyInt());
+        assertThat(systemPrompt.getValue()).contains("Always add Javadoc to public methods.");
+        assertThat(kickoff.getValue()).startsWith("Fix O12-F3.")
+                .contains(IssueImplementationService.PULL_REQUEST_EDIT_RULES);
+        verify(promptService, never()).getSystemPrompt("agent");
         verify(workspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
     }
 

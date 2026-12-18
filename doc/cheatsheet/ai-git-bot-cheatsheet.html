@@ -44,7 +44,7 @@
     background: var(--navy);
     color: #fff;
     margin: -14mm -13mm 0;
-    padding: 8mm 13mm 6.5mm;
+    padding: 7mm 13mm 6mm;
     position: relative;
   }
   .hero::after {
@@ -61,17 +61,17 @@
   .badge { display: inline-block; border: 1px solid #33405a; border-radius: 12px; padding: 1.2mm 3.2mm; font-size: 7.6pt; color: #dfe6ef; margin: 0 0 1.6mm 0; white-space: nowrap; }
   .badge b { color: #fff; }
   .badge.v { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: 700; font-size: 9pt; }
-  .pillars { display: flex; gap: 3mm; margin-top: 4.5mm; }
+  .pillars { display: flex; gap: 3mm; margin-top: 3.5mm; }
   .pillar { flex: 1; border-left: 2px solid var(--cyan); padding: 0.4mm 0 0.4mm 2.4mm; font-size: 7.4pt; color: #aeb7c6; }
   .pillar:nth-child(even) { border-color: var(--orange); }
   .pillar b { display: block; color: #fff; font-size: 8.2pt; }
 
   /* ---------- layout ---------- */
-  .cols { column-count: 2; column-gap: 6mm; column-fill: balance; margin-top: 4.5mm; }
+  .cols { column-count: 2; column-gap: 6mm; column-fill: balance; margin-top: 3.5mm; }
   .col { display: block; }
-  section { margin-bottom: 2.6mm; break-inside: avoid; }
+  section { margin-bottom: 2.2mm; break-inside: avoid; }
   h2 {
-    font-size: 11pt; margin: 0 0 2mm; padding-bottom: 1mm; font-weight: 700;
+    font-size: 11pt; margin: 0 0 1.6mm; padding-bottom: 1mm; font-weight: 700;
     border-bottom: 1.4px solid var(--line); display: flex; align-items: center; gap: 2mm;
   }
   h2 .num {
@@ -83,7 +83,7 @@
   .lead { color: var(--grey); font-size: 7.9pt; margin-bottom: 2mm; }
 
   /* command cards */
-  .cmd { border: 1px solid var(--line); border-left: 3px solid var(--cyan); border-radius: 3px; padding: 1.1mm 2.2mm 1.2mm; margin-bottom: 1.4mm; background: #fff; break-inside: avoid; }
+  .cmd { border: 1px solid var(--line); border-left: 3px solid var(--cyan); border-radius: 3px; padding: 0.9mm 2.2mm 1mm; margin-bottom: 1.1mm; background: #fff; break-inside: avoid; }
   .cmd.o { border-left-color: var(--orange); }
   .cmd .sig { font-family: "Ubuntu Sans Mono", monospace; font-weight: 700; font-size: 8.8pt; color: var(--navy); }
   .cmd .sig i { font-style: normal; font-weight: 400; color: var(--orange); }
@@ -208,7 +208,7 @@
     </section>
 
     <section>
-      <h2><span class="num">4</span> CVEs &amp; conflicts <span class="wf">cve-impact · pr-maintenance</span></h2>
+      <h2><span class="num">4</span> CVEs, conflicts &amp; fixes <span class="wf">cve-impact · pr-maintenance</span></h2>
       <div class="cmd">
         <div class="sig">@bot cve-impact</div>
         <div class="what">New CI scan of the PR head; the AI judges whether the change makes the software affected by a known CVE, or mitigates one.</div>
@@ -216,6 +216,10 @@
       <div class="cmd">
         <div class="sig">@bot resolve-conflicts</div>
         <div class="what">Merges the base branch in; the coding agent resolves conflicts.</div>
+      </div>
+      <div class="cmd o">
+        <div class="sig">@bot fix <i>&lt;finding-ref&gt; [&lt;finding-ref&gt; …]</i></div>
+        <div class="what">The coding agent fixes the cited review findings in one commit. Only a bare list of references is this command.</div>
       </div>
     </section>
   </div>
@@ -226,15 +230,13 @@
       <h2><span class="num">5</span> Full-stack QA / E2E <span class="wf">e2e-test</span></h2>
       <div class="cmd">
         <div class="sig">@bot rerun-tests</div>
-        <div class="what">Re-runs the latest E2E suite on the preview; no re-planning, no LLM.</div>
-        <div class="ex">after an app fix or a flaky run</div>
+        <div class="what">Re-runs the latest E2E suite on the preview, e.g. after an app fix or a flaky run; no re-planning, no LLM. Singular forms (<code>rerun-test</code>, <code>regenerate-test</code>) work too.</div>
       </div>
       <div class="cmd">
         <div class="sig">@bot regenerate-tests <i>[feedback]</i></div>
         <div class="what">Full plan &rarr; author &rarr; run cycle again. Any text after the command is handed to the test planner.</div>
         <div class="ex">@bot regenerate-tests also cover the empty state</div>
       </div>
-      <p class="small">Singular forms (<code>rerun-test</code>, <code>regenerate-test</code>) work too.</p>
     </section>
 
     <section>
@@ -291,7 +293,7 @@
         <table>
           <tr><th>ID</th><th>Means</th><th>Use in</th></tr>
           <tr><td><code>O1234</code></td><td>A complete (finalized) agentic review</td><td>feedback</td></tr>
-          <tr><td><code>O1234-F2</code></td><td>Finding no. 2 of that review</td><td>feedback, clarify</td></tr>
+          <tr><td><code>O1234-F2</code></td><td>Finding no. 2 of that review</td><td>feedback, clarify, fix</td></tr>
           <tr><td><code>O1234-A</code></td><td>The review's overall assessment</td><td>feedback</td></tr>
           <tr><td><code>FB31</code></td><td>A stored feedback record</td><td>retract, show, propose</td></tr>
           <tr><td><code>L17</code></td><td>A lesson (all its revisions)</td><td>show, revise, disable</td></tr>
@@ -368,7 +370,7 @@ inspect the enclosing security filter.</div>
         <ol class="route">
           <li><b>feedback / learning</b> commands (always first &mdash; a reason may contain "review again")</li>
           <li><b>review again</b> phrasing &mdash; unless the PR belongs to an agent session</li>
-          <li><code>resolve-conflicts</code> &mdash; agent-session PRs included</li>
+          <li><code>resolve-conflicts</code> · <code>fix O1234-F2</code> &mdash; agent-session PRs included</li>
           <li><b>agent-session PR</b> &rarr; instruction to the coding / writer agent</li>
           <li><code>rerun-tests</code> · <code>regenerate-tests</code></li>
           <li><code>generate-tests</code> · <code>rerun-unit-tests</code></li>

@@ -3,12 +3,14 @@ package org.remus.giteabot.repository.bitbucket;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.repository.ArtifactCommentRenderer;
 import org.remus.giteabot.repository.ArtifactUploadSupport;
+import org.remus.giteabot.repository.PullRequestHeads;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketAccount;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketCommit;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketEmail;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketIssue;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketIssueComment;
+import org.remus.giteabot.repository.bitbucket.model.BitbucketPullRequest;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketReviewComment;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketTreeEntry;
 import org.remus.giteabot.repository.model.CommentId;
@@ -16,7 +18,7 @@ import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
-import org.remus.giteabot.repository.model.PullRequestState;
+import org.remus.giteabot.repository.model.PullRequestHead;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.Review;
@@ -41,6 +43,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -122,35 +125,82 @@ public class BitbucketApiClient implements RepositoryApiClient {
 
     // ---- Pull request operations ----
 
+    @Override
+    public boolean requiresAuthoritativePullRequestHead() {
+        return true;
+    }
+
+    /**
+     * Resolves the repository that owns the pull request's source branch. A pull request whose
+     * source and destination are the same repository (same {@code uuid}, or same
+     * {@code full_name} when Bitbucket reports no uuid) comes from {@code owner/repo} itself, so
+     * the caller's coordinates are returned unchanged; any other source is a fork, reported as its
+     * {@code workspace/repo_slug}. Incomplete coordinates fail instead of reporting the destination:
+     * a fork mistaken for the destination would let a {@code PUSH_BACK} workspace commit to a
+     * destination branch that merely shares the contributor's branch name.
+     */
+    @Override
+    public PullRequestHead getPullRequestHead(String owner, String repo, Long pullNumber,
+                                              String expectedBranch) {
+        BitbucketPullRequest pr = fetchPullRequest(owner, repo, pullNumber);
+        if (pr == null) {
+            throw new IllegalStateException("Bitbucket did not return pull request #" + pullNumber);
+        }
+        BitbucketPullRequest.Endpoint source = pr.source();
+        String branch = PullRequestHeads.requiredString(source.branchName(),
+                "Bitbucket pull request source branch is missing");
+        String expected = PullRequestHeads.normalizeBranch(expectedBranch);
+        String actual = PullRequestHeads.normalizeBranch(branch);
+        if (expected == null || !Objects.equals(actual, expected)) {
+            throw new IllegalStateException("Bitbucket pull request source branch '" + actual
+                    + "' does not match expected branch '" + expected + "'");
+        }
+        String sha = PullRequestHeads.nonBlank(source.commitHash());
+        if (sameRepository(source, pr.destination())) {
+            return new PullRequestHead(owner, repo, actual, sha);
+        }
+        String fullName = PullRequestHeads.requiredString(source.repositoryFullName(),
+                "Bitbucket pull request source repository is missing");
+        int separator = fullName.indexOf('/');
+        if (separator <= 0 || separator == fullName.length() - 1 || fullName.indexOf('/', separator + 1) >= 0) {
+            throw new IllegalStateException("Bitbucket source repository '" + fullName
+                    + "' is not a workspace/repository path");
+        }
+        return new PullRequestHead(fullName.substring(0, separator), fullName.substring(separator + 1), actual, sha);
+    }
+
+    private static boolean sameRepository(BitbucketPullRequest.Endpoint source,
+                                          BitbucketPullRequest.Endpoint destination) {
+        String sourceUuid = PullRequestHeads.nonBlank(source.repositoryUuid());
+        String destinationUuid = PullRequestHeads.nonBlank(destination.repositoryUuid());
+        if (sourceUuid != null && destinationUuid != null) {
+            return sourceUuid.equalsIgnoreCase(destinationUuid);
+        }
+        String sourceName = PullRequestHeads.nonBlank(source.repositoryFullName());
+        String destinationName = PullRequestHeads.nonBlank(destination.repositoryFullName());
+        return sourceName != null && sourceName.equalsIgnoreCase(destinationName);
+    }
+
     /** Reads PR details, expanding the source and destination hashes in their respective repositories. */
     @Override
     public Optional<PullRequestDetails> getPullRequestDetails(String owner, String repo, Long pullNumber) {
-        Map<String, Object> pr = fetchPullRequest(owner, repo, pullNumber);
+        BitbucketPullRequest pr = fetchPullRequest(owner, repo, pullNumber);
         if (pr == null) {
             return Optional.empty();
         }
-        PullRequestState state = switch (String.valueOf(pr.get("state"))) {
-            case "OPEN" -> PullRequestState.OPEN;
-            case "MERGED" -> PullRequestState.MERGED;
-            case "DECLINED", "SUPERSEDED" -> PullRequestState.CLOSED_WITHOUT_MERGE;
-            default -> null;
-        };
-        Map<?, ?> source = object(pr.get("source"));
-        Map<?, ?> destination = object(pr.get("destination"));
-        return Optional.of(new PullRequestDetails(string(pr.get("title")), string(pr.get("description")), state,
-                string(object(source.get("branch")).get("name")), pullRequestCommitSha(source),
-                string(object(destination.get("branch")).get("name")), pullRequestCommitSha(destination)));
+        return Optional.of(new PullRequestDetails(pr.title(), pr.description(), pr.toPullRequestState(),
+                pr.source().branchName(), pullRequestCommitSha(pr.source()),
+                pr.destination().branchName(), pullRequestCommitSha(pr.destination())));
     }
 
     @Override
     public String getPullRequestHeadSha(String owner, String repo, Long pullNumber) {
-        Map<String, Object> pr = fetchPullRequest(owner, repo, pullNumber);
-        return pr == null ? null : pullRequestCommitSha(object(pr.get("source")));
+        BitbucketPullRequest pr = fetchPullRequest(owner, repo, pullNumber);
+        return pr == null ? null : pullRequestCommitSha(pr.source());
     }
 
-    private String pullRequestCommitSha(Map<?, ?> side) {
-        return resolveCommitSha(string(object(side.get("repository")).get("full_name")),
-                string(object(side.get("commit")).get("hash")));
+    private String pullRequestCommitSha(BitbucketPullRequest.Endpoint side) {
+        return resolveCommitSha(side.repositoryFullName(), side.commitHash());
     }
 
     /**
@@ -200,15 +250,15 @@ public class BitbucketApiClient implements RepositoryApiClient {
 
     @Override
     public boolean isPullRequestOpen(String owner, String repo, Long pullNumber) {
-        Map<String, Object> pr = fetchPullRequest(owner, repo, pullNumber);
-        return pr != null && "OPEN".equals(pr.get("state"));
+        BitbucketPullRequest pr = fetchPullRequest(owner, repo, pullNumber);
+        return pr != null && pr.isOpen();
     }
 
-    private Map<String, Object> fetchPullRequest(String owner, String repo, Long pullNumber) {
+    private BitbucketPullRequest fetchPullRequest(String owner, String repo, Long pullNumber) {
         return restClient.get()
                 .uri("/repositories/{workspace}/{repo}/pullrequests/{pr_id}", owner, repo, pullNumber)
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
+                .body(BitbucketPullRequest.class);
     }
 
     @Override

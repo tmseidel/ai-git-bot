@@ -17,6 +17,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -63,5 +64,40 @@ class PrMaintenanceWorkflowTest {
         verify(service, times(2)).run(request.capture());
         assertThat(request.getAllValues()).extracting(PrMaintenanceService.Request::maxConflictedFiles)
                 .containsExactly(5, 1);
+    }
+
+    @Test
+    void maxFindingsPerFixIsAnIntegerFromOneToTwenty() {
+        WorkflowParamField field = workflow.paramsSchema().fields().get(1);
+
+        assertThat(field.name()).isEqualTo(PrMaintenanceParam.MAX_FINDINGS_PER_FIX.key());
+        assertThat(field.type()).isEqualTo(WorkflowParamField.ParamType.INTEGER);
+        assertThat(field.minimum()).isEqualTo(1L);
+        assertThat(field.maximum()).isEqualTo(20L);
+        assertThat(field.defaultValue()).isEqualTo("5");
+    }
+
+    @Test
+    void theFixHintRunsTheFindingFixWithTheReferencesAndTheClampedLimit() {
+        WorkflowConfiguration configuration = new WorkflowConfiguration();
+        configuration.setId(3L);
+        Bot bot = new Bot();
+        bot.setWorkflowConfiguration(configuration);
+        FindingFixService fix = mock(FindingFixService.class);
+        when(factory.createFindingFix(bot)).thenReturn(fix);
+        when(fix.run(any())).thenReturn(PrMaintenanceService.Result.success("ok"));
+        PrWorkflowContext context = new PrWorkflowContext(bot, new WebhookPayload(), 1L, (n, l) -> { }, () -> false,
+                Map.of(PrMaintenanceWorkflow.HINT_FINDINGS, "O12-F3 O12-F5"));
+
+        when(selection.resolveParams(3L, PrMaintenanceWorkflow.KEY)).thenReturn(Map.of("maxFindingsPerFix", 2));
+        workflow.run(context);
+        when(selection.resolveParams(3L, PrMaintenanceWorkflow.KEY)).thenReturn(Map.of("maxFindingsPerFix", 0));
+        workflow.run(context);
+
+        ArgumentCaptor<FindingFixService.Request> request = ArgumentCaptor.forClass(FindingFixService.Request.class);
+        verify(fix, times(2)).run(request.capture());
+        assertThat(request.getAllValues()).extracting(FindingFixService.Request::maxFindings).containsExactly(2, 1);
+        assertThat(request.getValue().references()).containsExactly("O12-F3", "O12-F5");
+        verify(factory, never()).create(any());
     }
 }
