@@ -1,7 +1,7 @@
 # Migration Guide: AI-Git-Bot 1.35 → 1.36
 
 > **Target audience:** operators with MCP server configurations that use the HTTP+SSE
-> transport.
+> transport, and operators who build images `FROM tmseidel/ai-git-bot`.
 
 The MCP specification **deprecates HTTP+SSE in favour of Streamable HTTP**, and AI-Git-Bot 1.36.0 follows it with the upgrade to the MCP Java SDK 2.x. Existing SSE configurations still work in this release, but should be migrated. Do not use `sse` for new configurations.
 
@@ -30,3 +30,12 @@ After:
 - If discovery fails after saving, verify the endpoint and credentials in the application logs.
 
 No database migration or restart is required.
+
+## Docker image: full JDK and Maven 3.10
+
+The runtime image now runs on `eclipse-temurin:25-jdk-noble` instead of `eclipse-temurin:25-jre-noble`, so the agents can compile and test Java projects (`mvn compile`, `mvn test`) in it; the JRE has no `javac`. Maven 3.10.3 is installed from Maven Central into `/opt/maven` instead of Ubuntu's `maven` package (3.8.7), which was too old for projects that require a current Maven.
+
+| Who | What to do |
+|---|---|
+| Docker image users | Nothing. The image is larger because it contains the full JDK. |
+| Images built `FROM tmseidel/ai-git-bot` | Rebuild. `mvn` is now `/usr/local/bin/mvn` (linked to `/opt/maven/bin/mvn`), and the Ubuntu `maven` package and its Java 21 JRE are no longer installed. |

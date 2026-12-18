@@ -59,7 +59,10 @@ COPY --from=build /app/target/classes/META-INF/sbom/application.cdx.json /applic
 # This stage is built for the *target* platform. Both linux/amd64 and
 # linux/arm64 are supported; see the k6 step below for the only toolchain
 # component that needs an architecture-specific install path.
-FROM eclipse-temurin:25-jre-noble
+#
+# The JDK variant, not the JRE: the build-validation agents and the unit-test
+# workflow run `mvn compile` / `mvn test` in this image, which need javac.
+FROM eclipse-temurin:25-jdk-noble
 
 # Provided automatically by BuildKit ("amd64" / "arm64"), but has to be
 # re-declared inside the stage to be consumable by RUN instructions.
@@ -120,7 +123,8 @@ RUN set -eux; \
     tar -xzf /tmp/maven.tar.gz -C "${MAVEN_HOME}" --strip-components=1; \
     rm /tmp/maven.tar.gz; \
     ln -s "${MAVEN_HOME}/bin/mvn" /usr/local/bin/mvn; \
-    JAVA_HOME=/opt/java/openjdk mvn --version
+    JAVA_HOME=/opt/java/openjdk mvn --version; \
+    /opt/java/openjdk/bin/javac -version
 
 # ---------------------------------------------------------------------------
 # Node.js 22 LTS (NodeSource) — required by Playwright, Cypress and the
