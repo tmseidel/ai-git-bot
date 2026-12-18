@@ -8,6 +8,7 @@ import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.RepositoryPlatform;
+import org.remus.giteabot.util.TextSupport;
 import org.remus.giteabot.util.UrlRedaction;
 
 import java.util.ArrayList;
@@ -16,8 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Posts progress, thinking, and tool-result comments on issues
- * to keep users informed about the agent's activity.
+ * Writes the coding agent's comments: the work items of its status comment
+ * ({@link AgentStatusComment}) and the comments that end a run.
  *
  * <p>The fixed texts follow the bot's response language (#689); the agent name
  * ({@value #AGENT_NAME}) stays English.</p>
@@ -27,6 +28,9 @@ public class IssueNotificationService {
 
     /** Maximum number of characters shown per tool argument in comments. */
     private static final int MAX_ARG_DISPLAY_CHARS = 40;
+
+    /** Maximum number of characters of the model's text shown per work item. */
+    private static final int MAX_REASONING_CHARS = 600;
 
     /** The coding agent's display name in its comments; not translated. */
     static final String AGENT_NAME = "AI Agent";
@@ -53,119 +57,74 @@ public class IssueNotificationService {
     }
 
     /**
-     * Posts the AI's thinking/reasoning as a comment on the issue, excluding JSON content.
-     * This provides transparency about what the AI is doing.
+     * The work item of a legacy-mode round for the run's status comment: the model's reasoning
+     * (without the JSON envelope), the plan summary, and the files, repository tools and
+     * validation tools it requests. {@code null} when the response carries none of these.
      */
-    public void postAiThinkingComment(String owner, String repo, Long issueNumber, String aiResponse) {
+    public String describeAiThinking(String aiResponse) {
         String thinking = responseParser.extractNonJsonResponse(aiResponse);
-
-        // Extract summary from the response if available
         ImplementationPlan plan = responseParser.parseAiResponse(aiResponse);
         String summary = (plan != null && plan.getSummary() != null) ? plan.getSummary() : null;
 
-        // If no thinking text and no plan data, nothing to post
-        if ((thinking == null || thinking.isBlank()) && plan == null) {
-            return;
-        }
-
-        String heading = responseHeading();
-        StringBuilder comment = new StringBuilder();
-        comment.append(heading).append("\n\n");
-
-        // Add thinking text if present
+        StringBuilder item = new StringBuilder();
         if (thinking != null && !thinking.isBlank()) {
-            comment.append(thinking);
-            comment.append("\n\n");
+            item.append(reasoning(thinking)).append("\n\n");
         }
-
-        // Add summary if present
         if (summary != null && !summary.isBlank()) {
-            comment.append("📝 **").append(text("notice.codingAgent.summary")).append("**: ")
-                    .append(summary).append("\n\n");
+            item.append("📝 **").append(text("notice.codingAgent.summary")).append("**: ")
+                    .append(reasoning(summary)).append("\n\n");
         }
-
-        // Add file request info if present
         if (plan != null && plan.hasFileRequests()) {
-            comment.append("📁 **").append(text("notice.codingAgent.requestingFiles")).append("**: ");
-            comment.append(String.join(", ", plan.getRequestFiles().stream()
+            item.append("📁 **").append(text("notice.codingAgent.requestingFiles")).append("**: ");
+            item.append(String.join(", ", plan.getRequestFiles().stream()
                     .map(f -> "`" + f + "`")
                     .toList()));
-            comment.append("\n\n");
+            item.append("\n\n");
         }
-
         if (plan != null && plan.hasContextToolRequests()) {
-            comment.append("🔎 **").append(text("notice.codingAgent.requestingTools")).append("**:\n");
+            item.append("🔎 **").append(text("notice.codingAgent.requestingTools")).append("**:\n");
             for (ImplementationPlan.ToolRequest toolReq : plan.getRequestTools()) {
-                appendToolRequestLine(comment, toolReq);
+                appendToolRequestLine(item, toolReq);
             }
-            comment.append("\n");
+            item.append("\n");
         }
-
-
-        // Only show non-silent (validation) tools in the "Will run" section.
-        // File tools (write-file, patch-file, mkdir, delete-file) and context tools
-        // are silent and must NOT appear here – their args may contain large file content.
+        // Only validation tools are listed under "Will run": file tools carry file content in
+        // their arguments, and context tools are not work.
         if (plan != null && plan.hasToolRequest()) {
             List<ImplementationPlan.ToolRequest> validationTools = plan.getEffectiveToolRequests()
                     .stream()
                     .filter(r -> !catalog.isSilent(r.getTool()))
                     .toList();
             if (!validationTools.isEmpty()) {
-                comment.append("🔧 **").append(text("notice.codingAgent.willRun")).append("** (")
+                item.append("🔧 **").append(text("notice.codingAgent.willRun")).append("** (")
                         .append(validationTools.size()).append("):\n");
                 for (ImplementationPlan.ToolRequest toolReq : validationTools) {
-                    appendToolRequestLine(comment, toolReq);
+                    appendToolRequestLine(item, toolReq);
                 }
-                comment.append("\n");
             }
         }
-
-        // Only post if we have content
-        String commentText = comment.toString().strip();
-        if (commentText.equals(heading)) {
-            return; // Nothing meaningful to post
-        }
-
-        try {
-            repositoryClient.postIssueComment(owner, repo, issueNumber, commentText);
-        } catch (Exception e) {
-            log.warn("Failed to post AI thinking comment on issue #{}: {}", issueNumber, e.getMessage());
-        }
+        String described = item.toString().strip();
+        return described.isEmpty() ? null : described;
     }
 
     /**
-     * Posts a "thinking" comment for a native-mode turn that may contain only
-     * tool_calls and no assistant text.  Always emits a comment (provided at
-     * least one tool was requested or the model produced reasoning text), so
-     * the user sees what the agent is about to do — even when the provider
-     * returns an empty assistant message together with native tool_calls.
-     *
-     * <p>Tool arguments are truncated by {@link #appendToolRequestLine} to
-     * {@value #MAX_ARG_DISPLAY_CHARS} characters so write-file/patch-file
-     * payloads (which may contain large or sensitive code blobs) are not
-     * dumped verbatim into the issue feed.</p>
+     * The work item of a native-mode round for the run's status comment: the model's text and the
+     * requested tool calls grouped into context lookups, file changes and tools to run. Rounds of
+     * native providers often carry only tool calls, so the calls alone make a work item.
+     * Arguments are cut to {@value #MAX_ARG_DISPLAY_CHARS} characters so file payloads stay out
+     * of the comment. {@code null} when the turn has neither text nor calls.
      */
-    public void postNativeToolPlanComment(String owner, String repo, Long issueNumber,
-                                          String assistantText,
-                                          List<ImplementationPlan.ToolRequest> requests) {
+    public String describeNativeToolPlan(String assistantText, List<ImplementationPlan.ToolRequest> requests) {
         boolean hasText = assistantText != null && !assistantText.isBlank();
         boolean hasRequests = requests != null && !requests.isEmpty();
         if (!hasText && !hasRequests) {
-            return;
+            return null;
         }
-
-        StringBuilder comment = new StringBuilder();
-        comment.append(responseHeading()).append("\n\n");
-
+        StringBuilder item = new StringBuilder();
         if (hasText) {
-            comment.append(assistantText).append("\n\n");
+            item.append(reasoning(assistantText)).append("\n\n");
         }
-
         if (hasRequests) {
-            // Group tools into visual buckets via ToolCatalog instead of stacking
-            // isFile/isSilent/looksLikeMcp boolean checks. MCP and read-only tools
-            // belong in "Context lookups", file tools in "File changes", everything
-            // else (validation tools + unknown names) in "Will run".
             Map<ToolDisplayBucket, List<ImplementationPlan.ToolRequest>> bucketed =
                     new EnumMap<>(ToolDisplayBucket.class);
             for (ToolDisplayBucket bucket : ToolDisplayBucket.values()) {
@@ -174,60 +133,14 @@ public class IssueNotificationService {
             for (ImplementationPlan.ToolRequest req : requests) {
                 bucketed.get(catalog.bucketOf(req.getTool())).add(req);
             }
-
-            appendBucket(comment, "🔎 **" + text("notice.codingAgent.contextLookups") + "**",
+            appendBucket(item, "🔎 **" + text("notice.codingAgent.contextLookups") + "**",
                     bucketed.get(ToolDisplayBucket.CONTEXT));
-            appendBucket(comment, "✏️ **" + text("notice.codingAgent.fileChanges") + "**",
+            appendBucket(item, "✏️ **" + text("notice.codingAgent.fileChanges") + "**",
                     bucketed.get(ToolDisplayBucket.MUTATION));
-            appendBucket(comment, "🔧 **" + text("notice.codingAgent.willRun") + "**",
+            appendBucket(item, "🔧 **" + text("notice.codingAgent.willRun") + "**",
                     bucketed.get(ToolDisplayBucket.VALIDATION));
         }
-
-        try {
-            repositoryClient.postIssueComment(owner, repo, issueNumber, comment.toString().strip());
-        } catch (Exception e) {
-            log.warn("Failed to post AI thinking comment on issue #{}: {}", issueNumber, e.getMessage());
-        }
-    }
-
-    /**
-     * Posts the result of a single tool execution as a comment on the issue.
-     * Should only be called for non-context (validation) tools.
-     */
-    public void postToolResultComment(String owner, String repo, Long issueNumber,
-                                       ImplementationPlan.ToolRequest toolRequest,
-                                       ToolResult result) {
-        try {
-            StringBuilder comment = new StringBuilder();
-            String id = toolRequest.getId() != null && !toolRequest.getId().isBlank()
-                    ? " `[" + toolRequest.getId() + "]`" : "";
-            comment.append("🔧 **").append(text("notice.codingAgent.toolExecution")).append("**")
-                    .append(id).append(": `").append(toolRequest.getTool());
-            if (toolRequest.getArgs() != null && !toolRequest.getArgs().isEmpty()) {
-                comment.append(" ").append(UrlRedaction.redactAll(String.join(" ", toolRequest.getArgs())));
-            }
-            comment.append("`\n\n");
-
-            if (result.success()) {
-                comment.append("✅ **").append(text("notice.codingAgent.toolSucceeded")).append("**\n");
-            } else {
-                comment.append("❌ **").append(text("notice.codingAgent.toolFailed")).append("** (")
-                        .append(text("notice.codingAgent.exitCode", String.valueOf(result.exitCode())))
-                        .append(")\n");
-                if (!result.output().isEmpty()) {
-                    String output = result.output();
-                    if (output.length() > 2000) {
-                        output = output.substring(0, 2000) + "\n... ("
-                                + text("notice.codingAgent.truncated") + ")";
-                    }
-                    comment.append("\n```\n").append(output).append("```\n");
-                }
-            }
-
-            repositoryClient.postIssueComment(owner, repo, issueNumber, comment.toString());
-        } catch (Exception e) {
-            log.warn("Failed to post tool result comment: {}", e.getMessage());
-        }
+        return item.toString().strip();
     }
 
     /**
@@ -293,9 +206,12 @@ public class IssueNotificationService {
         return "🤖 **" + AGENT_NAME + "**: ";
     }
 
-    /** {@code 🤖 **AI Agent Response**:}, the heading of the progress comments. */
-    private String responseHeading() {
-        return "🤖 **" + text("notice.codingAgent.responseHeading", AGENT_NAME) + "**:";
+    /**
+     * The model's text as shown in a work item: cut at {@value #MAX_REASONING_CHARS} characters,
+     * so a long explanation does not push the activity list out of view.
+     */
+    private static String reasoning(String text) {
+        return TextSupport.abbreviate(text.strip(), MAX_REASONING_CHARS);
     }
 
     /** {@code **Summary**: <plan summary>}, with a placeholder when the plan has none. */

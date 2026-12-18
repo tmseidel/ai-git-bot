@@ -57,6 +57,7 @@ import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.startsWith;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -212,6 +213,100 @@ class IssueImplementationServiceTest {
         verify(sessionService, never()).setStatus(any(), any());
         verify(workspace, never()).commitAndPush(anyString(), anyString(), anyBoolean());
         verify(repositoryClient, never()).createPullRequest(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void handleIssueAssigned_reportsTheWholeRunInOneStatusCommentWithoutFixedValidationErrors() {
+        WebhookPayload payload = createIssuePayload();
+        CommentId statusId = CommentId.NumericCommentId.of(77L);
+        when(repositoryClient.postIssueComment(eq("testowner"), eq("testrepo"), eq(42L), startsWith("## 🤖")))
+                .thenReturn(statusId);
+        when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
+        when(repositoryClient.getRepositoryTree("testowner", "testrepo", "main")).thenReturn(List.of());
+        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
+        when(workspaceService.prepareWorkspace(eq(repositoryPlatform), any(), any(), any(), any()))
+                .thenReturn(WorkspaceResult.success(workspace));
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("""
+                        ```json
+                        {"summary": "First try", "runTools": [
+                          {"id": "w1", "tool": "write-file", "args": ["src/Feature.java", "broken"]},
+                          {"id": "v1", "tool": "mvn", "args": ["compile"]}
+                        ]}
+                        ```
+                        """), ChatTurn.text("""
+                        ```json
+                        {"summary": "Fixed the syntax error", "runTools": [
+                          {"id": "w2", "tool": "write-file", "args": ["src/Feature.java", "public class Feature {}"]},
+                          {"id": "v2", "tool": "mvn", "args": ["compile"]}
+                        ]}
+                        ```
+                        """));
+        when(toolExecutionService.executeFileTool(eq(workspace), eq("write-file"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "File written", ""));
+        when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
+                .thenReturn(new ToolResult(false, 1, "", "COMPILATION ERROR"))
+                .thenReturn(new ToolResult(true, 0, "BUILD SUCCESS", ""));
+        when(workspace.commitAndPush(eq("ai-agent/issue-42"), anyString(), eq(true))).thenReturn(true);
+        when(repositoryClient.createPullRequest(any(), any(), any(), any(), any(), any())).thenReturn(5L);
+
+        service.handleIssueAssigned(payload);
+
+        // One status comment, edited for every later work item; the result is its own comment.
+        verify(repositoryClient, times(1)).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L),
+                startsWith("## 🤖"));
+        verify(repositoryClient).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L),
+                contains("Implementation complete"));
+        verify(repositoryClient, times(2)).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L), anyString());
+        ArgumentCaptor<String> edits = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient, atLeast(3)).updateIssueComment(eq("testowner"), eq("testrepo"), eq(42L),
+                eq(statusId), edits.capture());
+        assertThat(edits.getValue())
+                .contains("**State:** ✅ Completed")
+                .contains("🚀 I've been assigned to this issue")
+                .contains("First try")
+                .contains("Fixed the syntax error")
+                .contains("✅ **Validation passed**: mvn compile")
+                .doesNotContain("COMPILATION ERROR");
+        assertThat(edits.getAllValues()).noneMatch(body -> body.contains("COMPILATION ERROR"));
+    }
+
+    @Test
+    void resolveMergeConflicts_showsTheUnfixedValidationErrorInTheStatusCommentOnThePullRequest() {
+        CommentId statusId = CommentId.NumericCommentId.of(78L);
+        when(repositoryClient.postPullRequestComment(eq("testowner"), eq("testrepo"), eq(7L), anyString()))
+                .thenReturn(statusId);
+        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("""
+                        ```json
+                        {"summary": "try", "runTools": [
+                          {"id": "w1", "tool": "write-file", "args": ["src/Feature.java", "broken"]},
+                          {"id": "v1", "tool": "mvn", "args": ["compile"]}
+                        ]}
+                        ```
+                        """));
+        when(toolExecutionService.executeFileTool(eq(workspace), eq("write-file"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "File written", ""));
+        when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
+                .thenReturn(new ToolResult(false, 1, "", "COMPILATION ERROR"));
+
+        service.resolveMergeConflicts(workspace, "testowner", "testrepo", 7L, "Add feature", "feature",
+                "Resolve the merge conflicts.");
+
+        verify(repositoryClient, times(1)).postPullRequestComment(eq("testowner"), eq("testrepo"), eq(7L),
+                anyString());
+        verify(repositoryClient, never()).postIssueComment(any(), any(), any(), any());
+        ArgumentCaptor<String> edits = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient, atLeastOnce()).updatePullRequestComment(eq("testowner"), eq("testrepo"),
+                eq(7L), eq(statusId), edits.capture());
+        assertThat(edits.getValue())
+                .contains("**State:** ❌ Failed")
+                .contains("### ❌ Validation errors the agent could not fix")
+                .contains("**`mvn compile`** — exit code 1")
+                .contains("COMPILATION ERROR");
+        assertThat(edits.getAllValues().subList(0, edits.getAllValues().size() - 1))
+                .noneMatch(body -> body.contains("COMPILATION ERROR"));
     }
 
     @Test
@@ -929,8 +1024,10 @@ class IssueImplementationServiceTest {
 
         serviceInLanguage("pl").handleIssueAssigned(payload);
 
-        verify(repositoryClient).postIssueComment("testowner", "testrepo", 42L,
-                "🤖 **AI Agent**: " + BotLanguages.text("pl", "notice.codingAgent.assigned"));
+        verify(repositoryClient).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L),
+                startsWith("## 🤖 " + BotLanguages.text("pl", "notice.codingAgent.status.title", "AI Agent")));
+        verify(repositoryClient).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L),
+                contains("🚀 " + BotLanguages.text("pl", "notice.codingAgent.assigned")));
         verify(repositoryClient).postIssueComment("testowner", "testrepo", 42L,
                 "⚠️ **AI Agent**: " + BotLanguages.text("pl", "notice.codingAgent.workspaceFailed", "git clone failed"));
         verify(repositoryClient, never()).postIssueComment(any(), any(), any(), contains("Failed to prepare workspace"));
@@ -1117,6 +1214,11 @@ class IssueImplementationServiceTest {
     @Test
     void handleIssueComment_onPullRequest_namesTheSessionIssueButRepliesOnTheThread() {
         WebhookPayload payload = createCommentPayload("Please finish the implementation", 261L);
+        // The webhook dispatcher marks the issue of a pull request comment as a pull request.
+        payload.getIssue().setPullRequest(new WebhookPayload.IssuePullRequest());
+        CommentId statusId = CommentId.NumericCommentId.of(5L);
+        when(repositoryClient.postPullRequestComment(eq("testowner"), eq("testrepo"), eq(261L), anyString()))
+                .thenReturn(statusId);
 
         AgentSession session = new AgentSession("testowner", "testrepo", 260L, "Add new feature X");
         // No branch yet, so this run has to create one; the pull request already exists, so it
@@ -1160,12 +1262,18 @@ class IssueImplementationServiceTest {
         verify(workspace).commitAndPush(eq("ai-agent/issue-260"), commitMessage.capture(), eq(true));
         assertThat(commitMessage.getValue()).contains("#260").doesNotContain("#261");
         verify(sessionService).setBranchName(session, "ai-agent/issue-260");
-        // The reply stays on the thread the user commented in — including the progress
-        // comments the strategy posts while the tools run.
+        // The reply stays on the thread the user commented in — including the status comment the
+        // strategy edits while the tools run, which goes to the pull request's conversation.
         verify(repositoryClient).postIssueComment(eq("testowner"), eq("testrepo"), eq(261L),
                 contains("additional changes"));
-        verify(repositoryClient).postIssueComment(eq("testowner"), eq("testrepo"), eq(261L),
-                contains("🔧 **Tool Execution**"));
+        verify(repositoryClient).postPullRequestComment(eq("testowner"), eq("testrepo"), eq(261L),
+                contains("Implemented"));
+        ArgumentCaptor<String> statusBodies = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient, atLeastOnce()).updatePullRequestComment(eq("testowner"), eq("testrepo"),
+                eq(261L), eq(statusId), statusBodies.capture());
+        assertThat(statusBodies.getValue())
+                .contains("✅ **Validation passed**: mvn compile")
+                .contains("**State:** ✅ Completed");
         verify(repositoryClient, never()).postIssueComment(eq("testowner"), eq("testrepo"),
                 eq(260L), anyString());
     }

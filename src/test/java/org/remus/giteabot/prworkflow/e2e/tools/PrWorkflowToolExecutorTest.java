@@ -421,7 +421,7 @@ class PrWorkflowToolExecutorTest {
         @Override public String getPullRequestDiff(String o, String r, Long p) { return ""; }
         @Override public void postReviewComment(String o, String r, Long p, String b) { }
         @Override public CommentId postPullRequestComment(String o, String r, Long p, String b) { return null; }
-        @Override public void postIssueComment(String o, String r, Long i, String b) { }
+        @Override public CommentId postIssueComment(String o, String r, Long i, String b) { return null; }
         @Override public void addReaction(String o, String r, CommentId c, String x) { }
         @Override public void postInlineReviewComment(String o, String r, Long p, String f, int l, String b) { }
         @Override public List<Review> getReviews(String o, String r, Long p) { return List.of(); }

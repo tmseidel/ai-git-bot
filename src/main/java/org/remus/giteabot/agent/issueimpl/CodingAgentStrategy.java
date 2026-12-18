@@ -57,6 +57,8 @@ public final class CodingAgentStrategy implements AgentStrategy {
     private final AgentPromptBuilder promptBuilder;
     private final AiResponseParser responseParser;
     private final IssueNotificationService notificationService;
+    /** This run's status comment, which every work item is appended to. */
+    private final AgentStatusComment statusComment;
     private final AgentSessionService sessionService;
     private final BranchSwitcher branchSwitcher;
     private final AgentToolRouter toolRouter;
@@ -117,6 +119,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
                                AgentPromptBuilder promptBuilder,
                                AiResponseParser responseParser,
                                IssueNotificationService notificationService,
+                               AgentStatusComment statusComment,
                                AgentSessionService sessionService,
                                BranchSwitcher branchSwitcher,
                                AgentToolRouter toolRouter,
@@ -131,6 +134,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
         this.promptBuilder = promptBuilder;
         this.responseParser = responseParser;
         this.notificationService = notificationService;
+        this.statusComment = statusComment;
         this.sessionService = sessionService;
         this.branchSwitcher = branchSwitcher;
         this.toolRouter = toolRouter;
@@ -215,16 +219,14 @@ public final class CodingAgentStrategy implements AgentStrategy {
             requests.add(toRequest(call));
         }
 
-        // Emit a thinking/plan comment for rounds that change files or run validation,
-        // so users see what the agent is about to do — providers often return only
-        // tool_calls with empty assistantText in native mode, which would otherwise
-        // leave the issue silent. Rounds that only read the repository (cat/rg/tree/...)
-        // post nothing: announcing every lookup floods the issue thread. Tool args
-        // are truncated by the notification service to keep large/sensitive
-        // write-file payloads out of issue comments.
+        // Rounds that change files or run validation become a work item of the status
+        // comment, so users see what the agent is about to do — providers often return only
+        // tool_calls with empty assistantText in native mode. Rounds that only read the
+        // repository (cat/rg/tree/...) are not listed: every lookup would flood the list.
+        // Tool args are truncated by the notification service to keep large/sensitive
+        // write-file payloads out of the comment.
         if (requests.stream().anyMatch(this::isMutationOrValidation)) {
-            notificationService.postNativeToolPlanComment(ctx.owner(), ctx.repo(), ctx.commentTargetNumber(),
-                    turn.assistantText(), requests);
+            statusComment.add(notificationService.describeNativeToolPlan(turn.assistantText(), requests));
         }
 
         BranchSwitcher.Result branchSwitchResult = branchSwitcher.apply(
@@ -258,14 +260,8 @@ public final class CodingAgentStrategy implements AgentStrategy {
         boolean hasValidationTools = hasValidationTools(remaining);
         boolean validationPassed = !hasValidationTools || allValidationToolsPassed(remaining, rawResults);
 
-        // 4) Surface non-silent results as issue comments (mirror legacy behaviour).
-        for (int i = 0; i < remaining.size(); i++) {
-            ImplementationPlan.ToolRequest req = remaining.get(i);
-            if (!catalog.isSilent(req.getTool()) && !isMcpTool(req.getTool())) {
-                notificationService.postToolResultComment(ctx.owner(), ctx.repo(), ctx.commentTargetNumber(),
-                        req, rawResults.get(i));
-            }
-        }
+        // 4) Report the validation results in the status comment (mirror legacy behaviour).
+        recordValidationRound(remaining, rawResults);
 
         // 5) Always report tool results back to the model via tool-role messages so
         //    Anthropic/OpenAI/Google can correlate call ids; the assistant turn after
@@ -426,6 +422,23 @@ public final class CodingAgentStrategy implements AgentStrategy {
     }
 
     /**
+     * Hands the round's validation results (the non-silent built-in tools) to the status comment,
+     * which lists a passing round and keeps a failing one for the end of the run.
+     */
+    private void recordValidationRound(List<ImplementationPlan.ToolRequest> requests, List<ToolResult> results) {
+        List<ImplementationPlan.ToolRequest> shownRequests = new ArrayList<>();
+        List<ToolResult> shownResults = new ArrayList<>();
+        for (int i = 0; i < requests.size(); i++) {
+            ImplementationPlan.ToolRequest req = requests.get(i);
+            if (!catalog.isSilent(req.getTool()) && !isMcpTool(req.getTool())) {
+                shownRequests.add(req);
+                shownResults.add(results.get(i));
+            }
+        }
+        statusComment.recordValidationRound(shownRequests, shownResults);
+    }
+
+    /**
      * Answers every call the round announced with a synthetic "not executed" result.
      *
      * <p>A give-up branch ends the loop on a tool-call turn without running the calls.
@@ -481,7 +494,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
         log.info("Tool implementation loop for issue #{}, attempt {}/{}",
                 ctx.issueNumber(), attempt, maxRetries);
 
-        notificationService.postAiThinkingComment(ctx.owner(), ctx.repo(), ctx.commentTargetNumber(), aiResponse);
+        statusComment.add(notificationService.describeAiThinking(aiResponse));
 
         ImplementationPlan plan = responseParser.parseAiResponse(aiResponse);
         if (plan == null) {
@@ -531,14 +544,8 @@ public final class CodingAgentStrategy implements AgentStrategy {
         boolean hasValidationTools = hasValidationTools(requests);
         boolean validationPassed = !hasValidationTools || allValidationToolsPassed(requests, results);
 
-        // 5) Surface non-silent tool results as comments.
-        for (int i = 0; i < requests.size(); i++) {
-            ImplementationPlan.ToolRequest req = requests.get(i);
-            if (!catalog.isSilent(req.getTool()) && !isMcpTool(req.getTool())) {
-                notificationService.postToolResultComment(ctx.owner(), ctx.repo(), ctx.commentTargetNumber(),
-                        req, results.get(i));
-            }
-        }
+        // 5) Report the validation results in the status comment.
+        recordValidationRound(requests, results);
 
         // 6) Blocking non-validation failures -> retry with feedback.
         if (hasBlockingNonValidationToolFailures(requests, results, validationPassed)) {

@@ -55,7 +55,7 @@ The coding agent runs with the bot's coding-agent configuration: its system prom
 |---|---|
 | Up to date | ✅ the branch already contains every commit of the base branch |
 | Merged without conflicts | ✅ merged and pushed |
-| Conflicts resolved | ✅ merged, with the conflicted files and the agent's summary (plus the coding agent's usual progress comments) |
+| Conflicts resolved | ✅ merged, with the conflicted files and the agent's summary (plus the coding agent's status comment) |
 | Hand-over | ⚠️ the reason, the conflicted files, the agent's note (if any), and the people asked to take over |
 | Head moved | ⏹️ new commits arrived during the run; nothing was pushed |
 

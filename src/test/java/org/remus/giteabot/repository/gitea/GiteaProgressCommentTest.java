@@ -47,6 +47,24 @@ class GiteaProgressCommentTest {
         server.verify();
     }
 
+    @Test
+    void createsAndEditsOneCommentOnAnIssue() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://gitea.example.com");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        GiteaApiClient client = new GiteaApiClient(builder.build());
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/7/comments"))
+                .andExpect(method(HttpMethod.POST)).andExpect(content().json("{\"body\":\"Working\"}"))
+                .andRespond(withSuccess("{\"id\":2147483648,\"body\":\"Working\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/issues/comments/2147483648"))
+                .andExpect(method(HttpMethod.PATCH)).andExpect(content().json("{\"body\":\"Completed\"}"))
+                .andRespond(withSuccess());
+
+        CommentId id = client.postIssueComment("owner", "repo", 7L, "Working");
+        assertEquals(CommentId.NumericCommentId.of(2147483648L), id);
+        client.updateIssueComment("owner", "repo", 7L, id, "Completed");
+        server.verify();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "null", "{}", "{\"id\":0}", "{\"id\":-1}", "{\"id\":\"42\"}",
             "{\"id\":42.5}", "{\"id\":9223372036854775808}"})

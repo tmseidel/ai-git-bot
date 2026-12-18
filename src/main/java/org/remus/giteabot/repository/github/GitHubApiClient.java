@@ -259,10 +259,17 @@ public class GitHubApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public void postIssueComment(String owner, String repo, Long issueNumber, String body) {
+    public CommentId postIssueComment(String owner, String repo, Long issueNumber, String body) {
         log.info("Posting comment on issue #{} in {}/{}", issueNumber, owner, repo);
-        commentCreationRequest(owner, repo, issueNumber, body).toBodilessEntity();
+        Map<?, ?> response = commentCreationRequest(owner, repo, issueNumber, body).body(Map.class);
         log.info("Comment posted successfully");
+        return RepositoryApiClient.commentId(response);
+    }
+
+    @Override
+    public void updateIssueComment(String owner, String repo, Long issueNumber, CommentId commentId, String body) {
+        // Issue and pull request conversations share GitHub's comment endpoint.
+        updatePullRequestComment(owner, repo, issueNumber, commentId, body);
     }
 
     @Override
