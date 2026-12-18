@@ -320,7 +320,7 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public void postIssueComment(String owner, String repo, Long issueNumber, String body) {
+    public CommentId postIssueComment(String owner, String repo, Long issueNumber, String body) {
         throw new UnsupportedOperationException("Azure DevOps work items are not supported");
     }
 

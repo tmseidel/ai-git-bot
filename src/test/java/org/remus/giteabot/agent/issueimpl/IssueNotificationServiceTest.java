@@ -4,7 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.agent.tools.ToolCatalog;
-import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.repository.RepositoryApiClient;
@@ -14,10 +13,12 @@ import org.remus.giteabot.repository.TestPlatforms;
 import java.util.List;
 
 import static org.mockito.Mockito.mock;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * The coding agent's progress and result comments in a set response language (#689). The
+ * The coding agent's status-comment work items and result comments in a set response language (#689). The
  * English texts are covered by the agent's service tests.
  */
 class IssueNotificationServiceTest {
@@ -34,27 +35,84 @@ class IssueNotificationServiceTest {
     }
 
     @Test
-    void toolPlanComment_usesTheTranslatedHeadingAndBuckets() {
-        service.postNativeToolPlanComment("o", "r", 1L, "text", List.of(
+    void toolPlanWorkItem_usesTheTranslatedBuckets() {
+        String item = service.describeNativeToolPlan("text", List.of(
                 request("c1", "cat", "x"), request("w1", "write-file", "a.txt"), request("m1", "mvn", "verify")));
 
-        verify(client).postIssueComment("o", "r", 1L,
-                "🤖 **" + text("notice.codingAgent.responseHeading", "AI Agent") + "**:\n\n"
-                        + "text\n\n"
-                        + "🔎 **" + text("notice.codingAgent.contextLookups") + "** (1):\n- [c1] `cat x`\n\n"
-                        + "✏️ **" + text("notice.codingAgent.fileChanges") + "** (1):\n- [w1] `write-file a.txt`\n\n"
-                        + "🔧 **" + text("notice.codingAgent.willRun") + "** (1):\n- [m1] `mvn verify`");
+        assertThat(item).isEqualTo("text\n\n"
+                + "🔎 **" + text("notice.codingAgent.contextLookups") + "** (1):\n- [c1] `cat x`\n\n"
+                + "✏️ **" + text("notice.codingAgent.fileChanges") + "** (1):\n- [w1] `write-file a.txt`\n\n"
+                + "🔧 **" + text("notice.codingAgent.willRun") + "** (1):\n- [m1] `mvn verify`");
+        verifyNoInteractions(client);
     }
 
     @Test
-    void failedToolResult_usesTheTranslatedLabels() {
-        service.postToolResultComment("o", "r", 1L, request("m1", "mvn", "verify"),
-                new ToolResult(false, 2, "boom", ""));
+    void toolPlanWorkItem_cutsLongModelTextAndArguments() {
+        String item = service.describeNativeToolPlan("x".repeat(1000),
+                List.of(request("w1", "write-file", "a.txt", "y".repeat(500))));
 
-        verify(client).postIssueComment("o", "r", 1L,
-                "🔧 **" + text("notice.codingAgent.toolExecution") + "** `[m1]`: `mvn verify`\n\n"
-                        + "❌ **" + text("notice.codingAgent.toolFailed") + "** ("
-                        + text("notice.codingAgent.exitCode", "2") + ")\n\n```\nboom```\n");
+        assertThat(item).startsWith("x".repeat(600) + "…\n\n")
+                .contains("`write-file a.txt " + "y".repeat(40) + "…`")
+                .doesNotContain("y".repeat(41));
+    }
+
+    @Test
+    void toolPlanWorkItem_isNullWithoutTextAndCalls() {
+        assertThat(service.describeNativeToolPlan(" ", List.of())).isNull();
+    }
+
+    @Test
+    void legacyWorkItem_hasTheReasoningAndTheTranslatedLabels() {
+        String item = service.describeAiThinking("I will fix it.\n```json\n"
+                + "{\"summary\": \"Fix X\", \"runTools\": [{\"tool\": \"mvn\", \"args\": [\"verify\"]}]}\n```");
+
+        assertThat(item).startsWith("I will fix it.")
+                .contains("📝 **" + text("notice.codingAgent.summary") + "**: Fix X")
+                .contains("🔧 **" + text("notice.codingAgent.willRun") + "** (1):\n- [tool-1] `mvn verify`")
+                .doesNotContain("runTools");
+    }
+
+    @Test
+    void legacyWorkItem_isNullForRoundsThatOnlyReadTheRepository() {
+        assertThat(service.describeAiThinking("Let me look.\n```json\n"
+                + "{\"requestFiles\": [\"a.txt\"], \"requestTools\": [{\"tool\": \"rg\", \"args\": [\"x\"]}]}\n```"))
+                .isNull();
+        assertThat(service.describeAiThinking("{\"runTools\": [{\"tool\": \"cat\", \"args\": [\"a.txt\"]}]}"))
+                .isNull();
+        assertThat(service.describeAiThinking("Just prose, no plan.")).isNull();
+    }
+
+    @Test
+    void legacyWorkItem_listsRoundsThatChangeFiles() {
+        String item = service.describeAiThinking("{\"summary\": \"Edit\", "
+                + "\"runTools\": [{\"tool\": \"write-file\", \"args\": [\"a.txt\", \"y\"]}]}");
+
+        assertThat(item).contains("📝 **" + text("notice.codingAgent.summary") + "**: Edit");
+    }
+
+    @Test
+    void workItem_closesACodeFenceTheCutLeavesOpen() {
+        String item = service.describeNativeToolPlan("Here:\n```java\n" + "x".repeat(1000) + "\n```\nDone.",
+                List.of(request("w1", "write-file", "a.txt")));
+
+        assertThat(item).startsWith("Here:\n```java\n" + "x".repeat(600 - 14) + "…\n```\n\n");
+        assertThat(item.lines().filter(l -> l.startsWith("```")).count()).isEqualTo(2);
+    }
+
+    @Test
+    void workItem_keepsTheClosingFenceOfALongerOpeningFence() {
+        String item = service.describeNativeToolPlan("````md\n```\n" + "x".repeat(1000),
+                List.of(request("w1", "write-file", "a.txt")));
+
+        assertThat(item).startsWith("````md\n```\n" + "x".repeat(600 - 11) + "…\n````\n\n");
+    }
+
+    @Test
+    void workItem_leavesTextWithClosedFencesAlone() {
+        String item = service.describeNativeToolPlan("Before\n~~~\ncode\n~~~\nafter",
+                List.of(request("w1", "write-file", "a.txt")));
+
+        assertThat(item).startsWith("Before\n~~~\ncode\n~~~\nafter\n\n");
     }
 
     @Test

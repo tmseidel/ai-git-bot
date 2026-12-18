@@ -6,6 +6,7 @@ import org.remus.giteabot.agent.critic.ReflectionResult;
 import org.remus.giteabot.agent.issueimpl.AgentPromptBuilder;
 import org.remus.giteabot.agent.issueimpl.AiResponseParser;
 import org.remus.giteabot.agent.issueimpl.CodingAgentStrategy;
+import org.remus.giteabot.agent.issueimpl.AgentStatusComment;
 import org.remus.giteabot.agent.issueimpl.IssueNotificationService;
 import org.remus.giteabot.agent.loop.AgentBudget;
 import org.remus.giteabot.agent.loop.AgentLoop;
@@ -42,6 +43,7 @@ import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -105,6 +107,8 @@ public class IssueImplementationService {
     private final AgentToolRouter toolRouter;
     private final CriticAgent criticAgent;
     private final int contextWindowTokens;
+    /** Times the entries of the runs' status comments. */
+    private final Clock clock = Clock.systemUTC();
 
     public IssueImplementationService(IssueImplementationContext context,
                                       AgentCollaborators collaborators) {
@@ -166,12 +170,13 @@ public class IssueImplementationService {
         }
 
         AgentSession session = sessionService.createSession(owner, repo, issueNumber, issueTitle);
+        // The run's one status comment, opened by the acknowledgement below.
+        AgentStatusComment status = statusComment(owner, repo, issueNumber, false);
 
         try {
             String issueCommentsContext = fetchIssueCommentsContext(owner, repo, issueNumber);
 
-            repositoryClient.postIssueComment(owner, repo, issueNumber,
-                    agentComment("notice.codingAgent.assigned"));
+            status.add("🚀 " + BotLanguages.text(language, "notice.codingAgent.assigned"));
 
             // Determine base branch
             String baseBranch;
@@ -188,26 +193,31 @@ public class IssueImplementationService {
                     repositoryPlatform, owner, repo, baseBranch, null);
             if (!wsResult.success()) {
                 sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
+                status.finish(AgentStatusComment.Status.FAILED);
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
                         workspaceFailedComment(wsResult));
                 return;
             }
             try (Workspace workspace = wsResult.workspace()) {
-                implementIssue(workspace, session, payload, issueCommentsContext, baseBranch);
+                implementIssue(workspace, session, payload, issueCommentsContext, baseBranch, status);
             }
         } catch (Exception e) {
             log.error("Failed to implement issue #{} in {}: {}", issueNumber, repoFullName, e.getMessage());
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
+            status.finish(AgentStatusComment.Status.FAILED);
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
                     AGENT_NAME,
                     BotLanguages.text(language, "notice.agentError.retryWithDetails"), e);
             throw e;
+        } finally {
+            // Every successful end finishes the comment as completed first; anything else failed.
+            status.finish(AgentStatusComment.Status.FAILED);
         }
     }
 
     /** Runs the implementation in the prepared workspace, then pushes it and opens the PR. */
     private void implementIssue(Workspace workspace, AgentSession session, WebhookPayload payload,
-                                String issueCommentsContext, String baseBranch) {
+                                String issueCommentsContext, String baseBranch, AgentStatusComment status) {
         String owner = payload.getRepository().getOwner().getLogin();
         String repo = payload.getRepository().getName();
         String repoFullName = payload.getRepository().getFullName();
@@ -239,7 +249,7 @@ public class IssueImplementationService {
         AgentRunContext ctx = AgentRunContext.forIssue(
                 session, owner, repo, issueNumber, workspace, baseBranch);
         ToolImplementationLoopResult implementationResult = runToolImplementationLoop(
-                ctx, implementationPrompt, systemPrompt);
+                ctx, implementationPrompt, systemPrompt, status);
         boolean implementationSucceeded = implementationResult.success();
 
         // Answer-only run: the issue needed no repository change. Publish the
@@ -247,6 +257,7 @@ public class IssueImplementationService {
         // (there is no diff to reflect on).
         if (implementationResult.answer() != null) {
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.ANSWERED);
+            status.finish(AgentStatusComment.Status.COMPLETED);
             notificationService.postAnswerComment(owner, repo, issueNumber,
                     implementationResult.answer().text());
             log.info("Issue #{} answered without repository changes; no PR opened", issueNumber);
@@ -255,6 +266,7 @@ public class IssueImplementationService {
 
         if (!implementationSucceeded) {
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
+            status.finish(AgentStatusComment.Status.FAILED);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
                     agentComment("notice.codingAgent.implementationFailed"));
             return;
@@ -276,6 +288,7 @@ public class IssueImplementationService {
             log.warn("Critic aborted implementation for issue #{}: {}",
                     issueNumber, reflection.feedback());
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
+            status.finish(AgentStatusComment.Status.FAILED);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
                     criticComment("notice.codingAgent.criticAbort", reflection.feedback()));
             return;
@@ -284,6 +297,7 @@ public class IssueImplementationService {
             log.info("Critic requested another iteration for issue #{}: {}",
                     issueNumber, reflection.feedback());
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
+            status.finish(AgentStatusComment.Status.FAILED);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
                     criticComment("notice.codingAgent.criticIterate", reflection.feedback()));
             return;
@@ -294,6 +308,7 @@ public class IssueImplementationService {
 
         if (!pushed) {
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
+            status.finish(AgentStatusComment.Status.FAILED);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
                     agentComment("notice.codingAgent.pushFailed"));
             return;
@@ -308,6 +323,7 @@ public class IssueImplementationService {
                 branchName, implementationResult.selectedBranch());
 
         sessionService.setPrNumber(session, prNumber);
+        status.finish(AgentStatusComment.Status.COMPLETED);
         notificationService.postSuccessComment(owner, repo, issueNumber, lastPlan, prNumber);
         log.info("Successfully created PR #{} for issue #{} in {}", prNumber, issueNumber, repoFullName);
     }
@@ -323,16 +339,19 @@ public class IssueImplementationService {
      *                    so that the run's naming and comment placement are decided where the run
      *                    is started
      * @param userMessage the next user turn to kick off this loop (will be appended to the session)
+     * @param status      the run's status comment, which the loop appends its work items to; the
+     *                    caller finishes it once the run's outcome is known
      * @return success flag plus the branch finally selected for context lookups
      */
     private ToolImplementationLoopResult runToolImplementationLoop(
-            AgentRunContext ctx, String userMessage, String systemPrompt) {
+            AgentRunContext ctx, String userMessage, String systemPrompt, AgentStatusComment status) {
 
         CodingAgentStrategy strategy = new CodingAgentStrategy(
                 systemPrompt,
                 promptBuilder,
                 responseParser,
                 notificationService,
+                status,
                 sessionService,
                 branchSwitcher,
                 toolRouter,
@@ -413,15 +432,23 @@ public class IssueImplementationService {
         AgentRunContext ctx = AgentRunContext.forPullRequest(session, owner, repo, prNumber, workspace, headBranch);
         // The bot's issue-implementation prompt is the system prompt; the task names it, so its
         // rules are applied to the change even though the task is not an issue.
-        ToolImplementationLoopResult result = runToolImplementationLoop(ctx,
-                withLanguageInstruction(userMessage.stripTrailing() + "\n\n" + PULL_REQUEST_EDIT_RULES),
-                resolveAgentSystemPrompt());
-        if (result.answer() != null) {
-            // The agent answered without finishing the change: nothing to commit.
-            return new PullRequestEditResult(false, result.answer().text());
+        AgentStatusComment status = statusComment(owner, repo, prNumber, true);
+        try {
+            ToolImplementationLoopResult result = runToolImplementationLoop(ctx,
+                    withLanguageInstruction(userMessage.stripTrailing() + "\n\n" + PULL_REQUEST_EDIT_RULES),
+                    resolveAgentSystemPrompt(), status);
+            if (result.answer() != null) {
+                // The agent answered without finishing the change: nothing to commit.
+                return new PullRequestEditResult(false, result.answer().text());
+            }
+            if (result.success()) {
+                status.finish(AgentStatusComment.Status.COMPLETED);
+            }
+            return new PullRequestEditResult(result.success(),
+                    result.plan() != null ? result.plan().getSummary() : null);
+        } finally {
+            status.finish(AgentStatusComment.Status.FAILED);
         }
-        return new PullRequestEditResult(result.success(),
-                result.plan() != null ? result.plan().getSummary() : null);
     }
 
     /**
@@ -507,7 +534,6 @@ public class IssueImplementationService {
         Long threadNumber = payload.getIssue().getNumber();
         Long issueNumber = session.getIssueNumber();
         String commentBody = payload.getComment().getBody();
-        String branchName = session.getBranchName();
 
         String systemPrompt = resolveAgentSystemPrompt();
         String issueCommentsContext = fetchIssueCommentsContext(owner, repo, threadNumber);
@@ -523,9 +549,30 @@ public class IssueImplementationService {
         // thread the comment arrived on, which is the pull request when it is one.
         AgentRunContext ctx = AgentRunContext.forFollowUp(
                 session, owner, repo, issueNumber, threadNumber, workspace, workingBranch);
+        // The webhook dispatcher marks the issue of a pull request comment as a pull request.
+        AgentStatusComment status = statusComment(owner, repo, threadNumber,
+                payload.getIssue().getPullRequest() != null);
+        try {
+            continueImplementation(workspace, session, ctx, userMessage, systemPrompt, status,
+                    defaultBranch);
+        } finally {
+            // Every successful end finishes the comment as completed first; anything else failed.
+            status.finish(AgentStatusComment.Status.FAILED);
+        }
+    }
+
+    /** The follow-up run itself, after {@link #applyFollowUp} prepared its prompt and context. */
+    private void continueImplementation(Workspace workspace, AgentSession session, AgentRunContext ctx,
+                                        String userMessage, String systemPrompt, AgentStatusComment status,
+                                        String defaultBranch) {
+        String owner = ctx.owner();
+        String repo = ctx.repo();
+        Long threadNumber = ctx.commentTargetNumber();
+        Long issueNumber = ctx.issueNumber();
+        String branchName = session.getBranchName();
         // runToolImplementationLoop handles: AI call, context rounds, tool execution, retries
         ToolImplementationLoopResult implementationResult = runToolImplementationLoop(
-                ctx, userMessage, systemPrompt);
+                ctx, userMessage, systemPrompt, status);
         boolean success = implementationResult.success();
         String selectedContextBranch = implementationResult.selectedBranch();
 
@@ -535,6 +582,7 @@ public class IssueImplementationService {
             sessionService.setStatus(session, session.getPrNumber() != null
                     ? AgentSession.AgentSessionStatus.PR_CREATED
                     : AgentSession.AgentSessionStatus.ANSWERED);
+            status.finish(AgentStatusComment.Status.COMPLETED);
             notificationService.postAnswerComment(owner, repo, threadNumber,
                     implementationResult.answer().text());
             log.info("Answered follow-up on issue #{} without repository changes", issueNumber);
@@ -543,6 +591,7 @@ public class IssueImplementationService {
 
         if (!success) {
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.PR_CREATED);
+            status.finish(AgentStatusComment.Status.FAILED);
             repositoryClient.postIssueComment(owner, repo, threadNumber,
                     agentComment("notice.codingAgent.followUpValidationFailed"));
             return;
@@ -557,6 +606,7 @@ public class IssueImplementationService {
         String commitMessage = String.format("agent: follow-up for #%d", issueNumber);
         boolean pushed = workspace.commitAndPush(branchName, commitMessage, createNew);
         if (!pushed) {
+            status.finish(AgentStatusComment.Status.FAILED);
             repositoryClient.postIssueComment(owner, repo, threadNumber,
                     agentComment("notice.codingAgent.followUpPushFailed"));
             return;
@@ -577,12 +627,18 @@ public class IssueImplementationService {
         }
 
         sessionService.setStatus(session, AgentSession.AgentSessionStatus.PR_CREATED);
+        status.finish(AgentStatusComment.Status.COMPLETED);
         notificationService.postFollowUpSuccessComment(owner, repo, threadNumber,
                 latestPlan, prNumber);
         log.info("Successfully applied follow-up changes for issue #{}", issueNumber);
     }
 
     // ---- helpers ---------------------------------------------------------
+
+    /** A new run's status comment on {@code targetNumber}, posted with its first work item. */
+    private AgentStatusComment statusComment(String owner, String repo, Long targetNumber, boolean pullRequest) {
+        return new AgentStatusComment(repositoryClient, owner, repo, targetNumber, pullRequest, language, clock);
+    }
 
     /** {@code 🤖 **AI Agent**: <text>} in the bot's language. */
     private String agentComment(String key) {

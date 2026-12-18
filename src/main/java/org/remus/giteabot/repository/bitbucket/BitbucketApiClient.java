@@ -393,15 +393,24 @@ public class BitbucketApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public void postIssueComment(String owner, String repo, Long issueNumber, String body) {
+    public CommentId postIssueComment(String owner, String repo, Long issueNumber, String body) {
         log.info("Posting comment on issue #{} in {}/{}", issueNumber, owner, repo);
-        restClient.post()
+        Map<?, ?> response = restClient.post()
                 .uri("/repositories/{workspace}/{repo}/issues/{issue_id}/comments",
                         owner, repo, issueNumber)
                 .body(Map.of("content", Map.of("raw", body)))
                 .retrieve()
-                .toBodilessEntity();
+                .body(Map.class);
         log.info("Comment posted successfully");
+        return RepositoryApiClient.commentId(response);
+    }
+
+    @Override
+    public void updateIssueComment(String owner, String repo, Long issueNumber, CommentId commentId, String body) {
+        restClient.put()
+                .uri("/repositories/{workspace}/{repo}/issues/{issue_id}/comments/{comment_id}",
+                        owner, repo, issueNumber, commentId)
+                .body(Map.of("content", Map.of("raw", body))).retrieve().toBodilessEntity();
     }
 
     @Override
