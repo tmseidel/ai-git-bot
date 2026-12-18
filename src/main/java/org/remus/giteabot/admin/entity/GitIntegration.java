@@ -5,7 +5,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.remus.giteabot.repository.model.GitTransport;
-import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.RepositoryType;
 
 import java.time.Instant;
@@ -71,10 +70,6 @@ public class GitIntegration {
     }
 
     @Column(nullable = false)
-    @Enumerated(EnumType.STRING)
-    private PostReviewAction postReviewAction = PostReviewAction.NONE;
-
-    @Column(nullable = false)
     private boolean fullClone;
 
     @Column(nullable = false, updatable = false)
@@ -100,7 +95,6 @@ public class GitIntegration {
         copy.setProviderType(providerType);
         copy.setUrl(url);
         copy.setToken(token);
-        copy.setPostReviewAction(postReviewAction);
         copy.setFullClone(fullClone);
         if (hasManagedSshKeyTracking()) {
             copy.setTransport(GitTransport.HTTP);

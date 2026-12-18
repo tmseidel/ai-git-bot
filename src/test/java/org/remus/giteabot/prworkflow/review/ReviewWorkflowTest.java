@@ -12,6 +12,7 @@ import org.remus.giteabot.config.ReviewChunkingProperties;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
+import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
 import org.remus.giteabot.prworkflow.model.WorkflowResult;
@@ -25,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -37,9 +37,9 @@ import static org.remus.giteabot.event.WebhookPayloads.pullRequestPayload;
 /**
  * Verifies that {@link ReviewWorkflow} preserves the legacy behaviour of
  * {@code BotWebhookService#reviewPullRequest(Bot, WebhookPayload)} byte-for-byte:
- * delegate to {@link CodeReviewService}, then forward the
- * {@link org.remus.giteabot.admin.entity.GitIntegration#getPostReviewAction()} if and
- * only if a review was actually posted.
+ * delegate to {@link CodeReviewService}, then submit the configured
+ * {@link ReviewParam#POST_REVIEW_ACTION post-review action} if and only if a review was actually
+ * posted and the action is not {@link PostReviewAction#NONE}.
  */
 @ExtendWith(MockitoExtension.class)
 class ReviewWorkflowTest {
@@ -74,46 +74,62 @@ class ReviewWorkflowTest {
     }
 
     @Test
-    void successWhenCodeReviewServicePostedReview() {
-        Bot bot = botWith(PostReviewAction.NONE);
+    void successWhenCodeReviewServicePostedReview_submitsTheConfiguredAction() {
+        Bot bot = botConfiguredWith(PostReviewAction.REQUEST_CHANGES);
         WebhookPayload payload = pullRequestPayload("acme", "web", 7L);
-        when(codeReviewService.reviewPullRequest(eq(payload), eq(null))).thenReturn(true);
+        when(codeReviewService.reviewPullRequest(payload, null, PostReviewAction.REQUEST_CHANGES)).thenReturn(true);
 
         WorkflowResult result = workflow.run(ctx(bot, payload));
 
         assertEquals(WorkflowResultStatus.SUCCESS, result.status());
-        verify(repoClient).postReviewAction(eq("acme"), eq("web"), eq(7L), eq(PostReviewAction.NONE));
+    }
+
+    @Test
+    void noneSubmitsNoReviewState() {
+        Bot bot = botConfiguredWith(PostReviewAction.NONE);
+        WebhookPayload payload = pullRequestPayload("acme", "web", 7L);
+        when(codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE)).thenReturn(true);
+
+        assertEquals(WorkflowResultStatus.SUCCESS, workflow.run(ctx(bot, payload)).status());
+    }
+
+    @Test
+    void botWithoutWorkflowConfiguration_submitsNoReviewState() {
+        Bot bot = botConfiguredWith(PostReviewAction.APPROVE);
+        bot.setWorkflowConfiguration(null);
+        WebhookPayload payload = pullRequestPayload("acme", "web", 7L);
+        when(codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE)).thenReturn(true);
+
+        assertEquals(WorkflowResultStatus.SUCCESS, workflow.run(ctx(bot, payload)).status());
     }
 
     @Test
     void skippedWhenCodeReviewServiceReportedNoReview() {
-        Bot bot = botWith(PostReviewAction.APPROVE);
+        Bot bot = botConfiguredWith(PostReviewAction.APPROVE);
         WebhookPayload payload = pullRequestPayload("acme", "web", 8L);
-        when(codeReviewService.reviewPullRequest(eq(payload), eq(null))).thenReturn(false);
+        when(codeReviewService.reviewPullRequest(payload, null, PostReviewAction.APPROVE)).thenReturn(false);
 
         WorkflowResult result = workflow.run(ctx(bot, payload));
 
         assertEquals(WorkflowResultStatus.SKIPPED, result.status());
-        verify(repoClient, never()).postReviewAction(any(), any(), anyLong(), any());
     }
 
     @Test
     void reviewFailureIsExposedInsteadOfBeingReportedAsSkipped() {
-        Bot bot = botWith(PostReviewAction.APPROVE);
+        Bot bot = botConfiguredWith(PostReviewAction.APPROVE);
         WebhookPayload payload = pullRequestPayload("acme", "web", 9L);
         IllegalStateException aiFailure = new IllegalStateException("All 1 chunk(s) failed during review");
-        when(codeReviewService.reviewPullRequest(payload, null)).thenThrow(aiFailure);
+        when(codeReviewService.reviewPullRequest(payload, null, PostReviewAction.APPROVE)).thenThrow(aiFailure);
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
                 () -> workflow.run(ctx(bot, payload)));
 
         assertEquals(aiFailure, thrown);
-        verify(repoClient, never()).postReviewAction(any(), any(), anyLong(), any());
     }
 
     @Test
     void botCommandFailureIsExposedInsteadOfReturningSuccess() {
-        Bot bot = botWith(PostReviewAction.NONE);
+        Bot bot = botConfiguredWith(PostReviewAction.NONE);
         WebhookPayload payload = pullRequestPayload("acme", "web", 10L);
         IllegalStateException writeFailure = new IllegalStateException("comment write failed");
         doThrow(writeFailure).when(codeReviewService).handleBotCommand(payload, null);
@@ -143,24 +159,26 @@ class ReviewWorkflowTest {
 
     @Test
     void abortsBeforeInvokingCodeReviewWhenRunSuperseded() {
-        Bot bot = botWith(PostReviewAction.APPROVE);
+        Bot bot = botConfiguredWith(PostReviewAction.APPROVE);
         WebhookPayload payload = pullRequestPayload("acme", "web", 9L);
 
         assertThrows(WorkflowCancelledException.class,
                 () -> workflow.run(cancelledCtx(bot, payload)));
 
         // CodeReviewService must not even be invoked when the run is already superseded.
-        verify(codeReviewService, never()).reviewPullRequest(any(), any());
-        verify(repoClient, never()).postReviewAction(any(), any(), anyLong(), any());
+        verify(codeReviewService, never()).reviewPullRequest(any(), any(), any());
     }
 
-    private static Bot botWith(PostReviewAction action) {
+    private Bot botConfiguredWith(PostReviewAction action) {
         Bot bot = new Bot();
         bot.setId(1L);
         bot.setName("ai_bot");
-        GitIntegration git = new GitIntegration();
-        git.setPostReviewAction(action);
-        bot.setGitIntegration(git);
+        bot.setGitIntegration(new GitIntegration());
+        WorkflowConfiguration configuration = new WorkflowConfiguration();
+        configuration.setId(5L);
+        bot.setWorkflowConfiguration(configuration);
+        lenient().when(selectionService.resolveParams(5L, ReviewWorkflow.KEY))
+                .thenReturn(Map.of(ReviewParam.POST_REVIEW_ACTION.key(), action.name()));
         return bot;
     }
 }

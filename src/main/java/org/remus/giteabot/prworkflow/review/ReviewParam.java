@@ -17,7 +17,10 @@ public enum ReviewParam implements WorkflowParamName {
     RETRY_TRUNCATED_CHUNK_CHARS("retryTruncatedChunkChars"),
 
     /** Comma-separated glob/filename patterns whose diff sections are stripped before review. */
-    EXCLUDED_FILE_PATTERNS("excludedFilePatterns");
+    EXCLUDED_FILE_PATTERNS("excludedFilePatterns"),
+
+    /** Formal review state submitted after every posted review: a {@code PostReviewAction} name. */
+    POST_REVIEW_ACTION("postReviewAction");
 
     private final String key;
 

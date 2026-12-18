@@ -14,6 +14,7 @@ import org.remus.giteabot.repository.model.Review;
 import org.remus.giteabot.repository.model.ReviewComment;
 import org.remus.giteabot.repository.model.WorkflowDispatchRequest;
 import org.remus.giteabot.repository.model.WorkflowRunStatus;
+import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
@@ -89,11 +90,11 @@ public interface RepositoryApiClient {
 
     /**
      * Applies a formal review action to a pull request independently of a review body.
-     * GitHub, Gitea, GitLab and Azure DevOps override this; Bitbucket Cloud inherits the default
-     * no-op, and {@link PostReviewAction#NONE} is a no-op on every provider. GitHub and Gitea
-     * post a review with an explanatory body, GitLab approves or requests changes on the merge
-     * request, and Azure DevOps casts the matching reviewer vote. Provider failures propagate,
-     * except on Azure DevOps, which logs the failure and continues.
+     * GitLab and Azure DevOps override this: GitLab approves or requests changes on the merge
+     * request, and Azure DevOps casts the matching reviewer vote. GitHub, Gitea and Bitbucket
+     * Cloud inherit the default no-op; GitHub and Gitea submit the action together with the
+     * review in {@link #postReview}. {@link PostReviewAction#NONE} is a no-op on every provider.
+     * Provider failures propagate, except on Azure DevOps, which logs the failure and continues.
      *
      * @param owner      repository owner
      * @param repo       repository name
@@ -110,6 +111,11 @@ public interface RepositoryApiClient {
      * override this to land both in one review entry; the default posts the comment via
      * {@link #postReviewComment} and then applies the action via {@link #postReviewAction} for
      * providers (e.g. GitLab) where the state change is a distinct operation.
+     * <p>
+     * In the default the review is already posted when the action is sent, so an action the
+     * provider refuses (see {@link DeliveryFailures#isDefiniteRefusal}), e.g. GitLab's 401 for
+     * approving a merge request the bot already approved, is logged and skipped: posting the
+     * review again would duplicate it. Uncertain failures are rethrown.
      *
      * @param owner      repository owner
      * @param repo       repository name
@@ -120,7 +126,16 @@ public interface RepositoryApiClient {
      */
     default void postReview(String owner, String repo, Long pullNumber, String body, PostReviewAction action) {
         postReviewComment(owner, repo, pullNumber, body);
-        postReviewAction(owner, repo, pullNumber, action);
+        try {
+            postReviewAction(owner, repo, pullNumber, action);
+        } catch (RuntimeException e) {
+            if (!DeliveryFailures.isDefiniteRefusal(e)) {
+                throw e;
+            }
+            LoggerFactory.getLogger(RepositoryApiClient.class).warn("""
+                    The provider refused the {} decision on PR #{} in {}/{}: {} — the review stays posted \
+                    without it""", action, pullNumber, owner, repo, e.getMessage());
+        }
     }
 
     /**
