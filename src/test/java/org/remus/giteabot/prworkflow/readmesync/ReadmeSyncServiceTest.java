@@ -239,6 +239,34 @@ class ReadmeSyncServiceTest {
         verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean(), any(Runnable.class));
     }
 
+    /**
+     * Regression for the Gitea reviewer sidebar: a workflow without a formal decision must not
+     * post a {@code COMMENT} review, because Gitea keeps showing the bot's latest review — and
+     * hides an earlier approve/request-changes from a decision workflow.
+     */
+    @Test
+    void noChanges_postsTheCompletionAsAPlainCommentNotAReview(@TempDir Path workspace) throws Exception {
+        Files.writeString(workspace.resolve("README.md"), "before");
+        WebhookPayload payload = payloadWithoutHeadRef();
+        WebhookPayload.Head head = new WebhookPayload.Head();
+        head.setRef("feature/docs");
+        payload.getPullRequest().setHead(head);
+        when(workspaceService.preparePullRequestWorkspace(platform, "acme", "my-repo", "feature/docs", 42L,
+                PullRequestWorkspaceMode.PUSH_BACK)).thenReturn(WorkspaceResult.success(managedWorkspace));
+        when(managedWorkspace.path()).thenReturn(workspace);
+        when(agent.write(any(), any(), any(), anyString(), any()))
+                .thenReturn(new ReadmeSyncAgent.Result(0, "no documentation changes needed", false));
+
+        ReadmeSyncService.Result result = service.run(request(payload, SuiteLifecycleMode.COMMIT_TO_PR));
+
+        assertThat(result.status()).isEqualTo(ReadmeSyncService.Result.Status.SUCCESS);
+        assertThat(result.summary()).isEqualTo("No documentation changes needed");
+        verify(repoClient).postPullRequestComment(eq("acme"), eq("my-repo"), eq(42L),
+                contains("No documentation changes needed"));
+        verify(repoClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
+        verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean(), any(Runnable.class));
+    }
+
     @Test
     void postsItsCommentsInTheBotsLanguage() {
         Bot bot = new Bot();

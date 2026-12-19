@@ -56,6 +56,7 @@ import org.remus.giteabot.config.BotLanguages;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -166,10 +167,9 @@ class E2ETestWorkflowTest {
         assertThat(saved.getLifecycleMode()).isEqualTo(SuiteLifecycleMode.EPHEMERAL);
 
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(repoClient, Mockito.times(1))
+        verify(repoClient, Mockito.times(2))
                 .postPullRequestComment(eq("acme"), eq("web"), eq(14L), body.capture());
-        verify(repoClient, Mockito.times(1))
-                .postReviewComment(eq("acme"), eq("web"), eq(14L), body.capture());
+        verify(repoClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
         assertThat(body.getAllValues().get(0)).contains("Starting end-to-end test run");
         assertThat(body.getAllValues().get(1))
                 .contains("## E2E Test Run for PR #14")

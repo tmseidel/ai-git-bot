@@ -188,7 +188,7 @@ public class ReadmeSyncService {
                         aiClient, surface, toolContext, kickoff, systemPrompt);
 
                 if (!toolContext.touchedAnything()) {
-                    postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
+                    postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
                             prNumber, toolContext, false, null, authored.finalAssistantText(), language));
                     context.appendStep("readme-sync-agent", "No documentation changes needed");
                     return Result.success("No documentation changes needed");
@@ -205,7 +205,7 @@ public class ReadmeSyncService {
                 if (!offending.isEmpty()) {
                     log.warn("Aborting readme-sync commit for PR #{}: changed files outside documentation "
                             + "scope {}: {}", prNumber, request.includeGlobs(), offending);
-                    postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderFailed(prNumber,
+                    postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderFailed(prNumber,
                             BotLanguages.text(language, "prWorkflow.readmeSync.outOfScope", String.valueOf(offending)),
                             language));
                     context.appendStep("readme-sync-commit", "Aborted — out-of-scope files: " + offending);
@@ -247,7 +247,7 @@ public class ReadmeSyncService {
         if (mode == SuiteLifecycleMode.EPHEMERAL) {
             // Report-only: do not commit. The changes stay in the (soon-discarded)
             // workspace; the comment lists what would change.
-            postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
+            postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
                     prNumber, toolContext, false,
                     BotLanguages.text(language, "prWorkflow.common.reportOnly"), null, language));
             context.appendStep("readme-sync-commit", "Report-only (ephemeral) — nothing committed");
@@ -289,7 +289,7 @@ public class ReadmeSyncService {
             }
             String target = BotLanguages.text(language, "prWorkflow.common.followUpTarget",
                     String.valueOf(followUp), "`" + headBranch + "`");
-            postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
+            postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
                     prNumber, toolContext, true, target, null, language));
             context.appendStep("readme-sync-commit",
                     "offer-as-pr — pushed " + workBranch + ", opened PR #" + followUp);
@@ -300,7 +300,7 @@ public class ReadmeSyncService {
         boolean committed = workspace.commitAndPush(headBranch,
                 "docs: sync documentation for PR #" + prNumber, false, beforeWrite);
         if (committed) {
-            postReviewComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
+            postComment(owner, repo, prNumber, ReadmeSyncSummaryRenderer.renderCompletion(
                     prNumber, toolContext, true,
                     BotLanguages.text(language, "prWorkflow.common.committedTo", "`" + headBranch + "`"), null, language));
         }
@@ -403,14 +403,6 @@ public class ReadmeSyncService {
             repositoryClient.postPullRequestComment(owner, repo, prNumber, body);
         } catch (RuntimeException e) {
             log.warn("Failed to post readme-sync comment on PR #{}: {}", prNumber, e.getMessage());
-        }
-    }
-
-    private void postReviewComment(String owner, String repo, long prNumber, String body) {
-        try {
-            repositoryClient.postReviewComment(owner, repo, prNumber, body);
-        } catch (RuntimeException e) {
-            log.warn("Failed to post readme-sync review comment on PR #{}: {}", prNumber, e.getMessage());
         }
     }
 }

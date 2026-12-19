@@ -24,7 +24,9 @@ need to understand the bot's internals to use any of them.
 | See whether a PR's changes affect or mitigate known vulnerabilities | **[CVE Impact](PR_WORKFLOWS_CVE_IMPACT.md)** | `cve-impact` | Opt-in |
 | Bring a PR up to date with its base branch and resolve merge conflicts; fix agentic-review findings on `@bot fix` | **[PR Maintenance](PR_WORKFLOWS_PR_MAINTENANCE.md)** | `pr-maintenance` | Opt-in |
 
-Every workflow posts its result as a comment on the pull request. Only
+Every workflow posts its result on the pull request — the review workflows as a
+review, the rest as a plain comment (see
+[Comments and review decisions](#comments-and-review-decisions)). Only
 **PR Review** is on by default; the rest are opt-in per bot.
 
 > **PR vs. issue workflows:** the configurations on this page drive
@@ -197,6 +199,35 @@ The exact commands are documented on each workflow's own page.
 
 Run status and steps are also visible in the admin UI where supported, and in
 the application logs.
+
+---
+
+<a id="comments-and-review-decisions"></a>
+## Comments and review decisions
+
+Only the workflows that take a formal decision post a review:
+
+| Workflow | What it posts |
+|---|---|
+| **PR Review** (`review`) | A review, followed by the configured approve / request-changes action |
+| **Agentic PR Review** (`agentic-review`) | A review with the approve / request-changes decision; a `COMMENT` review for the notice that new commits arrived during the review, and when a formal decision is refused |
+| **CVE Impact** (`cve-impact`) | A review with the approve / request-changes decision |
+
+All other workflows — **Unit Tests**, **Full-Stack QA**, **README Sync**, **i18n Coverage**
+and **PR Maintenance** — post their completion and failure notices as ordinary pull-request
+comments. That way the bot's latest *review* on a pull request is always its decision: on
+Gitea and GitHub the **Reviewers** sidebar keeps showing the green check or the red cross
+even after those workflows finished. On GitLab, Bitbucket Cloud and Azure DevOps the same
+workflows post plain comments as well; those providers do not derive a reviewer verdict from
+comments either way.
+
+**Review requests:** a plain comment does not answer a pending review request. If the bot is
+requested as a reviewer and only workflows without a formal decision run for it, Gitea and
+GitHub keep showing the bot as *review requested* — it has no decision to give. Enable a
+decision workflow (PR Review, Agentic PR Review with formal decisions, or CVE Impact) when
+you want the request answered; the decision workflows' own notices (the agentic review's
+head-moved notice and its refused-decision fallback) are still posted as `COMMENT` reviews,
+so they answer the request in place of the decision.
 
 ---
 
