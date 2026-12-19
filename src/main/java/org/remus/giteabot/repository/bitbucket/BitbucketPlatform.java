@@ -35,6 +35,11 @@ public class BitbucketPlatform extends RepositoryPlatform {
                 : repositoryWebUrl(owner, repo).map(base -> base + "/pull-requests/" + number);
     }
 
+    @Override
+    public Optional<String> getCommitWebUrl(String owner, String repo, @Nullable String sha) {
+        return commitWebUrl(owner, repo, sha, "/commits/");
+    }
+
     /** Bitbucket has no review bodies. */
     @Override
     protected Optional<String> commentAnchor(PullRequestCommentKind kind, String commentId) {

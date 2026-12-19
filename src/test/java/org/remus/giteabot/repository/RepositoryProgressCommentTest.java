@@ -49,6 +49,33 @@ class RepositoryProgressCommentTest {
 
     @ParameterizedTest
     @EnumSource(value = RepositoryType.class, names = {"GITHUB", "GITLAB", "BITBUCKET"})
+    void createsAndUpdatesTheSameIssueComment(RepositoryType provider) {
+        Fixture fixture = fixture(provider);
+        String createUrl = switch (provider) {
+            case GITHUB -> "https://api.github.com/repos/owner/repo/issues/7/comments";
+            case GITLAB -> "https://gitlab.example.com/api/v4/projects/owner%2Frepo/issues/7/notes";
+            case BITBUCKET -> "https://api.bitbucket.org/2.0/repositories/owner/repo/issues/7/comments";
+            default -> throw new IllegalArgumentException("Unexpected test provider: " + provider);
+        };
+        String updateUrl = provider == RepositoryType.GITHUB
+                ? "https://api.github.com/repos/owner/repo/issues/comments/2147483648"
+                : createUrl + "/2147483648";
+        fixture.server().expect(requestTo(createUrl)).andExpect(method(HttpMethod.POST))
+                .andExpect(content().json(fixture.body("Working")))
+                .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"id\":2147483648}"));
+        fixture.server().expect(requestTo(updateUrl)).andExpect(method(fixture.updateMethod()))
+                .andExpect(content().json(fixture.body("Completed"))).andRespond(withSuccess());
+
+        CommentId id = fixture.client().postIssueComment("owner", "repo", 7L, "Working");
+        assertEquals(CommentId.NumericCommentId.of(2147483648L), id);
+        fixture.client().updateIssueComment("owner", "repo", 7L, id, "Completed");
+
+        fixture.server().verify();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = RepositoryType.class, names = {"GITHUB", "GITLAB", "BITBUCKET"})
     void preservesTheExistingCommentCallWithoutRequiringAResponseBody(RepositoryType provider) {
         Fixture fixture = fixture(provider);
         fixture.server().expect(requestTo(fixture.createUrl())).andExpect(method(HttpMethod.POST))

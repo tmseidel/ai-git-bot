@@ -199,12 +199,13 @@ See [Trigger conditions](PR_WORKFLOWS.md#trigger-conditions) for every trigger p
 
 ### Post-review action and votes
 
-When the bot's **Post-review Action** is enabled, it casts a reviewer vote after each
-review: **Approved** (`10`) to approve, and **Waiting for author** (`-5`) to request
-changes. The bot never casts **Rejected** (`-10`), which many branch policies treat as
-blocking until the voter resets it by hand. Whether **Waiting for author** blocks
-completion depends on your branch policy (**Block completion on Waiting for author**). The
-vote is cast as the identity of the bot's PAT.
+When the bot approves or requests changes, for example through the **Post-review action** of
+the [PR Review](PR_WORKFLOWS_REVIEW.md#post-review-action) workflow, it casts a reviewer vote:
+**Approved** (`10`) to approve, and **Waiting for author** (`-5`) to request changes. The bot
+never casts **Rejected** (`-10`), which many branch policies treat as blocking until the voter
+resets it by hand. Whether **Waiting for author** blocks completion depends on your branch
+policy (**Block completion on Waiting for author**). The vote is cast as the identity of the
+bot's PAT.
 
 ## How Azure DevOps Repositories Are Addressed
 

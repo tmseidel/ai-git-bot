@@ -309,7 +309,7 @@ class ToolCatalogTest {
     void reviewOutputToolsAreAProtocolSurfaceOfTheirOwn() {
         assertThat(catalog.reviewOutputToolNames()).containsExactly(
                 "review-upsert-finding", "review-remove-finding", "review-get-draft",
-                "review-set-assessment", "review-complete");
+                "review-set-assessment", "review-complete", "review-resolve-finding");
         for (String name : catalog.reviewOutputToolNames()) {
             assertThat(catalog.kindOf(name)).as(name).isEqualTo(ToolKind.REVIEW_OUTPUT);
             assertThat(catalog.isSilent(name)).as(name).isTrue();

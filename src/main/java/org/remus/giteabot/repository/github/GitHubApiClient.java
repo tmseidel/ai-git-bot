@@ -2,6 +2,7 @@ package org.remus.giteabot.repository.github;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.repository.PullRequestHeads;
+import org.remus.giteabot.repository.DeliveryFailures;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.github.model.GitHubCommit;
 import org.remus.giteabot.repository.github.model.GitHubEmail;
@@ -201,32 +202,27 @@ public class GitHubApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public void postReviewAction(String owner, String repo, Long pullNumber, PostReviewAction action) {
-        if (action == null || action == PostReviewAction.NONE) {
-            return;
-        }
-        String event = reviewEvent(action);
-        String body = action == PostReviewAction.APPROVE
-                ? "Approved by AI Git Bot (agentic review)"
-                : "Changes requested by AI Git Bot (agentic review)";
-        log.info("Posting review action {} on PR #{} in {}/{}", event, pullNumber, owner, repo);
-        restClient.post()
-                .uri("/repos/{owner}/{repo}/pulls/{pull_number}/reviews", owner, repo, pullNumber)
-                .body(new ReviewRequest(body, event))
-                .retrieve()
-                .toBodilessEntity();
-    }
-
-    @Override
     public void postReview(String owner, String repo, Long pullNumber, String body, PostReviewAction action) {
         String event = reviewEvent(action);
         log.info("Posting {} review on PR #{} in {}/{}", event, pullNumber, owner, repo);
-        restClient.post()
-                .uri("/repos/{owner}/{repo}/pulls/{pull_number}/reviews", owner, repo, pullNumber)
-                .body(new ReviewRequest(body, event))
-                .retrieve()
-                .toBodilessEntity();
-        log.info("Review posted successfully");
+        try {
+            restClient.post()
+                    .uri("/repos/{owner}/{repo}/pulls/{pull_number}/reviews", owner, repo, pullNumber)
+                    .body(new ReviewRequest(body, event))
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Review posted successfully");
+        } catch (RuntimeException e) {
+            // A refused review posted nothing: post it without the decision, so it is not lost
+            // (e.g. the provider refuses an approval of the bot's own pull request).
+            if (action == null || action == PostReviewAction.NONE || !DeliveryFailures.isDefiniteRefusal(e)) {
+                throw e;
+            }
+            log.warn("""
+                    The provider refused the {} review on PR #{} in {}/{}: {} — posting the review as a \
+                    plain comment""", action, pullNumber, owner, repo, e.getMessage());
+            postReviewComment(owner, repo, pullNumber, body);
+        }
     }
 
     private static String reviewEvent(PostReviewAction action) {
@@ -263,10 +259,17 @@ public class GitHubApiClient implements RepositoryApiClient {
     }
 
     @Override
-    public void postIssueComment(String owner, String repo, Long issueNumber, String body) {
+    public CommentId postIssueComment(String owner, String repo, Long issueNumber, String body) {
         log.info("Posting comment on issue #{} in {}/{}", issueNumber, owner, repo);
-        commentCreationRequest(owner, repo, issueNumber, body).toBodilessEntity();
+        Map<?, ?> response = commentCreationRequest(owner, repo, issueNumber, body).body(Map.class);
         log.info("Comment posted successfully");
+        return RepositoryApiClient.commentId(response);
+    }
+
+    @Override
+    public void updateIssueComment(String owner, String repo, Long issueNumber, CommentId commentId, String body) {
+        // Issue and pull request conversations share GitHub's comment endpoint.
+        updatePullRequestComment(owner, repo, issueNumber, commentId, body);
     }
 
     @Override

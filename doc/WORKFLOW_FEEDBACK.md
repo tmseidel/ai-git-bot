@@ -40,7 +40,13 @@ configuration: editing it affects every bot assigned to that configuration.
 
 ## Giving feedback
 
-Mention the bot, the word `feedback`, the target, a verdict and a reason:
+Mention the bot, the word `feedback`, the target, the verdict and an optional reason:
+
+```text
+@bot feedback <target> <verdict> [why]
+```
+
+For example:
 
 ```text
 @bot feedback O1234-F2 incorrect Authorization is already enforced in SettingsSecurityFilter.

@@ -1,7 +1,8 @@
 package org.remus.giteabot.systemsettings;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.mcpserver.McpServerAccessService;
+import org.remus.giteabot.mcpserver.UsageMcpServerConfig;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
@@ -10,7 +11,9 @@ import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.remus.giteabot.systemsettings.model.BotToolSelectionRow;
 import org.remus.giteabot.systemsettings.model.McpToolSelectionRow;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.util.List;
 import java.util.Map;
@@ -30,7 +34,6 @@ import org.springframework.context.i18n.LocaleContextHolder;
 @Slf4j
 @Controller
 @RequestMapping("/system-settings")
-@RequiredArgsConstructor
 public class SystemSettingsController {
 
     private final SystemPromptService systemPromptService;
@@ -40,10 +43,38 @@ public class SystemSettingsController {
     private final BotToolSelectionService botToolSelectionService;
     private final WorkflowConfigurationService workflowConfigurationService;
     private final DeploymentTargetService deploymentTargetService;
+    private final McpServerAccessService mcpServerAccessService;
     private final MessageSource messageSource;
+    /**
+     * Externally reachable base URL of the bot (env {@code APP_PUBLIC_URL} in Docker). Behind a
+     * TLS-terminating reverse proxy the request's own scheme/host is not what MCP clients must use.
+     */
+    private final String publicBaseUrl;
+
+    public SystemSettingsController(SystemPromptService systemPromptService,
+                                    McpConfigurationService mcpConfigurationService,
+                                    McpToolSelectionService mcpToolSelectionService,
+                                    BotToolConfigurationService botToolConfigurationService,
+                                    BotToolSelectionService botToolSelectionService,
+                                    WorkflowConfigurationService workflowConfigurationService,
+                                    DeploymentTargetService deploymentTargetService,
+                                    McpServerAccessService mcpServerAccessService,
+                                    MessageSource messageSource,
+                                    @Value("${app.public-url:}") String publicBaseUrl) {
+        this.systemPromptService = systemPromptService;
+        this.mcpConfigurationService = mcpConfigurationService;
+        this.mcpToolSelectionService = mcpToolSelectionService;
+        this.botToolConfigurationService = botToolConfigurationService;
+        this.botToolSelectionService = botToolSelectionService;
+        this.workflowConfigurationService = workflowConfigurationService;
+        this.deploymentTargetService = deploymentTargetService;
+        this.mcpServerAccessService = mcpServerAccessService;
+        this.messageSource = messageSource;
+        this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
+    }
 
     @GetMapping
-    public String list(Model model) {
+    public String list(Model model, Authentication authentication) {
         model.addAttribute("systemPrompts", systemPromptService.findAll());
         model.addAttribute("mcpConfigurations", mcpConfigurationService.findAll());
         model.addAttribute("botToolConfigurations", botToolConfigurationService.findAll());
@@ -52,6 +83,11 @@ public class SystemSettingsController {
         model.addAttribute("issueWorkflowConfigurations",
                 workflowConfigurationService.findAll(WorkflowConfigurationKind.ISSUE));
         model.addAttribute("deploymentTargets", deploymentTargetService.findAll());
+        model.addAttribute("mcpServer", mcpServerAccessService.status(
+                authentication != null ? authentication.getName() : null));
+        model.addAttribute("mcpServerUrl", publicBaseUrl.isEmpty()
+                ? ServletUriComponentsBuilder.fromCurrentContextPath().path(UsageMcpServerConfig.ENDPOINT).toUriString()
+                : publicBaseUrl.replaceAll("/+$", "") + UsageMcpServerConfig.ENDPOINT);
         model.addAttribute("activeNav", "system-settings");
         return "system-settings/list";
     }

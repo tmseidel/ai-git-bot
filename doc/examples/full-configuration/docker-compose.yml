@@ -208,7 +208,6 @@ services:
               "url": "https://gitea.example.com",
               "token": "replace-me-with-a-scoped-token",
               "transport": "HTTP",
-              "postReviewAction": "APPROVE",
               "sshCleanupVerified": false
             },
             {
@@ -217,7 +216,6 @@ services:
               "url": "https://gitea.example.com",
               "token": "replace-me-with-a-scoped-token",
               "transport": "SSH",
-              "postReviewAction": "NONE",
               "sshCleanupVerified": false,
               "sshPrivateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nreplace-me-with-a-real-key\n-----END OPENSSH PRIVATE KEY-----",
               "sshKnownHosts": "gitea.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHYG4+MwR8smX3wSawFCi47+S0z81NztKQDX7nMPSwCC"
@@ -290,6 +288,10 @@ services:
                     {
                       "name": "excludedFilePatterns",
                       "value": "*.lock,dist/**"
+                    },
+                    {
+                      "name": "postReviewAction",
+                      "value": "APPROVE"
                     }
                   ]
                 },

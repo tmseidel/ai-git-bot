@@ -5,6 +5,7 @@ import org.remus.giteabot.review.structured.model.AssessmentDraft;
 import org.remus.giteabot.review.structured.model.FindingDraft;
 import org.remus.giteabot.review.structured.model.FindingHandle;
 import org.remus.giteabot.review.structured.model.LocationDraft;
+import org.remus.giteabot.review.structured.model.PublishedFinding;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
 import org.remus.giteabot.review.structured.model.ReviewDraftRequest;
 import org.remus.giteabot.review.structured.model.ReviewSeverity;
@@ -16,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -124,6 +126,49 @@ class PublishedReviewLookupContractTest {
         assertTrue(lookup.list(1L, 2L, "acme", repo, 2L).contains("No agentic review"));
         assertTrue(lookup.list(1L, 2L, "other-org", repo, 1L).contains("No agentic review"));
         assertTrue(lookup.list(1L, 99L, "acme", repo, 1L).contains("No agentic review"));
+    }
+
+    @Test
+    void resolvesOneActiveFindingForAFixFromAnyBotOfTheHostOnThisPullRequestOnly() {
+        String repo = "web-" + UUID.randomUUID();
+        long reviewId = createDraft(repo);
+        FindingHandle withdrawn = reviewService.upsertFinding(reviewId, null,
+                finding("f-1", "Retracted concern", "README.md"));
+        reviewService.withdrawFinding(reviewId, withdrawn.ordinal(), withdrawn.revision(), "unfounded");
+        reviewService.upsertFinding(reviewId, null, finding("f-2", "Kept concern", "style.css"));
+        String reference = finalize(reviewId);
+        // Published by bot 2 on integration 1; the fixing bot uses integration 17 on the same host.
+        List<Long> host = List.of(17L, 1L);
+
+        PublishedFinding found = lookup.finding(host, "ACME", repo, 1L, reference.toLowerCase() + "-f2")
+                .orElseThrow();
+        assertEquals(reference + "-F2", found.reference());
+        assertEquals(ReviewSeverity.MEDIUM, found.severity());
+        assertEquals("correctness", found.category());
+        assertEquals("Kept concern", found.title());
+        assertEquals("Restore the title.", found.recommendation());
+        assertEquals(List.of(new PublishedFinding.Location("style.css", ReviewSide.HEAD, 1, 1, "Evidence.")),
+                found.locations());
+
+        assertTrue(lookup.finding(host, "acme", repo, 1L, reference + "-F1").isEmpty(), "withdrawn");
+        assertTrue(lookup.finding(host, "acme", repo, 1L, reference + "-F9").isEmpty(), "unknown ordinal");
+        assertTrue(lookup.finding(host, "acme", repo, 1L, reference).isEmpty(), "the review");
+        assertTrue(lookup.finding(host, "acme", repo, 1L, reference + "-A").isEmpty(), "the assessment");
+        assertTrue(lookup.finding(host, "acme", repo, 2L, reference + "-F2").isEmpty(), "other pull request");
+        assertTrue(lookup.finding(host, "other-org", repo, 1L, reference + "-F2").isEmpty(), "other repository");
+        assertTrue(lookup.finding(List.of(17L), "acme", repo, 1L, reference + "-F2").isEmpty(), "other host");
+        assertTrue(lookup.finding(List.of(), "acme", repo, 1L, reference + "-F2").isEmpty(), "no host");
+    }
+
+    @Test
+    void aDraftReviewsFindingCannotBeResolvedForAFix() {
+        String repo = "web-" + UUID.randomUUID();
+        long draft = createDraft(repo);
+        reviewService.upsertFinding(draft, null, finding("f-1", "Draft concern", "README.md"));
+        String draftReference = reviewService.findDraft(draft).orElseThrow().outputReference();
+
+        assertTrue(draftReference.matches("O[1-9][0-9]*"), draftReference);
+        assertTrue(lookup.finding(List.of(1L), "acme", repo, 1L, draftReference + "-F1").isEmpty());
     }
 
     // ------------------------------------------------------------------ fixtures

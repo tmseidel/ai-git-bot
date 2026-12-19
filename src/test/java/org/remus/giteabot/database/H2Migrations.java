@@ -31,6 +31,13 @@ public final class H2Migrations {
         configuration.load().migrate();
     }
 
+    /** Runs one SQL statement. */
+    public static void exec(Connection connection, String sql) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+    }
+
     /** The first column of the first row of {@code sql} as a long; fails when there is no row. */
     public static long queryLong(Connection connection, String sql) throws SQLException {
         try (Statement statement = connection.createStatement(); ResultSet result = statement.executeQuery(sql)) {

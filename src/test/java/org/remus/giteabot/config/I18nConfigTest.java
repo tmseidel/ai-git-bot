@@ -56,6 +56,7 @@ class I18nConfigTest {
         assertEquals(Locale.GERMAN, I18nConfig.supportedLocaleOrEnglish(Locale.GERMANY));
         assertEquals(Locale.JAPANESE, I18nConfig.supportedLocaleOrEnglish(Locale.JAPAN));
         assertEquals(Locale.of("pl"), I18nConfig.supportedLocaleOrEnglish(Locale.of("pl", "PL")));
+        assertEquals(Locale.of("ru"), I18nConfig.supportedLocaleOrEnglish(Locale.of("ru", "RU")));
         assertEquals(Locale.ENGLISH, I18nConfig.supportedLocaleOrEnglish(Locale.US));
         assertEquals(Locale.SIMPLIFIED_CHINESE, I18nConfig.supportedLocaleOrEnglish(Locale.of("zh", "CN")));
         assertEquals(Locale.ENGLISH, I18nConfig.supportedLocaleOrEnglish(Locale.of("zh", "TW")));
@@ -70,11 +71,12 @@ class I18nConfigTest {
     }
 
     @Test
-    void supportedLocales_containsAllEight() {
-        assertEquals(8, I18nConfig.SUPPORTED.size());
+    void supportedLocales_containsAllNine() {
+        assertEquals(9, I18nConfig.SUPPORTED.size());
         assertEquals("en", I18nConfig.SUPPORTED.get(0).code());
         assertEquals("pl", I18nConfig.SUPPORTED.get(5).code());
-        assertEquals("zh_CN", I18nConfig.SUPPORTED.get(7).code());
+        assertEquals("ru", I18nConfig.SUPPORTED.get(6).code());
+        assertEquals("zh_CN", I18nConfig.SUPPORTED.get(8).code());
     }
 
     @Test
@@ -114,7 +116,7 @@ class I18nConfigTest {
 
     @Test
     void localeOption_matches_ignoresChineseScriptVariant() {
-        var zh = I18nConfig.SUPPORTED.get(7);
+        var zh = I18nConfig.SUPPORTED.get(8);
         assertEquals("zh_CN", zh.code());
         assertTrue(zh.matches(Locale.SIMPLIFIED_CHINESE));
         assertTrue(zh.matches(Locale.forLanguageTag("zh-Hans-CN")));
@@ -124,5 +126,6 @@ class I18nConfigTest {
         assertTrue(I18nConfig.SUPPORTED.get(1).matches(Locale.FRENCH));
         assertTrue(I18nConfig.SUPPORTED.get(2).matches(Locale.GERMAN));
         assertTrue(I18nConfig.SUPPORTED.get(5).matches(Locale.of("pl")));
+        assertTrue(I18nConfig.SUPPORTED.get(6).matches(Locale.of("ru")));
     }
 }

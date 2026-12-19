@@ -20,6 +20,7 @@ import org.remus.giteabot.ai.AiRetryContext;
 import org.remus.giteabot.audit.PrAuditEventService;
 import org.remus.giteabot.audit.entity.PrAuditEvent;
 import org.remus.giteabot.audit.model.AuditEventType;
+import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
@@ -35,6 +36,7 @@ import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -655,6 +657,52 @@ class PrWorkflowOrchestratorTest {
 
         when(selection.enabledWorkflowKeys(7L)).thenThrow(new IllegalStateException("db down"));
         assertFalse(PrWorkflowOrchestrator.isWorkflowEnabled(bot, "unit-test-author", selection));
+    }
+
+    @Test
+    void runAllStartsOnlyTheWorkflowsThatRunOnTheTrigger() {
+        when(runService.start(anyLong(), any(), any(), anyLong(), any())).thenReturn(runWithId(1L));
+        when(runService.complete(anyLong(), any(), any()))
+                .thenReturn(runWithIdAndStatus(1L, PrWorkflowRunStatus.SUCCESS));
+        List<String> ran = new ArrayList<>();
+        PrWorkflow everyTrigger = recordingWorkflow("every-trigger", ran, null);
+        PrWorkflow assignedOnly = recordingWorkflow("assigned-only", ran, WebhookEventKind.PR_ASSIGNED);
+        WorkflowSelectionService selection = Mockito.mock(WorkflowSelectionService.class);
+        when(selection.enabledWorkflowKeys(7L)).thenReturn(List.of("every-trigger", "assigned-only"));
+        PrWorkflowOrchestrator orchestrator = new PrWorkflowOrchestrator(
+                new PrWorkflowRegistry(List.of(everyTrigger, assignedOnly)), runService, metrics, lockManager,
+                selection, auditService, eventHookPublisher, retryNotices,
+                new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService);
+        WorkflowConfiguration configuration = new WorkflowConfiguration();
+        configuration.setId(7L);
+        Bot bot = new Bot();
+        withIntegrations(bot);
+        bot.setId(1L);
+        bot.setWorkflowConfiguration(configuration);
+
+        for (WebhookEventKind trigger : List.of(WebhookEventKind.PR_OPENED, WebhookEventKind.PR_SYNCHRONIZED,
+                WebhookEventKind.PR_REVIEWER_ADDED, WebhookEventKind.PR_COMMENT)) {
+            ran.clear();
+            orchestrator.runAll(bot, pullRequestPayload("o", "r", 1), trigger);
+            assertEquals(List.of("every-trigger"), ran, () -> "trigger " + trigger);
+        }
+        ran.clear();
+        orchestrator.runAll(bot, pullRequestPayload("o", "r", 1), WebhookEventKind.PR_ASSIGNED);
+        assertEquals(List.of("every-trigger", "assigned-only"), ran);
+    }
+
+    /** A workflow that records its runs; {@code onlyOn} restricts its automatic trigger, {@code null} keeps all. */
+    private static PrWorkflow recordingWorkflow(String key, List<String> ran, WebhookEventKind onlyOn) {
+        return new PrWorkflow() {
+            @Override public String key() { return key; }
+            @Override public String displayName() { return key; }
+            @Override public PrWorkflowCategory category() { return PrWorkflowCategory.CUSTOM; }
+            @Override public boolean runsOn(WebhookEventKind trigger) { return onlyOn == null || onlyOn == trigger; }
+            @Override public WorkflowResult run(PrWorkflowContext ctx) {
+                ran.add(key);
+                return WorkflowResult.success("done");
+            }
+        };
     }
 
     private static WebhookPayload payloadFor(String owner, String repo, long prNumber) {

@@ -12,6 +12,7 @@ import org.remus.giteabot.audit.PrAuditEventService;
 import org.remus.giteabot.audit.entity.PrAuditEvent;
 import org.remus.giteabot.audit.model.ActorType;
 import org.remus.giteabot.audit.model.AuditEventType;
+import org.remus.giteabot.event.model.WebhookEventKind;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
@@ -34,6 +35,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -52,7 +54,12 @@ public class PrWorkflowOrchestrator {
     private final AiIntegrationConcurrencyLimiter concurrencyLimiter;
     private final AiUsageService aiUsageService;
 
-    public List<PrWorkflowRun> runAll(Bot bot, WebhookPayload payload) {
+    /**
+     * Runs every enabled workflow that {@linkplain PrWorkflow#runsOn runs on} {@code trigger}.
+     *
+     * @param trigger the webhook event that asked for the bot's PR workflows
+     */
+    public List<PrWorkflowRun> runAll(Bot bot, WebhookPayload payload, WebhookEventKind trigger) {
         if (bot == null) throw new IllegalArgumentException("bot must not be null");
         List<String> workflowKeys = enabledWorkflowKeys(bot, workflowSelectionService);
         if (workflowKeys.isEmpty()) {
@@ -61,8 +68,13 @@ public class PrWorkflowOrchestrator {
         }
         List<PrWorkflowRun> runs = new ArrayList<>(workflowKeys.size());
         for (String key : workflowKeys) {
-            if (registry.find(key).isEmpty()) {
+            Optional<PrWorkflow> workflow = registry.find(key);
+            if (workflow.isEmpty()) {
                 log.warn("[Bot '{}'] Skipping unregistered workflow key '{}'", bot.getName(), key);
+                continue;
+            }
+            if (!workflow.get().runsOn(trigger)) {
+                log.debug("[Bot '{}'] Workflow '{}' does not run on {}", bot.getName(), key, trigger);
                 continue;
             }
             try {

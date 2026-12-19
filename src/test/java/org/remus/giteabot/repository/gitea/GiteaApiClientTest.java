@@ -24,6 +24,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -36,6 +39,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
@@ -367,6 +371,46 @@ class GiteaApiClientTest {
                 .andRespond(withSuccess());
 
         client.postReview("owner", "repo", 7L, "Just a comment", PostReviewAction.NONE);
+
+        server.verify();
+    }
+
+    @Test
+    void postReview_refusedDecision_postsTheReviewAsAPlainComment() {
+        // e.g. Gitea refusing to let the bot approve its own pull request
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/pulls/7/reviews"))
+                .andExpect(jsonPath("$.event").value("APPROVED"))
+                .andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY));
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/pulls/7/reviews"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.body").value("The findings"))
+                .andExpect(jsonPath("$.event").value("COMMENT"))
+                .andRespond(withSuccess());
+
+        client.postReview("owner", "repo", 7L, "The findings", PostReviewAction.APPROVE);
+
+        server.verify();
+    }
+
+    @Test
+    void postReview_uncertainDelivery_isRethrownWithoutAFallback() {
+        // A 5xx may come from a gateway in front of a provider that took the review.
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/pulls/7/reviews"))
+                .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+        assertThrows(HttpServerErrorException.class,
+                () -> client.postReview("owner", "repo", 7L, "The findings", PostReviewAction.APPROVE));
+
+        server.verify();
+    }
+
+    @Test
+    void postReview_refusedPlainReview_isRethrown() {
+        server.expect(requestTo("https://gitea.example.com/api/v1/repos/owner/repo/pulls/7/reviews"))
+                .andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        assertThrows(HttpClientErrorException.class,
+                () -> client.postReview("owner", "repo", 7L, "Just a comment", PostReviewAction.NONE));
 
         server.verify();
     }

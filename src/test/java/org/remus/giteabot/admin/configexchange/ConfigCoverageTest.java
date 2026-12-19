@@ -28,12 +28,15 @@ import org.remus.giteabot.review.structured.entity.ReferenceSequence;
 import org.remus.giteabot.review.structured.entity.ReviewAssessment;
 import org.remus.giteabot.review.structured.entity.ReviewFinding;
 import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
+import org.remus.giteabot.review.structured.entity.ReviewFindingResolution;
 import org.remus.giteabot.review.structured.entity.ReviewPublication;
 import org.remus.giteabot.review.structured.entity.ReviewRecord;
 import org.remus.giteabot.review.structured.entity.ReviewToolOperation;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
 import org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot;
 import org.remus.giteabot.reviewquality.entity.PrOutcome;
+import org.remus.giteabot.mcpserver.entity.McpAccessToken;
+import org.remus.giteabot.mcpserver.entity.McpServerSettings;
 import org.remus.giteabot.reviewquality.entity.ReviewQualitySettings;
 import org.remus.giteabot.security.entity.CveImpactEntry;
 import org.remus.giteabot.security.entity.SecurityScan;
@@ -101,6 +104,7 @@ class ConfigCoverageTest {
         NOT_A_TABLE.put(ReviewRecord.class, "structured review draft/final record");
         NOT_A_TABLE.put(ReviewFinding.class, "structured review finding");
         NOT_A_TABLE.put(ReviewFindingLocation.class, "structured review finding location");
+        NOT_A_TABLE.put(ReviewFindingResolution.class, "previous finding a follow-up review resolved");
         NOT_A_TABLE.put(ReviewAssessment.class, "structured review assessment");
         NOT_A_TABLE.put(ReviewToolOperation.class, "review tool receipts");
         NOT_A_TABLE.put(ReviewPublication.class, "review publication log");
@@ -120,6 +124,9 @@ class ConfigCoverageTest {
         NOT_A_TABLE.put(CveImpactEntry.class, "cve-impact comparison results");
         NOT_A_TABLE.put(ReviewQualitySettings.class,
                 "estimate assumptions of the Review quality page, edited there");
+        NOT_A_TABLE.put(McpServerSettings.class,
+                "MCP server switch: opening a data endpoint stays an explicit admin action on System settings");
+        NOT_A_TABLE.put(McpAccessToken.class, "per-admin credential, stored only as a hash and shown once");
     }
 
     @Autowired

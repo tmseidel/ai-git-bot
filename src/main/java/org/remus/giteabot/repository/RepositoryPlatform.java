@@ -250,6 +250,24 @@ public abstract class RepositoryPlatform {
     }
 
     /**
+     * The browser URL of commit {@code sha}, on the {@linkplain #findWebBaseUrl() address users
+     * reach the provider at}. Empty when the provider's commit page is not known, {@code sha} is not
+     * a hexadecimal commit id, or the repository's web address cannot be resolved.
+     */
+    public Optional<String> getCommitWebUrl(String owner, String repo, @Nullable String sha) {
+        return Optional.empty();
+    }
+
+    /** {@code {repositoryWebUrl}{pathBeforeSha}{sha}} for a hexadecimal commit id, otherwise empty. */
+    protected final Optional<String> commitWebUrl(String owner, String repo, @Nullable String sha,
+                                                  String pathBeforeSha) {
+        if (sha == null || !sha.matches("[0-9a-fA-F]{7,64}")) {
+            return Optional.empty();
+        }
+        return repositoryWebUrl(owner, repo).map(base -> base + pathBeforeSha + sha);
+    }
+
+    /**
      * The browser URL of one comment on pull request {@code number}: the
      * {@linkplain #getPullRequestWebUrl pull request page} anchored to the comment. Empty
      * when the provider's anchor for this kind of comment is not known.

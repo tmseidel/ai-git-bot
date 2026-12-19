@@ -2,6 +2,7 @@ package org.remus.giteabot.security.ui.model;
 
 import lombok.Data;
 import org.remus.giteabot.security.model.VulnerabilitySeverity;
+import org.remus.giteabot.util.RepositoryScope;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -154,18 +155,11 @@ public class SecurityFilterForm {
         return branch == null || branch.isBlank() ? null : branch.strip();
     }
 
-    /** Lower-cased repository owner of {@link #project}, or {@code null}. */
-    public String owner() {
-        int slash = slash();
-        return slash > 0 ? project.substring(0, slash).trim().toLowerCase(Locale.ROOT) : null;
+    /** The bot and repository this filter selects. */
+    public RepositoryScope repositoryScope() {
+        return RepositoryScope.of(getBot(), project);
     }
 
-    /** Lower-cased repository name of {@link #project}, or {@code null}. */
-    public String repo() {
-        int slash = slash();
-        return slash > 0 && slash < project.length() - 1
-                ? project.substring(slash + 1).trim().toLowerCase(Locale.ROOT) : null;
-    }
 
     /** 0-based page: the requested page, at least the first and at most {@link #MAX_PAGE}. */
     public int pageIndex() {
@@ -240,9 +234,5 @@ public class SecurityFilterForm {
 
     private static boolean present(Object value) {
         return value != null && !(value instanceof String s && s.isBlank());
-    }
-
-    private int slash() {
-        return project == null ? -1 : project.indexOf('/');
     }
 }

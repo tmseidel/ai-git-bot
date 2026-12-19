@@ -55,6 +55,8 @@ class McpOrchestrationServiceOAuthTest {
     private volatile int tokenStatus = 200;
     /** The token the MCP server accepts. */
     private volatile String acceptedToken = "token-1";
+    /** The result the stub returns for {@code tools/call}; tests can swap in non-text content. */
+    private volatile String toolCallResult = "{\"content\":[{\"type\":\"text\",\"text\":\"pong\"}],\"isError\":false}";
 
     @BeforeEach
     void setUp() throws IOException {
@@ -99,9 +101,13 @@ class McpOrchestrationServiceOAuthTest {
         String result = switch (method) {
             case "initialize" -> "{\"protocolVersion\":" + request.path("params").path("protocolVersion")
                     + ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"stub\",\"version\":\"1\"}}";
-            case "tools/list" -> "{\"tools\":[{\"name\":\"ping\",\"description\":\"Ping\","
-                    + "\"inputSchema\":{\"type\":\"object\"}}]}";
-            case "tools/call" -> "{\"content\":[{\"type\":\"text\",\"text\":\"pong\"}],\"isError\":false}";
+            case "tools/list" -> """
+                    {"tools":[{"name":"ping","description":"Ping","inputSchema":{\
+                    "$schema":"http://json-schema.org/draft-07/schema#","$id":"urn:ping","$comment":"stub",\
+                    "type":"object","properties":{"query":{"type":"string"}},"required":["query"],\
+                    "additionalProperties":false,"$defs":{"q":{"type":"string"}},\
+                    "oneOf":[{"required":["query"]}],"patternProperties":{"^x-":{}}}}]}""";
+            case "tools/call" -> toolCallResult;
             default -> null;
         };
         if (id == null || result == null) {
@@ -181,6 +187,35 @@ class McpOrchestrationServiceOAuthTest {
         assertEquals("pong", result.output());
         assertEquals(1, tokenRequests.get());
         assertTrue(mcpAuthorizations.stream().allMatch("Bearer token-1"::equals), mcpAuthorizations.toString());
+    }
+
+    @Test
+    void discoverTools_keepsOnlyTheTopLevelSchemaKeywordsThe1xSdkKept() {
+        McpToolCatalog catalog = service.discoverTools(configuration(""));
+
+        McpToolDefinition ping = catalog.find("mcp:oauth:ping").orElseThrow();
+        assertEquals(Map.of(
+                "type", "object",
+                "properties", Map.of("query", Map.of("type", "string")),
+                "required", List.of("query"),
+                "additionalProperties", false,
+                "$defs", Map.of("q", Map.of("type", "string"))), ping.inputSchema());
+    }
+
+    @Test
+    void executeTool_serializesNonTextContentWithItsType() throws Exception {
+        toolCallResult = """
+                {"content":[{"type":"image","data":"AAAA","mimeType":"image/png"}],"isError":false}""";
+        McpConfiguration configuration = configuration("");
+
+        McpToolCatalog catalog = service.discoverTools(configuration);
+        ToolResult result = service.executeTool(configuration, catalog, "mcp:oauth:ping", List.of());
+
+        assertTrue(result.success(), result.error());
+        JsonNode content = MAPPER.readTree(result.output());
+        assertEquals("image", content.path("type").asString());
+        assertEquals("AAAA", content.path("data").asString());
+        assertEquals("image/png", content.path("mimeType").asString());
     }
 
     @Test
@@ -275,7 +310,7 @@ class McpOrchestrationServiceOAuthTest {
         assertEquals("token-1", oauthTokenProvider.accessToken(streamable.oauth()));
 
         assertTrue(service.invalidateRejectedToken(streamable,
-                new RuntimeException(new McpHttpClientTransportAuthorizationException("401", null)), progress));
+                new RuntimeException(new McpHttpClientTransportAuthorizationException("401", null, null)), progress));
         assertEquals("token-2", oauthTokenProvider.accessToken(streamable.oauth()));
     }
 
@@ -288,7 +323,7 @@ class McpOrchestrationServiceOAuthTest {
         assertEquals("token-2", oauthTokenProvider.accessToken(streamable.oauth()));
 
         service.invalidateRejectedToken(streamable,
-                new RuntimeException(new McpHttpClientTransportAuthorizationException("401", null)), staleAttempt);
+                new RuntimeException(new McpHttpClientTransportAuthorizationException("401", null, null)), staleAttempt);
 
         assertEquals("token-2", oauthTokenProvider.accessToken(streamable.oauth()));
         assertEquals(2, tokenRequests.get());

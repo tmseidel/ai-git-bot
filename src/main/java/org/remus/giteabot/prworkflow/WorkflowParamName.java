@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow;
 import org.remus.giteabot.prworkflow.model.WorkflowParamField;
 import org.remus.giteabot.util.NumberSupport;
 
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -35,6 +36,25 @@ public interface WorkflowParamName {
      */
     default int readInt(Map<String, Object> params, int fallback) {
         return NumberSupport.toInt(params.get(key()), fallback);
+    }
+
+    /**
+     * This parameter's value in {@code params} as a constant of {@code type}, matched by name
+     * ignoring case and surrounding whitespace; {@code fallback} when it is absent or names no
+     * constant.
+     */
+    default <E extends Enum<E>> E readEnum(Map<String, Object> params, Class<E> type, E fallback) {
+        Object value = params.get(key());
+        if (value == null) {
+            return fallback;
+        }
+        String name = value.toString().strip().toUpperCase(Locale.ROOT);
+        for (E constant : type.getEnumConstants()) {
+            if (constant.name().equals(name)) {
+                return constant;
+            }
+        }
+        return fallback;
     }
 }
 

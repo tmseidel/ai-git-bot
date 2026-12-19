@@ -45,14 +45,14 @@ Use the theme toggle in the navbar to cycle between **auto**, **dark**, and **li
 
 ## Interface Language
 
-The web interface is available in eight languages: **English** (default), **Français**, **Deutsch**, **Español**, **Português**, **Polski**, **日本語**, and **简体中文**. The choice is stored in a `lang` cookie (a session cookie, so it lasts until you close your browser) and is not tied to your account or stored server-side.
+The web interface is available in nine languages: **English** (default), **Français**, **Deutsch**, **Español**, **Português**, **Polski**, **Русский**, **日本語**, and **简体中文**. The choice is stored in a `lang` cookie (a session cookie, so it lasts until you close your browser) and is not tied to your account or stored server-side.
 
 You can change the language in two places:
 
 - **Login page** — the globe dropdown in the top-right corner of the login card (native login mode only).
 - **System settings → General application settings** — the same dropdown at the top of the page.
 
-When no language has been chosen, the interface follows your browser's `Accept-Language` header if it matches one of the eight supported languages, and falls back to English otherwise. Selecting a language takes effect immediately.
+When no language has been chosen, the interface follows your browser's `Accept-Language` header if it matches one of the nine supported languages, and falls back to English otherwise. Selecting a language takes effect immediately.
 
 Only the web UI is localized. Everything the bot says or sends to an AI model — system prompts, tool descriptions, and log output — remains in English.
 
@@ -257,7 +257,6 @@ Git Integrations define connections to Git providers. Navigate to **Git Integrat
      - For Bitbucket: `https://bitbucket.org`
      - For Azure DevOps: `https://dev.azure.com` (Services, every organization the token can access), `https://dev.azure.com/yourorg` (Services, one organization), `https://yourorg.visualstudio.com` (legacy) or `https://tfs.yourdomain.com/tfs` (Server; appending the collection, e.g. `/tfs/DefaultCollection`, is optional and pins the integration to that one collection)
     - **Token**: Your Git API token (encrypted at rest when `APP_ENCRYPTION_KEY` is configured)
-    - **Post-review Action**: defaults to **None**. Currently GitLab and Azure DevOps can use it to approve the pull/merge request or post a request-changes vote or note after each bot review.
     - **Full clone (complete Git history)**: off by default, so workspaces are shallow clones of a single commit (`git clone --depth 1`). When enabled, every bot using this integration clones the complete history and all branches. Enable it when validation needs history, for example `moon ci` or `nx affected` comparing against the target branch. Clones of large repositories get slower and use more disk. The clone runs before the agent starts and the remote credentials stay outside the workspace, so the agent's tools see the full `.git` history but still cannot fetch or push themselves. The setting applies to every bot on the integration; to enable it only for some bots, create a second integration for the same server and assign those bots to it.
 3. Optionally click **Test connection**. It checks the values in the form without saving them: the bot asks the provider which account the token belongs to and shows its username, name and e-mail. On failure it shows the provider's answer (HTTP status and response body) or the connection error, e.g. an untrusted TLS certificate or an unknown host. Token scopes are not checked.
     - When editing, a blank token field tests with the stored token, but only while provider and URL are unchanged; after changing either, enter the token again.
@@ -432,6 +431,10 @@ Raw payload capture is **disabled by default** because the payloads can be large
 
 Runs recorded before this page existed (from the former usage and error logs) appear as runs of type **Legacy**, one per pull request or issue. Such a run can cover several workflows.
 
+### Reading runs from an AI agent (MCP)
+
+The same data can be read by an AI agent through a read-only MCP server at `/mcp`, with the filters of this page. It is off by default: enable it and generate your personal access token under **System settings → General application settings → MCP server**. Endpoint, tools, paging and a client configuration are described in [MCP Server for Workflow-Run Data](MCP_USAGE_SERVER.md).
+
 ## Reviews
 
 The Reviews page (`/reviews`, menu **Analysis/Reports**) shows three things: what the [agentic review](PR_WORKFLOWS_AGENTIC_REVIEW.md) found, what reviewers said about it ([feedback](WORKFLOW_FEEDBACK.md)), and the [lessons](WORKFLOW_LESSONS.md) maintainers drew from that feedback. It reads the stored records, so it shows exactly what the `@bot feedback …` and `@bot learning …` commands show, for all bots and repositories in one place. Normal (non-agentic) reviews keep no structured record and do not appear here.
@@ -546,7 +549,7 @@ Every tab shares one filter bar: **Bot**, **Repository**, **Period** (last 30 da
 
 ### Resolved, persisting and new
 
-When an agentic review is finalized, each of its findings is matched against the findings of the previous review of the same pull request: the same file and titles sharing at least half of their words, or the same category, nearby lines and some shared words. A finding that matches continues the earlier one; the rest are new. This is a heuristic, not proof that the same problem was meant. Reviews finalized before this was introduced are not matched, so **Resolved** shows "–" for pull requests whose reviews predate it.
+When an agentic review is finalized, each of its findings is matched against the findings of the previous review of the same pull request: the same file and titles sharing at least half of their words, or the same category, nearby lines and some shared words. A finding that matches continues the earlier one; the rest are new. This is a heuristic, not proof that the same problem was meant. A re-review (see [Reviewing a pull request again](PR_WORKFLOWS_AGENTIC_REVIEW.md#reviewing-a-pull-request-again)) does not need it: the model states which earlier finding each finding continues and why each other one is resolved, so those links are used as they are. Reviews finalized before this was introduced are not matched, so **Resolved** shows "–" for pull requests whose reviews predate it.
 
 ### Cost and return
 

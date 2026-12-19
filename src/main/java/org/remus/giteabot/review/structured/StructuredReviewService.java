@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.review.structured.entity.ReviewAssessment;
 import org.remus.giteabot.review.structured.entity.ReviewFinding;
 import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
+import org.remus.giteabot.review.structured.entity.ReviewFindingResolution;
 import org.remus.giteabot.review.structured.entity.ReviewRecord;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
 import org.remus.giteabot.review.structured.model.AssessmentDraft;
@@ -12,7 +13,10 @@ import org.remus.giteabot.review.structured.model.DraftSnapshot;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.FindingDraft;
 import org.remus.giteabot.review.structured.model.FindingHandle;
+import org.remus.giteabot.review.structured.model.FollowUpProgress;
+import org.remus.giteabot.review.structured.model.FollowUpScope;
 import org.remus.giteabot.review.structured.model.LocationDraft;
+import org.remus.giteabot.review.structured.model.PreviousReview;
 import org.remus.giteabot.review.structured.model.ReferenceNamespace;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
 import org.remus.giteabot.review.structured.model.ReviewDraftHandle;
@@ -31,8 +35,11 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Owns the agentic-review draft: creation, finding/assessment submission, and the single
@@ -68,6 +75,9 @@ public class StructuredReviewService {
     static final int MAX_LOCATION_DESCRIPTION_CHARS = 4_000;
     static final int MAX_PATH_CHARS = 1024;
     static final int MAX_WITHDRAWAL_REASON_CHARS = 1024;
+    static final int MAX_RESOLUTION_REASON_CHARS = 2_000;
+
+    private static final Pattern FINDING_REFERENCE = Pattern.compile("(O[1-9][0-9]*)-F([1-9][0-9]*)");
 
     private final WorkflowOutputRepository outputRepository;
     private final ReviewRecordRepository reviewRepository;
@@ -127,6 +137,21 @@ public class StructuredReviewService {
     @Transactional
     public FindingHandle upsertFinding(long reviewId, Integer expectedFindingRevision,
                                        FindingDraft draft) {
+        return upsertFinding(reviewId, expectedFindingRevision, draft, null, null);
+    }
+
+    /**
+     * {@link #upsertFinding(long, Integer, FindingDraft)} for a follow-up review.
+     *
+     * @param continues the previous review's finding this one carries over ({@code O41-F2}), or
+     *                  {@code null}; a correction that omits it keeps the finding's link
+     * @param scope     the code changed since the previous review, or {@code null} when new findings
+     *                  are not restricted; a new finding (one that carries nothing over) below
+     *                  {@link ReviewSeverity#BLOCKER} must point into it
+     */
+    @Transactional
+    public FindingHandle upsertFinding(long reviewId, Integer expectedFindingRevision,
+                                       FindingDraft draft, String continues, FollowUpScope scope) {
         ReviewRecord review = requireMutableDraft(reviewId);
         if (draft == null) {
             throw new InvalidReviewContentException("finding", "A finding submission is required");
@@ -138,6 +163,7 @@ public class StructuredReviewService {
                     "At most " + MAX_LOCATIONS_PER_FINDING + " locations are allowed per finding");
         }
         validateLocations(locationDrafts);
+        ReviewSeverity severity = requireSeverity(draft.severity());
 
         ReviewFinding finding = findActiveByClientKey(review, clientKey);
         if (finding != null && expectedFindingRevision != null
@@ -145,6 +171,15 @@ public class StructuredReviewService {
             throw new ReviewDraftConflictException("Finding '" + clientKey + "' is at revision "
                     + finding.getRevision() + ", not " + expectedFindingRevision,
                     review.getDraftRevision());
+        }
+        Long continuesId = continuesId(review, finding, continues);
+        if (continuesId == null && scope != null && review.getFollowUpOfReviewId() != null
+                && severity != ReviewSeverity.BLOCKER && !inScope(scope, locationDrafts)) {
+            throw new InvalidReviewContentException("evidence", "This is a follow-up review: a new "
+                    + severity + " finding must point (side HEAD, with lines) into code changed since the "
+                    + "previous review (" + scope.fromSha() + "). Problems elsewhere are reported only when "
+                    + "they are BLOCKER. If this continues a finding of the previous review, send its "
+                    + "reference as `continues`.");
         }
         if (finding == null) {
             if (findByClientKey(review, clientKey) != null) {
@@ -162,21 +197,176 @@ public class StructuredReviewService {
             review.getFindings().add(finding);
         }
 
-        finding.setSeverity(requireSeverity(draft.severity()));
+        finding.setSeverity(severity);
         finding.setCategory(requireText(draft.category(), MAX_CATEGORY_CHARS, "category"));
         finding.setTitle(requireText(draft.title(), MAX_TITLE_CHARS, "title"));
         finding.setExplanation(requireText(draft.explanation(), MAX_EXPLANATION_CHARS, "explanation"));
         finding.setImpact(requireText(draft.impact(), MAX_IMPACT_CHARS, "impact"));
         finding.setRecommendation(
                 requireText(draft.recommendation(), MAX_RECOMMENDATION_CHARS, "recommendation"));
+        finding.setContinuesFindingId(continuesId);
         finding.setRevision(finding.getRevision() + 1);
         replaceLocations(finding, locationDrafts);
+        if (continuesId != null) {
+            // Carrying a previous finding over replaces an earlier decision that it was resolved.
+            review.getResolutions().removeIf(resolution -> continuesId.equals(resolution.getPreviousFindingId()));
+        }
 
         invalidateAssessment(review);
         review.bumpDraftRevision();
         return new FindingHandle(finding.getOrdinal(),
                 ReviewReferences.finding(review.getOutput().getReference(), finding.getOrdinal()),
                 finding.getRevision());
+    }
+
+    /**
+     * The previous finding {@code finding} carries over after this submission: the one
+     * {@code continues} names (which no other active finding of the draft may carry over), or the
+     * link the finding already has when {@code continues} is omitted.
+     */
+    private Long continuesId(ReviewRecord review, ReviewFinding finding, String continues) {
+        if (continues == null || continues.isBlank()) {
+            return finding == null ? null : finding.getContinuesFindingId();
+        }
+        ReviewFinding previous = previousFinding(review, continues, "continues");
+        Long id = previous.getId();
+        activeFindings(review).stream()
+                .filter(other -> other != finding && id.equals(other.getContinuesFindingId()))
+                .findFirst()
+                .ifPresent(other -> {
+                    throw new InvalidReviewContentException("continues", continues.strip()
+                            + " is already carried over by finding "
+                            + ReviewReferences.finding(review.getOutput().getReference(), other.getOrdinal())
+                            + " of this review; correct that finding instead");
+                });
+        return id;
+    }
+
+    private static boolean inScope(FollowUpScope scope, List<LocationDraft> locations) {
+        return locations.stream().anyMatch(location -> scope.covers(location.path(), location.side(),
+                location.startLine(), location.endLine()));
+    }
+
+    /**
+     * Declares a finding of the previous review resolved at the reviewed head (follow-up reviews
+     * only). Declaring it again replaces the reason; a finding the draft carries over cannot be
+     * resolved until that finding is withdrawn.
+     */
+    @Transactional
+    public ReviewDraftHandle resolveFinding(long reviewId, String reference, String reason) {
+        ReviewRecord review = requireMutableDraft(reviewId);
+        ReviewFinding previous = previousFinding(review, reference, "reference");
+        String text = requireText(reason, MAX_RESOLUTION_REASON_CHARS, "reason");
+        activeFindings(review).stream()
+                .filter(finding -> previous.getId().equals(finding.getContinuesFindingId()))
+                .findFirst()
+                .ifPresent(finding -> {
+                    throw new InvalidReviewContentException("reference", reference.strip()
+                            + " is carried over by finding "
+                            + ReviewReferences.finding(review.getOutput().getReference(), finding.getOrdinal())
+                            + " of this review; withdraw that finding first if the problem is fixed");
+                });
+        ReviewFindingResolution resolution = review.getResolutions().stream()
+                .filter(existing -> previous.getId().equals(existing.getPreviousFindingId()))
+                .findFirst()
+                .orElseGet(() -> {
+                    ReviewFindingResolution created = new ReviewFindingResolution();
+                    created.setReview(review);
+                    created.setPreviousFindingId(previous.getId());
+                    review.getResolutions().add(created);
+                    return created;
+                });
+        resolution.setReason(text);
+
+        invalidateAssessment(review);
+        review.bumpDraftRevision();
+        return new ReviewDraftHandle(review.getId(), review.getOutput().getReference(),
+                review.getDraftRevision());
+    }
+
+    /**
+     * Makes the draft a follow-up of the pull request's previous finalized review of the same bot,
+     * when there is one, and returns that review with its active findings.
+     */
+    @Transactional
+    public Optional<PreviousReview> startFollowUp(long reviewId) {
+        ReviewRecord review = requireMutableDraft(reviewId);
+        WorkflowOutput output = review.getOutput();
+        Optional<ReviewRecord> previous = reviewRepository.findEarlierFinalized(output.getGitIntegrationId(),
+                        output.getBotId(), output.getRepoOwner(), output.getRepoName(), output.getPrNumber(),
+                        output.getWorkflowKey(), output.getId(), PageRequest.of(0, 1))
+                .stream().findFirst();
+        previous.ifPresent(found -> review.setFollowUpOfReviewId(found.getId()));
+        return previous.map(found -> {
+            String reference = found.getOutput().getReference();
+            List<PreviousReview.Finding> findings = activeFindings(found).stream()
+                    .map(finding -> new PreviousReview.Finding(finding.getId(),
+                            ReviewReferences.finding(reference, finding.getOrdinal()), finding.getSeverity(),
+                            finding.getCategory(), finding.getTitle(), finding.getExplanation(),
+                            finding.getRecommendation(), locations(finding)))
+                    .toList();
+            return new PreviousReview(found.getId(), reference, found.getHeadSha(), findings);
+        });
+    }
+
+    /** For a follow-up draft: which previous findings are still open, carried over or resolved. */
+    @Transactional(readOnly = true)
+    public Optional<FollowUpProgress> findFollowUpProgress(long reviewId) {
+        return reviewRepository.findById(reviewId).flatMap(this::followUpProgress);
+    }
+
+    private Optional<FollowUpProgress> followUpProgress(ReviewRecord review) {
+        ReviewRecord previous = previousReview(review);
+        if (previous == null) {
+            return Optional.empty();
+        }
+        String previousReference = previous.getOutput().getReference();
+        String reference = review.getOutput().getReference();
+        List<ReviewFinding> active = activeFindings(review);
+        List<FollowUpProgress.Entry> entries = activeFindings(previous).stream().map(finding -> {
+            String carriedBy = active.stream()
+                    .filter(current -> finding.getId().equals(current.getContinuesFindingId()))
+                    .findFirst()
+                    .map(current -> ReviewReferences.finding(reference, current.getOrdinal()))
+                    .orElse(null);
+            boolean resolved = review.getResolutions().stream()
+                    .anyMatch(resolution -> finding.getId().equals(resolution.getPreviousFindingId()));
+            FollowUpProgress.Status status = carriedBy != null ? FollowUpProgress.Status.CARRIED_OVER
+                    : resolved ? FollowUpProgress.Status.RESOLVED : FollowUpProgress.Status.OPEN;
+            return new FollowUpProgress.Entry(ReviewReferences.finding(previousReference, finding.getOrdinal()),
+                    finding.getSeverity(), finding.getTitle(), status, carriedBy);
+        }).toList();
+        return Optional.of(new FollowUpProgress(previousReference, entries));
+    }
+
+    private ReviewRecord previousReview(ReviewRecord review) {
+        return review.getFollowUpOfReviewId() == null ? null
+                : reviewRepository.findById(review.getFollowUpOfReviewId()).orElse(null);
+    }
+
+    /** The active finding of the previous review {@code reference} names; refused otherwise. */
+    private ReviewFinding previousFinding(ReviewRecord review, String reference, String field) {
+        ReviewRecord previous = previousReview(review);
+        if (previous == null) {
+            throw new InvalidReviewContentException(field, "This review is not a follow-up: there is no "
+                    + "previous review on this pull request whose findings could be carried over or resolved");
+        }
+        String previousReference = previous.getOutput().getReference();
+        String wanted = reference == null ? "" : reference.strip().toUpperCase(Locale.ROOT);
+        Matcher matcher = FINDING_REFERENCE.matcher(wanted);
+        if (matcher.matches() && matcher.group(1).equals(previousReference)) {
+            int ordinal = Integer.parseInt(matcher.group(2));
+            Optional<ReviewFinding> match = activeFindings(previous).stream()
+                    .filter(finding -> finding.getOrdinal() == ordinal).findFirst();
+            if (match.isPresent()) {
+                return match.get();
+            }
+        }
+        throw new InvalidReviewContentException(field, "'" + reference + "' is not a finding of the previous "
+                + "review " + previousReference + ". Its findings are: " + String.join(", ",
+                activeFindings(previous).stream()
+                        .map(finding -> ReviewReferences.finding(previousReference, finding.getOrdinal()))
+                        .toList()));
     }
 
     /** Withdraws a finding without deleting it: the ordinal is never reused. */
@@ -305,6 +495,14 @@ public class StructuredReviewService {
             throw new InvalidReviewContentException("conclusion",
                     "FINDINGS_PRESENT requires at least one active finding");
         }
+        List<String> open = followUpProgress(review).map(FollowUpProgress::open).orElse(List.of());
+        if (!open.isEmpty()) {
+            throw new InvalidReviewContentException("previousFindings", "This is a follow-up review: "
+                    + "account for every finding of the previous review before completing. Still open: "
+                    + String.join(", ", open) + ". Check each one at the current head, then carry it over "
+                    + "with `continues` on review-upsert-finding if it is still present, or resolve it with "
+                    + "review-resolve-finding and the reason it is fixed.");
+        }
 
         review.setState(ReviewState.FINALIZED);
         review.setFinalizedAt(Instant.now());
@@ -348,14 +546,28 @@ public class StructuredReviewService {
      */
     private void matchAgainstEarlierReview(ReviewRecord review, List<ReviewFinding> active) {
         WorkflowOutput output = review.getOutput();
-        List<ReviewFinding> previous = output == null || output.getId() == null ? List.of()
-                : reviewRepository.findEarlierFinalized(output.getGitIntegrationId(), output.getBotId(),
-                        output.getRepoOwner(), output.getRepoName(), output.getPrNumber(), output.getWorkflowKey(),
-                        output.getId(), PageRequest.of(0, 1))
-                .stream().findFirst().map(StructuredReviewService::activeFindings).orElse(List.of());
+        ReviewRecord followedUp = previousReview(review);
+        List<ReviewFinding> previous;
+        if (followedUp != null) {
+            previous = activeFindings(followedUp);
+        } else {
+            previous = output == null || output.getId() == null ? List.of()
+                    : reviewRepository.findEarlierFinalized(output.getGitIntegrationId(), output.getBotId(),
+                            output.getRepoOwner(), output.getRepoName(), output.getPrNumber(),
+                            output.getWorkflowKey(), output.getId(), PageRequest.of(0, 1))
+                    .stream().findFirst().map(StructuredReviewService::activeFindings).orElse(List.of());
+        }
         Map<Long, ReviewFinding> previousById = new HashMap<>();
         previous.forEach(finding -> previousById.put(finding.getId(), finding));
-        Map<Long, Long> matches = FindingMatcher.match(candidates(active), candidates(previous));
+        // A follow-up declared which previous finding each one carries over; only a first review
+        // after an earlier one (without that declaration) falls back to the heuristic.
+        Map<Long, Long> matches = new HashMap<>();
+        if (followedUp != null) {
+            active.stream().filter(finding -> finding.getContinuesFindingId() != null)
+                    .forEach(finding -> matches.put(finding.getId(), finding.getContinuesFindingId()));
+        } else {
+            matches.putAll(FindingMatcher.match(candidates(active), candidates(previous)));
+        }
         Map<ReviewFinding, String> fingerprints = new HashMap<>();
         for (ReviewFinding finding : active) {
             ReviewFindingLocation first = firstLocation(finding);
@@ -423,7 +635,7 @@ public class StructuredReviewService {
         return outputRepository.findByReference(outputReference.trim())
                 .flatMap(output -> reviewRepository.findByOutputId(output.getId()))
                 .filter(record -> record.getState() == ReviewState.FINALIZED)
-                .map(StructuredReviewService::toFinalized);
+                .map(this::toFinalized);
     }
 
 
@@ -466,19 +678,37 @@ public class StructuredReviewService {
                 assessment == null ? null : assessment.getSummary(), assessed);
     }
 
-    private static FinalizedReview toFinalized(ReviewRecord review) {
+    private FinalizedReview toFinalized(ReviewRecord review) {
         String reference = review.getOutput().getReference();
+        ReviewRecord previous = previousReview(review);
+        Map<Long, ReviewFinding> previousById = new HashMap<>();
+        if (previous != null) {
+            previous.getFindings().forEach(finding -> previousById.put(finding.getId(), finding));
+        }
+        String previousReference = previous == null ? null : previous.getOutput().getReference();
         List<FinalizedReview.Finding> findings = activeFindings(review).stream()
                 .map(finding -> new FinalizedReview.Finding(
                         ReviewReferences.finding(reference, finding.getOrdinal()),
                         finding.getSeverity(), finding.getCategory(), finding.getTitle(),
                         finding.getExplanation(), finding.getImpact(), finding.getRecommendation(),
-                        finding.getLocations().stream()
-                                .map(location -> new FinalizedReview.Location(location.getPath(),
-                                        location.getSide(), location.getStartLine(),
-                                        location.getEndLine(), location.getDescription()))
-                                .toList()))
+                        locations(finding),
+                        Optional.ofNullable(previousById.get(finding.getContinuesFindingId()))
+                                .map(continued -> ReviewReferences.finding(previousReference, continued.getOrdinal()))
+                                .orElse(null)))
                 .toList();
+        FinalizedReview.FollowUp followUp = null;
+        if (previous != null) {
+            List<FinalizedReview.Resolved> resolved = activeFindings(previous).stream()
+                    .flatMap(finding -> review.getResolutions().stream()
+                            .filter(resolution -> finding.getId().equals(resolution.getPreviousFindingId()))
+                            .findFirst()
+                            .map(resolution -> new FinalizedReview.Resolved(
+                                    ReviewReferences.finding(previousReference, finding.getOrdinal()),
+                                    finding.getSeverity(), finding.getTitle(), resolution.getReason()))
+                            .stream())
+                    .toList();
+            followUp = new FinalizedReview.FollowUp(previousReference, resolved);
+        }
         ReviewAssessment assessment = review.getAssessment();
         return new FinalizedReview(reference, ReviewReferences.assessment(reference),
                 assessment == null ? ReviewConclusion.INCONCLUSIVE : assessment.getConclusion(),
@@ -488,7 +718,15 @@ public class StructuredReviewService {
                 review.getServerCoverageNote(),
                 FinalizedReview.SeverityCounts.of(findings),
                 findings,
-                review.getContentHash());
+                review.getContentHash(),
+                followUp);
+    }
+
+    private static List<FinalizedReview.Location> locations(ReviewFinding finding) {
+        return finding.getLocations().stream()
+                .map(location -> new FinalizedReview.Location(location.getPath(), location.getSide(),
+                        location.getStartLine(), location.getEndLine(), location.getDescription()))
+                .toList();
     }
 
     /**
@@ -517,6 +755,17 @@ public class StructuredReviewService {
                         .append(location.startLine() == null ? "" : location.startLine()).append('|')
                         .append(location.endLine() == null ? "" : location.endLine()).append('|')
                         .append(location.description()).append('\n');
+            }
+            // Only follow-ups add these lines, so the hash of every other review is unchanged.
+            if (finding.continues() != null) {
+                canonical.append("continues|").append(finding.continues()).append('\n');
+            }
+        }
+        if (review.followUp() != null) {
+            canonical.append("followUpOf=").append(review.followUp().previousReference()).append('\n');
+            for (FinalizedReview.Resolved resolved : review.followUp().resolved()) {
+                canonical.append("resolved|").append(resolved.reference()).append('|')
+                        .append(resolved.reason()).append('\n');
             }
         }
         return Digests.sha256Hex(canonical.toString());

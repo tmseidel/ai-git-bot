@@ -92,6 +92,13 @@ public class ReviewFinding {
     @Column(name = "withdrawal_reason", length = 1024)
     private String withdrawalReason;
 
+    /**
+     * The previous review's finding this one carries over, as the agent declared it in a follow-up
+     * review; part of the review's content. {@code null} for a new finding.
+     */
+    @Column(name = "continues_finding_id")
+    private Long continuesFindingId;
+
     /** Hash of the normalised first path, category and title words ({@link FindingMatcher}). */
     @Column(name = "fingerprint", length = 64)
     private String fingerprint;

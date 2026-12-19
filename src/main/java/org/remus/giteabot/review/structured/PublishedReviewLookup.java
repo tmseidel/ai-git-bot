@@ -6,6 +6,7 @@ import org.remus.giteabot.review.structured.entity.ReviewFinding;
 import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
 import org.remus.giteabot.review.structured.entity.ReviewRecord;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.model.PublishedFinding;
 import org.remus.giteabot.review.structured.model.ReviewSeverity;
 import org.remus.giteabot.review.structured.model.ReviewState;
 import org.remus.giteabot.util.TextSupport;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -166,7 +168,53 @@ public class PublishedReviewLookup {
         return bound(out);
     }
 
+    /**
+     * One active finding of a review published on this pull request, for workflows that act on it
+     * ({@code @bot fix O12-F3}). Unlike the other lookups this one is not limited to one bot: the
+     * reviewing bot and the fixing bot are often different accounts on the same Git host, so the
+     * finding may come from any bot whose Git integration is one of {@code gitIntegrationIds} (the
+     * integrations of the caller's host). Repository and pull request must match.
+     *
+     * <p>Empty when {@code reference} is not a finding reference ({@code O12}, {@code O12-A},
+     * text), or when it names no active finding of a finalized agentic review on this pull request
+     * of that host — unknown, withdrawn before publication, a draft, or from another pull request,
+     * repository or host.</p>
+     */
+    @Transactional(readOnly = true)
+    public Optional<PublishedFinding> finding(Collection<Long> gitIntegrationIds, String repoOwner,
+                                              String repoName, Long prNumber, String reference) {
+        Optional<FeedbackTargetView> target = FeedbackTargetView.parse(reference)
+                .filter(view -> view.kind() == FeedbackTargetView.Kind.FINDING);
+        if (target.isEmpty() || gitIntegrationIds == null || gitIntegrationIds.isEmpty()
+                || repoOwner == null || repoName == null || prNumber == null) {
+            return Optional.empty();
+        }
+        return outputRepository.findByReference(target.get().outputReference())
+                .filter(output -> gitIntegrationIds.contains(output.getGitIntegrationId())
+                        && repoOwner.equalsIgnoreCase(output.getRepoOwner())
+                        && repoName.equalsIgnoreCase(output.getRepoName())
+                        && prNumber.equals(output.getPrNumber())
+                        && StructuredReviewService.WORKFLOW_KEY.equals(output.getWorkflowKey()))
+                .flatMap(output -> reviewRepository.findByOutputId(output.getId())
+                        .filter(record -> record.getState() == ReviewState.FINALIZED)
+                        .map(record -> new Published(output, record)))
+                .flatMap(review -> review.activeFindings().stream()
+                        .filter(finding -> finding.getOrdinal() == target.get().ordinal())
+                        .findFirst()
+                        .map(finding -> toPublishedFinding(review, finding)));
+    }
+
     // ------------------------------------------------------------------ internals
+
+    private static PublishedFinding toPublishedFinding(Published review, ReviewFinding finding) {
+        List<PublishedFinding.Location> locations = finding.getLocations().stream()
+                .map(location -> new PublishedFinding.Location(location.getPath(), location.getSide(),
+                        location.getStartLine(), location.getEndLine(), location.getDescription()))
+                .toList();
+        return new PublishedFinding(findingReference(review, finding), finding.getSeverity(),
+                finding.getCategory(), finding.getTitle(), finding.getExplanation(), finding.getImpact(),
+                finding.getRecommendation(), locations);
+    }
 
     private List<Published> published(Long gitIntegrationId, Long botId, String repoOwner,
                                       String repoName, Long prNumber) {

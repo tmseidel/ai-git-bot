@@ -14,6 +14,7 @@ import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.azuredevops.model.ThreadCommentId;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.PullRequestHead;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
@@ -765,5 +766,70 @@ class AzureDevopsApiClientTest {
                     () -> client.getPullRequestDiff("contoso", "MyProject/my-service", 42L));
             verify(gitDiffService, never()).diffCommits(any(), anyString(), anyString(), any(), any());
         }
+    }
+
+    private static AzureDevopsApiClient clientReturningPullRequest(String extraJson, RestClient.Builder builder) {
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://dev.azure.com/contoso/MyProject/_apis/git/repositories/my-service"
+                        + "/pullRequests/42?api-version=6.0"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"status":"active","sourceRefName":"refs/heads/feature/fix",
+                         "lastMergeSourceCommit":{"commitId":"abc123"},
+                         "repository":{"id":"target-id","name":"my-service","project":{"name":"MyProject"}}%s}
+                        """.formatted(extraJson), MediaType.APPLICATION_JSON));
+        return new AzureDevopsApiClient(builder.build(), URL, null);
+    }
+
+    @Test
+    void requiresAuthoritativePullRequestHead() {
+        assertTrue(new AzureDevopsApiClient(RestClient.builder().build(), URL, null)
+                .requiresAuthoritativePullRequestHead());
+    }
+
+    @Test
+    void getPullRequestHead_withoutForkSourceKeepsTheCallersCoordinates() {
+        AzureDevopsApiClient client = clientReturningPullRequest("", RestClient.builder().baseUrl(URL));
+
+        assertEquals(new PullRequestHead("contoso", "MyProject/my-service", "feature/fix", "abc123"),
+                client.getPullRequestHead("contoso", "MyProject/my-service", 42L, "refs/heads/feature/fix"));
+    }
+
+    @Test
+    void getPullRequestHead_aForkSourceNamingTheTargetIsNoFork() {
+        AzureDevopsApiClient client = clientReturningPullRequest("""
+                ,"forkSource":{"name":"refs/heads/feature/fix","repository":{"id":"TARGET-ID","name":"x"}}""",
+                RestClient.builder().baseUrl(URL));
+
+        assertEquals(new PullRequestHead("contoso", "MyProject/my-service", "feature/fix", "abc123"),
+                client.getPullRequestHead("contoso", "MyProject/my-service", 42L, "feature/fix"));
+    }
+
+    @Test
+    void getPullRequestHead_reportsAForkAsProjectAndRepositoryOfTheSameOrganization() {
+        AzureDevopsApiClient client = clientReturningPullRequest("""
+                ,"forkSource":{"name":"refs/heads/feature/fix","repository":{"id":"fork-id",
+                 "name":"my-service-fork","project":{"name":"Contributor"}}}""", RestClient.builder().baseUrl(URL));
+
+        assertEquals(new PullRequestHead("contoso", "Contributor/my-service-fork", "feature/fix", "abc123"),
+                client.getPullRequestHead("contoso", "MyProject/my-service", 42L, "feature/fix"));
+    }
+
+    @Test
+    void getPullRequestHead_failsInsteadOfReportingTheTargetForAnIncompleteFork() {
+        AzureDevopsApiClient client = clientReturningPullRequest("""
+                ,"forkSource":{"name":"refs/heads/feature/fix","repository":{"id":"fork-id"}}""",
+                RestClient.builder().baseUrl(URL));
+
+        assertThrows(IllegalStateException.class,
+                () -> client.getPullRequestHead("contoso", "MyProject/my-service", 42L, "feature/fix"));
+    }
+
+    @Test
+    void getPullRequestHead_failsForAnotherBranch() {
+        AzureDevopsApiClient client = clientReturningPullRequest("", RestClient.builder().baseUrl(URL));
+
+        assertThrows(IllegalStateException.class,
+                () -> client.getPullRequestHead("contoso", "MyProject/my-service", 42L, "feature/other"));
     }
 }

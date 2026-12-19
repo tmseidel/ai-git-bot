@@ -83,7 +83,7 @@ class ManagedSshPersistenceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"name-null", "name-blank", "name-long", "provider", "url-null", "url-blank",
-            "url-long", "action", "token-long"})
+            "url-long", "token-long"})
     void invalidRotationCannotChangeStateOrRevokeWorkingKey(String invalid) {
         makeManaged();
         GitIntegration before = readCommitted();
@@ -99,7 +99,6 @@ class ManagedSshPersistenceTest {
             case "url-null" -> input.setUrl(null);
             case "url-blank" -> input.setUrl(" ");
             case "url-long" -> input.setUrl("https://example.com/" + "u".repeat(256));
-            case "action" -> input.setPostReviewAction(null);
             case "token-long" -> input.setToken("t".repeat(800));
         }
         var flash = new RedirectAttributesModelMap();
