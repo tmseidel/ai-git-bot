@@ -33,7 +33,7 @@ class WorkspaceTest {
 
     @BeforeEach
     void createWorkspaceService() {
-        workspaceService = new WorkspaceService(null, 60);
+        workspaceService = new WorkspaceService(new WorkspaceProperties(null, 60));
     }
 
     @Test

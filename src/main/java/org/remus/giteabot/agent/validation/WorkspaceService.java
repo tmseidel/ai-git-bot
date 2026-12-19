@@ -9,8 +9,8 @@ import org.remus.giteabot.repository.RepositoryPlatform;
 import org.remus.giteabot.repository.model.PullRequestHead;
 import org.remus.giteabot.repository.model.RepositoryCredentials;
 import org.remus.giteabot.repository.model.RepositoryUser;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -36,20 +36,13 @@ public class WorkspaceService {
     /** Every workspace whose directory still exists, so that a failed cleanup can be retried. */
     private final Set<Workspace> workspaces = ConcurrentHashMap.newKeySet();
 
-    /**
-     * Creates a service with a private workspace parent and the operator's clone
-     * budget. Both values come from the configuration; the placeholders carry the
-     * same defaults as {@code application.properties}, so a missing property needs
-     * no defensive fallback here.
-     */
+    /** Creates a service with the configured workspace parent and clone budget. */
     @Autowired
-    public WorkspaceService(@Value("${giteabot.workspaces.dir:#{null}}") String configuredDir,
-                            @Value("${giteabot.workspaces.clone-timeout-seconds:300}")
-                            int cloneTimeoutSeconds) {
-        this.workspaceBaseDir = configuredDir == null || configuredDir.isBlank()
+    public WorkspaceService(WorkspaceProperties properties) {
+        this.workspaceBaseDir = TextSupport.isBlank(properties.getDir())
                 ? null
-                : Path.of(configuredDir).toAbsolutePath().normalize();
-        this.cloneTimeoutSeconds = cloneTimeoutSeconds;
+                : Path.of(properties.getDir()).toAbsolutePath().normalize();
+        this.cloneTimeoutSeconds = properties.getCloneTimeoutSeconds();
     }
 
     /**

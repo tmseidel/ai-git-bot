@@ -16,7 +16,7 @@ Nothing in the configuration changes shape: a reference is written where the lit
 |---|---|---|
 | MCP servers | `authorization_token` (and its `authorizationToken` / `token` aliases), every `headers` value, `oauth.client_id` and `oauth.client_secret` | [MCP Server Handling](MCP_SERVER_HANDLING.md#secret-references-in-the-mcp-json) |
 
-Fields not listed here treat `${env:NAME}` as ordinary text. Endpoint URLs in particular do **not** support references, because they are written to the log for diagnostics.
+Fields not listed here treat `${env:NAME}` and `${file:/path}` as ordinary text. Endpoint URLs in particular do **not** support references, because they are written to the log for diagnostics.
 
 ## Syntax
 
@@ -93,36 +93,60 @@ The whitelist is the security boundary. Anyone who can edit a configuration that
 
 An unresolved reference is transmitted as written, which discloses the *name* of the variable — never its value — to the remote side.
 
-## Adding a source type
+## Source type: `file`
 
-The `${type:key}` grammar is not tied to the environment. A new backend (Vault, a file, a cloud secret manager) is added by implementing `SecretSource` in `org.remus.giteabot.secret` and publishing it as a Spring bean:
+The `file` source reads a file from the filesystem of the running application — typically a Docker or Kubernetes secret mounted into the container.
 
-```java
-@Component
-public class VaultSecretSource implements SecretSource {
-
-    @Override
-    public String type() {
-        return "vault";   // makes ${vault:path/to/secret} resolvable
-    }
-
-    @Override
-    public Optional<SecretValue> resolve(String key) {
-        // Optional.empty() -> unresolved, the reference is used as written
-        // KeyResolveException -> the key is invalid or refused, the operation fails
-    }
-}
+```json
+"authorization_token": "${file:/run/secrets/github_mcp_token}"
 ```
 
-`SecretSourceRegistry` picks the bean up automatically and routes references by `type()`. No consumer of a reference — MCP or otherwise — needs to change: fields already hold a `SecretTemplate`, which resolves whatever source types are registered at the time it is used.
+**Only files in whitelisted directories are readable.** `GITEABOT_SECRET_FILE_WHITELISTED_PATHS` (property `giteabot.secret.file.whitelisted-paths`) is a comma-separated list of absolute directory paths. A reference may read any file inside a listed directory, including its subdirectories. The list is **empty by default**, which means no file is readable at all:
 
-The contract a source must honour:
+```yaml
+services:
+  bot:
+    environment:
+      GITEABOT_SECRET_FILE_WHITELISTED_PATHS: /run/secrets
+    secrets:
+      - github_mcp_token
 
-| Return | Meaning |
+secrets:
+  github_mcp_token:
+    file: ./github_mcp_token.txt
+```
+
+Details:
+
+- The key is the **absolute path** of the file. Relative paths and paths containing `..` fail the operation rather than being sent.
+- Leading and trailing whitespace of the file content, such as the final newline most editors add, is removed.
+- A whitelisted file that does not exist resolves to nothing, and the reference is used as written.
+- The file must be a regular file of at most 16 KiB holding UTF-8 text. Directories, larger files and binary content fail the operation.
+- Symbolic links are followed only if the file they point to lies in a whitelisted directory as well; otherwise the operation fails. Kubernetes secret volumes, which are built from such links, therefore work as expected.
+- Whitelist entries must be absolute, must not contain `..`, and must not be `/`. Otherwise the application refuses to start.
+- The file is read on every use, so replacing a mounted secret takes effect with the next request.
+
+### Locations that are never readable
+
+Some locations hold the application's own credentials, or would undo the `env` whitelist, so a `${file:...}` reference can never read them — even if a whitelisted directory contains them:
+
+| Location | Why |
 |---|---|
-| `Optional.of(value)` | Resolved; the value replaces the reference |
-| `Optional.empty()` | Not found, or not permitted — the reference is used as written |
-| throw `KeyResolveException` | The key is malformed or refused — the whole operation fails, and the message is shown to the operator |
+| `/proc`, `/sys`, `/dev` | Process environment (`/proc/self/environ`), system information and device files |
+| `/run/secrets/kubernetes.io`, `/var/run/secrets/kubernetes.io` | The pod's Kubernetes service account token |
+| `/run/secrets/eks.amazonaws.com`, `/run/secrets/azure` (and their `/var/run` forms) | Cloud workload identity tokens |
+| The temporary directory (`/tmp` in the image), `GITEABOT_WORKSPACES_DIR` and the E2E workspace root | Agent workspaces with checked-out repositories and the credentials used to clone them |
+| The home directory of the user running the bot (`/home/appuser` in the image) | SSH keys and tool credentials |
+| The working directory (`/app` in the image) | The application, its default database and its configuration |
+| The directory of every configuration file and config tree the bot loaded at startup, e.g. through `spring.config.location` or `spring.config.import` | External configuration, which may hold the database password or the encryption key |
+
+- Listing one of these locations, or a directory inside one, in `GITEABOT_SECRET_FILE_WHITELISTED_PATHS` **prevents the application from starting**, with an error naming the offending entries. Listing a directory that merely *contains* one, such as `/run`, is allowed; the location inside stays unreadable.
+- A `${file:...}` reference to a file in one of these locations fails the operation instead of being sent.
+- `/run/secrets` itself, where Docker mounts its secrets, is readable once whitelisted.
+
+### Operator guidance
+
+As with `env`, the whitelist is the security boundary: anyone who can edit a configuration that accepts references can also choose the endpoint the resolved value is sent to. Whitelist a directory that holds **only** secrets meant to travel to such endpoints — a dedicated mount like `/run/secrets` — rather than a broad one like `/etc` or `/`.
 
 ## See also
 

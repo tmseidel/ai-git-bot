@@ -9,6 +9,7 @@ import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.agent.IssueImplementationService;
 import org.remus.giteabot.agent.validation.TestGit;
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.validation.WorkspaceProperties;
 import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
@@ -103,7 +104,7 @@ class FindingFixServiceTest {
         when(platform.getCommitWebUrl(eq(OWNER), eq(REPO), anyString()))
                 .thenAnswer(inv -> Optional.of("https://git.example/acme/web/commit/" + inv.getArgument(2)));
 
-        WorkspaceService real = new WorkspaceService(tmp.resolve("workspaces").toString(), 60);
+        WorkspaceService real = new WorkspaceService(new WorkspaceProperties(tmp.resolve("workspaces").toString(), 60));
         workspaceService = mock(WorkspaceService.class);
         when(workspaceService.preparePullRequestWorkspace(eq(platform), eq(OWNER), eq(REPO), anyString(), eq(PR),
                 eq(PullRequestWorkspaceMode.PUSH_BACK))).thenAnswer(inv -> {

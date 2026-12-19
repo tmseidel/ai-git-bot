@@ -1,17 +1,23 @@
 package org.remus.giteabot.secret;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.remus.giteabot.agent.validation.WorkspaceProperties;
+import org.remus.giteabot.prworkflow.e2e.workspace.E2eWorkspaceProperties;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.context.ConfigurationPropertiesAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Binding tests for {@link SecretProperties}: they pin down the configuration keys the
@@ -56,8 +62,48 @@ class SecretPropertiesTest {
                 });
     }
 
+    @Test
+    void testEmptyPropertyBindsToEmptyFileWhitelist() {
+        // this is what the ${GITEABOT_SECRET_FILE_WHITELISTED_PATHS:} default in application.properties resolves to
+        runner.withPropertyValues("giteabot.secret.file.whitelisted-paths=")
+                .run(context -> assertThat(context.getBean(SecretProperties.class).getFile().getWhitelistedPaths()).isEmpty());
+    }
+
+    @Test
+    void testFileWhitelistBindsFromProperty() {
+        runner.withPropertyValues("giteabot.secret.file.whitelisted-paths=/run/secrets,/etc/bot-secrets")
+                .run(context -> assertThat(context.getBean(SecretProperties.class).getFile().getWhitelistedPaths())
+                        .containsExactly("/run/secrets", "/etc/bot-secrets"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void testConfiguredWorkspaceRootsReachTheFileSecretSourceDenyList() {
+        runner.withUserConfiguration(FileSecretSourceConfig.class)
+                .withPropertyValues(
+                        "giteabot.secret.file.whitelisted-paths=/srv",
+                        "giteabot.workspaces.dir=/srv/bot-workspaces",
+                        "ai-git-bot.e2e.workspace-root=/srv/bot-e2e")
+                .run(context -> {
+                    FileSecretSource source = context.getBean(FileSecretSource.class);
+
+                    assertThatThrownBy(() -> source.resolve("/srv/bot-workspaces/credentials"))
+                            .isInstanceOf(KeyResolveException.class)
+                            .hasMessageContaining("never readable");
+                    assertThatThrownBy(() -> source.resolve("/srv/bot-e2e/credentials"))
+                            .isInstanceOf(KeyResolveException.class)
+                            .hasMessageContaining("never readable");
+                });
+    }
+
     @Configuration
     @EnableConfigurationProperties(SecretProperties.class)
     static class TestConfig {
+    }
+
+    @Configuration
+    @EnableConfigurationProperties({WorkspaceProperties.class, E2eWorkspaceProperties.class})
+    @Import(FileSecretSource.class)
+    static class FileSecretSourceConfig {
     }
 }

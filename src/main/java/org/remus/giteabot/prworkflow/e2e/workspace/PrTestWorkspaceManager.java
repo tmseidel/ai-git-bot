@@ -3,7 +3,8 @@ package org.remus.giteabot.prworkflow.e2e.workspace;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.prworkflow.e2e.model.E2eTestFramework;
 import org.remus.giteabot.util.ProcessSupport;
-import org.springframework.beans.factory.annotation.Value;
+import org.remus.giteabot.util.TextSupport;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -41,16 +42,13 @@ public class PrTestWorkspaceManager {
     private final boolean npmInstallEnabled;
 
     /**
-     * Creates the manager with the configured workspace root.
-     *
-     * @param configuredRoot absolute host-visible root for generated workspaces;
-     *                       a relative value is rejected to avoid silently resolving
-     *                       it against the process working directory
+     * Creates the manager with the configured workspace root. A relative root is rejected
+     * to avoid silently resolving it against the process working directory.
      */
-    public PrTestWorkspaceManager(
-            @Value("${ai-git-bot.e2e.workspace-root:#{null}}") String configuredRoot,
-            @Value("${ai-git-bot.e2e.npm-install-enabled:true}") boolean npmInstallEnabled) {
-        if (configuredRoot == null || configuredRoot.isBlank()) {
+    @Autowired
+    public PrTestWorkspaceManager(E2eWorkspaceProperties properties) {
+        String configuredRoot = properties.getWorkspaceRoot();
+        if (TextSupport.isBlank(configuredRoot)) {
             this.root = Path.of(System.getProperty("java.io.tmpdir"), "ai-bot-pr-tests")
                     .toAbsolutePath().normalize();
         } else {
@@ -62,13 +60,13 @@ public class PrTestWorkspaceManager {
             }
             this.root = configured.normalize();
         }
-        this.npmInstallEnabled = npmInstallEnabled;
+        this.npmInstallEnabled = properties.isNpmInstallEnabled();
         log.debug("PrTestWorkspaceManager root={} npmInstallEnabled={}", root, npmInstallEnabled);
     }
 
     /** Test seam: build a manager rooted at the given path with npm install disabled. */
     public static PrTestWorkspaceManager rootedAt(Path root) {
-        return new PrTestWorkspaceManager(root.toAbsolutePath().normalize().toString(), false);
+        return new PrTestWorkspaceManager(new E2eWorkspaceProperties(root.toAbsolutePath().normalize().toString(), false));
     }
 
     /**
