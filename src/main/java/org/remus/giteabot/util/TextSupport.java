@@ -1,5 +1,6 @@
 package org.remus.giteabot.util;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /** Character-level helpers for text that is cut down to a budget or flattened for display. */
@@ -73,6 +74,11 @@ public final class TextSupport {
     /** True for {@code null} and for strings of only whitespace. */
     public static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    /** {@code value} in lower case (root locale), or {@code null} for {@code null}. */
+    public static String lowerOrNull(String value) {
+        return value == null ? null : value.toLowerCase(Locale.ROOT);
     }
 
     /** {@code value}, or "" for {@code null}. */

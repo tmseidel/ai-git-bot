@@ -77,8 +77,8 @@ class ReviewQualityFilterFormTest {
         filter.setBucket("month");
         filter.setPage(3);
         filter.setSize(50);
-        assertThat(filter.owner()).isEqualTo("acme");
-        assertThat(filter.repo()).isEqualTo("web shop");
+        assertThat(filter.repositoryScope().owner()).isEqualTo("acme");
+        assertThat(filter.repositoryScope().repo()).isEqualTo("web shop");
         assertThat(filter.with("page", 4)).isEqualTo("project=acme%2Fweb+shop&period=12w&bucket=month&page=4&size=50");
         assertThat(filter.with("severity", "b")).isEqualTo("project=acme%2Fweb+shop&period=12w&severity=b&bucket=month&size=50");
         assertThat(filter.scope()).isEqualTo("project=acme%2Fweb+shop&period=12w&bucket=month");

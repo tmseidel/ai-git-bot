@@ -14,6 +14,7 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.MappedSuperclass;
 import org.remus.giteabot.workflowrun.WorkflowRunQueryService;
+import jakarta.persistence.metamodel.StaticMetamodel;
 import org.springframework.data.repository.Repository;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -39,7 +40,8 @@ import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_
  *       top layer that no other code depends on.</li>
  *   <li>Shared low-level packages ({@code config}, {@code session}) must not
  *       reach up into feature packages, keeping package scopes intact.</li>
- *   <li>JPA entities live in {@code entity} packages, which hold nothing else;
+ *   <li>JPA entities live in {@code entity} packages, which hold nothing else except their
+ *       generated static metamodel types;
  *       other data types (enums, DTOs, records) live in {@code model} packages.
  *       Neither depends on the services and repositories one level above.</li>
  * </ul>
@@ -161,14 +163,14 @@ class ArchitectureTest {
             classes().that(DescribedPredicate.describe("are JPA entities", ArchitectureTest::isJpaType))
                     .should().resideInAPackage(BASE + "..entity..");
 
-    /** An {@code entity} package holds JPA entities only (and the types nested in them). */
+    /** An {@code entity} package holds JPA entities and their static metamodel types only. */
     @ArchTest
     static final ArchRule entity_packages_hold_only_jpa_entities =
             classes().that().resideInAPackage(BASE + "..entity..").and().areTopLevelClasses()
-                    .should(new ArchCondition<JavaClass>("be JPA entities") {
+                    .should(new ArchCondition<JavaClass>("be JPA entities or static metamodels") {
                         @Override
                         public void check(JavaClass javaClass, ConditionEvents events) {
-                            if (!isJpaType(javaClass)) {
+                            if (!isJpaType(javaClass) && !javaClass.isAnnotatedWith(StaticMetamodel.class)) {
                                 events.add(SimpleConditionEvent.violated(javaClass, javaClass.getName()
                                         + " is not a JPA entity — move it to the sibling model package"));
                             }

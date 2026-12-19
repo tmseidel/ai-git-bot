@@ -13,13 +13,16 @@ import org.remus.giteabot.aiusage.AiInteractionRepository;
 import org.remus.giteabot.aiusage.AiToolCallRepository;
 import org.hibernate.jpa.HibernateHints;
 import org.remus.giteabot.aiusage.entity.AiInteraction;
+import org.remus.giteabot.aiusage.entity.AiInteraction_;
 import org.remus.giteabot.aiusage.entity.AiToolCall;
+import org.remus.giteabot.aiusage.entity.AiToolCall_;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.aiusage.model.InteractionRow;
 import org.remus.giteabot.aiusage.model.ToolCallRow;
 import org.remus.giteabot.aiusage.model.ToolTotals;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.workflowrun.entity.WorkflowRun;
+import org.remus.giteabot.workflowrun.entity.WorkflowRun_;
 import org.remus.giteabot.workflowrun.model.AttemptView;
 import org.remus.giteabot.workflowrun.model.FilterOptions;
 import org.remus.giteabot.workflowrun.model.InteractionDetails;
@@ -138,7 +141,7 @@ public class WorkflowRunQueryService {
     /** The tool usage of one run (the run's Tools view, loaded when it is opened). */
     @Transactional(readOnly = true)
     public ToolUsage toolUsageOfRun(long runId) {
-        return toolUsage((run, query, cb) -> cb.equal(run.get("id"), runId), 1);
+        return toolUsage((run, query, cb) -> cb.equal(run.get(WorkflowRun_.id), runId), 1);
     }
 
     /**
@@ -174,12 +177,12 @@ public class WorkflowRunQueryService {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<ToolUsage.CallGroup> query = cb.createQuery(ToolUsage.CallGroup.class);
         ToolCallScope calls = ToolCallScope.of(query, scope, cb);
-        Path<Long> duration = calls.call().get("durationMs");
+        Path<Long> duration = calls.call().get(AiToolCall_.durationMs);
         Expression<Long> failed = cb.sum(cb.<Long>selectCase()
-                .when(cb.isFalse(calls.call().get("success")), 1L).otherwise(0L));
+                .when(cb.isFalse(calls.call().get(AiToolCall_.success)), 1L).otherwise(0L));
         query.select(cb.construct(ToolUsage.CallGroup.class, calls.source(), calls.toolName(),
                         cb.count(calls.call()), failed, cb.sum(duration), cb.min(duration), cb.max(duration),
-                        cb.countDistinct(calls.run().get("id"))))
+                        cb.countDistinct(calls.run().get(WorkflowRun_.id))))
                 .where(calls.where())
                 .groupBy(calls.source(), calls.toolName());
         return entityManager.createQuery(query).getResultList();
@@ -197,9 +200,9 @@ public class WorkflowRunQueryService {
         Predicate atMaximum = cb.or(groups.stream().map(group -> cb.and(
                 cb.equal(calls.source(), group.source()),
                 cb.equal(calls.toolName(), group.toolName()),
-                cb.equal(calls.call().get("durationMs"), group.maxMs()))).toArray(Predicate[]::new));
+                cb.equal(calls.call().get(AiToolCall_.durationMs), group.maxMs()))).toArray(Predicate[]::new));
         query.select(cb.construct(ToolUsage.SlowestCall.class, calls.source(), calls.toolName(),
-                        cb.min(calls.interaction().<Long>get("id"))))
+                        cb.min(calls.interaction().get(AiInteraction_.id))))
                 .where(calls.where(), atMaximum)
                 .groupBy(calls.source(), calls.toolName());
         return entityManager.createQuery(query).getResultList();
@@ -214,12 +217,12 @@ public class WorkflowRunQueryService {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<ToolUsage.ErrorGroup> query = cb.createQuery(ToolUsage.ErrorGroup.class);
         ToolCallScope calls = ToolCallScope.of(query, scope, cb);
-        Path<String> message = calls.call().get("errorMessage");
+        Path<String> message = calls.call().get(AiToolCall_.errorMessage);
         Expression<Long> count = cb.count(calls.call());
-        Expression<Long> latest = cb.max(calls.interaction().<Long>get("id"));
+        Expression<Long> latest = cb.max(calls.interaction().get(AiInteraction_.id));
         query.select(cb.construct(ToolUsage.ErrorGroup.class, calls.source(), calls.toolName(), message,
                         count, latest))
-                .where(calls.where(), cb.isFalse(calls.call().get("success")))
+                .where(calls.where(), cb.isFalse(calls.call().get(AiToolCall_.success)))
                 .groupBy(calls.source(), calls.toolName(), message)
                 .orderBy(cb.asc(calls.source()), cb.asc(calls.toolName()), cb.desc(count), cb.desc(latest));
         return entityManager.createQuery(query)
@@ -237,18 +240,18 @@ public class WorkflowRunQueryService {
 
         static ToolCallScope of(CriteriaQuery<?> query, Specification<WorkflowRun> scope, CriteriaBuilder cb) {
             Root<AiToolCall> call = query.from(AiToolCall.class);
-            Join<AiToolCall, AiInteraction> interaction = call.join("interaction");
+            Join<AiToolCall, AiInteraction> interaction = call.join(AiToolCall_.interaction);
             Root<WorkflowRun> run = query.from(WorkflowRun.class);
-            return new ToolCallScope(call, interaction, run, cb.and(cb.equal(interaction.get("workflowRun"), run),
+            return new ToolCallScope(call, interaction, run, cb.and(cb.equal(interaction.get(AiInteraction_.workflowRun), run),
                     scope.toPredicate(run, query, cb)));
         }
 
         Path<String> source() {
-            return call.get("source");
+            return call.get(AiToolCall_.source);
         }
 
         Path<String> toolName() {
-            return call.get("toolName");
+            return call.get(AiToolCall_.toolName);
         }
     }
 

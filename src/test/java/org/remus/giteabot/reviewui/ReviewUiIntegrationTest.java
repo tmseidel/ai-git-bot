@@ -342,7 +342,99 @@ class ReviewUiIntegrationTest {
                 .andExpect(content().string(Matchers.not(containsString("class=\"pagination"))));
     }
 
+    @Test
+    void reviewListFiltersByStateNumberBlockersAndBot() {
+        String blocking = finalizedReview(43L, ReviewSeverity.BLOCKER, "authorization");
+        String draft = draftReview(44L);
+        String project = OWNER + "/" + repo;
+
+        ReviewUiFilterForm filter = new ReviewUiFilterForm();
+        filter.setProject(project);
+        assertThat(reviewRefs(filter)).containsExactlyInAnyOrder(review, blocking, draft);
+
+        filter.setState("DRAFT");
+        assertThat(reviewRefs(filter)).containsExactly(draft);
+
+        filter.setState("FINALIZED");
+        assertThat(reviewRefs(filter)).containsExactlyInAnyOrder(review, blocking);
+        filter.setState(null);
+
+        filter.setNumber(43L);
+        assertThat(reviewRefs(filter)).containsExactly(blocking);
+        filter.setNumber(null);
+
+        filter.setBlockers(true);
+        assertThat(reviewRefs(filter)).containsExactly(blocking);
+        filter.setBlockers(false);
+
+        filter.setBot(BOT);
+        assertThat(queryService.reviews(filter).total()).isEqualTo(3);
+        filter.setBot(999L);
+        assertThat(queryService.reviews(filter).total()).isZero();
+    }
+
+    @Test
+    void feedbackListFiltersByNumberVerdictUncitedAndState() throws Exception {
+        String usefulReview = finalizedReview(43L);
+        String useful = feedbackService.submit(scope(43L), comment(43L), FeedbackTarget.finding(usefulReview, 1),
+                FeedbackVerdict.USEFUL, "Good catch.", "kim").reference();
+
+        ReviewUiFilterForm filter = new ReviewUiFilterForm();
+        filter.setProject(OWNER + "/" + repo);
+        assertThat(feedbackRefs(filter)).containsExactlyInAnyOrder(feedback, useful);
+
+        filter.setNumber(43L);
+        assertThat(feedbackRefs(filter)).containsExactly(useful);
+        filter.setNumber(null);
+
+        filter.setVerdict("USEFUL");
+        assertThat(feedbackRefs(filter)).containsExactly(useful);
+        filter.setVerdict("INCORRECT");
+        assertThat(feedbackRefs(filter)).containsExactly(feedback);
+        filter.setVerdict(null);
+
+        propose(feedback, "Cite the original feedback.", "");
+        filter.setUncited(true);
+        assertThat(feedbackRefs(filter)).containsExactly(useful);
+        filter.setUncited(false);
+        assertThat(feedbackRefs(filter)).containsExactlyInAnyOrder(feedback, useful);
+
+        feedbackService.retract(scope(43L), useful, "kim");
+        assertThat(feedbackRefs(filter)).containsExactly(feedback);
+        filter.setAll(true);
+        assertThat(feedbackRefs(filter)).containsExactlyInAnyOrder(feedback, useful);
+        filter.setAll(false);
+        assertThat(feedbackRefs(filter)).containsExactly(feedback);
+    }
+
+    @Test
+    void feedbackListFiltersByNormalisedCategory() throws Exception {
+        String perfReview = finalizedReview(45L, ReviewSeverity.MEDIUM, "perf");
+        String perf = feedbackService.submit(scope(45L), comment(45L), FeedbackTarget.finding(perfReview, 1),
+                FeedbackVerdict.USEFUL, "Slow loop.", "kim").reference();
+
+        ReviewUiFilterForm filter = new ReviewUiFilterForm();
+        filter.setProject(OWNER + "/" + repo);
+        filter.setCategory("security");
+        assertThat(feedbackRefs(filter)).containsExactly(feedback);
+        filter.setCategory("Performance");
+        assertThat(feedbackRefs(filter)).containsExactly(perf);
+        filter.setCategory("no-such-category");
+        assertThat(feedbackRefs(filter)).isEmpty();
+        assertThat(queryService.feedback(filter).total()).isZero();
+        filter.setCategory(" ");
+        assertThat(feedbackRefs(filter)).containsExactlyInAnyOrder(feedback, perf);
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    private List<String> reviewRefs(ReviewUiFilterForm filter) {
+        return queryService.reviews(filter).rows().stream().map(ReviewUiViews.ReviewRow::reference).toList();
+    }
+
+    private List<String> feedbackRefs(ReviewUiFilterForm filter) {
+        return queryService.feedback(filter).rows().stream().map(row -> row.item().reference()).toList();
+    }
 
     private String propose(String text, String paths) throws Exception {
         return propose(feedback, text, paths);
@@ -384,15 +476,27 @@ class ReviewUiIntegrationTest {
     }
 
     private String finalizedReview(long pr) {
-        var handle = reviewService.createDraft(new ReviewDraftRequest(INTEGRATION, BOT, OWNER, repo,
-                null, pr, null, UUID.randomUUID().toString(), null, HEAD_SHA));
+        return finalizedReview(pr, ReviewSeverity.MEDIUM, "authorization");
+    }
+
+    private String finalizedReview(long pr, ReviewSeverity severity, String category) {
+        var handle = reviewService.createDraft(draftRequest(pr));
         reviewService.upsertFinding(handle.reviewId(), null, new FindingDraft("auth",
-                ReviewSeverity.MEDIUM, "authorization", "Missing permission check", "The `check` is **missing**.",
+                severity, category, "Missing permission check", "The `check` is **missing**.",
                 "Impact.", "Recommendation.", List.of(new LocationDraft("src/Foo.java",
-                ReviewSide.HEAD, 1, 2, "Evidence."))));
+                        ReviewSide.HEAD, 1, 2, "Evidence."))));
         reviewService.setAssessment(handle.reviewId(), 1, new AssessmentDraft("Summary.",
                 ReviewConclusion.FINDINGS_PRESENT, "Correctness.", null));
         reviewService.finalizeReview(handle.reviewId(), 2, 1);
-        return reviewService.findDraft(handle.reviewId()).orElseThrow().outputReference();
+        return handle.outputReference();
+    }
+
+    private String draftReview(long pr) {
+        return reviewService.createDraft(draftRequest(pr)).outputReference();
+    }
+
+    private ReviewDraftRequest draftRequest(long pr) {
+        return new ReviewDraftRequest(INTEGRATION, BOT, OWNER, repo, null, pr, null, UUID.randomUUID().toString(),
+                null, HEAD_SHA);
     }
 }

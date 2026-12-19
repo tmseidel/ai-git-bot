@@ -239,8 +239,27 @@ public interface RepositoryApiClient {
      * @param repo        repository name
      * @param issueNumber issue number
      * @param body        comment body (Markdown)
+     * @return the ID addressing the new comment for {@link #updateIssueComment}, or {@code null}
+     *         if the response has no usable ID. Callers that only need to publish a comment can
+     *         ignore the return value.
      */
-    void postIssueComment(String owner, String repo, Long issueNumber, String body);
+    CommentId postIssueComment(String owner, String repo, Long issueNumber, String body);
+
+    /**
+     * Updates a top-level issue comment owned by the authenticated account. The default
+     * implementation throws {@link UnsupportedOperationException}; every bundled provider with
+     * issue comments overrides it.
+     *
+     * @param owner       repository owner
+     * @param repo        repository name
+     * @param issueNumber issue number
+     * @param commentId   an ID returned by this client's {@link #postIssueComment}
+     * @param body        replacement comment body (Markdown)
+     * @throws UnsupportedOperationException when the provider does not support updating comments
+     */
+    default void updateIssueComment(String owner, String repo, Long issueNumber, CommentId commentId, String body) {
+        throw new UnsupportedOperationException("Updating issue comments is not supported");
+    }
 
     /**
      * Returns top-level comments on an issue, in the order the provider lists them. The order is

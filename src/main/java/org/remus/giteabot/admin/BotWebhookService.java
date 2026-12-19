@@ -338,8 +338,8 @@ public class BotWebhookService {
      * all other commenters are ignored, the pull request's author included
      * ({@link #isCallerAllowed}).
      * <p>
-     * {@code @bot resolve-conflicts} is handled first, on every pull request
-     * ({@link PrMaintenanceSlashCommandHandler}).
+     * {@code @bot resolve-conflicts} and {@code @bot fix O12-F3} are handled first, on every pull
+     * request ({@link PrMaintenanceSlashCommandHandler}).
      * <p>
      * Routes to the configured issue-assigned workflow(s) when an agent session exists for the
      * PR (i.e. the PR was created by the issue workflow and can be continued — the comment is a
@@ -363,8 +363,9 @@ public class BotWebhookService {
         }
         Long prNumber = payload.getPullRequest().getNumber();
 
-        // @bot resolve-conflicts must reach the pr-maintenance workflow on agent-session PRs
-        // as well, so it is checked before the comment is routed to the coding agent.
+        // @bot resolve-conflicts and @bot fix <finding-ref> must reach the pr-maintenance workflow
+        // on agent-session PRs as well, so they are checked before the comment is routed to the
+        // coding agent.
         if (prMaintenanceSlashCommandHandler.tryHandle(bot, payload)) {
             return;
         }

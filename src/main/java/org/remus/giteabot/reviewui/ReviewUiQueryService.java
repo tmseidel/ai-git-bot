@@ -1,24 +1,40 @@
 package org.remus.giteabot.reviewui;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.TypedQuery;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback;
+import org.remus.giteabot.learning.feedback.entity.WorkflowFeedback_;
 import org.remus.giteabot.learning.feedback.model.FeedbackScope;
 import org.remus.giteabot.learning.feedback.model.FeedbackState;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonRepository;
 import org.remus.giteabot.learning.knowledge.KnowledgeLessonService;
 import org.remus.giteabot.learning.knowledge.entity.KnowledgeLesson;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLessonEvidence;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLessonEvidence_;
+import org.remus.giteabot.learning.knowledge.entity.KnowledgeLesson_;
 import org.remus.giteabot.learning.knowledge.model.LessonState;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettingsResolver;
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.review.structured.FindingCategories;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.remus.giteabot.review.structured.WorkflowOutputRepository;
+import org.remus.giteabot.review.structured.entity.ReviewFinding;
+import org.remus.giteabot.review.structured.entity.ReviewFinding_;
+import org.remus.giteabot.review.structured.entity.ReviewRecord;
+import org.remus.giteabot.review.structured.entity.ReviewRecord_;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput_;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
 import org.remus.giteabot.review.structured.model.ReviewPublicationState;
@@ -105,27 +121,52 @@ public class ReviewUiQueryService {
 
     @Transactional(readOnly = true)
     public PageOf<ReviewRow> reviews(ReviewUiFilterForm filter) {
-        Where where = new Where("o.workflowKey = :key").param("key", WORKFLOW_KEY);
-        scopeConditions(where, filter, "o.botId", "o.repoOwner", "o.repoName");
-        if (filter.getNumber() != null) {
-            where.and("o.prNumber = :number").param("number", filter.getNumber());
-        }
-        ReviewState state = enumOrNull(ReviewState.class, filter.getState());
-        if (state != null) {
-            where.and("r.state = :state").param("state", state);
-        }
-        if (filter.isBlockers()) {
-            where.and("EXISTS (SELECT f.id FROM ReviewFinding f WHERE f.review = r "
-                    + "AND f.severity = :blocker AND f.withdrawn = false)").param("blocker", ReviewSeverity.BLOCKER);
-        }
-        String from = " FROM ReviewRecord r JOIN r.output o WHERE " + where;
-        long total = where.bind(entityManager.createQuery("SELECT COUNT(r)" + from, Long.class))
-                .getSingleResult();
-        List<Long> outputIds = where.bind(entityManager.createQuery("SELECT o.id" + from
-                        + " ORDER BY o.id DESC", Long.class))
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+
+        CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
+        Root<ReviewRecord> countReview = countQuery.from(ReviewRecord.class);
+        Join<ReviewRecord, WorkflowOutput> countOutput = countReview.join(ReviewRecord_.output);
+        countQuery.select(cb.count(countReview)).where(reviewPredicates(cb, countQuery, countReview,
+                countOutput, filter));
+        long total = entityManager.createQuery(countQuery).getSingleResult();
+
+        CriteriaQuery<Long> query = cb.createQuery(Long.class);
+        Root<ReviewRecord> review = query.from(ReviewRecord.class);
+        Join<ReviewRecord, WorkflowOutput> output = review.join(ReviewRecord_.output);
+        query.select(output.get(WorkflowOutput_.id))
+                .where(reviewPredicates(cb, query, review, output, filter))
+                .orderBy(cb.desc(output.get(WorkflowOutput_.id)));
+        List<Long> outputIds = entityManager.createQuery(query)
                 .setFirstResult(filter.pageIndex() * filter.effectiveSize()).setMaxResults(filter.effectiveSize())
                 .getResultList();
         return new PageOf<>(reviewRows(outputIds), filter.pageIndex() + 1, filter.effectiveSize(), total);
+    }
+
+    private static List<Predicate> reviewPredicates(CriteriaBuilder cb, CriteriaQuery<?> query,
+                                                Root<ReviewRecord> review,
+                                                Join<ReviewRecord, WorkflowOutput> output,
+                                                ReviewUiFilterForm filter) {
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(output.get(WorkflowOutput_.workflowKey), WORKFLOW_KEY));
+        predicates.addAll(filter.repositoryScope().predicates(cb, output.get(WorkflowOutput_.botId),
+                output.get(WorkflowOutput_.repoOwner), output.get(WorkflowOutput_.repoName)));
+        if (filter.getNumber() != null) {
+            predicates.add(cb.equal(output.get(WorkflowOutput_.prNumber), filter.getNumber()));
+        }
+        ReviewState state = enumOrNull(ReviewState.class, filter.getState());
+        if (state != null) {
+            predicates.add(cb.equal(review.get(ReviewRecord_.state), state));
+        }
+        if (filter.isBlockers()) {
+            Subquery<Long> blockers = query.subquery(Long.class);
+            Root<ReviewFinding> finding = blockers.from(ReviewFinding.class);
+            blockers.select(finding.get(ReviewFinding_.id)).where(
+                    cb.equal(finding.get(ReviewFinding_.review), review),
+                    cb.equal(finding.get(ReviewFinding_.severity), ReviewSeverity.BLOCKER),
+                    cb.isFalse(finding.get(ReviewFinding_.withdrawn)));
+            predicates.add(cb.exists(blockers));
+        }
+        return predicates;
     }
 
     @Transactional(readOnly = true)
@@ -228,30 +269,20 @@ public class ReviewUiQueryService {
 
     @Transactional(readOnly = true)
     public PageOf<FeedbackRow> feedback(ReviewUiFilterForm filter) {
-        Where where = new Where("1 = 1");
-        scopeConditions(where, filter, "f.botId", "f.repoOwner", "f.repoName");
-        if (filter.getNumber() != null) {
-            where.and("f.prNumber = :number").param("number", filter.getNumber());
-        }
-        if (!filter.isAll()) {
-            where.and("f.state = :effective").param("effective", FeedbackState.EFFECTIVE);
-        }
-        FeedbackVerdict verdict = enumOrNull(FeedbackVerdict.class, filter.getVerdict());
-        if (verdict != null) {
-            where.and("f.verdict = :verdict").param("verdict", verdict);
-        }
-        if (filter.isUncited()) {
-            where.and("NOT EXISTS (SELECT e.id FROM KnowledgeLessonEvidence e WHERE e.feedbackId = f.id)");
-        }
-        if (filter.getCategory() != null && !filter.getCategory().isBlank()) {
-            where.and("f.findingId IN (SELECT c.id FROM ReviewFinding c WHERE c.category IN :categories)")
-                    .param("categories", rawCategories(FindingCategories.normalize(filter.getCategory())));
-        }
-        String from = " FROM WorkflowFeedback f WHERE " + where;
-        long total = where.bind(entityManager.createQuery("SELECT COUNT(f)" + from, Long.class))
-                .getSingleResult();
-        List<WorkflowFeedback> records = where.bind(entityManager.createQuery("SELECT f" + from
-                        + " ORDER BY f.id DESC", WorkflowFeedback.class))
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        List<String> categories = filter.getCategory() != null && !filter.getCategory().isBlank()
+                ? rawCategories(FindingCategories.normalize(filter.getCategory())) : null;
+        CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
+        Root<WorkflowFeedback> countFeedback = countQuery.from(WorkflowFeedback.class);
+        countQuery.select(cb.count(countFeedback))
+                .where(feedbackPredicates(cb, countQuery, countFeedback, filter, categories));
+        long total = entityManager.createQuery(countQuery).getSingleResult();
+
+        CriteriaQuery<WorkflowFeedback> query = cb.createQuery(WorkflowFeedback.class);
+        Root<WorkflowFeedback> feedback = query.from(WorkflowFeedback.class);
+        query.select(feedback).where(feedbackPredicates(cb, query, feedback, filter, categories))
+                .orderBy(cb.desc(feedback.get(WorkflowFeedback_.id)));
+        List<WorkflowFeedback> records = entityManager.createQuery(query)
                 .setFirstResult(filter.pageIndex() * filter.effectiveSize()).setMaxResults(filter.effectiveSize())
                 .getResultList();
 
@@ -278,6 +309,39 @@ public class ReviewUiQueryService {
         return new PageOf<>(rows, filter.pageIndex() + 1, filter.effectiveSize(), total);
     }
 
+    private static List<Predicate> feedbackPredicates(CriteriaBuilder cb, CriteriaQuery<?> query,
+                                           Root<WorkflowFeedback> feedback, ReviewUiFilterForm filter,
+                                           List<String> categories) {
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.addAll(filter.repositoryScope().predicates(cb, feedback.get(WorkflowFeedback_.botId),
+                feedback.get(WorkflowFeedback_.repoOwner), feedback.get(WorkflowFeedback_.repoName)));
+        if (filter.getNumber() != null) {
+            predicates.add(cb.equal(feedback.get(WorkflowFeedback_.prNumber), filter.getNumber()));
+        }
+        if (!filter.isAll()) {
+            predicates.add(cb.equal(feedback.get(WorkflowFeedback_.state), FeedbackState.EFFECTIVE));
+        }
+        FeedbackVerdict verdict = enumOrNull(FeedbackVerdict.class, filter.getVerdict());
+        if (verdict != null) {
+            predicates.add(cb.equal(feedback.get(WorkflowFeedback_.verdict), verdict));
+        }
+        if (filter.isUncited()) {
+            Subquery<Long> cited = query.subquery(Long.class);
+            Root<KnowledgeLessonEvidence> evidence = cited.from(KnowledgeLessonEvidence.class);
+            cited.select(evidence.get(KnowledgeLessonEvidence_.id)).where(
+                    cb.equal(evidence.get(KnowledgeLessonEvidence_.feedbackId), feedback.get(WorkflowFeedback_.id)));
+            predicates.add(cb.not(cb.exists(cited)));
+        }
+        if (categories != null) {
+            Subquery<Long> findings = query.subquery(Long.class);
+            Root<ReviewFinding> finding = findings.from(ReviewFinding.class);
+            findings.select(finding.get(ReviewFinding_.id)).where(
+                    finding.get(ReviewFinding_.category).in(categories));
+            predicates.add(cb.in(feedback.get(WorkflowFeedback_.findingId)).value(findings));
+        }
+        return predicates;
+    }
+
     // ------------------------------------------------------------------ lessons
 
     /**
@@ -286,24 +350,29 @@ public class ReviewUiQueryService {
      */
     @Transactional(readOnly = true)
     public LessonPage lessons(ReviewUiFilterForm filter) {
-        Where where = new Where("l.workflowKey = :key").param("key", WORKFLOW_KEY);
-        scopeConditions(where, filter, "l.botId", "l.repoOwner", "l.repoName");
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<KnowledgeLesson> lesson = query.from(KnowledgeLesson.class);
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(lesson.get(KnowledgeLesson_.workflowKey), WORKFLOW_KEY));
+        predicates.addAll(filter.repositoryScope().predicates(cb, lesson.get(KnowledgeLesson_.botId),
+                lesson.get(KnowledgeLesson_.repoOwner), lesson.get(KnowledgeLesson_.repoName)));
         String selected = filter.effectiveLessonState();
         boolean attention = ReviewUiFilterForm.ATTENTION.equalsIgnoreCase(selected);
         LessonState state = enumOrNull(LessonState.class, selected);
         if (attention) {
-            where.and("l.state IN :states").param("states",
-                    EnumSet.of(LessonState.ACTIVE, LessonState.CANDIDATE));
+            predicates.add(lesson.get(KnowledgeLesson_.state).in(
+                    EnumSet.of(LessonState.ACTIVE, LessonState.CANDIDATE)));
         } else if (state != null) {
-            where.and("l.state = :state").param("state", state);
+            predicates.add(cb.equal(lesson.get(KnowledgeLesson_.state), state));
         }
-        List<Object[]> ids = where.bind(entityManager.createQuery("SELECT l.id, l.botId FROM "
-                        + "KnowledgeLesson l WHERE " + where + " ORDER BY l.id DESC", Object[].class))
-                .setMaxResults(LESSON_SCAN_LIMIT + 1).getResultList();
+        Path<Long> lessonId = lesson.get(KnowledgeLesson_.id);
+        Path<Long> lessonBot = lesson.get(KnowledgeLesson_.botId);
+        query.select(cb.tuple(lessonId, lessonBot)).where(predicates).orderBy(cb.desc(lessonId));
+        List<Tuple> ids = entityManager.createQuery(query).setMaxResults(LESSON_SCAN_LIMIT + 1).getResultList();
         boolean truncated = ids.size() > LESSON_SCAN_LIMIT;
-        List<Object[]> scanned = ids.stream().limit(LESSON_SCAN_LIMIT).toList();
-        Map<Long, Long> botOf = scanned.stream().collect(Collectors.toMap(row -> (Long) row[0],
-                row -> (Long) row[1], (a, b) -> a, LinkedHashMap::new));
+        Map<Long, Long> botOf = ids.stream().limit(LESSON_SCAN_LIMIT).collect(Collectors.toMap(
+                row -> row.get(lessonId), row -> row.get(lessonBot), (a, b) -> a, LinkedHashMap::new));
         List<KnowledgeLessonService.Summary> summaries = lessonService.summaries(List.copyOf(botOf.keySet()));
         if (attention) {
             summaries = summaries.stream().filter(ReviewUiQueryService::needsAttention).toList();
@@ -371,17 +440,6 @@ public class ReviewUiQueryService {
                 record.getActor(), record.getSupersededBy(), record.getCreatedAt());
     }
 
-    private static void scopeConditions(Where where, ReviewUiFilterForm filter, String bot,
-                                        String owner, String repo) {
-        if (filter.getBot() != null) {
-            where.and(bot + " = :bot").param("bot", filter.getBot());
-        }
-        if (filter.owner() != null && filter.repo() != null) {
-            where.and("LOWER(" + owner + ") = :owner AND LOWER(" + repo + ") = :repo")
-                    .param("owner", filter.owner()).param("repo", filter.repo());
-        }
-    }
-
     /**
      * The stored category spellings that normalise to {@code category} (findings that received
      * feedback), so the filter matches "Auth" and "authorization" when asked for "security".
@@ -427,37 +485,6 @@ public class ReviewUiQueryService {
             return Enum.valueOf(type, value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return null;
-        }
-    }
-
-    /** A JPQL condition with its parameters, so the count and the page query share one filter. */
-    private static final class Where {
-
-        private final StringBuilder condition;
-        private final Map<String, Object> params = new LinkedHashMap<>();
-
-        Where(String first) {
-            this.condition = new StringBuilder(first);
-        }
-
-        Where and(String next) {
-            condition.append(" AND ").append(next);
-            return this;
-        }
-
-        Where param(String name, Object value) {
-            params.put(name, value);
-            return this;
-        }
-
-        <T> TypedQuery<T> bind(TypedQuery<T> query) {
-            params.forEach(query::setParameter);
-            return query;
-        }
-
-        @Override
-        public String toString() {
-            return condition.toString();
         }
     }
 }

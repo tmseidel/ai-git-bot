@@ -66,6 +66,43 @@ class PrMaintenanceSlashCommandHandlerTest {
     }
 
     @Test
+    void fixWithFindingReferencesDispatchesTheWorkflowWithTheReferencesAsHint() {
+        WebhookPayload payload = commentPayload("@ai-bot fix O12-F3");
+
+        assertThat(handler.tryHandle(bot, payload)).isTrue();
+
+        verify(orchestrator).run(eq(bot), eq(payload), eq(PrMaintenanceWorkflow.KEY),
+                eq(Map.of(PrMaintenanceWorkflow.HINT_FINDINGS, "O12-F3")));
+    }
+
+    @Test
+    void fixAcceptsSeveralReferencesSeparatedBySpacesOrCommasNormalisedAndDeduplicated() {
+        WebhookPayload payload = commentPayload("Thanks!\n@ai-bot fix o12-f3, O12-F5  O12-F3 O7\nCheers");
+
+        assertThat(handler.tryHandle(bot, payload)).isTrue();
+
+        verify(orchestrator).run(eq(bot), eq(payload), eq(PrMaintenanceWorkflow.KEY),
+                eq(Map.of(PrMaintenanceWorkflow.HINT_FINDINGS, "O12-F3 O12-F5 O7")));
+    }
+
+    @Test
+    void fixWithReviewOrAssessmentReferencesIsStillTheCommandSoTheRunCanRefuseThem() {
+        for (String body : List.of("@ai-bot fix O12", "@ai-bot fix O12-A")) {
+            assertThat(handler.tryHandle(bot, commentPayload(body))).as(body).isTrue();
+        }
+    }
+
+    @Test
+    void fixWithoutAStrictReferenceListIsNotTheCommand() {
+        for (String body : List.of("@ai-bot fix the typo", "@ai-bot fix O12-F3 please", "@ai-bot fix",
+                "@ai-bot fix O12-F3x", "@ai-bot fixO12-F3", "@ai-bot fix-it O12-F3", "fix O12-F3",
+                "@ai-bot please fix O12-F3")) {
+            assertThat(handler.tryHandle(bot, commentPayload(body))).as(body).isFalse();
+        }
+        verify(orchestrator, never()).run(any(), any(), any(), any());
+    }
+
+    @Test
     void aBotWithoutTheWorkflowDoesNotClaimTheCommand() {
         when(selectionService.enabledWorkflowKeys(7L)).thenReturn(List.of("review"));
         WebhookPayload payload = commentPayload("@ai-bot resolve-conflicts");

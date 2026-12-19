@@ -228,7 +228,7 @@ public class PrMaintenanceService {
                 merge.log(mergeBase + ".." + baseRef, conflicted, MAX_LOGGED_COMMITS), files, contents));
 
         context.requireActive("before running the coding agent");
-        IssueImplementationService.ConflictResolutionResult resolution;
+        IssueImplementationService.PullRequestEditResult resolution;
         try {
             resolution = codingAgent.get().resolveMergeConflicts(workspace, target.owner(), target.repo(),
                     target.prNumber(), prTitle(target), target.headBranch(), task);

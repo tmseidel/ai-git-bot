@@ -14,9 +14,12 @@ import org.remus.giteabot.util.CopyNames;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 @Slf4j
@@ -38,6 +41,43 @@ public class GitIntegrationService {
     @Transactional(readOnly = true)
     public Optional<GitIntegration> findById(Long id) {
         return gitIntegrationRepository.findById(id);
+    }
+
+    /**
+     * The ids of every Git integration that talks to the same Git host as integration
+     * {@code integrationId} — the same provider and the same URL (compared without case and
+     * trailing slashes) — including that integration itself. Several integrations of one host are
+     * different accounts, e.g. a review bot and a coding bot on the same Gitea; their pull requests
+     * and published reviews are the same. Empty when the integration does not exist.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> findIdsOnSameHost(Long integrationId) {
+        GitIntegration integration = integrationId == null ? null
+                : gitIntegrationRepository.findById(integrationId).orElse(null);
+        if (integration == null) {
+            return Set.of();
+        }
+        Set<Long> ids = new LinkedHashSet<>();
+        ids.add(integration.getId());
+        String host = hostKey(integration.getUrl());
+        if (host.isEmpty()) {
+            return Set.copyOf(ids);
+        }
+        for (GitIntegration candidate : gitIntegrationRepository.findAll()) {
+            if (candidate.getProviderType() == integration.getProviderType()
+                    && host.equals(hostKey(candidate.getUrl()))) {
+                ids.add(candidate.getId());
+            }
+        }
+        return Set.copyOf(ids);
+    }
+
+    private static String hostKey(String url) {
+        String key = TextSupport.nullToEmpty(url).trim().toLowerCase(Locale.ROOT);
+        while (key.endsWith("/")) {
+            key = key.substring(0, key.length() - 1);
+        }
+        return key;
     }
 
     /**

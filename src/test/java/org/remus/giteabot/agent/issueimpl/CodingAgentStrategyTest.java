@@ -61,6 +61,7 @@ class CodingAgentStrategyTest {
     @Mock private AgentSessionService sessionService;
     @Mock private Workspace workspace;
     @Mock private IssueNotificationService notificationService;
+    @Mock private AgentStatusComment statusComment;
     @Mock private BranchSwitcher branchSwitcher;
     @Mock private AgentToolRouter toolRouter;
 
@@ -89,7 +90,7 @@ class CodingAgentStrategyTest {
 
     private CodingAgentStrategy newStrategy() {
         return new CodingAgentStrategy("sys", promptBuilder, responseParser, notificationService,
-                sessionService, branchSwitcher, toolRouter, toolCatalog,
+                statusComment, sessionService, branchSwitcher, toolRouter, toolCatalog,
                 agentConfig, null, McpToolCatalog.empty(), null,
                 (owner, repo, branch, files, tools, ws) -> "fetched-context", null);
     }
@@ -148,10 +149,10 @@ class CodingAgentStrategyTest {
     }
 
     @Test
-    void step_contextOnlyRound_postsNoPlanComment() {
+    void step_contextOnlyRound_addsNoWorkItem() {
         // Read-only lookups used to announce every round on the issue (seven comments in
         // 22 seconds on one run). Only rounds that change files or run validation are
-        // worth a comment.
+        // work items of the status comment.
         lenient().when(toolRouter.execute(eq(AgentToolRouter.Mode.CODING), any(ToolCallContext.class)))
                 .thenReturn(new ToolResult(true, 0, "ok", ""));
         ctx.setToolingMode(ToolingMode.NATIVE);
@@ -159,12 +160,12 @@ class CodingAgentStrategyTest {
         StepDecision d = newStrategy().step(ctx, nativeContextOnlyTurn(), 1);
 
         assertThat(d).isInstanceOf(StepDecision.ContinueWithToolResults.class);
-        verify(notificationService, never()).postNativeToolPlanComment(
-                anyString(), anyString(), any(), any(), anyList());
+        verify(notificationService, never()).describeNativeToolPlan(any(), anyList());
+        verify(statusComment, never()).add(any());
     }
 
     @Test
-    void step_fileAndValidationRound_postsExactlyOnePlanComment() {
+    void step_fileAndValidationRound_addsExactlyOneWorkItem() {
         when(workspace.hasUncommittedChanges()).thenReturn(true);
         when(toolRouter.execute(eq(AgentToolRouter.Mode.CODING), any(ToolCallContext.class)))
                 .thenReturn(new ToolResult(true, 0, "File written", ""))
@@ -173,12 +174,11 @@ class CodingAgentStrategyTest {
 
         newStrategy().step(ctx, nativeWriteAndValidateTurn(), 1);
 
-        verify(notificationService, times(1)).postNativeToolPlanComment(
-                eq("o"), eq("r"), eq(1L), eq(""), anyList());
+        verify(notificationService, times(1)).describeNativeToolPlan(eq(""), anyList());
     }
 
     @Test
-    void step_validationOnlyRound_postsExactlyOnePlanComment() {
+    void step_validationOnlyRound_addsExactlyOneWorkItem() {
         when(workspace.hasUncommittedChanges()).thenReturn(false);
         when(toolRouter.execute(eq(AgentToolRouter.Mode.CODING), any(ToolCallContext.class)))
                 .thenReturn(new ToolResult(true, 0, "BUILD SUCCESS", ""));
@@ -186,8 +186,7 @@ class CodingAgentStrategyTest {
 
         newStrategy().step(ctx, nativeValidationOnlyTurn(), 1);
 
-        verify(notificationService, times(1)).postNativeToolPlanComment(
-                eq("o"), eq("r"), eq(1L), eq(""), anyList());
+        verify(notificationService, times(1)).describeNativeToolPlan(eq(""), anyList());
     }
 
     @Test
@@ -230,7 +229,7 @@ class CodingAgentStrategyTest {
         lenient().when(orchestration.isMcpTool(any(), eq("mvn"))).thenReturn(false);
         lenient().when(orchestration.isMcpTool(any(), eq("write-file"))).thenReturn(false);
         CodingAgentStrategy strategy = new CodingAgentStrategy("sys", promptBuilder, responseParser,
-                notificationService, sessionService, branchSwitcher, toolRouter,
+                notificationService, statusComment, sessionService, branchSwitcher, toolRouter,
                 toolCatalog, agentConfig, orchestration, catalog, null,
                 (a, b, c, d, e, f) -> "ctx", null);
 
@@ -279,7 +278,7 @@ class CodingAgentStrategyTest {
 
         StepDecision english = newStrategy().step(ctx, blank, 1);
         StepDecision polish = new CodingAgentStrategy("sys", promptBuilder, responseParser, notificationService,
-                sessionService, branchSwitcher, toolRouter, toolCatalog,
+                statusComment, sessionService, branchSwitcher, toolRouter, toolCatalog,
                 agentConfig, null, McpToolCatalog.empty(), null,
                 (owner, repo, branch, files, tools, ws) -> "fetched-context", "pl").step(ctx, blank, 1);
 

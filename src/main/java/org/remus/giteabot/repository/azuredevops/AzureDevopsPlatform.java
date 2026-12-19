@@ -84,6 +84,11 @@ public class AzureDevopsPlatform extends RepositoryPlatform {
                 : repositoryWebUrl(owner, repo).map(base -> base + "/pullrequest/" + number);
     }
 
+    @Override
+    public Optional<String> getCommitWebUrl(String owner, String repo, @Nullable String sha) {
+        return commitWebUrl(owner, repo, sha, "/commit/");
+    }
+
     /**
      * Every comment is addressed by {@code #} and the id of its thread. Comment ids are only
      * unique within their thread, so the webhook reports them as {@code {threadId}/{commentId}}.

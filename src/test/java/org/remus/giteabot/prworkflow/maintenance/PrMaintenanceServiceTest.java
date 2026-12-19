@@ -174,7 +174,7 @@ class PrMaintenanceServiceTest {
         when(codingAgent.resolveMergeConflicts(any(), eq(OWNER), eq(REPO), eq(PR), any(), eq("feature"), any()))
                 .thenAnswer(inv -> {
                     edit.apply(checkout.get().path());
-                    return new IssueImplementationService.ConflictResolutionResult(success, summary);
+                    return new IssueImplementationService.PullRequestEditResult(success, summary);
                 });
     }
 

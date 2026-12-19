@@ -33,6 +33,11 @@ public class GitHubPlatform extends RepositoryPlatform {
     }
 
     @Override
+    public Optional<String> getCommitWebUrl(String owner, String repo, @Nullable String sha) {
+        return commitWebUrl(owner, repo, sha, "/commit/");
+    }
+
+    @Override
     public Optional<String> getIssueWebUrl(String owner, String repo, @Nullable Long number) {
         return number == null ? Optional.empty()
                 : repositoryWebUrl(owner, repo).map(base -> base + "/issues/" + number);

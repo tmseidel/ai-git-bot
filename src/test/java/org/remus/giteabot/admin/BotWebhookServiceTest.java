@@ -486,6 +486,22 @@ class BotWebhookServiceTest {
     }
 
     @Test
+    void fixFindingComment_onAnAgentSessionPullRequest_neverReachesTheCodingSession() {
+        Bot bot = createBot("bot", "claude_bot");
+        WebhookPayload payload = buildPrCommentPayload("Test", "my-repo", 140L, 1055L,
+                "@claude_bot fix O12-F3");
+        lenient().when(agentSessionService.getSessionByPr(any(), any(), any()))
+                .thenReturn(Optional.of(new AgentSession("Test", "my-repo", 140L, "Agent PR")));
+        when(prMaintenanceSlashCommandHandler.tryHandle(bot, payload)).thenReturn(true);
+
+        botWebhookService.handlePrComment(bot, payload);
+
+        verify(prMaintenanceSlashCommandHandler).tryHandle(bot, payload);
+        verify(agentSessionService, never()).getSessionByPr(any(), any(), any());
+        verify(agentSessionService, never()).getSessionByIssue(any(), any(), any());
+    }
+
+    @Test
     void resolveConflictsComment_fromACallerOutsideTheWhitelist_runsNothing() {
         Bot bot = createBot("bot", "claude_bot");
         when(botService.getAllowedUsernames(bot)).thenReturn(Set.of("someone-else"));
@@ -932,7 +948,7 @@ class BotWebhookServiceTest {
                 AgentSession.AgentSessionType.WRITER, "tom")).thenReturn(session);
         when(repositoryApiClient.getDefaultBranch("Test", "my-repo")).thenReturn("main");
         doThrow(new RuntimeException("kickoff comment failed"))
-                .doNothing()
+                .doReturn(null)
                 .when(repositoryApiClient).postIssueComment(eq("Test"), eq("my-repo"), eq(12L), any());
 
         botWebhookService.handleIssueAssigned(bot, payload);

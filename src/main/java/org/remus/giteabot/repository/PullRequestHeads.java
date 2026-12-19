@@ -2,7 +2,8 @@ package org.remus.giteabot.repository;
 
 /**
  * Value helpers shared by the provider clients that resolve a pull-request head
- * ({@code GiteaApiClient}, {@code GitHubApiClient}, {@code GitLabApiClient}).
+ * ({@code GiteaApiClient}, {@code GitHubApiClient}, {@code GitLabApiClient},
+ * {@code BitbucketApiClient}, {@code AzureDevopsApiClient}).
  * <p>
  * Each provider parses its own payload, but the three rules below are the same
  * everywhere and are what makes the parsed head safe to clone from — a change to
