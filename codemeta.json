@@ -50,11 +50,14 @@
     "local LLM",
     "Model Context Protocol",
     "MCP",
+    "CVE impact analysis",
+    "merge conflict resolution",
+    "SBOM",
     "Spring Boot",
     "Docker",
     "PostgreSQL"
   ],
-  "description": "AI-Git-Bot is a lightweight, self-hostable gateway application that connects Git platforms with AI providers for pull-request code reviews, interactive PR conversations, AI unit-test authoring, autonomous issue implementation, and technical-writing issue refinement.",
+  "description": "AI-Git-Bot is a lightweight, self-hostable gateway application that connects Git platforms with AI providers for pull-request code reviews, interactive PR conversations, AI unit-test authoring, autonomous issue implementation, merge-conflict resolution, technical-writing issue refinement, and CVE impact analysis.",
   "author": [
     {
       "@type": "Person",

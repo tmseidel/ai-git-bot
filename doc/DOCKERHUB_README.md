@@ -14,6 +14,8 @@
 - 📝 Keep documentation in sync with the code
 - 🌍 Keep translations in sync across locale files
 - 💬 Answer questions inside code reviews
+- 🔀 Merge base branches, resolve conflicts and fix review findings
+- 🛡️ Judge whether a pull request makes a known CVE relevant
 
 ## Why does this project exist?
 
@@ -50,9 +52,10 @@ Just better engineering hygiene through automation.
 |---|---|
 | **Anthropic** (Claude) | **Gitea** (self-hosted) |
 | **OpenAI** (+ OpenAI-compatible APIs) | **GitHub** / **GitHub Enterprise** |
-| **Google AI / Gemini** | **GitLab** (gitlab.com & self-managed) |
-| **Ollama** (local LLMs) | **Bitbucket Cloud** |
-| **llama.cpp** (local GGUF models) | **Azure DevOps** (Services & Server) |
+| **OpenRouter** (many vendors' models via one key) | **GitLab** (gitlab.com & self-managed) |
+| **Google AI / Gemini** | **Bitbucket Cloud** |
+| **Ollama** (local LLMs) | **Azure DevOps** (Services & Server) |
+| **llama.cpp** (local GGUF models) | |
 
 Unlike most AI coding tools, AI-Git-Bot is not tied to a specific Git platform or
 AI provider. **Fully self-hostable. Your code can stay inside your infrastructure.**
@@ -67,14 +70,22 @@ AI provider. **Fully self-hostable. Your code can stay inside your infrastructur
 | **[Interactive Q&A](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_REVIEW.md)** | `@bot` mention in PR comments | Context-aware conversation |
 | **[Issue → Code](https://github.com/tmseidel/ai-git-bot/blob/main/doc/CODING_AGENT.md)** | Issue assigned to coding bot | Pull request |
 | **[Issue → Better Issue](https://github.com/tmseidel/ai-git-bot/blob/main/doc/WRITER_AGENT.md)** | Issue assigned to writer bot | Structured issue with acceptance criteria |
+| **[Issue Triage](https://github.com/tmseidel/ai-git-bot/blob/main/doc/ISSUE_TRIAGE.md)** | Issue opened or assigned to triage bot | Issue routed to the right owner, with a reason |
 | **[Unit Test Generation](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_UNIT_TEST.md)** | PR opened or command triggered | Generated tests committed to branch |
 | **[Full-Stack QA](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_E2E.md)** | PR opened | Playwright suite executed against preview environment |
 | **[README Sync](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_README_SYNC.md)** | PR opened or command triggered | Documentation updated to match code changes |
 | **[i18n Coverage](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_I18N_COVERAGE.md)** | PR opened or command triggered | Missing translations drafted across locale files |
-| **[PR Re-Review](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_REVIEW.md)** | Force-push or review request | Updated analysis |
+| **[CVE Impact](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_CVE_IMPACT.md)** | PR opened or updated, `@bot cve-impact` | Your CI scans the head; verdicts on affected / mitigated CVEs with code evidence |
+| **[PR Maintenance](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_PR_MAINTENANCE.md)** | `@bot resolve-conflicts`, `@bot fix O12-F3` | Base branch merged and conflicts resolved, or review findings fixed — by the coding agent |
+| **[PR Re-Review](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_AGENTIC_REVIEW.md#reviewing-a-pull-request-again)** | PR updated or review re-requested | Builds on the previous review: findings still open, resolved or new |
 | **[Workflow Automation](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS.md)** | Git events | Automated engineering chores |
 
 Every workflow is opt-in per bot — nothing changes for repos you don't touch.
+
+Each bot can have a **response language**: reviews, agent comments and workflow
+reports are written in it without changing any system prompt. The web interface
+is available in English, Français, Deutsch, Español, Português, Polski, Русский,
+日本語 and 简体中文.
 
 ---
 
@@ -192,6 +203,7 @@ environment variables needed beyond what's listed above.
 |----------|-----------------|
 | **Anthropic** | `https://api.anthropic.com` |
 | **OpenAI** | `https://api.openai.com` |
+| **OpenRouter** | `https://openrouter.ai/api` |
 | **Google AI / Gemini** | `https://generativelanguage.googleapis.com` |
 | **Ollama** | `http://localhost:11434` |
 | **llama.cpp** | `http://localhost:8081` |
@@ -255,6 +267,28 @@ Labels are low-cardinality; repository names, PR numbers, session IDs, branch na
 
 See the [Deployment Guide](https://github.com/tmseidel/ai-git-bot/blob/main/doc/DEPLOYMENT.md) for a full metric table and Prometheus scrape configuration.
 
+## Software Bill of Materials (SBOM)
+
+Every published image carries signed SBOM attestations in **CycloneDX** and
+**SPDX**, covering the OS/toolchain packages and the bot's Java dependencies.
+Docker Scout reads them directly:
+
+```bash
+docker scout sbom --format list tmseidel/ai-git-bot:latest
+```
+
+`cosign verify-attestation` downloads and verifies them for Dependency-Track or
+Grype. The Java dependency SBOM is also in the image at `/app/sbom.cdx.json` and,
+optionally, served at `/actuator/sbom/application`. See [SBOM](https://github.com/tmseidel/ai-git-bot/blob/main/doc/SBOM.md).
+
+## MCP Server for Workflow-Run Data
+
+The bot can act as a read-only MCP server at `/mcp` (Streamable HTTP, personal
+access token, off by default). Connect Claude Code or another MCP client and let
+your agent analyse workflow runs, AI rounds, tool calls and raw payloads — for
+example to improve a system prompt. See
+[MCP Server for Workflow-Run Data](https://github.com/tmseidel/ai-git-bot/blob/main/doc/MCP_USAGE_SERVER.md).
+
 ---
 
 ## Documentation
@@ -268,11 +302,16 @@ See the [Deployment Guide](https://github.com/tmseidel/ai-git-bot/blob/main/doc/
 - [Full-Stack QA / E2E](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_E2E.md)
 - [README Sync](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_README_SYNC.md)
 - [i18n Coverage](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_I18N_COVERAGE.md)
+- [CVE Impact](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_CVE_IMPACT.md)
+- [PR Maintenance](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_PR_MAINTENANCE.md)
 - [CI Actions / Webhook Recipes](https://github.com/tmseidel/ai-git-bot/blob/main/doc/PR_WORKFLOWS_CI_ACTIONS.md)
 - [Coding Agent](https://github.com/tmseidel/ai-git-bot/blob/main/doc/CODING_AGENT.md)
 - [Writer Agent](https://github.com/tmseidel/ai-git-bot/blob/main/doc/WRITER_AGENT.md)
+- [Issue Triage](https://github.com/tmseidel/ai-git-bot/blob/main/doc/ISSUE_TRIAGE.md)
 - [Issue Agents reference](https://github.com/tmseidel/ai-git-bot/blob/main/doc/AGENT.md)
+- [MCP Server for Workflow-Run Data](https://github.com/tmseidel/ai-git-bot/blob/main/doc/MCP_USAGE_SERVER.md)
 - [Deployment Guide](https://github.com/tmseidel/ai-git-bot/blob/main/doc/DEPLOYMENT.md)
+- [SBOM](https://github.com/tmseidel/ai-git-bot/blob/main/doc/SBOM.md)
 - [Gitea Setup](https://github.com/tmseidel/ai-git-bot/blob/main/doc/GITEA_SETUP.md)
 - [GitHub Setup](https://github.com/tmseidel/ai-git-bot/blob/main/doc/GITHUB_SETUP.md)
 - [GitLab Setup](https://github.com/tmseidel/ai-git-bot/blob/main/doc/GITLAB_SETUP.md)
@@ -288,7 +327,9 @@ See the [Deployment Guide](https://github.com/tmseidel/ai-git-bot/blob/main/doc/
 - 🤖 Multi-provider AI support
 - 🏢 Multi-platform Git support
 - 🧠 Local LLM support
-- 🔌 MCP integration
+- 🔌 MCP integration — as client for the bots' tools, and as read-only server for workflow-run data
+- 🌐 Nine interface languages and a response language per bot
+- 📦 Signed CycloneDX and SPDX SBOM in every image
 - 🧪 System-tested workflows
 - 🐳 Docker-first deployment
 - 🌍 Self-hostable end-to-end
