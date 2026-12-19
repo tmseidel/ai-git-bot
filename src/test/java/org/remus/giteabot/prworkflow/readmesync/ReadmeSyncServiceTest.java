@@ -262,7 +262,7 @@ class ReadmeSyncServiceTest {
         assertThat(result.status()).isEqualTo(ReadmeSyncService.Result.Status.SUCCESS);
         assertThat(result.summary()).isEqualTo("No documentation changes needed");
         verify(repoClient).postPullRequestComment(eq("acme"), eq("my-repo"), eq(42L),
-                contains("No documentation changes needed"));
+                contains("No documentation changes were needed for **PR #42**"));
         verify(repoClient, never()).postReviewComment(anyString(), anyString(), anyLong(), anyString());
         verify(managedWorkspace, never()).commitAndPush(anyString(), anyString(), anyBoolean(), any(Runnable.class));
     }

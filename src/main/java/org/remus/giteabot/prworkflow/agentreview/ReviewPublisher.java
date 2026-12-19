@@ -185,7 +185,15 @@ public class ReviewPublisher {
         PostReviewAction action = request.enableFormalDecision()
                 ? decision(review, request.thresholds()) : PostReviewAction.NONE;
         try {
-            request.client().postReview(request.owner(), request.repo(), request.prNumber(), body, action);
+            if (request.enableFormalDecision()) {
+                request.client().postReview(request.owner(), request.repo(), request.prNumber(), body, action);
+            } else {
+                // Without a formal decision the review would be a COMMENT review, which replaces the
+                // bot's earlier approve / request-changes verdict on Gitea and GitHub: the findings go
+                // out as an ordinary pull-request comment instead.
+                request.client().postPullRequestComment(request.owner(), request.repo(),
+                        request.prNumber(), body);
+            }
             publicationService.finish(publication.getId(), ReviewPublicationState.PUBLISHED, null);
             if (action != PostReviewAction.NONE) {
                 log.info("Agentic review {} posted formal decision {} for PR #{} in {}/{}",

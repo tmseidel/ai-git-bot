@@ -309,13 +309,15 @@ class ReviewPublisherTest {
                 .thenReturn(Optional.of(review(ReviewConclusion.NO_FINDINGS)));
 
         doThrow(new IllegalStateException("400 Bad Request"))
-                .when(repositoryClient).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+                .when(repositoryClient).postPullRequestComment(anyString(), anyString(), anyLong(),
+                        anyString());
         assertThrows(IllegalStateException.class,
                 () -> publisher.publish(plainRequest("head", "head", () -> false)));
         verify(publicationService).finish(1L, ReviewPublicationState.FAILED, null);
 
         doThrow(new UncheckedIOException(new IOException("Read timed out")))
-                .when(repositoryClient).postReview(anyString(), anyString(), anyLong(), anyString(), any());
+                .when(repositoryClient).postPullRequestComment(anyString(), anyString(), anyLong(),
+                        anyString());
         assertThrows(UncheckedIOException.class,
                 () -> publisher.publish(plainRequest("head", "head", () -> false)));
         verify(publicationService, atLeastOnce()).finish(1L, ReviewPublicationState.UNCERTAIN, null);
@@ -390,8 +392,7 @@ class ReviewPublisherTest {
                 .isEqualTo(ReviewPublisher.PublicationOutcome.PUBLISHED);
 
         verify(publicationService).start(eq("O1234"), anyString(), anyString(), anyString(), eq(false));
-        verify(repositoryClient).postReview(eq("acme"), eq("web"), eq(9L), anyString(),
-                eq(PostReviewAction.NONE));
+        verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L), anyString());
     }
 
     @ParameterizedTest
@@ -470,8 +471,8 @@ class ReviewPublisherTest {
         publisher.publish(requestWithHint("HINT-TEXT"));
         publisher.publish(requestWithHint(null));
 
-        verify(repositoryClient, Mockito.times(2)).postReview(eq("acme"), eq("web"), eq(9L),
-                bodies.capture(), eq(PostReviewAction.NONE));
+        verify(repositoryClient, Mockito.times(2)).postPullRequestComment(eq("acme"), eq("web"), eq(9L),
+                bodies.capture());
         assertThat(bodies.getAllValues().get(0)).contains("HINT-TEXT");
         assertThat(bodies.getAllValues().get(1)).doesNotContain("HINT-TEXT");
     }

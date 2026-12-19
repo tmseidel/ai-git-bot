@@ -210,7 +210,7 @@ Only the workflows that take a formal decision post a review:
 | Workflow | What it posts |
 |---|---|
 | **PR Review** (`review`) | A review, followed by the configured approve / request-changes action |
-| **Agentic PR Review** (`agentic-review`) | A review with the approve / request-changes decision; a `COMMENT` review for the notice that new commits arrived during the review, and when a formal decision is refused |
+| **Agentic PR Review** (`agentic-review`) | A review with the approve / request-changes decision; a plain comment when formal decisions are disabled (the default); a `COMMENT` review for the notice that new commits arrived during the review, and when a formal decision is refused |
 | **CVE Impact** (`cve-impact`) | A review with the approve / request-changes decision |
 
 All other workflows — **Unit Tests**, **Full-Stack QA**, **README Sync**, **i18n Coverage**
