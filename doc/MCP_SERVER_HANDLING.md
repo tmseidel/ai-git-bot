@@ -58,7 +58,7 @@ Credentials in the MCP JSON do not have to be written into the configuration its
 ]
 ```
 
-With `${env:...}`, the environment variable must be listed in `GITEABOT_SECRET_ENV_WHITELIST` before it can be read; nothing is readable by default. Escaping (`$${env:NAME}`), mixing references with literal text (`"Bearer ${env:TOKEN}"`), what happens when a reference cannot be resolved, the reserved variable names, and how to add further secret sources are all described in [Secret References](SECRET_REFERENCES.md) — the mechanism is not MCP-specific.
+With `${env:...}`, the environment variable must be listed in `GITEABOT_SECRET_ENV_WHITELIST` before it can be read; with `${file:/path}`, the file's directory must be listed in `GITEABOT_SECRET_FILE_WHITELISTED_PATHS`. Nothing is readable by default. Escaping (`$${env:NAME}`), mixing references with literal text (`"Bearer ${env:TOKEN}"`), what happens when a reference cannot be resolved, and the reserved variable names and never-readable file locations are all described in [Secret References](SECRET_REFERENCES.md) — the mechanism is not MCP-specific.
 
 MCP-specific detail: only `authorization_token`, `headers` values and the `oauth` `client_id` / `client_secret` are resolved. The `url` field does **not** support secret references, because MCP endpoints are logged for diagnostics.
 
