@@ -166,15 +166,18 @@ the job).
 
 ### Secret References (Optional)
 
-Configuration fields that support [secret references](SECRET_REFERENCES.md) can pull values from the environment with `${env:NAME}` instead of holding the credential itself. Only explicitly whitelisted variables are readable:
+Configuration fields that support [secret references](SECRET_REFERENCES.md) can pull values from the environment with `${env:NAME}`, or from a file with `${file:/path}`, instead of holding the credential itself. Only explicitly whitelisted variables and directories are readable:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `GITEABOT_SECRET_ENV_WHITELIST` | _(empty)_ | Comma-separated names of environment variables that `${env:NAME}` references may read, e.g. `MY_API_TOKEN,CI_DEPLOY_KEY`. Names are matched verbatim (case-sensitive). Empty means no environment variable is readable. |
+| `GITEABOT_SECRET_FILE_WHITELISTED_PATHS` | _(empty)_ | Comma-separated absolute paths of directories whose files `${file:/path}` references may read, e.g. `/run/secrets`. Subdirectories are included. Empty means no file is readable. |
 
 Whitelisting a name only permits it to be read — the variable itself still has to reach the process. In Docker, add it to the service's `environment:` block next to `GITEABOT_SECRET_ENV_WHITELIST`; Compose does not forward arbitrary host variables into the container.
 
 > **The application refuses to start** if the whitelist names a variable it reads for its own configuration (`GITEABOT_*`, `SPRING_*`, `DATABASE_*`, `APP_ENCRYPTION_KEY`). See [Reserved names](SECRET_REFERENCES.md#reserved-names).
+>
+> Likewise, it refuses to start if `GITEABOT_SECRET_FILE_WHITELISTED_PATHS` lists a location that is never readable, such as `/proc`, the temporary directory or the bot's own home and working directories. See [Locations that are never readable](SECRET_REFERENCES.md#locations-that-are-never-readable).
 
 See [Secret References](SECRET_REFERENCES.md) for the syntax, resolution behavior and the available secret sources.
 

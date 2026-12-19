@@ -56,6 +56,20 @@ class SecretPropertiesTest {
                 });
     }
 
+    @Test
+    void testEmptyPropertyBindsToEmptyFileWhitelist() {
+        // this is what the ${GITEABOT_SECRET_FILE_WHITELISTED_PATHS:} default in application.properties resolves to
+        runner.withPropertyValues("giteabot.secret.file.whitelisted-paths=")
+                .run(context -> assertThat(context.getBean(SecretProperties.class).getFile().getWhitelistedPaths()).isEmpty());
+    }
+
+    @Test
+    void testFileWhitelistBindsFromProperty() {
+        runner.withPropertyValues("giteabot.secret.file.whitelisted-paths=/run/secrets,/etc/bot-secrets")
+                .run(context -> assertThat(context.getBean(SecretProperties.class).getFile().getWhitelistedPaths())
+                        .containsExactly("/run/secrets", "/etc/bot-secrets"));
+    }
+
     @Configuration
     @EnableConfigurationProperties(SecretProperties.class)
     static class TestConfig {

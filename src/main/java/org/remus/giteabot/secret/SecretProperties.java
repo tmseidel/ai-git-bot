@@ -8,7 +8,8 @@ import java.util.List;
 
 /**
  * Secret-resolution configuration, prefix {@code giteabot.secret}. All properties are
- * env-overridable ({@code GITEABOT_SECRET_ENV_WHITELIST}).
+ * env-overridable ({@code GITEABOT_SECRET_ENV_WHITELIST},
+ * {@code GITEABOT_SECRET_FILE_WHITELISTED_PATHS}).
  */
 @Data
 @Component
@@ -16,6 +17,8 @@ import java.util.List;
 public class SecretProperties {
 
     private Env env = new Env();
+
+    private File file = new File();
 
     @Data
     public static class Env {
@@ -30,5 +33,22 @@ public class SecretProperties {
          * of the process itself is on Linux.
          */
         private List<String> whitelist = List.of();
+    }
+
+    @Data
+    public static class File {
+
+        /**
+         * Absolute paths of the directories whose files {@code ${file:/path/to/file}} references
+         * are allowed to read, including their subdirectories, as a comma-separated list. Empty
+         * by default, which disables the file secret source entirely; a referenced file outside
+         * every listed directory stays unresolved instead of failing.
+         * <p>
+         * Neither entries nor references may contain {@code ..} segments. A symlink is followed
+         * only if its target lies inside a listed directory as well. Some locations are never
+         * readable, see {@link FileSecretSource}; listing one of them prevents the application
+         * from starting.
+         */
+        private List<String> whitelistedPaths = List.of();
     }
 }
