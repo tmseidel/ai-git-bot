@@ -56,16 +56,6 @@ public record SshEndpoint(String host, int port) {
         return new SshEndpoint(match.group(2), 22);
     }
 
-    /** Returns whether the value is a complete SSH Git remote. */
-    public static boolean isSshRemote(String remote) {
-        try {
-            parse(remote);
-            return true;
-        } catch (IllegalArgumentException ignored) {
-            return false;
-        }
-    }
-
     /**
      * Returns the endpoint exposed by canonical {@code known_hosts} entries.
      * Hashed, wildcard, negated, malformed, or multi-endpoint files are left to

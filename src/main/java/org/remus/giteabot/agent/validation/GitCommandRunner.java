@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Runs {@code git} in a hardened environment: repository-controlled hooks and fsmonitor are
- * disabled, and neither the system nor the user's global configuration is read.
+ * disabled, neither the system nor the user's global configuration is read, and any inherited
+ * credential helper is reset, so only a helper the caller passes after it with {@code -c} runs.
  */
 @Slf4j
 final class GitCommandRunner {

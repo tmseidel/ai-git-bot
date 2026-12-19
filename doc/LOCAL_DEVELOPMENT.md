@@ -7,7 +7,7 @@ This guide covers building, testing, and running AI-Git-Bot locally for developm
 - **Java 25** or later
 - **Maven 3.9+**
 - **Docker** and **Docker Compose** (for the local Gitea instance)
-- **OpenSSH client tools** (`ssh`, `ssh-keygen`, and `ssh-keyscan`) on `PATH`
+- **OpenSSH client tools** (`ssh`, `ssh-agent`, `ssh-add`, `ssh-keygen`, and `ssh-keyscan`) on `PATH`
   when using SSH Git transport in native or executable-JAR runs. The official
   Docker image includes them through `openssh-client`.
 - **Git 2.43 or later**
