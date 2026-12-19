@@ -8,6 +8,7 @@ import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.ui.ConcurrentModel;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
@@ -34,6 +35,19 @@ class SystemSettingsControllerTest {
                 mock(DeploymentTargetService.class),
                 mock(McpServerAccessService.class),
                 TestMessageSources.messages());
+    }
+
+    @Test
+    void list_mcpServerUrlUsesTheConfiguredPublicUrlInsteadOfTheRequestHost() {
+        SystemSettingsController controller = newController(mock(SystemPromptService.class),
+                mock(McpConfigurationService.class), mock(McpToolSelectionService.class),
+                mock(BotToolConfigurationService.class), mock(BotToolSelectionService.class));
+        ReflectionTestUtils.setField(controller, "publicBaseUrl", "https://bot.example.test//");
+        ConcurrentModel model = new ConcurrentModel();
+
+        controller.list(model, null);
+
+        assertEquals("https://bot.example.test/mcp", model.getAttribute("mcpServerUrl"));
     }
 
     @Test

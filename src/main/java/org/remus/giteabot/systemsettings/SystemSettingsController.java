@@ -12,6 +12,7 @@ import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.remus.giteabot.systemsettings.model.BotToolSelectionRow;
 import org.remus.giteabot.systemsettings.model.McpToolSelectionRow;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -47,6 +48,13 @@ public class SystemSettingsController {
     private final McpServerAccessService mcpServerAccessService;
     private final MessageSource messageSource;
 
+    /**
+     * Externally reachable base URL of the bot (env {@code APP_PUBLIC_URL} in Docker). Behind a
+     * TLS-terminating reverse proxy the request's own scheme/host is not what MCP clients must use.
+     */
+    @Value("${app.public-url:}")
+    private String publicBaseUrl = "";
+
     @GetMapping
     public String list(Model model, Authentication authentication) {
         model.addAttribute("systemPrompts", systemPromptService.findAll());
@@ -59,8 +67,9 @@ public class SystemSettingsController {
         model.addAttribute("deploymentTargets", deploymentTargetService.findAll());
         model.addAttribute("mcpServer", mcpServerAccessService.status(
                 authentication != null ? authentication.getName() : null));
-        model.addAttribute("mcpServerUrl", ServletUriComponentsBuilder.fromCurrentContextPath()
-                .path(UsageMcpServerConfig.ENDPOINT).toUriString());
+        model.addAttribute("mcpServerUrl", publicBaseUrl == null || publicBaseUrl.isBlank()
+                ? ServletUriComponentsBuilder.fromCurrentContextPath().path(UsageMcpServerConfig.ENDPOINT).toUriString()
+                : publicBaseUrl.trim().replaceAll("/+$", "") + UsageMcpServerConfig.ENDPOINT);
         model.addAttribute("activeNav", "system-settings");
         return "system-settings/list";
     }
