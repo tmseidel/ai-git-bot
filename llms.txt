@@ -1,6 +1,6 @@
 # AI-Git-Bot
 
-> Lightweight, self-hostable AI gateway that connects Git platforms with AI providers for reviewer-triggered pull-request reviews, interactive PR conversations, AI unit-test authoring, autonomous issue implementation, technical-writing issue refinement, i18n coverage, README sync, and signed outgoing webhooks.
+> Lightweight, self-hostable AI gateway that connects Git platforms with AI providers for reviewer-triggered pull-request reviews, interactive PR conversations, agentic reviews and re-reviews, AI unit-test authoring, autonomous issue implementation, merge-conflict resolution and fixing of review findings, technical-writing issue refinement, issue triage, i18n coverage, README sync, CVE impact analysis, and signed outgoing webhooks.
 
 AI-Git-Bot is a Java/Spring Boot web application for teams that want centralized, self-hosted AI automation across Gitea, GitHub, GitHub Enterprise, GitLab, Bitbucket Cloud, and Azure DevOps. It supports cloud AI providers and local LLM runtimes, stores configuration centrally, and posts results back to the Git platform as reviews, comments, issue drafts, or pull requests.
 
@@ -18,19 +18,25 @@ License: MIT
 - i18n Coverage workflow that drafts missing translations and removes stale keys across locale files.
 - README Sync workflow that keeps Markdown documentation in step with code changes.
 - Full-Stack QA / E2E workflow that generates Playwright tests and runs them against a per-PR preview environment.
-- Agentic PR Review workflow that explores the codebase before producing a deeper review.
+- Agentic PR Review workflow that explores the codebase before producing a deeper review; a re-review of an updated PR accounts for every finding of the previous review (still open or resolved with a reason) and limits new findings to changed code.
+- PR Maintenance workflow: `@bot resolve-conflicts` merges the base branch into a PR and lets the coding agent resolve conflicts; `@bot fix O12-F3` lets it fix agentic-review findings; pushed only after the bot's own checks pass, never a rebase or force-push.
+- CVE Impact workflow: the repository's own CI scans the PR head (Trivy, Grype, osv-scanner, …), and an AI step judges with code evidence whether the change makes a known vulnerability relevant or mitigates it.
+- Issue triage agent that routes new issues to the right owner with a posted reason.
+- Per-bot response language: reviews, agent comments and workflow reports in one of the nine interface languages (English, French, German, Spanish, Portuguese, Polish, Russian, Japanese, Simplified Chinese) without changing system prompts.
 - Central gateway for multiple Git platforms and multiple AI providers.
-- Provider support for Anthropic Claude, OpenAI, Google AI / Gemini, Ollama, and llama.cpp.
+- Provider support for Anthropic Claude, OpenAI, OpenRouter, Google AI / Gemini, Ollama, and llama.cpp.
 - Optional Model Context Protocol (MCP) server integration with persisted tool whitelists.
+- Optional read-only MCP server (`/mcp`, Streamable HTTP, personal access token) that lets an AI agent analyse workflow runs, AI rounds, tool calls and raw payloads.
 - Optional per-bot user whitelist to restrict who may trigger AI-spending interactions.
 - Built-in Prometheus metrics via `/actuator/prometheus`.
+- Signed CycloneDX and SPDX SBOM attestations on every published Docker image; the Java dependency SBOM is also at `/app/sbom.cdx.json` and optionally `/actuator/sbom`.
 - Signed, durable, retried outgoing webhooks for workflow-run and issue-assignment events.
 - Self-hosted deployment with Docker Compose and AES-256-GCM secret encryption when `APP_ENCRYPTION_KEY` is configured.
 - First-boot configuration document (`APP_CONFIG_JSON` or `APP_CONFIG_FILE`): an instance can start with its admin account, AI integration, Git integration, workflow selections and bot already in place. Applied only into an empty database, and re-exportable from a running instance via `GET /config/export`.
 
 ## Keywords
 
-ai code review, code review bot, pull request automation, AI unit tests, unit test author, white-box test generation, coding agent, issue implementation agent, technical writer agent, AI issue triage, i18n coverage, README sync, self-hosted AI, Git automation, Gitea bot, GitHub bot, GitHub Enterprise bot, GitLab bot, Bitbucket bot, Azure DevOps bot, Anthropic Claude, OpenAI, Google Gemini, Ollama, llama.cpp, local LLM, MCP, Model Context Protocol, Spring Boot, Java 25, Docker, PostgreSQL, Prometheus metrics, outgoing webhooks
+ai code review, code review bot, pull request automation, AI unit tests, unit test author, white-box test generation, coding agent, issue implementation agent, technical writer agent, AI issue triage, i18n coverage, README sync, CVE impact analysis, merge conflict resolution, re-review, SBOM, CycloneDX, MCP server, self-hosted AI, Git automation, Gitea bot, GitHub bot, GitHub Enterprise bot, GitLab bot, Bitbucket bot, Azure DevOps bot, Anthropic Claude, OpenAI, Google Gemini, Ollama, llama.cpp, local LLM, MCP, Model Context Protocol, Spring Boot, Java 25, Docker, PostgreSQL, Prometheus metrics, outgoing webhooks
 
 ## Essential documentation
 
@@ -47,16 +53,20 @@ ai code review, code review bot, pull request automation, AI unit tests, unit te
 - [Full-Stack QA](doc/PR_WORKFLOWS_E2E.md): generated Playwright tests run against a per-PR preview.
 - [README Sync](doc/PR_WORKFLOWS_README_SYNC.md): keeps README and Markdown docs in sync with code changes.
 - [i18n Coverage](doc/PR_WORKFLOWS_I18N_COVERAGE.md): drafts missing translations across locale files against a baseline locale.
+- [CVE Impact](doc/PR_WORKFLOWS_CVE_IMPACT.md): CI scan of the PR head plus AI verdicts on whether the change makes known vulnerabilities relevant or mitigates them.
+- [PR Maintenance](doc/PR_WORKFLOWS_PR_MAINTENANCE.md): merges the base branch into a PR and resolves conflicts, or fixes agentic-review findings on `@bot fix`.
 - [Issue-Assigned Workflows](doc/ISSUE_WORKFLOWS.md): how issue-assigned workflow configurations replace the old bot-type selector.
 - [Coding Agent](doc/CODING_AGENT.md): issue → pull-request workflow details.
 - [Writer Agent](doc/WRITER_AGENT.md): issue → better issue workflow details.
 - [Agent Documentation](doc/AGENT.md): coding-agent and writer-agent workflows, tools, prompts, validation, and behavior.
 - [Bot Tool Configurations](doc/BOT_TOOL_CONFIGURATIONS.md): per-bot built-in tool whitelists for agent execution.
 - [MCP Server Handling](doc/MCP_SERVER_HANDLING.md): MCP JSON setup, tool whitelist selection, transparency, and bot details.
+- [MCP Server for Workflow-Run Data](doc/MCP_USAGE_SERVER.md): the bot's own read-only MCP endpoint, its tools, token handling and client configuration.
 - [Tool Calling](doc/TOOL_CALLING.md): troubleshooting native vs legacy tool-calling mode.
 - [Context Window Management](doc/CONTEXT_WINDOW_MANAGEMENT.md): strategy for managing long agent-session contexts.
 - [Outgoing Webhooks](doc/OUTGOING_WEBHOOKS.md): signed, durable, retried event notifications to external systems.
-- [Deployment](doc/DEPLOYMENT.md): Docker Compose deployment, environment variables, and production setup.
+- [Deployment](doc/DEPLOYMENT.md): Docker Compose, Kubernetes and OpenShift deployment, environment variables, and production setup.
+- [SBOM](doc/SBOM.md): the signed SBOM attestations of the image, how to verify and download them, and the optional `/actuator/sbom` endpoint.
 - [Secret References](doc/SECRET_REFERENCES.md): `${type:key}` references that keep credentials out of configuration, the `env` source and its whitelist, and how to add further secret sources.
 - [Local Development](doc/LOCAL_DEVELOPMENT.md): build, test, and project structure for contributors.
 - [Architecture](doc/ARCHITECTURE.md): components, request flows, persistence, webhook routing, and system diagrams.

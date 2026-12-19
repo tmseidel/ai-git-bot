@@ -14,7 +14,7 @@ This file provides a compact, LLM-friendly overview of AI-Git-Bot. It is intende
 
 ## One-sentence summary
 
-AI-Git-Bot is a self-hosted AI gateway that connects Git platforms with AI providers to perform reviewer-triggered pull-request reviews, interactive PR conversations, AI unit-test authoring, autonomous issue implementation, technical-writing issue refinement, i18n coverage, README sync, and signed outgoing webhook notifications.
+AI-Git-Bot is a self-hosted AI gateway that connects Git platforms with AI providers to perform reviewer-triggered pull-request reviews and re-reviews, interactive PR conversations, AI unit-test authoring, autonomous issue implementation, merge-conflict resolution and fixing of review findings, technical-writing issue refinement, issue triage, i18n coverage, README sync, CVE impact analysis, and signed outgoing webhook notifications.
 
 ## What the project does
 
@@ -33,6 +33,7 @@ Supported AI/provider styles include:
 
 - Anthropic Claude
 - OpenAI
+- OpenRouter
 - Google AI / Gemini
 - Ollama for local LLMs
 - llama.cpp for local LLMs
@@ -52,6 +53,7 @@ Supported AI/provider styles include:
 3. Agentic PR Review
    - Optional `agentic-review` workflow explores the surrounding codebase before reviewing.
    - Can approve or request changes based on deeper context.
+   - A re-review of an updated PR receives the previous review's findings, must report each as still open (`continues`) or resolve it with a reason, and may raise new non-blocker findings only in code changed since.
 
 4. Coding agent
    - A coding bot can be assigned to an issue.
@@ -83,12 +85,25 @@ Supported AI/provider styles include:
    - The `i18n-coverage` workflow compares locale files against a baseline locale, drafts missing translations, and removes stale keys.
    - Supports `messages_*.properties` and `i18n/*.json` files; triggered on PR open or `@bot regenerate-i18n <instruction>`.
 
-10. Self-hosted AI governance and observability
+10. CVE Impact
+    - The `cve-impact` workflow dispatches the repository's own CI scan job (`CI_ACTION_CVE_REPORT` deployment target) for the PR head; the job uploads a SARIF, CycloneDX or osv-scanner report.
+    - An AI agent judges candidate findings against the changed code: affected, mitigated, not affected, or needs human; positive verdicts need a verified code location.
+    - Triggered on PR open/update or `@bot cve-impact`; results also appear on the Security page.
+
+11. PR Maintenance
+    - The `pr-maintenance` workflow merges the base branch into a PR on `@bot resolve-conflicts` (or when the bot is assigned); conflicts are resolved by the bot's coding agent.
+    - `@bot fix O12-F3 [O12-F5 …]` lets the coding agent fix agentic-review findings and pushes one commit.
+    - The bot checks the result (agent finished, validation passed, no conflict markers) before pushing; never rebases or force-pushes; otherwise hands the PR over to a human.
+
+12. Self-hosted AI governance and observability
     - Teams can run the gateway in their own infrastructure.
     - Credentials are centrally configured and encrypted at rest when `APP_ENCRYPTION_KEY` is configured.
     - Local LLM setups via Ollama or llama.cpp help with compliance and data residency requirements.
     - Built-in Prometheus metrics expose reviews, findings, AI usage, errors, tool calls, and outgoing webhooks.
     - Signed, durable outgoing webhooks push workflow-run and issue-assignment events to external systems.
+    - An optional read-only MCP server (`/mcp`) lets an AI agent analyse workflow runs, rounds, tool calls and raw payloads.
+    - Every published image carries signed CycloneDX and SPDX SBOM attestations.
+    - Each bot can have a response language; the web UI is available in nine languages.
 
 ## Important documentation map
 
@@ -105,6 +120,9 @@ Supported AI/provider styles include:
 - `doc/PR_WORKFLOWS_E2E.md`: full-stack QA workflow (generated Playwright tests against a per-PR preview).
 - `doc/PR_WORKFLOWS_README_SYNC.md`: keeps README and Markdown docs in sync with code changes.
 - `doc/PR_WORKFLOWS_I18N_COVERAGE.md`: drafts missing translations across locale files against a baseline locale.
+- `doc/PR_WORKFLOWS_CVE_IMPACT.md`: CI scan of the PR head plus AI verdicts on known vulnerabilities.
+- `doc/PR_WORKFLOWS_PR_MAINTENANCE.md`: merge the base branch and resolve conflicts, or fix agentic-review findings.
+- `doc/SBOM.md`: signed SBOM attestations of the image and the optional `/actuator/sbom` endpoint.
 - `doc/PR_WORKFLOWS_CI_ACTIONS.md`: per-provider native CI dispatch recipes for the `CI_ACTION` deployment strategy.
 - `doc/PR_WORKFLOWS_WEBHOOK_RECIPES.md`: callback recipes for the `WEBHOOK` deployment strategy.
 - `doc/DEPLOYMENT.md`: Docker Compose deployment, configuration, environment variables, and production notes.     
@@ -122,6 +140,7 @@ Supported AI/provider styles include:
 - `doc/WRITER_AGENT.md`: issue → better issue workflow details.
 - `doc/ISSUE_WORKFLOWS.md`: issue-assigned workflow configurations that replace the legacy bot-type selector.
 - `doc/BOT_TOOL_CONFIGURATIONS.md`: per-bot built-in tool whitelists for agent execution.
+- `doc/MCP_USAGE_SERVER.md`: the bot's own read-only MCP server for workflow-run data.
 - `doc/MCP_SERVER_HANDLING.md`: MCP server JSON configuration, selected-tool persistence, bot details UI, transparency, and deployment strategy integration.
 - `doc/SECRET_REFERENCES.md`: the `${type:key}` secret-reference mechanism, late resolution, the `env` source with its whitelist and reserved names, and the `SecretSource` extension point.
 - `doc/TOOL_CALLING.md`: troubleshooting native vs legacy tool-calling mode for agentic workflows.

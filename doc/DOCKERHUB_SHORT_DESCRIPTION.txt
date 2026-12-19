@@ -1,1 +1,1 @@
-AI-Git-Bot — self-hosted Git+AI automation for Gitea/GitHub/GHE/GitLab/Bitbucket: PR reviews, PR conversations, AI unit-test authoring, coding-agent issue implementation, and writer-bot issue drafting with Anthropic/OpenAI/Gemini/Ollama/llama.cpp.
+Self-hosted AI automation for Git: reviews, tests, coding agent, CVE impact. Any LLM, any Git host.
