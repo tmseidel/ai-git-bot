@@ -261,7 +261,7 @@ public class UnitTestService {
 
         UnitTestSuite withCases = suiteRepository.findByIdWithCases(suite.getId()).orElse(suite);
         String comment = UnitTestSummaryRenderer.render(withCases, outcome, CoverageResult.unknown(), language);
-        postReviewComment(owner, repo, prNumber, comment);
+        postComment(owner, repo, prNumber, comment);
 
         if (commitFailed) {
             return Result.failed("Generated tests could not be committed to the PR branch");
@@ -392,13 +392,6 @@ public class UnitTestService {
         }
     }
 
-    private void postReviewComment(String owner, String repo, long prNumber, String body) {
-        try {
-            repositoryClient.postReviewComment(owner, repo, prNumber, body);
-        } catch (RuntimeException e) {
-            log.warn("Failed to post unit-test review comment on PR #{}: {}", prNumber, e.getMessage());
-        }
-    }
 }
 
 
