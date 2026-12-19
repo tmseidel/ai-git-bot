@@ -1,15 +1,30 @@
 package org.remus.giteabot.security.ui;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.TypedQuery;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.entity.WorkflowOutput_;
 import org.remus.giteabot.reviewquality.entity.PrOutcome;
+import org.remus.giteabot.reviewquality.entity.PrOutcome_;
+import org.remus.giteabot.security.entity.CveImpactEntry;
+import org.remus.giteabot.security.entity.CveImpactEntry_;
+import org.remus.giteabot.security.entity.SecurityScan;
+import org.remus.giteabot.security.entity.SecurityScan_;
 import org.remus.giteabot.security.entity.Vulnerability;
-import org.remus.giteabot.security.model.ImpactClassification;
-import org.remus.giteabot.security.model.ImpactDecider;
-import org.remus.giteabot.security.model.ScanStatus;
+import org.remus.giteabot.security.entity.VulnerabilityOccurrence;
+import org.remus.giteabot.security.entity.VulnerabilityOccurrence_;
+import org.remus.giteabot.security.entity.Vulnerability_;
 import org.remus.giteabot.security.model.VulnerabilitySeverity;
 import org.remus.giteabot.security.ui.model.SecurityFacts.Dataset;
 import org.remus.giteabot.security.ui.model.SecurityFacts.OccurrenceFact;
@@ -59,12 +74,16 @@ public class SecurityPageLoader {
     @Transactional(readOnly = true)
     public List<OccurrenceFact> occurrences(SecurityFilterForm filter, Collection<Long> scanIds) {
         List<Long> ids = new ArrayList<>(scanIds);
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         List<OccurrenceFact> facts = new ArrayList<>();
         for (int start = 0; start < ids.size(); start += ID_CHUNK) {
-            Where where = new Where("oc.scanId IN :ids").param("ids", ids.subList(start,
-                    Math.min(ids.size(), start + ID_CHUNK)));
-            findings(where, filter);
-            facts.addAll(occurrences(where));
+            CriteriaQuery<OccurrenceFact> query = cb.createQuery(OccurrenceFact.class);
+            Root<VulnerabilityOccurrence> occurrence = query.from(VulnerabilityOccurrence.class);
+            Root<Vulnerability> vulnerability = query.from(Vulnerability.class);
+            List<Predicate> predicates = findings(cb, occurrence, vulnerability, filter);
+            predicates.add(occurrence.get(VulnerabilityOccurrence_.scanId).in(
+                    ids.subList(start, Math.min(ids.size(), start + ID_CHUNK))));
+            facts.addAll(occurrences(cb, query, occurrence, vulnerability, predicates));
         }
         return facts;
     }
@@ -80,10 +99,39 @@ public class SecurityPageLoader {
     @Transactional(readOnly = true)
     public List<OccurrenceFact> occurrencesOf(long vulnerabilityId, SecurityFilterForm filter,
                                               SecurityFilterForm.Window window) {
-        Where where = new Where("oc.vulnerabilityId = :vulnerability AND s.id = oc.scanId")
-                .param("vulnerability", vulnerabilityId);
-        scans(where, filter, window);
-        return occurrences(where, ", SecurityScan s");
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<OccurrenceFact> query = cb.createQuery(OccurrenceFact.class);
+        Root<VulnerabilityOccurrence> occurrence = query.from(VulnerabilityOccurrence.class);
+        Root<SecurityScan> scan = query.from(SecurityScan.class);
+        Root<Vulnerability> vulnerability = query.from(Vulnerability.class);
+        List<Predicate> predicates = scans(cb, scan, filter, window);
+        predicates.add(cb.equal(scan.get(SecurityScan_.id), occurrence.get(VulnerabilityOccurrence_.scanId)));
+        predicates.add(cb.equal(occurrence.get(VulnerabilityOccurrence_.vulnerabilityId), vulnerabilityId));
+        return occurrences(cb, query, occurrence, vulnerability, predicates);
+    }
+
+    /** Runs {@code query} over the occurrences joined to their vulnerability that pass {@code predicates}. */
+    private List<OccurrenceFact> occurrences(CriteriaBuilder cb, CriteriaQuery<OccurrenceFact> query,
+                                             Root<VulnerabilityOccurrence> occurrence,
+                                             Root<Vulnerability> vulnerability, List<Predicate> conditions) {
+        List<Predicate> predicates = new ArrayList<>(conditions);
+        predicates.add(cb.equal(vulnerability.get(Vulnerability_.id),
+                occurrence.get(VulnerabilityOccurrence_.vulnerabilityId)));
+        query.select(cb.construct(OccurrenceFact.class,
+                        occurrence.get(VulnerabilityOccurrence_.scanId),
+                        occurrence.get(VulnerabilityOccurrence_.vulnerabilityId),
+                        vulnerability.get(Vulnerability_.primaryId),
+                        vulnerability.get(Vulnerability_.aliasesJson),
+                        occurrence.get(VulnerabilityOccurrence_.severityReported),
+                        occurrence.get(VulnerabilityOccurrence_.ecosystem),
+                        occurrence.get(VulnerabilityOccurrence_.packageNamespace),
+                        occurrence.get(VulnerabilityOccurrence_.packageName),
+                        occurrence.get(VulnerabilityOccurrence_.installedVersion),
+                        occurrence.get(VulnerabilityOccurrence_.fixedVersionsJson),
+                        occurrence.get(VulnerabilityOccurrence_.manifestPath)))
+                .where(predicates)
+                .orderBy(cb.asc(occurrence.get(VulnerabilityOccurrence_.id)));
+        return entityManager.createQuery(query).getResultList();
     }
 
     /** The verdicts of the period on one vulnerability. */
@@ -122,147 +170,176 @@ public class SecurityPageLoader {
     // ------------------------------------------------------------------ reads
 
     private List<ScanFact> scans(SecurityFilterForm filter, SecurityFilterForm.Window window) {
-        Where where = new Where("1 = 1");
-        scans(where, filter, window);
-        List<ScanFact> scans = new ArrayList<>();
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT s.id, s.gitIntegrationId, s.botId, "
-                + "s.repoOwner, s.repoName, s.prNumber, s.workflowOutputId, o.reference, s.branch, s.commitSha, "
-                + "s.commitMatches, s.toolName, s.toolVersion, s.status, s.receivedAt FROM SecurityScan s "
-                + "LEFT JOIN WorkflowOutput o ON o.id = s.workflowOutputId WHERE " + where
-                + " ORDER BY s.receivedAt, s.id", Object[].class)).getResultList()) {
-            scans.add(new ScanFact((Long) row[0], (Long) row[1], (Long) row[2], (String) row[3], (String) row[4],
-                    (Long) row[5], (Long) row[6], (String) row[7], (String) row[8], (String) row[9],
-                    (Boolean) row[10], (String) row[11], (String) row[12], (ScanStatus) row[13], (Instant) row[14]));
-        }
-        return scans;
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<ScanFact> query = cb.createQuery(ScanFact.class);
+        Root<SecurityScan> scan = query.from(SecurityScan.class);
+        Join<SecurityScan, WorkflowOutput> output = scan.join(WorkflowOutput.class, JoinType.LEFT);
+        output.on(cb.equal(output.get(WorkflowOutput_.id), scan.get(SecurityScan_.workflowOutputId)));
+        Path<Long> id = scan.get(SecurityScan_.id);
+        Path<Instant> receivedAt = scan.get(SecurityScan_.receivedAt);
+        query.select(cb.construct(ScanFact.class, id, scan.get(SecurityScan_.gitIntegrationId),
+                        scan.get(SecurityScan_.botId), scan.get(SecurityScan_.repoOwner),
+                        scan.get(SecurityScan_.repoName), scan.get(SecurityScan_.prNumber),
+                        scan.get(SecurityScan_.workflowOutputId), output.get(WorkflowOutput_.reference),
+                        scan.get(SecurityScan_.branch), scan.get(SecurityScan_.commitSha),
+                        scan.get(SecurityScan_.commitMatches), scan.get(SecurityScan_.toolName),
+                        scan.get(SecurityScan_.toolVersion), scan.get(SecurityScan_.status), receivedAt))
+                .where(scans(cb, scan, filter, window))
+                .orderBy(cb.asc(receivedAt), cb.asc(id));
+        return entityManager.createQuery(query).getResultList();
     }
 
     private Map<Long, SeverityCounts> counts(SecurityFilterForm filter, SecurityFilterForm.Window window) {
-        Where where = new Where("s.id = oc.scanId AND v.id = oc.vulnerabilityId");
-        scans(where, filter, window);
-        findings(where, filter);
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<VulnerabilityOccurrence> occurrence = query.from(VulnerabilityOccurrence.class);
+        Root<SecurityScan> scan = query.from(SecurityScan.class);
+        Root<Vulnerability> vulnerability = query.from(Vulnerability.class);
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(scan.get(SecurityScan_.id), occurrence.get(VulnerabilityOccurrence_.scanId)));
+        predicates.add(cb.equal(vulnerability.get(Vulnerability_.id),
+                occurrence.get(VulnerabilityOccurrence_.vulnerabilityId)));
+        predicates.addAll(scans(cb, scan, filter, window));
+        predicates.addAll(findings(cb, occurrence, vulnerability, filter));
+        Path<Long> scanId = occurrence.get(VulnerabilityOccurrence_.scanId);
+        Path<VulnerabilitySeverity> severity = occurrence.get(VulnerabilityOccurrence_.severityReported);
+        Expression<Long> count = cb.count(occurrence);
+        query.select(cb.tuple(scanId, severity, count)).where(predicates).groupBy(scanId, severity);
         Map<Long, SeverityCounts> counts = new HashMap<>();
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT oc.scanId, oc.severityReported, COUNT(oc) "
-                + "FROM VulnerabilityOccurrence oc, SecurityScan s, Vulnerability v WHERE " + where
-                + " GROUP BY oc.scanId, oc.severityReported", Object[].class)).getResultList()) {
-            counts.merge((Long) row[0], SeverityCounts.NONE.plus((VulnerabilitySeverity) row[1],
-                    ((Number) row[2]).intValue()), SecurityPageLoader::sum);
+        for (Tuple row : entityManager.createQuery(query).getResultList()) {
+            counts.merge(row.get(scanId), SeverityCounts.NONE.plus(row.get(severity), row.get(count).intValue()),
+                    SecurityPageLoader::sum);
         }
         return counts;
     }
 
     /** Merged and closed pull requests; one without a row, or reopened, is open. */
     private Map<PrKey, PrState> prStates(SecurityFilterForm filter) {
-        Where where = new Where("p.state <> :open").param("open", PrOutcome.State.OPEN);
-        if (filter.owner() != null && filter.repo() != null) {
-            where.and("p.repoOwner = :owner AND p.repoName = :repo").param("owner", filter.owner())
-                    .param("repo", filter.repo());
-        }
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<PrOutcome> outcome = query.from(PrOutcome.class);
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.notEqual(outcome.get(PrOutcome_.state), PrOutcome.State.OPEN));
+        // Outcomes are stored lower-cased; every bot's record of a pull request counts, so the bot is left out.
+        predicates.addAll(filter.repositoryScope().lowerCasedPredicates(cb, null,
+                outcome.get(PrOutcome_.repoOwner), outcome.get(PrOutcome_.repoName)));
+        Path<Long> integrationId = outcome.get(PrOutcome_.gitIntegrationId);
+        Path<String> repoOwner = outcome.get(PrOutcome_.repoOwner);
+        Path<String> repoName = outcome.get(PrOutcome_.repoName);
+        Path<Long> prNumber = outcome.get(PrOutcome_.prNumber);
+        Path<PrOutcome.State> state = outcome.get(PrOutcome_.state);
+        query.select(cb.tuple(integrationId, repoOwner, repoName, prNumber, state))
+                .where(predicates)
+                .orderBy(cb.asc(outcome.get(PrOutcome_.updatedAt)));
         Map<PrKey, PrState> states = new HashMap<>();
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT p.gitIntegrationId, p.repoOwner, "
-                + "p.repoName, p.prNumber, p.state FROM PrOutcome p WHERE " + where + " ORDER BY p.updatedAt",
-                Object[].class)).getResultList()) {
+        for (Tuple row : entityManager.createQuery(query).getResultList()) {
             // Several bots may have recorded the same pull request; the latest record wins.
-            states.put(PrKey.of((Long) row[0], (String) row[1], (String) row[2], (Long) row[3]),
-                    row[4] == PrOutcome.State.MERGED ? PrState.MERGED : PrState.CLOSED);
+            states.put(PrKey.of(row.get(integrationId), row.get(repoOwner), row.get(repoName), row.get(prNumber)),
+                    row.get(state) == PrOutcome.State.MERGED ? PrState.MERGED : PrState.CLOSED);
         }
         return states;
     }
 
     private List<VerdictFact> verdicts(SecurityFilterForm filter, SecurityFilterForm.Window window,
                                        Long vulnerabilityId) {
-        Where where = new Where("e.createdAt >= :from AND e.createdAt < :to")
-                .param("from", window.from()).param("to", window.to());
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<VerdictFact> query = cb.createQuery(VerdictFact.class);
+        Root<CveImpactEntry> entry = query.from(CveImpactEntry.class);
+        Join<CveImpactEntry, WorkflowOutput> output = entry.join(WorkflowOutput.class, JoinType.INNER);
+        output.on(cb.equal(output.get(WorkflowOutput_.id), entry.get(CveImpactEntry_.workflowOutputId)));
+        Join<CveImpactEntry, Vulnerability> vulnerability = entry.join(Vulnerability.class, JoinType.INNER);
+        vulnerability.on(cb.equal(vulnerability.get(Vulnerability_.id),
+                entry.get(CveImpactEntry_.vulnerabilityId)));
+        Join<CveImpactEntry, SecurityScan> scan = entry.join(SecurityScan.class, JoinType.LEFT);
+        scan.on(cb.equal(scan.get(SecurityScan_.workflowOutputId), output.get(WorkflowOutput_.id)));
+        Join<CveImpactEntry, VulnerabilityOccurrence> occurrence =
+                entry.join(VulnerabilityOccurrence.class, JoinType.LEFT);
+        occurrence.on(cb.equal(occurrence.get(VulnerabilityOccurrence_.id),
+                entry.get(CveImpactEntry_.occurrenceId)));
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.greaterThanOrEqualTo(entry.get(CveImpactEntry_.createdAt), window.from()));
+        predicates.add(cb.lessThan(entry.get(CveImpactEntry_.createdAt), window.to()));
         if (vulnerabilityId != null) {
-            where.and("e.vulnerabilityId = :vulnerability").param("vulnerability", vulnerabilityId);
+            predicates.add(cb.equal(entry.get(CveImpactEntry_.vulnerabilityId), vulnerabilityId));
         }
-        scope(where, filter, "o.botId", "o.repoOwner", "o.repoName");
+        predicates.addAll(filter.repositoryScope().predicates(cb, output.get(WorkflowOutput_.botId),
+                output.get(WorkflowOutput_.repoOwner), output.get(WorkflowOutput_.repoName)));
         if (filter.effectiveBranch() != null) {
-            where.and("s.branch = :branch").param("branch", filter.effectiveBranch());
+            predicates.add(cb.equal(scan.get(SecurityScan_.branch), filter.effectiveBranch()));
         }
         VulnerabilitySeverity min = filter.minSeverity();
         if (min != null) {
-            where.and("((oc.id IS NOT NULL AND oc.severityReported IN :severities) "
-                    + "OR (oc.id IS NULL AND v.severity IN :severities))").param("severities", atLeast(min));
+            Collection<VulnerabilitySeverity> severities = atLeast(min);
+            predicates.add(cb.or(
+                    cb.and(cb.isNotNull(occurrence.get(VulnerabilityOccurrence_.id)),
+                            occurrence.get(VulnerabilityOccurrence_.severityReported).in(severities)),
+                    cb.and(cb.isNull(occurrence.get(VulnerabilityOccurrence_.id)),
+                            vulnerability.get(Vulnerability_.severity).in(severities))));
         }
         if (filter.effectiveEcosystem() != null) {
-            where.and("LOWER(oc.ecosystem) = :ecosystem").param("ecosystem", filter.effectiveEcosystem());
+            predicates.add(cb.equal(cb.lower(occurrence.get(VulnerabilityOccurrence_.ecosystem)),
+                    filter.effectiveEcosystem()));
         }
         if (filter.effectiveQuery() != null) {
-            where.and(SEARCH).param("q", like(filter.effectiveQuery()));
+            predicates.add(search(cb, vulnerability, occurrence, filter.effectiveQuery()));
         }
-        List<VerdictFact> verdicts = new ArrayList<>();
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT e.id, o.id, o.reference, e.ordinal, "
-                + "e.vulnerabilityId, v.primaryId, e.classification, e.decidedBy, e.reasoning, e.evidenceJson, "
-                + "e.createdAt, o.gitIntegrationId, o.botId, o.repoOwner, o.repoName, o.prNumber, s.branch, "
-                + "s.commitSha FROM CveImpactEntry e JOIN WorkflowOutput o ON o.id = e.workflowOutputId "
-                + "JOIN Vulnerability v ON v.id = e.vulnerabilityId "
-                + "LEFT JOIN SecurityScan s ON s.workflowOutputId = o.id "
-                + "LEFT JOIN VulnerabilityOccurrence oc ON oc.id = e.occurrenceId WHERE " + where
-                + " ORDER BY e.createdAt DESC, e.id DESC", Object[].class)).getResultList()) {
-            verdicts.add(new VerdictFact((Long) row[0], (Long) row[1], (String) row[2], ((Number) row[3]).intValue(),
-                    (Long) row[4], (String) row[5], (ImpactClassification) row[6], (ImpactDecider) row[7],
-                    (String) row[8], (String) row[9], (Instant) row[10], (Long) row[11], (Long) row[12],
-                    (String) row[13], (String) row[14], (Long) row[15], (String) row[16], (String) row[17]));
-        }
-        return verdicts;
-    }
-
-    private List<OccurrenceFact> occurrences(Where where) {
-        return occurrences(where, "");
-    }
-
-    private List<OccurrenceFact> occurrences(Where where, String extraFrom) {
-        List<OccurrenceFact> facts = new ArrayList<>();
-        for (Object[] row : where.bind(entityManager.createQuery("SELECT oc.scanId, oc.vulnerabilityId, "
-                + "v.primaryId, v.aliasesJson, oc.severityReported, oc.ecosystem, oc.packageNamespace, "
-                + "oc.packageName, oc.installedVersion, oc.fixedVersionsJson, oc.manifestPath "
-                + "FROM VulnerabilityOccurrence oc JOIN Vulnerability v ON v.id = oc.vulnerabilityId" + extraFrom
-                + " WHERE " + where + " ORDER BY oc.id", Object[].class)).getResultList()) {
-            facts.add(new OccurrenceFact((Long) row[0], (Long) row[1], (String) row[2], (String) row[3],
-                    (VulnerabilitySeverity) row[4], (String) row[5], (String) row[6], (String) row[7],
-                    (String) row[8], (String) row[9], (String) row[10]));
-        }
-        return facts;
+        Path<Long> entryId = entry.get(CveImpactEntry_.id);
+        Path<Instant> createdAt = entry.get(CveImpactEntry_.createdAt);
+        query.select(cb.construct(VerdictFact.class, entryId, output.get(WorkflowOutput_.id),
+                        output.get(WorkflowOutput_.reference), entry.get(CveImpactEntry_.ordinal),
+                        entry.get(CveImpactEntry_.vulnerabilityId), vulnerability.get(Vulnerability_.primaryId),
+                        entry.get(CveImpactEntry_.classification), entry.get(CveImpactEntry_.decidedBy),
+                        entry.get(CveImpactEntry_.reasoning), entry.get(CveImpactEntry_.evidenceJson), createdAt,
+                        output.get(WorkflowOutput_.gitIntegrationId), output.get(WorkflowOutput_.botId),
+                        output.get(WorkflowOutput_.repoOwner), output.get(WorkflowOutput_.repoName),
+                        output.get(WorkflowOutput_.prNumber), scan.get(SecurityScan_.branch),
+                        scan.get(SecurityScan_.commitSha)))
+                .where(predicates)
+                .orderBy(cb.desc(createdAt), cb.desc(entryId));
+        return entityManager.createQuery(query).getResultList();
     }
 
     // ------------------------------------------------------------------ conditions
 
-    /** Matches the vulnerability ID, an alias or the package; {@code !} escapes the wildcards. */
-    private static final String SEARCH = "(LOWER(v.primaryId) LIKE :q ESCAPE '!' OR LOWER(v.aliasesJson) LIKE :q "
-            + "ESCAPE '!' OR LOWER(oc.packageName) LIKE :q ESCAPE '!' OR LOWER(oc.packageNamespace) LIKE :q "
-            + "ESCAPE '!')";
-
-    private static void scans(Where where, SecurityFilterForm filter, SecurityFilterForm.Window window) {
-        where.and("s.receivedAt >= :from AND s.receivedAt < :to").param("from", window.from())
-                .param("to", window.to());
-        scope(where, filter, "s.botId", "s.repoOwner", "s.repoName");
+    private static List<Predicate> scans(CriteriaBuilder cb, Path<SecurityScan> scan,
+                                         SecurityFilterForm filter, SecurityFilterForm.Window window) {
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.greaterThanOrEqualTo(scan.get(SecurityScan_.receivedAt), window.from()));
+        predicates.add(cb.lessThan(scan.get(SecurityScan_.receivedAt), window.to()));
+        predicates.addAll(filter.repositoryScope().predicates(cb, scan.get(SecurityScan_.botId), scan.get(SecurityScan_.repoOwner),
+                scan.get(SecurityScan_.repoName)));
         if (filter.effectiveBranch() != null) {
-            where.and("s.branch = :branch").param("branch", filter.effectiveBranch());
+            predicates.add(cb.equal(scan.get(SecurityScan_.branch), filter.effectiveBranch()));
         }
+        return predicates;
     }
 
-    private static void findings(Where where, SecurityFilterForm filter) {
+    private static List<Predicate> findings(CriteriaBuilder cb, Path<VulnerabilityOccurrence> occurrence,
+                                            Path<Vulnerability> vulnerability, SecurityFilterForm filter) {
+        List<Predicate> predicates = new ArrayList<>();
         VulnerabilitySeverity min = filter.minSeverity();
         if (min != null) {
-            where.and("oc.severityReported IN :severities").param("severities", atLeast(min));
+            predicates.add(occurrence.get(VulnerabilityOccurrence_.severityReported).in(atLeast(min)));
         }
         if (filter.effectiveEcosystem() != null) {
-            where.and("LOWER(oc.ecosystem) = :ecosystem").param("ecosystem", filter.effectiveEcosystem());
+            predicates.add(cb.equal(cb.lower(occurrence.get(VulnerabilityOccurrence_.ecosystem)),
+                    filter.effectiveEcosystem()));
         }
         if (filter.effectiveQuery() != null) {
-            where.and(SEARCH).param("q", like(filter.effectiveQuery()));
+            predicates.add(search(cb, vulnerability, occurrence, filter.effectiveQuery()));
         }
+        return predicates;
     }
 
-    private static void scope(Where where, SecurityFilterForm filter, String bot, String owner, String repo) {
-        if (filter.getBot() != null) {
-            where.and(bot + " = :bot").param("bot", filter.getBot());
-        }
-        if (filter.owner() != null && filter.repo() != null) {
-            where.and("LOWER(" + owner + ") = :owner AND LOWER(" + repo + ") = :repo")
-                    .param("owner", filter.owner()).param("repo", filter.repo());
-        }
+    /** Matches the vulnerability ID, an alias or the package; {@code !} escapes the wildcards. */
+    private static Predicate search(CriteriaBuilder cb, Path<Vulnerability> vulnerability,
+                                    Path<VulnerabilityOccurrence> occurrence, String query) {
+        String pattern = like(query);
+        return cb.or(
+                cb.like(cb.lower(vulnerability.get(Vulnerability_.primaryId)), pattern, '!'),
+                cb.like(cb.lower(vulnerability.get(Vulnerability_.aliasesJson)), pattern, '!'),
+                cb.like(cb.lower(occurrence.get(VulnerabilityOccurrence_.packageName)), pattern, '!'),
+                cb.like(cb.lower(occurrence.get(VulnerabilityOccurrence_.packageNamespace)), pattern, '!'));
     }
 
     static List<VulnerabilitySeverity> atLeast(VulnerabilitySeverity min) {
@@ -278,36 +355,5 @@ public class SecurityPageLoader {
     private static SeverityCounts sum(SeverityCounts a, SeverityCounts b) {
         return new SeverityCounts(a.critical() + b.critical(), a.high() + b.high(), a.medium() + b.medium(),
                 a.low() + b.low(), a.unknown() + b.unknown());
-    }
-
-    /** A JPQL condition with its parameters. */
-    private static final class Where {
-
-        private final StringBuilder condition;
-        private final Map<String, Object> params = new LinkedHashMap<>();
-
-        Where(String first) {
-            this.condition = new StringBuilder(first);
-        }
-
-        Where and(String next) {
-            condition.append(" AND ").append(next);
-            return this;
-        }
-
-        Where param(String name, Object value) {
-            params.put(name, value);
-            return this;
-        }
-
-        <T> TypedQuery<T> bind(TypedQuery<T> query) {
-            params.forEach(query::setParameter);
-            return query;
-        }
-
-        @Override
-        public String toString() {
-            return condition.toString();
-        }
     }
 }

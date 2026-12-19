@@ -2,6 +2,7 @@ package org.remus.giteabot.reviewquality.model;
 
 import lombok.Data;
 import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.util.RepositoryScope;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -140,18 +141,11 @@ public class ReviewQualityFilterForm {
         return depth < 1 ? DEFAULT_DEPTH : Math.min(depth, MAX_DEPTH);
     }
 
-    /** Lower-cased repository owner of {@link #project}, or {@code null}. */
-    public String owner() {
-        int slash = slash();
-        return slash > 0 ? project.substring(0, slash).trim().toLowerCase(Locale.ROOT) : null;
+    /** The bot and repository this filter selects. */
+    public RepositoryScope repositoryScope() {
+        return RepositoryScope.of(getBot(), project);
     }
 
-    /** Lower-cased repository name of {@link #project}, or {@code null}. */
-    public String repo() {
-        int slash = slash();
-        return slash > 0 && slash < project.length() - 1
-                ? project.substring(slash + 1).trim().toLowerCase(Locale.ROOT) : null;
-    }
 
     /** 0-based page: the requested page, at least the first and at most {@link #MAX_PAGE}. */
     public int pageIndex() {
@@ -217,9 +211,5 @@ public class ReviewQualityFilterForm {
 
     private static boolean present(Object value) {
         return value != null && !(value instanceof Boolean b && !b) && !(value instanceof String s && s.isBlank());
-    }
-
-    private int slash() {
-        return project == null ? -1 : project.indexOf('/');
     }
 }

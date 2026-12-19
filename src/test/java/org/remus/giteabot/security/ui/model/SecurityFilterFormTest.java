@@ -35,8 +35,8 @@ class SecurityFilterFormTest {
         filter.setEcosystem(" Maven ");
         filter.setQ("CVE-2026 & co");
         filter.setPage(4);
-        assertThat(filter.owner()).isEqualTo("acme");
-        assertThat(filter.repo()).isEqualTo("web");
+        assertThat(filter.repositoryScope().owner()).isEqualTo("acme");
+        assertThat(filter.repositoryScope().repo()).isEqualTo("web");
         assertThat(filter.includeClosed()).isTrue();
         assertThat(filter.minSeverity()).isEqualTo(VulnerabilitySeverity.HIGH);
         assertThat(filter.effectiveEcosystem()).isEqualTo("maven");

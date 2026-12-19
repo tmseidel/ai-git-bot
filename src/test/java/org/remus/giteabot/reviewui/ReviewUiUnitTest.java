@@ -87,8 +87,8 @@ class ReviewUiUnitTest {
         filter.setProject("acme/web app");
         filter.setBlockers(true);
         filter.setPage(3);
-        assertThat(filter.owner()).isEqualTo("acme");
-        assertThat(filter.repo()).isEqualTo("web app");
+        assertThat(filter.repositoryScope().owner()).isEqualTo("acme");
+        assertThat(filter.repositoryScope().repo()).isEqualTo("web app");
         assertThat(filter.with("verdict", "USEFUL")).isEqualTo("project=acme%2Fweb+app&blockers=true&verdict=USEFUL&size=20");
         assertThat(filter.with("page", 4)).isEqualTo("project=acme%2Fweb+app&blockers=true&page=4&size=20");
         assertThat(filter.paramsWithout("size", "page")).containsOnlyKeys("project", "blockers");
