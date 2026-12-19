@@ -184,7 +184,7 @@ public abstract class RepositoryPlatform {
      * Returns whether HTTP Git operations must authenticate with a pre-emptive
      * {@code Authorization: Basic} header instead of a credential helper.
      * Needed for providers (e.g. Azure DevOps) whose remotes reject the
-     * credential-store challenge/response flow.
+     * credential helper's challenge/response flow.
      */
     public boolean usesGitAuthorizationHeader() {
         return false;
@@ -340,8 +340,8 @@ public abstract class RepositoryPlatform {
      * <p>
      * The remote this feeds is handed to {@code git} as a command-line argument and is
      * echoed back in git's own error output, so it must never carry a secret. A base URL
-     * with userinfo would both leak the credential there and corrupt the credential-store
-     * host {@code WorkspaceService} derives from the remote. Query and fragment are
+     * with userinfo would both leak the credential there and corrupt the credential
+     * helper's host, which {@code Workspace} derives from the remote. Query and fragment are
      * rejected for the same reason: neither is meaningful in a Git remote, and both would
      * survive into the concatenated URL.
      * <p>

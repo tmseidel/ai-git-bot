@@ -1,26 +1,36 @@
 package org.remus.giteabot.agent.validation;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.remus.giteabot.admin.SshCommandService;
 import org.remus.giteabot.agent.validation.model.CommandResult;
 import org.remus.giteabot.repository.TestPlatforms;
 import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.RepositoryCredentials;
 import org.remus.giteabot.repository.model.SshCredentials;
+import org.remus.giteabot.util.ProcessSupport;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,22 +44,6 @@ class WorkspaceTest {
     @BeforeEach
     void createWorkspaceService() {
         workspaceService = new WorkspaceService(null, 60);
-    }
-
-    @Test
-    void close_deletesCredentialFileAndRootTogether() throws IOException {
-        // The workspace keeps the credential-file reference even when no remote command
-        // ran — exactly the situation of the first attempt in the branch-clone fallback.
-        // Cleanup must remove the file and the private parent together.
-        Workspace workspace = workspaceService.createWorkspace(TestPlatforms.USER);
-        Path credentials = workspace.createCredentialsFile(
-                "https://git.example.com/owner/repo.git", null, "test-token");
-        assertThat(credentials).isNotNull();
-
-        workspace.close();
-
-        assertThat(credentials).doesNotExist();
-        assertThat(workspace.root()).doesNotExist();
     }
 
     @Test
@@ -102,110 +96,278 @@ class WorkspaceTest {
     }
 
     @Test
-    void gitCommand_sshUsesIntegrationKeyAndPinnedHostKeys() throws IOException {
-        Workspace workspace = workspaceService.createWorkspace(TestPlatforms.USER);
-        RepositoryCredentials credentials =
-                new SshCredentials("private key", "gitea.example.com ssh-ed25519 host-key");
-        workspace.createAuthenticationFiles("git@gitea.example.com:owner/repo.git", credentials);
+    void sshAuthentication_keepsPrivateKeyInAnAgentAndPinsHostKeys() throws Exception {
+        assumeSshAgentAvailable();
+        String privateKey = generateSshKey();
+        Workspace workspace = authenticatedWorkspace("git@gitea.example.com:owner/repo.git",
+                new SshCredentials(privateKey, "gitea.example.com ssh-ed25519 host-key"), false);
 
-        Path privateKey = workspace.sshPrivateKeyFile();
-        Path knownHosts = workspace.sshKnownHostsFile();
-        assertThat(Files.readString(privateKey)).isEqualTo("private key\n");
-        assertThat(Files.readString(knownHosts)).isEqualTo("gitea.example.com ssh-ed25519 host-key\n");
-        assertThat(Workspace.withGitConfig(workspace.gitConfigArgs(), "clone", "git@gitea.example.com:owner/repo.git"))
-                .containsExactly(
-                        "git", "-c",
-                        "core.sshCommand=ssh -F /dev/null -i '" + privateKey.toAbsolutePath() + "'"
-                                + " -o UserKnownHostsFile='" + knownHosts.toAbsolutePath() + "'"
-                                + " -o GlobalKnownHostsFile=/dev/null -o IdentitiesOnly=yes"
-                                + " -o IdentityAgent=none -o BatchMode=yes -o StrictHostKeyChecking=yes",
-                        "clone", "git@gitea.example.com:owner/repo.git");
-
-        workspace.clearAuthenticationFiles();
-        assertThat(workspace.sshPrivateKeyFile()).isNull();
-        assertThat(workspace.sshKnownHostsFile()).isNull();
-        assertThat(privateKey).doesNotExist();
-        assertThat(knownHosts).doesNotExist();
-        workspace.close();
+        Path socket;
+        long agentPid;
+        try (workspace; Workspace.RemoteAuthentication authentication = workspace.remoteAuthentication(60)) {
+            SshAgent agent = authentication.sshAgent();
+            socket = agent.socket();
+            agentPid = agent.pid();
+            assertThat(ProcessHandle.of(agentPid).map(ProcessHandle::isAlive)).contains(true);
+            assertThat(authentication.environment()).isEmpty();
+            assertThat(authentication.gitConfig()).containsExactly("-c", """
+                    core.sshCommand=ssh -F /dev/null -i '%s' -o UserKnownHostsFile='%s' \
+                    -o GlobalKnownHostsFile=/dev/null -o IdentitiesOnly=yes -o IdentityAgent='%s' \
+                    -o BatchMode=yes -o StrictHostKeyChecking=yes""".formatted(
+                    agent.publicKeyFile().toAbsolutePath(), agent.knownHostsFile().toAbsolutePath(),
+                    socket.toAbsolutePath()));
+            assertThat(Files.readString(agent.knownHostsFile()))
+                    .isEqualTo("gitea.example.com ssh-ed25519 host-key\n");
+            assertThat(Files.readString(agent.publicKeyFile())).startsWith("ssh-ed25519 ");
+            assertThat(listAgentKeys(socket)).contains("ED25519");
+            assertNoFileContains(workspace.root(), privateKeyBody(privateKey));
+            assertNoFileContains(socket.getParent(), privateKeyBody(privateKey));
+        }
+        assertThat(ProcessHandle.of(agentPid).map(ProcessHandle::isAlive).orElse(false)).isFalse();
+        assertThat(socket.getParent()).doesNotExist();
     }
 
     @Test
-    void createCredentialsFile_keepsTokenOutsideWorkspaceAndCleanupRemovesIt() throws IOException {
-        Workspace workspace = workspaceService.createWorkspace(TestPlatforms.USER);
-        Path directory = workspace.path();
+    void sshAgent_dropsTheKeyOnceItsLifetimeIsOver() throws Exception {
+        assumeSshAgentAvailable();
 
-        Path credentials = workspace.createCredentialsFile(
-                "https://git.example.com/owner/repo.git", null, "test-token");
-
-        assertThat(credentials.getParent()).isEqualTo(directory.getParent());
-        assertThat(credentials.getFileName().toString()).startsWith("credentials-");
-        assertThat(credentials).isNotEqualTo(directory.resolve(".git-credentials"));
-        assertThat(credentials).isNotEqualTo(directory.resolveSibling("repository.credentials"));
-        assertThat(Files.readString(credentials)).isEqualTo("https://oauth2:test-token@git.example.com\n");
-
-        workspace.close();
-
-        assertThat(credentials).doesNotExist();
-        assertThat(directory.getParent()).doesNotExist();
+        try (SshAgent agent = SshAgent.start(generateSshKey(), "host ssh-ed25519 key\n", 1)) {
+            assertThat(listAgentKeys(agent.socket())).contains("ED25519");
+            Thread.sleep(2_500);
+            assertThat(listAgentKeys(agent.socket())).contains("no identities");
+        }
     }
 
     @Test
-    void authenticationFile_preservesConfiguredUsernameWithUppercaseScheme() throws IOException {
-        Workspace workspace = workspaceService.createWorkspace(TestPlatforms.USER);
-        RepositoryCredentials credentials = new HttpCredentials("alice", "api-token");
+    void sshAuthentication_rejectsAnInvalidKeyWithoutLeavingFilesBehind() throws IOException {
+        assumeSshAgentAvailable();
+        Workspace workspace = authenticatedWorkspace("git@gitea.example.com:owner/repo.git",
+                new SshCredentials("not a private key", "gitea.example.com ssh-ed25519 host-key"), false);
+        Set<Path> agentDirectories = sshAgentDirectories();
 
-        workspace.createAuthenticationFiles("HTTPS://bitbucket.org/owner/repo.git", credentials);
-
-        assertThat(Files.readString(workspace.credentialsFile()))
-                .isEqualTo("https://alice:api-token@bitbucket.org\n");
-        workspace.close();
+        try (workspace) {
+            assertThatThrownBy(() -> workspace.remoteAuthentication(60))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("ssh-add rejected the SSH private key");
+            assertThat(workspace.root()).isEmptyDirectory();
+            assertThat(sshAgentDirectories()).isEqualTo(agentDirectories);
+        }
     }
 
     @Test
-    void authorizationHeader_sendsTokenAsBasicHeaderWithoutCredentialStore() throws IOException {
-        Workspace workspace = workspaceService.createWorkspace(TestPlatforms.USER);
-        String remote = "https://dev.azure.com/org/project/_git/repo";
-        RepositoryCredentials credentials =
-                new HttpCredentials(null, "pat");
-        workspace.setAuthentication(remote, credentials, true);
+    void sshAgent_rejectsAPassphraseProtectedKeyWithoutWaitingForAPassphrase() throws Exception {
+        assumeSshAgentAvailable();
+        Path key = tempDir.resolve("encrypted-key");
+        Process keygen = new ProcessBuilder("ssh-keygen", "-q", "-t", "ed25519", "-N", "secret",
+                "-C", "workspace-test", "-f", key.toString()).redirectErrorStream(true).start();
+        assertThat(keygen.waitFor(15, TimeUnit.SECONDS) && keygen.exitValue() == 0).isTrue();
+        Set<Path> agentDirectories = sshAgentDirectories();
 
+        long start = System.nanoTime();
+        assertThatThrownBy(() -> SshAgent.start(Files.readString(key), "host ssh-ed25519 key\n", 60))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("without a passphrase");
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
+        assertThat(sshAgentDirectories()).isEqualTo(agentDirectories);
+    }
+
+    @Test
+    void gitRemote_neverRunsACredentialHelperFromTheRepositoryConfig() throws Exception {
+        List<String> authorizationHeaders = new CopyOnWriteArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+            if (authorization == null) {
+                exchange.getResponseHeaders().add("WWW-Authenticate", "Basic realm=\"git\"");
+                exchange.sendResponseHeaders(401, -1);
+            } else {
+                authorizationHeaders.add(authorization);
+                exchange.sendResponseHeaders(404, -1);
+            }
+            exchange.close();
+        });
+        server.start();
         try {
-            workspace.createAuthenticationFiles(remote, credentials);
+            String origin = "http://127.0.0.1:" + server.getAddress().getPort();
+            String remote = origin + "/owner/repo.git";
+            Workspace workspace = authenticatedWorkspace(remote, new HttpCredentials(null, "token"), false);
+            try (workspace) {
+                Path directory = Files.createDirectories(workspace.path());
+                initGitRepository(directory);
+                TestGit.run(directory, "remote", "add", "origin", remote);
+                // Code that ran in the workspace could plant helpers that would receive the
+                // token's environment; Git must never run them.
+                Path marker = tempDir.resolve("planted-helper-ran");
+                String planted = "!f() { env > '" + marker + "'; }; f";
+                TestGit.run(directory, "config", "credential.helper", planted);
+                TestGit.run(directory, "config", "credential." + origin + ".helper", planted);
 
-            assertThat(workspace.credentialsFile()).isNull();
-            assertThat(workspace.gitConfigArgs()).isEmpty();
-            assertThat(workspace.authorizationHeaderEnvironment()).containsExactlyInAnyOrderEntriesOf(
+                assertThat(workspace.fetchBranch("main").success()).isFalse();
+
+                assertThat(marker).doesNotExist();
+                assertThat(authorizationHeaders).containsOnly(
+                        "Basic " + Base64.getEncoder().encodeToString("oauth2:token".getBytes()));
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void credentialHelper_answersWithTheTokenFromTheEnvironment() throws Exception {
+        Workspace workspace = authenticatedWorkspace("https://git.example.com/owner/repo.git",
+                new HttpCredentials(null, "test-token"), false);
+
+        try (workspace; Workspace.RemoteAuthentication authentication = workspace.remoteAuthentication(60)) {
+            assertThat(authentication.gitConfig()).containsExactly(
+                    "-c", "credential.https://git.example.com.helper=" + Workspace.CREDENTIAL_HELPER);
+            assertThat(authentication.environment())
+                    .containsOnlyKeys("GITBOT_GIT_USERNAME", "GITBOT_GIT_PASSWORD")
+                    .containsEntry("GITBOT_GIT_PASSWORD", "test-token");
+            assertThat(workspace.root()).isEmptyDirectory();
+
+            assertThat(credentialFill(authentication, "https", "git.example.com"))
+                    .contains("username=oauth2\n", "password=test-token\n");
+        }
+    }
+
+    @Test
+    void credentialHelper_withholdsTheTokenFromOtherHostsAndProtocols() throws Exception {
+        Workspace workspace = authenticatedWorkspace("https://git.example.com/owner/repo.git",
+                new HttpCredentials(null, "test-token"), false);
+
+        try (workspace; Workspace.RemoteAuthentication authentication = workspace.remoteAuthentication(60)) {
+            assertThat(credentialFill(authentication, "https", "evil.example.com")).doesNotContain("test-token");
+            assertThat(credentialFill(authentication, "http", "git.example.com")).doesNotContain("test-token");
+        }
+    }
+
+    @Test
+    void credentialHelper_preservesConfiguredUsernameWithUppercaseSchemeAndPort() throws Exception {
+        Workspace workspace = authenticatedWorkspace("HTTPS://bitbucket.org:8443/owner/repo.git",
+                new HttpCredentials("alice", "api-token"), false);
+
+        try (workspace; Workspace.RemoteAuthentication authentication = workspace.remoteAuthentication(60)) {
+            assertThat(credentialFill(authentication, "https", "bitbucket.org:8443"))
+                    .contains("username=alice\n", "password=api-token\n");
+        }
+    }
+
+    @Test
+    void credentialHelper_scopesTheOriginForRemotePathsWithUriInvalidCharacters() throws Exception {
+        Workspace workspace = authenticatedWorkspace("https://git.example.com/owner/My^Repo.git",
+                new HttpCredentials("alice", "api-token"), false);
+
+        try (workspace; Workspace.RemoteAuthentication authentication = workspace.remoteAuthentication(60)) {
+            assertThat(authentication.gitConfig()).containsExactly(
+                    "-c", "credential.https://git.example.com.helper=" + Workspace.CREDENTIAL_HELPER);
+            assertThat(credentialFill(authentication, "https", "git.example.com"))
+                    .contains("username=alice\n", "password=api-token\n");
+        }
+    }
+
+    @Test
+    void authorizationHeader_sendsTokenAsBasicHeaderWithoutCredentialHelper() throws IOException {
+        String remote = "https://dev.azure.com/org/project/_git/repo";
+        Workspace workspace = authenticatedWorkspace(remote, new HttpCredentials(null, "pat"), true);
+
+        try (workspace; Workspace.RemoteAuthentication authentication = workspace.remoteAuthentication(60)) {
+            assertThat(authentication.gitConfig()).isEmpty();
+            assertThat(authentication.environment()).containsExactlyInAnyOrderEntriesOf(
                     Map.of(
                             "GIT_CONFIG_COUNT", "1",
                             "GIT_CONFIG_KEY_0", "http." + remote + ".extraheader",
                             "GIT_CONFIG_VALUE_0", "Authorization: Basic "
                                     + Base64.getEncoder().encodeToString(":pat".getBytes())));
-        } finally {
-            workspace.close();
         }
     }
 
     @Test
-    void authorizationHeader_notUsedByDefault() throws IOException {
-        Workspace workspace = workspaceService.createWorkspace(TestPlatforms.USER);
+    void authorizationHeader_handlesRemotePathsWithUriInvalidCharacters() throws IOException {
+        String remote = "https://dev.azure.com/contoso/My^Project/_git/repo";
+        Workspace workspace = authenticatedWorkspace(remote, new HttpCredentials(null, "pat"), true);
 
-        try (workspace) {
-            workspace.setAuthentication("https://git.example.com/owner/repo.git",
-                    new HttpCredentials(null, "token"), false);
-            assertThat(workspace.authorizationHeaderEnvironment()).isEmpty();
+        try (workspace; Workspace.RemoteAuthentication authentication = workspace.remoteAuthentication(60)) {
+            assertThat(authentication.gitConfig()).isEmpty();
+            assertThat(authentication.environment()).containsExactlyInAnyOrderEntriesOf(
+                    Map.of(
+                            "GIT_CONFIG_COUNT", "1",
+                            "GIT_CONFIG_KEY_0", "http." + remote + ".extraheader",
+                            "GIT_CONFIG_VALUE_0", "Authorization: Basic "
+                                    + Base64.getEncoder().encodeToString(":pat".getBytes())));
         }
     }
 
     @Test
-    void gitConfigArgs_usesExternalCredentialStore() throws IOException {
-        Workspace workspace = workspaceService.createWorkspace(TestPlatforms.USER);
+    void httpAuthentication_isEmptyForLocalRemotes() throws IOException {
+        Workspace workspace = authenticatedWorkspace("/srv/git/repo.git", new HttpCredentials(null, "token"), false);
 
-        try (workspace) {
-            Path credentials = workspace.createCredentialsFile(
-                    "https://git.example.com/owner/repo.git", null, "test-token");
-            assertThat(workspace.gitConfigArgs()).containsExactly(
-                    "-c", "credential.helper=",
-                    "-c", "credential.helper=store --file=" + credentials.toAbsolutePath());
+        try (workspace; Workspace.RemoteAuthentication authentication = workspace.remoteAuthentication(60)) {
+            assertThat(authentication.gitConfig()).isEmpty();
+            assertThat(authentication.environment()).isEmpty();
+        }
+    }
+
+    private Workspace authenticatedWorkspace(String remote, RepositoryCredentials credentials,
+                                             boolean usesAuthorizationHeader) throws IOException {
+        Workspace workspace = workspaceService.createWorkspace(TestPlatforms.USER);
+        workspace.setAuthentication(remote, credentials, usesAuthorizationHeader);
+        return workspace;
+    }
+
+    /** The {@link SshAgent} directories currently in {@code java.io.tmpdir}. */
+    private static Set<Path> sshAgentDirectories() throws IOException {
+        try (var paths = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
+            return paths.filter(path -> path.getFileName().toString().startsWith("ssh-agent-"))
+                    .collect(Collectors.toSet());
+        }
+    }
+
+    /** Asks Git, configured like a remote command, for the credentials of {@code protocol://host}. */
+    private static String credentialFill(Workspace.RemoteAuthentication authentication, String protocol,
+                                         String host) throws Exception {
+        ProcessBuilder builder = new ProcessBuilder(
+                Workspace.withGitConfig(authentication.gitConfig(), "credential", "fill"));
+        builder.environment().putAll(authentication.environment());
+        builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+        builder.environment().put("GIT_CONFIG_GLOBAL", "/dev/null");
+        builder.environment().put("GIT_TERMINAL_PROMPT", "0");
+        builder.environment().remove("GIT_ASKPASS");
+        builder.environment().remove("SSH_ASKPASS");
+        builder.redirectErrorStream(true);
+        Process process = builder.start();
+        try (var stdin = process.getOutputStream()) {
+            stdin.write(("protocol=" + protocol + "\nhost=" + host + "\n\n").getBytes(StandardCharsets.UTF_8));
+        }
+        return ProcessSupport.waitFor(process, 10, TimeUnit.SECONDS, 64 * 1024).output();
+    }
+
+    private static void assumeSshAgentAvailable() {
+        Assumptions.assumeTrue(ProcessSupport.isOnPath("ssh-agent") && ProcessSupport.isOnPath("ssh-add")
+                && ProcessSupport.isOnPath("ssh-keygen"), "OpenSSH client tools are not installed");
+    }
+
+    private static String generateSshKey() {
+        return new SshCommandService().generateKeyPair("workspace-test").privateKey();
+    }
+
+    private static String listAgentKeys(Path socket) throws Exception {
+        ProcessBuilder builder = new ProcessBuilder("ssh-add", "-l").redirectErrorStream(true);
+        builder.environment().put("SSH_AUTH_SOCK", socket.toString());
+        Process process = builder.start();
+        return ProcessSupport.waitFor(process, 10, TimeUnit.SECONDS, 64 * 1024).output();
+    }
+
+    /** The base64 body of an OpenSSH private key, which no file may contain. */
+    private static String privateKeyBody(String privateKey) {
+        return privateKey.lines().filter(line -> !line.startsWith("-----")).findFirst().orElseThrow();
+    }
+
+    private static void assertNoFileContains(Path directory, String secret) throws IOException {
+        try (var paths = Files.walk(directory)) {
+            for (Path path : paths.filter(Files::isRegularFile).toList()) {
+                assertThat(Files.readString(path)).as(path.toString()).doesNotContain(secret);
+            }
         }
     }
 

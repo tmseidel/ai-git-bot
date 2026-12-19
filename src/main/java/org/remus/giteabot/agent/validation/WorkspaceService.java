@@ -60,9 +60,9 @@ public class WorkspaceService {
      * carries the head commit in the target repository.
      *
      * <p>The platform resolves the credential-free remote and its
-     * credentials once before any workspace is allocated. HTTP credentials use
-     * a credential-store file outside the checkout; SSH credentials use private
-     * key and {@code known_hosts} files in the same private temporary parent.</p>
+     * credentials once before any workspace is allocated. They stay in memory:
+     * each remote command receives an HTTP token through its environment and an
+     * SSH key through a short-lived {@code ssh-agent}, never through a file.</p>
      */
     public WorkspaceResult prepareWorkspace(RepositoryPlatform platform,
                                             String owner, String repo, String branch, Long prNumber) {
@@ -363,7 +363,7 @@ public class WorkspaceService {
         Workspace workspace = newWorkspace(workspaceRoot, repositoryUser, workspaces::remove);
         workspaces.add(workspace);
         try {
-            Workspace.restrictToOwner(workspaceRoot, true);
+            Workspace.restrictToOwner(workspaceRoot);
             return workspace;
         } catch (IOException | RuntimeException e) {
             workspace.cleanup();

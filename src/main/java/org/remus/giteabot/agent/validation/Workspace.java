@@ -7,7 +7,7 @@ import org.remus.giteabot.repository.model.HttpCredentials;
 import org.remus.giteabot.repository.model.RepositoryCredentials;
 import org.remus.giteabot.repository.model.RepositoryUser;
 import org.remus.giteabot.repository.model.SshCredentials;
-import org.remus.giteabot.repository.model.SshEndpoint;
+import org.remus.giteabot.util.TextSupport;
 import org.remus.giteabot.util.WorkspacePaths;
 
 import java.io.File;
@@ -23,7 +23,6 @@ import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -32,14 +31,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 /**
  * A local checkout the bot works in, created by {@link WorkspaceService}.
  * <p>
- * It runs Git in its directory, holding the credentials in memory and materializing
- * authentication files only during remote commands. {@link #close()} removes the private
- * temporary parent, including any file a remote command left behind.
+ * It runs Git in its directory and holds the credentials in memory only: no token, password
+ * or SSH private key is ever written to a file. A remote command receives an HTTP token through
+ * its environment, and an SSH key through an {@link SshAgent} that lives only as long as the
+ * command. {@link #close()} removes the private temporary parent.
  */
 @Slf4j
 public class Workspace implements AutoCloseable {
@@ -51,17 +50,11 @@ public class Workspace implements AutoCloseable {
             PosixFilePermission.OWNER_READ,
             PosixFilePermission.OWNER_WRITE,
             PosixFilePermission.OWNER_EXECUTE);
-    private static final Set<PosixFilePermission> OWNER_FILE_PERMISSIONS = Set.of(
-            PosixFilePermission.OWNER_READ,
-            PosixFilePermission.OWNER_WRITE);
 
     private final Path directory;
     private final Path root;
     private final Consumer<Workspace> onCleanedUp;
     private final RepositoryUser repositoryUser;
-    private Path credentialsFile;
-    private Path sshPrivateKeyFile;
-    private Path sshKnownHostsFile;
     private String repositoryRemote;
     private RepositoryCredentials repositoryCredentials;
     private boolean usesAuthorizationHeader;
@@ -310,9 +303,8 @@ public class Workspace implements AutoCloseable {
     }
 
     /**
-     * Removes the workspace, its private temporary parent, and any in-flight Git
-     * authentication files. A failed removal is logged and retried by
-     * {@link WorkspaceService} before it creates the next workspace.
+     * Removes the workspace and its private temporary parent. A failed removal is logged
+     * and retried by {@link WorkspaceService} before it creates the next workspace.
      */
     @Override
     public void close() {
@@ -326,7 +318,6 @@ public class Workspace implements AutoCloseable {
         closed = true;
         repositoryRemote = null;
         repositoryCredentials = null;
-        clearAuthenticationFiles();
         if (root == null) {
             return true;
         }
@@ -380,8 +371,7 @@ public class Workspace implements AutoCloseable {
         if (closed && root != null) {
             return new CommandResult(false, CLOSED_MESSAGE);
         }
-        String[] command = Stream.concat(Stream.of("git"), Arrays.stream(gitArgs)).toArray(String[]::new);
-        return GitCommandRunner.run(directory.toFile(), command, timeoutSeconds);
+        return GitCommandRunner.run(directory.toFile(), withGitConfig(new String[0], gitArgs), timeoutSeconds);
     }
 
     /** Runs a Git command that reaches the remote in the checkout. */
@@ -397,36 +387,12 @@ public class Workspace implements AutoCloseable {
         if (repositoryCredentials == null) {
             return new CommandResult(false, "Workspace authentication is unavailable");
         }
-        CommandResult result = null;
-        RuntimeException commandError = null;
-        try {
-            clearAuthenticationFiles();
-            if (hasAuthenticationFiles()) {
-                result = new CommandResult(false, "Could not remove previous Git authentication files");
-            } else {
-                createAuthenticationFiles(repositoryRemote, repositoryCredentials);
-                result = GitCommandRunner.run(workDir, withGitConfig(gitConfigArgs(), gitArgs), timeoutSeconds,
-                        authorizationHeaderEnvironment());
-            }
+        try (RemoteAuthentication authentication = remoteAuthentication(timeoutSeconds)) {
+            return GitCommandRunner.run(workDir, withGitConfig(authentication.gitConfig(), gitArgs),
+                    timeoutSeconds, authentication.environment());
         } catch (IOException e) {
-            result = new CommandResult(false, "Failed to prepare Git authentication: " + e.getMessage());
-        } catch (RuntimeException e) {
-            commandError = e;
-        } finally {
-            clearAuthenticationFiles();
+            return new CommandResult(false, "Failed to prepare Git authentication: " + e.getMessage());
         }
-        if (hasAuthenticationFiles()) {
-            cleanup();
-            if (commandError != null) {
-                commandError.addSuppressed(new IOException("Could not remove Git authentication files"));
-                throw commandError;
-            }
-            return new CommandResult(false, "Could not remove Git authentication files");
-        }
-        if (commandError != null) {
-            throw commandError;
-        }
-        return result;
     }
 
     /** Fetches {@code branch} from origin into {@code refs/remotes/origin/<branch>}. */
@@ -434,107 +400,98 @@ public class Workspace implements AutoCloseable {
         return gitRemote(60, "fetch", "origin", "refs/heads/" + branch + ":refs/remotes/origin/" + branch);
     }
 
-    // ---- authentication files --------------------------------------------
+    // ---- authentication ---------------------------------------------------
 
-    Path credentialsFile() {
-        return credentialsFile;
-    }
+    /**
+     * What one remote Git command needs to authenticate: {@code -c} arguments, extra
+     * environment, and the SSH agent to stop once it is done. None of it holds a secret on
+     * disk; secrets travel only in the environment or in the agent's memory.
+     */
+    record RemoteAuthentication(String[] gitConfig, Map<String, String> environment, SshAgent sshAgent)
+            implements AutoCloseable {
 
-    Path sshPrivateKeyFile() {
-        return sshPrivateKeyFile;
-    }
+        static final RemoteAuthentication NONE = new RemoteAuthentication(new String[0], Map.of(), null);
 
-    Path sshKnownHostsFile() {
-        return sshKnownHostsFile;
+        @Override
+        public void close() {
+            if (sshAgent != null) {
+                sshAgent.close();
+            }
+        }
     }
 
     /**
-     * Writes a git credential-store file <em>outside</em> the checkout in its
-     * private temporary parent, so the token is never stored inside the cloned
-     * repository. Returns {@code null} for local paths or blank tokens.
+     * Prepares the authentication of one remote command; the caller closes the result
+     * once the command is done.
+     *
+     * @param timeoutSeconds the command's budget, which bounds how long an SSH key stays loaded
      */
-    Path createCredentialsFile(String remote, String username, String token) throws IOException {
-        if (token == null || token.isBlank()
-                || remote.toLowerCase(Locale.ROOT).startsWith("file://")
-                || isLocalClonePath(remote)
-                || SshEndpoint.isSshRemote(remote)) {
+    RemoteAuthentication remoteAuthentication(int timeoutSeconds) throws IOException {
+        return switch (repositoryCredentials) {
+            case HttpCredentials http -> httpAuthentication(http);
+            case SshCredentials ssh -> sshAuthentication(ssh, timeoutSeconds);
+        };
+    }
+
+    private RemoteAuthentication httpAuthentication(HttpCredentials credentials) {
+        String origin = httpOrigin(repositoryRemote);
+        if (TextSupport.isBlank(credentials.password()) || origin == null) {
+            return RemoteAuthentication.NONE;
+        }
+        if (usesAuthorizationHeader) {
+            return new RemoteAuthentication(new String[0],
+                    authorizationHeaderEnvironment(repositoryRemote, credentials), null);
+        }
+        // Scoped to the remote's protocol and host, so Git never offers the token elsewhere.
+        // GitCommandRunner has already reset any inherited helper.
+        return new RemoteAuthentication(
+                new String[]{"-c", "credential." + origin + ".helper=" + CREDENTIAL_HELPER},
+                Map.of("GITBOT_GIT_USERNAME", credentials.hasUsername() ? credentials.username() : "oauth2",
+                        "GITBOT_GIT_PASSWORD", credentials.password()),
+                null);
+    }
+
+    /**
+     * Returns {@code scheme://authority} of an HTTP(S) remote, with the scheme lower-cased; otherwise
+     * {@code null}. The authority is split without {@code java.net.URI} because Git accepts remote
+     * paths containing characters such as {@code ^} that {@code java.net.URI} rejects; rejecting
+     * them would silently disable authentication for those remotes.
+     */
+    private static String httpOrigin(String remote) {
+        if (remote == null) {
             return null;
         }
-        String protocol = remote.toLowerCase(Locale.ROOT).startsWith("https://")
-                ? "https://" : "http://";
-        String baseUrl = remote.substring(protocol.length());
-        if (baseUrl.endsWith("/")) {
-            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+        int schemeEnd = remote.indexOf("://");
+        if (schemeEnd < 0) {
+            return null;
         }
-        String host = baseUrl.contains("/") ? baseUrl.substring(0, baseUrl.indexOf('/')) : baseUrl;
-
-        Path file = Files.createTempFile(root, "credentials-", ".store");
-        credentialsFile = file;
-        try {
-            String credentialUsername = username == null || username.isBlank() ? "oauth2" : username;
-            return writeSecretFile(file, protocol + credentialUsername + ":" + token + "@" + host + "\n");
-        } catch (IOException e) {
-            if (deleteSecretFile(file)) {
-                credentialsFile = null;
-            }
-            throw e;
+        String scheme = remote.substring(0, schemeEnd).toLowerCase(Locale.ROOT);
+        if (!scheme.equals("https") && !scheme.equals("http")) {
+            return null;
         }
-    }
-
-    void createAuthenticationFiles(String remote, RepositoryCredentials credentials) throws IOException {
-        switch (credentials) {
-            case HttpCredentials http -> {
-                if (!authorizationHeaderEnvironment().isEmpty()) {
-                    // The token travels as an HTTP header, see authorizationHeaderEnvironment.
-                    // Otherwise fall through, so opting in can never drop authentication.
-                    return;
-                }
-                createCredentialsFile(remote, http.username(), http.password());
-            }
-            case SshCredentials ssh -> {
-                if (ssh.privateKey() == null || ssh.privateKey().isBlank()
-                        || ssh.knownHosts() == null || ssh.knownHosts().isBlank()) {
-                    throw new IOException("SSH private key and known_hosts are required");
-                }
-                sshPrivateKeyFile = Files.createTempFile(root, "ssh-key-", ".tmp");
-                writeSecretFile(sshPrivateKeyFile, normalizeSecret(ssh.privateKey()));
-                sshKnownHostsFile = Files.createTempFile(root, "known-hosts-", ".tmp");
-                writeSecretFile(sshKnownHostsFile, normalizeSecret(ssh.knownHosts()));
+        int authorityStart = schemeEnd + 3;
+        int authorityEnd = remote.length();
+        for (int i = authorityStart; i < remote.length(); i++) {
+            char c = remote.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                authorityEnd = i;
+                break;
             }
         }
+        if (authorityEnd == authorityStart) {
+            return null;
+        }
+        return scheme + "://" + remote.substring(authorityStart, authorityEnd);
     }
 
-    void clearAuthenticationFiles() {
-        if (deleteSecretFile(credentialsFile)) {
-            credentialsFile = null;
-        }
-        if (deleteSecretFile(sshPrivateKeyFile)) {
-            sshPrivateKeyFile = null;
-        }
-        if (deleteSecretFile(sshKnownHostsFile)) {
-            sshKnownHostsFile = null;
-        }
-    }
-
-    /** Git {@code -c} arguments used for every remote command in this workspace. */
-    String[] gitConfigArgs() {
-        List<String> args = new ArrayList<>();
-        if (credentialsFile != null) {
-            args.add("-c");
-            args.add("credential.helper=");
-            args.add("-c");
-            args.add("credential.helper=store --file=" + credentialsFile.toAbsolutePath());
-        }
-        if (sshPrivateKeyFile != null && sshKnownHostsFile != null) {
-            String sshCommand = "ssh -F /dev/null -i " + shellQuote(sshPrivateKeyFile)
-                    + " -o UserKnownHostsFile=" + shellQuote(sshKnownHostsFile)
-                    + " -o GlobalKnownHostsFile=/dev/null -o IdentitiesOnly=yes"
-                    + " -o IdentityAgent=none -o BatchMode=yes -o StrictHostKeyChecking=yes";
-            args.add("-c");
-            args.add("core.sshCommand=" + sshCommand);
-        }
-        return args.toArray(String[]::new);
-    }
+    /**
+     * A credential helper that answers {@code get} with the username and token from its
+     * environment, and ignores {@code store} and {@code erase}. Git runs it through the shell
+     * and appends the operation as {@code $1}; the token never appears in the arguments.
+     */
+    static final String CREDENTIAL_HELPER = """
+            !f() { test "$1" = get && \
+            printf 'username=%s\\npassword=%s\\n' "$GITBOT_GIT_USERNAME" "$GITBOT_GIT_PASSWORD"; }; f""";
 
     /**
      * Environment that makes Git send the token as a pre-emptive
@@ -542,16 +499,7 @@ public class Workspace implements AutoCloseable {
      * Passed via {@code GIT_CONFIG_*} rather than {@code -c} so the token never
      * appears in the process arguments, and never persisted to {@code .git/config}.
      */
-    Map<String, String> authorizationHeaderEnvironment() {
-        if (!usesAuthorizationHeader) {
-            return Map.of();
-        }
-        String remote = repositoryRemote;
-        if (!(repositoryCredentials instanceof HttpCredentials credentials)
-                || credentials.password() == null || credentials.password().isBlank()
-                || remote == null || !remote.toLowerCase(Locale.ROOT).matches("https?://.*")) {
-            return Map.of();
-        }
+    private static Map<String, String> authorizationHeaderEnvironment(String remote, HttpCredentials credentials) {
         String username = credentials.hasUsername() ? credentials.username() : "";
         String basic = Base64.getEncoder().encodeToString(
                 (username + ":" + credentials.password()).getBytes(StandardCharsets.UTF_8));
@@ -559,6 +507,22 @@ public class Workspace implements AutoCloseable {
                 "GIT_CONFIG_COUNT", "1",
                 "GIT_CONFIG_KEY_0", "http." + remote + ".extraheader",
                 "GIT_CONFIG_VALUE_0", "Authorization: Basic " + basic);
+    }
+
+    /** Loads the private key into a fresh {@link SshAgent}, which also pins the host keys. */
+    private RemoteAuthentication sshAuthentication(SshCredentials credentials, int timeoutSeconds)
+            throws IOException {
+        if (TextSupport.isBlank(credentials.privateKey()) || TextSupport.isBlank(credentials.knownHosts())) {
+            throw new IOException("SSH private key and known_hosts are required");
+        }
+        SshAgent agent = SshAgent.start(normalizeLines(credentials.privateKey()),
+                normalizeLines(credentials.knownHosts()), timeoutSeconds + SshAgent.KEY_LIFETIME_MARGIN_SECONDS);
+        String sshCommand = """
+                ssh -F /dev/null -i %s -o UserKnownHostsFile=%s \
+                -o GlobalKnownHostsFile=/dev/null -o IdentitiesOnly=yes -o IdentityAgent=%s \
+                -o BatchMode=yes -o StrictHostKeyChecking=yes""".formatted(
+                shellQuote(agent.publicKeyFile()), shellQuote(agent.knownHostsFile()), shellQuote(agent.socket()));
+        return new RemoteAuthentication(new String[]{"-c", "core.sshCommand=" + sshCommand}, Map.of(), agent);
     }
 
     static String[] withGitConfig(String[] gitConfig, String... gitArgs) {
@@ -569,23 +533,22 @@ public class Workspace implements AutoCloseable {
         return command;
     }
 
-    /** Applies owner-only permissions where the host filesystem supports them. */
-    static void restrictToOwner(Path path, boolean isDirectory) throws IOException {
+    /** Restricts a directory to its owner where the host filesystem supports it. */
+    static void restrictToOwner(Path directory) throws IOException {
         try {
-            Files.setPosixFilePermissions(path,
-                    isDirectory ? OWNER_DIRECTORY_PERMISSIONS : OWNER_FILE_PERMISSIONS);
+            Files.setPosixFilePermissions(directory, OWNER_DIRECTORY_PERMISSIONS);
             return;
         } catch (UnsupportedOperationException ignored) {
             // Use the native ACL view when POSIX permissions are unavailable.
         }
         AclFileAttributeView aclView = Files.getFileAttributeView(
-                path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+                directory, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (aclView == null) {
-            throw new IOException("Owner-only permissions are unsupported for " + path);
+            throw new IOException("Owner-only permissions are unsupported for " + directory);
         }
         AclEntry ownerAccess = AclEntry.newBuilder()
                 .setType(AclEntryType.ALLOW)
-                .setPrincipal(Files.getOwner(path, LinkOption.NOFOLLOW_LINKS))
+                .setPrincipal(Files.getOwner(directory, LinkOption.NOFOLLOW_LINKS))
                 .setPermissions(AclEntryPermission.values())
                 .build();
         aclView.setAcl(List.of(ownerAccess));
@@ -619,43 +582,12 @@ public class Workspace implements AutoCloseable {
         }
     }
 
-    private boolean hasAuthenticationFiles() {
-        return credentialsFile != null || sshPrivateKeyFile != null || sshKnownHostsFile != null;
-    }
-
-    private String normalizeSecret(String content) {
+    private static String normalizeLines(String content) {
         String normalized = content.replace("\r\n", "\n").replace('\r', '\n');
         return normalized.endsWith("\n") ? normalized : normalized + "\n";
     }
 
-    private Path writeSecretFile(Path file, String content) throws IOException {
-        restrictToOwner(file, false);
-        Files.writeString(file, content);
-        return file;
-    }
-
-    /** Deletes an authentication file after a failed or completed workspace. */
-    private boolean deleteSecretFile(Path file) {
-        if (file == null) {
-            return true;
-        }
-        try {
-            Files.deleteIfExists(file);
-            return true;
-        } catch (IOException e) {
-            log.warn("Failed to delete Git authentication file {}: {}", file, e.getMessage());
-            return false;
-        }
-    }
-
-    private String shellQuote(Path value) {
+    private static String shellQuote(Path value) {
         return "'" + value.toAbsolutePath().normalize().toString().replace("'", "'\"'\"'") + "'";
-    }
-
-    private boolean isLocalClonePath(String cloneUrl) {
-        return cloneUrl.startsWith("/") || cloneUrl.startsWith("\\\\")
-                || cloneUrl.length() >= 3 && Character.isLetter(cloneUrl.charAt(0))
-                && cloneUrl.charAt(1) == ':'
-                && (cloneUrl.charAt(2) == '\\' || cloneUrl.charAt(2) == '/');
     }
 }
