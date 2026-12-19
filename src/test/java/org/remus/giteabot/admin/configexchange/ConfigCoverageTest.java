@@ -35,6 +35,8 @@ import org.remus.giteabot.review.structured.entity.ReviewToolOperation;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
 import org.remus.giteabot.review.structured.entity.WorkflowOutputSnapshot;
 import org.remus.giteabot.reviewquality.entity.PrOutcome;
+import org.remus.giteabot.mcpserver.entity.McpAccessToken;
+import org.remus.giteabot.mcpserver.entity.McpServerSettings;
 import org.remus.giteabot.reviewquality.entity.ReviewQualitySettings;
 import org.remus.giteabot.security.entity.CveImpactEntry;
 import org.remus.giteabot.security.entity.SecurityScan;
@@ -122,6 +124,9 @@ class ConfigCoverageTest {
         NOT_A_TABLE.put(CveImpactEntry.class, "cve-impact comparison results");
         NOT_A_TABLE.put(ReviewQualitySettings.class,
                 "estimate assumptions of the Review quality page, edited there");
+        NOT_A_TABLE.put(McpServerSettings.class,
+                "MCP server switch: opening a data endpoint stays an explicit admin action on System settings");
+        NOT_A_TABLE.put(McpAccessToken.class, "per-admin credential, stored only as a hash and shown once");
     }
 
     @Autowired

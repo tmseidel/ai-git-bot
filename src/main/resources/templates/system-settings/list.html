@@ -53,6 +53,64 @@
                                     <i class="bi bi-download"></i> <span th:text="#{button.downloadConfiguration}">Download</span>
                                 </a>
                             </div>
+
+                            <hr class="my-4">
+
+                            <div id="mcp-server" th:if="${mcpServer != null}">
+                                <h6 class="mb-1" th:text="#{page.systemSettings.mcpServer}">MCP server</h6>
+                                <p class="text-secondary small mb-2" th:text="#{page.systemSettings.mcpServerDescription}">MCP endpoint through which AI agents can work with AI-Git-Bot, for example to analyse workflow runs. The available tools are described in the documentation linked below. Off by default; each admin authenticates with a personal access token.</p>
+                                <form th:action="@{/system-settings/mcp-server}" method="post" id="mcpServerForm"
+                                      class="d-flex flex-wrap align-items-center gap-3 mb-2">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="mcpServerEnabled"
+                                               name="enabled" value="true" th:checked="${mcpServer.enabled}">
+                                        <label class="form-check-label" for="mcpServerEnabled"
+                                               th:text="#{page.systemSettings.mcpServerEnabled}">Enable the MCP server</label>
+                                    </div>
+                                    <button type="submit" class="btn btn-outline-primary btn-sm">
+                                        <i class="bi bi-check-lg"></i> <span th:text="#{button.save}">Save</span>
+                                    </button>
+                                </form>
+                                <div class="small text-secondary mb-1">
+                                    <span th:text="#{page.systemSettings.mcpServerEndpoint}">Endpoint (Streamable HTTP):</span>
+                                    <code id="mcpServerUrl" th:text="${mcpServerUrl}">http://localhost:8080/mcp</code>
+                                </div>
+                                <div class="small text-secondary mb-3" id="mcpServerPayloadNotice">
+                                    <span th:if="${!mcpServer.rawPayloadsEnabled}" th:text="#{page.systemSettings.mcpServerPayloadsDisabled}">Raw AI payloads are not captured, so get_interaction_payload is refused. Set AI_USAGE_RAW_PAYLOADS_ENABLED=true (ai-usage.raw-payloads-enabled) to capture them for later runs.</span>
+                                    <span th:if="${mcpServer.rawPayloadsEnabled and mcpServer.maxRawPayloadLength > 0}" th:text="#{page.systemSettings.mcpServerPayloadsCut(${mcpServer.maxRawPayloadLength})}">Raw AI payloads are captured and cut at 65535 characters (AI_USAGE_MAX_RAW_PAYLOAD_LENGTH).</span>
+                                    <span th:if="${mcpServer.rawPayloadsEnabled and mcpServer.maxRawPayloadLength == 0}" th:text="#{page.systemSettings.mcpServerPayloadsFull}">Raw AI payloads are captured in full.</span>
+                                    <span th:text="#{page.systemSettings.mcpServerDocs}">Setup and tools:</span>
+                                    <a href="https://github.com/tmseidel/ai-git-bot/blob/main/doc/MCP_USAGE_SERVER.md" target="_blank" rel="noopener">doc/MCP_USAGE_SERVER.md</a>
+                                </div>
+
+                                <div th:if="${mcpServerNewToken}" class="alert alert-warning" role="alert" id="mcpServerNewToken">
+                                    <div class="fw-semibold mb-1" th:text="#{page.systemSettings.mcpServerNewToken}">Your new access token — copy it now, it is not shown again:</div>
+                                    <code class="user-select-all text-break" th:text="${mcpServerNewToken}">agb_mcp_…</code>
+                                </div>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <small class="text-secondary" th:if="${mcpServer.hasToken()}">
+                                        <span th:text="#{page.systemSettings.mcpServerTokenCreated}">Your access token was generated</span>
+                                        <time th:replace="~{fragments/time :: instant(${mcpServer.tokenCreatedAt}, 'datetime')}"></time>
+                                    </small>
+                                    <small class="text-secondary" th:unless="${mcpServer.hasToken()}"
+                                           th:text="#{page.systemSettings.mcpServerNoToken}">You have no access token yet. It identifies you to the MCP server and is sent as a Bearer token.</small>
+                                    <div class="d-flex gap-2 flex-shrink-0">
+                                        <form th:action="@{/system-settings/mcp-server/token}" method="post"
+                                              th:data-confirm="${mcpServer.hasToken()} ? #{page.systemSettings.mcpServerConfirmRegenerate} : null">
+                                            <button type="submit" class="btn btn-outline-primary btn-sm" id="mcpServerGenerateToken">
+                                                <i class="bi bi-key"></i>
+                                                <span th:text="${mcpServer.hasToken()} ? #{button.regenerateToken} : #{button.generateToken}">Generate token</span>
+                                            </button>
+                                        </form>
+                                        <form th:if="${mcpServer.hasToken()}" th:action="@{/system-settings/mcp-server/token/revoke}" method="post"
+                                              th:data-confirm="#{page.systemSettings.mcpServerConfirmRevoke}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm" id="mcpServerRevokeToken">
+                                                <i class="bi bi-x-circle"></i> <span th:text="#{button.revokeToken}">Revoke</span>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -509,6 +567,13 @@
                     collapseButton: document.getElementById('collapseAllSections')
                 });
             });
+            // The MCP server token forms ask first; the text comes from data-confirm, so any language is safe.
+            document.addEventListener('submit', function (event) {
+                var message = event.target.getAttribute && event.target.getAttribute('data-confirm');
+                if (message && !window.confirm(message)) {
+                    event.preventDefault();
+                }
+            }, true);
         </script>
 
     </div>
