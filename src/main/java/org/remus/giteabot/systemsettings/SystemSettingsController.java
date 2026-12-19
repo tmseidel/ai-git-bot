@@ -1,6 +1,5 @@
 package org.remus.giteabot.systemsettings;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.mcpserver.McpServerAccessService;
 import org.remus.giteabot.mcpserver.UsageMcpServerConfig;
@@ -35,7 +34,6 @@ import org.springframework.context.i18n.LocaleContextHolder;
 @Slf4j
 @Controller
 @RequestMapping("/system-settings")
-@RequiredArgsConstructor
 public class SystemSettingsController {
 
     private final SystemPromptService systemPromptService;
@@ -47,13 +45,33 @@ public class SystemSettingsController {
     private final DeploymentTargetService deploymentTargetService;
     private final McpServerAccessService mcpServerAccessService;
     private final MessageSource messageSource;
-
     /**
      * Externally reachable base URL of the bot (env {@code APP_PUBLIC_URL} in Docker). Behind a
      * TLS-terminating reverse proxy the request's own scheme/host is not what MCP clients must use.
      */
-    @Value("${app.public-url:}")
-    private String publicBaseUrl = "";
+    private final String publicBaseUrl;
+
+    public SystemSettingsController(SystemPromptService systemPromptService,
+                                    McpConfigurationService mcpConfigurationService,
+                                    McpToolSelectionService mcpToolSelectionService,
+                                    BotToolConfigurationService botToolConfigurationService,
+                                    BotToolSelectionService botToolSelectionService,
+                                    WorkflowConfigurationService workflowConfigurationService,
+                                    DeploymentTargetService deploymentTargetService,
+                                    McpServerAccessService mcpServerAccessService,
+                                    MessageSource messageSource,
+                                    @Value("${app.public-url:}") String publicBaseUrl) {
+        this.systemPromptService = systemPromptService;
+        this.mcpConfigurationService = mcpConfigurationService;
+        this.mcpToolSelectionService = mcpToolSelectionService;
+        this.botToolConfigurationService = botToolConfigurationService;
+        this.botToolSelectionService = botToolSelectionService;
+        this.workflowConfigurationService = workflowConfigurationService;
+        this.deploymentTargetService = deploymentTargetService;
+        this.mcpServerAccessService = mcpServerAccessService;
+        this.messageSource = messageSource;
+        this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
+    }
 
     @GetMapping
     public String list(Model model, Authentication authentication) {
@@ -67,9 +85,9 @@ public class SystemSettingsController {
         model.addAttribute("deploymentTargets", deploymentTargetService.findAll());
         model.addAttribute("mcpServer", mcpServerAccessService.status(
                 authentication != null ? authentication.getName() : null));
-        model.addAttribute("mcpServerUrl", publicBaseUrl == null || publicBaseUrl.isBlank()
+        model.addAttribute("mcpServerUrl", publicBaseUrl.isEmpty()
                 ? ServletUriComponentsBuilder.fromCurrentContextPath().path(UsageMcpServerConfig.ENDPOINT).toUriString()
-                : publicBaseUrl.trim().replaceAll("/+$", "") + UsageMcpServerConfig.ENDPOINT);
+                : publicBaseUrl.replaceAll("/+$", "") + UsageMcpServerConfig.ENDPOINT);
         model.addAttribute("activeNav", "system-settings");
         return "system-settings/list";
     }

@@ -8,7 +8,6 @@ import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.ui.ConcurrentModel;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
@@ -29,20 +28,31 @@ class SystemSettingsControllerTest {
                                                    McpToolSelectionService mcpToolSelectionService,
                                                    BotToolConfigurationService botToolConfigurationService,
                                                    BotToolSelectionService botToolSelectionService) {
+        return newController(systemPromptService, mcpConfigurationService, mcpToolSelectionService,
+                botToolConfigurationService, botToolSelectionService, "");
+    }
+
+    private SystemSettingsController newController(SystemPromptService systemPromptService,
+                                                   McpConfigurationService mcpConfigurationService,
+                                                   McpToolSelectionService mcpToolSelectionService,
+                                                   BotToolConfigurationService botToolConfigurationService,
+                                                   BotToolSelectionService botToolSelectionService,
+                                                   String publicBaseUrl) {
         return new SystemSettingsController(systemPromptService, mcpConfigurationService,
                 mcpToolSelectionService, botToolConfigurationService, botToolSelectionService,
                 mock(WorkflowConfigurationService.class),
                 mock(DeploymentTargetService.class),
                 mock(McpServerAccessService.class),
-                TestMessageSources.messages());
+                TestMessageSources.messages(),
+                publicBaseUrl);
     }
 
     @Test
     void list_mcpServerUrlUsesTheConfiguredPublicUrlInsteadOfTheRequestHost() {
         SystemSettingsController controller = newController(mock(SystemPromptService.class),
                 mock(McpConfigurationService.class), mock(McpToolSelectionService.class),
-                mock(BotToolConfigurationService.class), mock(BotToolSelectionService.class));
-        ReflectionTestUtils.setField(controller, "publicBaseUrl", "https://bot.example.test//");
+                mock(BotToolConfigurationService.class), mock(BotToolSelectionService.class),
+                " https://bot.example.test// ");
         ConcurrentModel model = new ConcurrentModel();
 
         controller.list(model, null);
