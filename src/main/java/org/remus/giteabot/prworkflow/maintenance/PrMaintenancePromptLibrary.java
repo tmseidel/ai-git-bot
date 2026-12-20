@@ -1,14 +1,13 @@
 package org.remus.giteabot.prworkflow.maintenance;
 
 import org.remus.giteabot.prworkflow.maintenance.model.ConflictedFile;
+import org.remus.giteabot.util.DataFences;
 import org.remus.giteabot.util.TextSupport;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The task message the coding agent gets for a conflict resolution — the counterpart of the issue
@@ -29,7 +28,6 @@ public final class PrMaintenancePromptLibrary {
     static final int MAX_TITLE_CHARS = 300;
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern BACKTICKS = Pattern.compile("`+");
 
     private PrMaintenancePromptLibrary() {
     }
@@ -71,23 +69,23 @@ public final class PrMaintenancePromptLibrary {
         merge.put("headBranch", in.headBranch());
         merge.put("baseBranch", in.baseBranch());
         merge.putPOJO("conflictedFiles", in.files().stream().map(ConflictedFile::path).toList());
-        fence(sb, "json", JSON.writeValueAsString(merge));
+        DataFences.append(sb, "json", JSON.writeValueAsString(merge));
 
         sb.append("\n## Pull request title (data)\n\n");
-        fence(sb, "json", JSON.writeValueAsString(TextSupport.abbreviate(
+        DataFences.append(sb, "json", JSON.writeValueAsString(TextSupport.abbreviate(
                 TextSupport.collapseWhitespace(TextSupport.nullToEmpty(in.prTitle())), MAX_TITLE_CHARS)));
         if (!TextSupport.isBlank(in.prBody())) {
             sb.append("\n## Pull request description (data)\n\n");
-            fence(sb, "text", TextSupport.abbreviate(in.prBody().strip(), MAX_DESCRIPTION_CHARS));
+            DataFences.append(sb, "text", TextSupport.abbreviate(in.prBody().strip(), MAX_DESCRIPTION_CHARS));
         }
         if (!TextSupport.isBlank(in.linkedIssues())) {
             sb.append("\n## Issues the description references (data)\n\n");
-            fence(sb, "text", TextSupport.abbreviate(in.linkedIssues().strip(), MAX_ISSUES_CHARS));
+            DataFences.append(sb, "text", TextSupport.abbreviate(in.linkedIssues().strip(), MAX_ISSUES_CHARS));
         }
         sb.append("\n## Commits on the head branch since the merge base that touch the conflicted files (data)\n\n");
-        fence(sb, "text", TextSupport.isBlank(in.headCommits()) ? "(none)" : in.headCommits());
+        DataFences.append(sb, "text", TextSupport.isBlank(in.headCommits()) ? "(none)" : in.headCommits());
         sb.append("\n## Commits on the base branch since the merge base that touch the conflicted files (data)\n\n");
-        fence(sb, "text", TextSupport.isBlank(in.baseCommits()) ? "(none)" : in.baseCommits());
+        DataFences.append(sb, "text", TextSupport.isBlank(in.baseCommits()) ? "(none)" : in.baseCommits());
 
         sb.append("\n## Conflicted files\n");
         int budget = MAX_CONFLICT_CONTEXT_CHARS;
@@ -108,7 +106,7 @@ public final class PrMaintenancePromptLibrary {
             }
             boolean truncated = content.length() > MAX_FILE_CHARS;
             String shown = truncated ? TextSupport.cutAtCodePoint(content, MAX_FILE_CHARS) : content;
-            fence(sb, "text", shown);
+            DataFences.append(sb, "text", shown);
             if (truncated) {
                 sb.append("(file truncated — read the rest with `cat` before rewriting it)\n");
             }
@@ -129,20 +127,5 @@ public final class PrMaintenancePromptLibrary {
             return "deleted on the head branch, changed on the base branch";
         }
         return "deleted on both sides";
-    }
-
-    /** Appends {@code content} in a fence longer than any backtick run inside it. */
-    static void fence(StringBuilder sb, String language, String content) {
-        int longest = 0;
-        Matcher m = BACKTICKS.matcher(content);
-        while (m.find()) {
-            longest = Math.max(longest, m.group().length());
-        }
-        String fence = "`".repeat(Math.max(3, longest + 1));
-        sb.append(fence).append(language).append('\n').append(content);
-        if (!content.endsWith("\n")) {
-            sb.append('\n');
-        }
-        sb.append(fence).append('\n');
     }
 }

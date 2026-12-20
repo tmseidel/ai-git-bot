@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.maintenance;
 
 import org.remus.giteabot.review.structured.model.PublishedFinding;
+import org.remus.giteabot.util.DataFences;
 import org.remus.giteabot.util.TextSupport;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -15,7 +16,7 @@ import java.util.List;
  *
  * <p>The findings were written by a model, the title, description and diff come from the pull
  * request: all of it reaches the model only inside fenced data blocks (fences longer than any
- * backtick run in the text, {@link PrMaintenancePromptLibrary#fence}) or as JSON string values, so
+ * backtick run in the text, {@link DataFences#append}) or as JSON string values, so
  * it cannot pose as instructions.</p>
  */
 public final class FindingFixPromptLibrary {
@@ -79,7 +80,7 @@ public final class FindingFixPromptLibrary {
                 at.put("description", location.description());
             }
         }
-        PrMaintenancePromptLibrary.fence(sb, "json", JSON.writerWithDefaultPrettyPrinter().writeValueAsString(findings));
+        DataFences.append(sb, "json", JSON.writerWithDefaultPrettyPrinter().writeValueAsString(findings));
 
         sb.append("\n## Pull request (data)\n\n");
         ObjectNode pr = JSON.createObjectNode();
@@ -87,10 +88,10 @@ public final class FindingFixPromptLibrary {
         pr.put("headBranch", in.headBranch());
         pr.put("title", TextSupport.abbreviate(
                 TextSupport.collapseWhitespace(TextSupport.nullToEmpty(in.prTitle())), MAX_TITLE_CHARS));
-        PrMaintenancePromptLibrary.fence(sb, "json", JSON.writeValueAsString(pr));
+        DataFences.append(sb, "json", JSON.writeValueAsString(pr));
         if (!TextSupport.isBlank(in.prBody())) {
             sb.append("\n## Pull request description (data)\n\n");
-            PrMaintenancePromptLibrary.fence(sb, "text", TextSupport.abbreviate(in.prBody().strip(),
+            DataFences.append(sb, "text", TextSupport.abbreviate(in.prBody().strip(),
                     MAX_DESCRIPTION_CHARS));
         }
         sb.append("\n## Pull request diff (data)\n\n");
@@ -98,7 +99,7 @@ public final class FindingFixPromptLibrary {
             sb.append("(not available — read the files with the context tools)\n");
         } else {
             boolean truncated = in.diff().length() > MAX_DIFF_CHARS;
-            PrMaintenancePromptLibrary.fence(sb, "diff",
+            DataFences.append(sb, "diff",
                     truncated ? TextSupport.cutAtCodePoint(in.diff(), MAX_DIFF_CHARS) : in.diff());
             if (truncated) {
                 sb.append("(diff truncated — read the files with the context tools)\n");
