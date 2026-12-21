@@ -27,7 +27,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
@@ -120,6 +123,65 @@ class AiIntegrationControllerTest {
                 .andExpect(content().string(containsString("id=\"openRouterZdr\"")))
                 .andExpect(content().string(containsString("Enterprise in-region routing")))
                 .andExpect(content().string(not(containsString("private-stored-ciphertext"))));
+    }
+
+    @Test
+    void editForm_disablesOpenRouterRoutingAndPrivacyControlsForPresetModels() throws Exception {
+        AiIntegration integration = new AiIntegration();
+        integration.setId(7L);
+        integration.setProviderType(AiProviderType.OPENROUTER);
+        integration.setApiUrl("https://eu.openrouter.ai/api");
+        integration.setModel("author/test-model@preset/team-style");
+        integration.setOpenRouterRegion(OpenRouterRegion.EU);
+        integration.setOpenRouterDataCollection(OpenRouterDataCollection.ALLOW);
+        integration.setOpenRouterZdr(true);
+        when(aiIntegrationService.findById(7L)).thenReturn(Optional.of(integration));
+        when(providerRegistry.getProviderTypes()).thenReturn(List.of(AiProviderType.OPENROUTER));
+        when(providerRegistry.getSuggestedModels()).thenReturn(
+                Map.of(AiProviderType.OPENROUTER, OpenRouterProviderMetadata.SUGGESTED_MODELS));
+
+        String html = mockMvc.perform(get("/ai-integrations/7/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Preset model detected")))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(hasAttribute(tagWithId(html, "openRouterPresetNotice"), "hidden")).isFalse();
+        assertThat(tagWithId(html, "openRouterSettings")).contains("data-preset-marker=\"@preset/\"");
+        assertThat(hasAttribute(tagWithId(html, "openRouterRegion"), "disabled")).isFalse();
+        assertThat(hasAttribute(tagWithId(html, "openRouterDataCollection"), "disabled")).isTrue();
+        assertThat(hasAttribute(tagWithId(html, "openRouterZdr"), "disabled")).isTrue();
+
+        assertThat(html).doesNotContain("openRouterRegionMirror");
+        String dataCollectionMirror = tagWithId(html, "openRouterDataCollectionMirror");
+        assertThat(hasAttribute(dataCollectionMirror, "disabled")).isFalse();
+        assertThat(dataCollectionMirror).contains("value=\"ALLOW\"");
+        String zdrMirror = tagWithId(html, "openRouterZdrMirror");
+        assertThat(hasAttribute(zdrMirror, "disabled")).isFalse();
+        assertThat(zdrMirror).contains("value=\"true\"");
+    }
+
+    @Test
+    void editForm_keepsOpenRouterRoutingAndPrivacyControlsEnabledForConcreteModels() throws Exception {
+        AiIntegration integration = new AiIntegration();
+        integration.setId(7L);
+        integration.setProviderType(AiProviderType.OPENROUTER);
+        integration.setApiUrl("https://openrouter.ai/api");
+        integration.setModel("author/test-model");
+        when(aiIntegrationService.findById(7L)).thenReturn(Optional.of(integration));
+        when(providerRegistry.getProviderTypes()).thenReturn(List.of(AiProviderType.OPENROUTER));
+        when(providerRegistry.getSuggestedModels()).thenReturn(
+                Map.of(AiProviderType.OPENROUTER, OpenRouterProviderMetadata.SUGGESTED_MODELS));
+
+        String html = mockMvc.perform(get("/ai-integrations/7/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(hasAttribute(tagWithId(html, "openRouterPresetNotice"), "hidden")).isTrue();
+        assertThat(hasAttribute(tagWithId(html, "openRouterRegion"), "disabled")).isFalse();
+        assertThat(hasAttribute(tagWithId(html, "openRouterDataCollection"), "disabled")).isFalse();
+        assertThat(hasAttribute(tagWithId(html, "openRouterZdr"), "disabled")).isFalse();
+        assertThat(hasAttribute(tagWithId(html, "openRouterDataCollectionMirror"), "disabled")).isTrue();
+        assertThat(hasAttribute(tagWithId(html, "openRouterZdrMirror"), "disabled")).isTrue();
     }
 
     @Test
@@ -437,5 +499,15 @@ class AiIntegrationControllerTest {
         mockMvc.perform(post("/ai-integrations/7/clone").with(user("admin").roles("ADMIN")).with(csrf()))
                 .andExpect(redirectedUrl("/ai-integrations"))
                 .andExpect(flash().attribute("error", "Could not create a copy. The application log has the details."));
+    }
+
+    private static String tagWithId(String html, String id) {
+        Matcher matcher = Pattern.compile("<[^>]*\\bid=\"" + Pattern.quote(id) + "\"[^>]*>").matcher(html);
+        assertThat(matcher.find()).as("HTML tag with id %s", id).isTrue();
+        return matcher.group();
+    }
+
+    private static boolean hasAttribute(String tag, String name) {
+        return Pattern.compile("\\s" + Pattern.quote(name) + "(?=[\\s=>])").matcher(tag).find();
     }
 }
