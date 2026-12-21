@@ -398,9 +398,10 @@
                     }
 
                     const requiresApiKey = apiKeyRequirements[provider] === true;
-                    apiKeyInput.required = (requiresApiKey && !hasStoredKey || changedProvider) && !clearRequested;
+                    // Only a stored key has to be replaced or cleared when the provider changes.
+                    apiKeyInput.required = (requiresApiKey && !hasStoredKey || changedProvider && hasStoredKey) && !clearRequested;
                     if (apiKeyKeepHint) apiKeyKeepHint.hidden = !hasStoredKey || changedProvider || clearRequested;
-                    if (changedProvider) {
+                    if (changedProvider && hasStoredKey) {
                         apiKeyHint.textContent = tProviderKeyChange;
                     } else if (requiresApiKey) {
                         apiKeyHint.textContent = hasStoredKey
@@ -505,9 +506,9 @@
                 function setApiKeyClearPending(pending) {
                     clearApiKeyInput.value = pending ? 'true' : 'false';
                     if (pending) {
-                        apiKeyInput.placeholder = tApiKeyWillBeRemoved;
+                        apiKeyInput.placeholder = hasStoredKey ? tApiKeyWillBeRemoved : defaultApiKeyPlaceholder;
                         if (apiKeyKeepHint) apiKeyKeepHint.style.display = 'none';
-                        apiKeyClearPendingHint.style.display = 'block';
+                        apiKeyClearPendingHint.style.display = hasStoredKey ? 'block' : 'none';
                     } else {
                         apiKeyInput.placeholder = defaultApiKeyPlaceholder;
                         if (apiKeyKeepHint) apiKeyKeepHint.style.display = 'block';

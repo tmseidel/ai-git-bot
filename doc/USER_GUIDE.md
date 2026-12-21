@@ -207,7 +207,7 @@ The limit is applied per AI integration, so a busy integration never holds back 
 
 Click the **Edit** button on the integration's row. Leave the API Key field blank to keep the existing stored value **only when the provider stays the same**.
 
-Changing **any** provider requires a newly entered API key or an explicit **Clear** of the stored key. This also applies when switching to a keyless provider such as Ollama, or when moving a llama.cpp integration to the OpenAI provider: click **Clear** before saving so the previous provider's credential cannot be reused. OpenRouter still requires a replacement key and does not allow a keyless save.
+Changing **any** provider of an integration that has a stored key requires a newly entered API key or an explicit **Clear** of the stored key. This also applies when switching to a keyless provider such as Ollama: click **Clear** before saving so the previous provider's credential cannot be reused. An integration without a stored key (such as a llama.cpp integration, or a keyless OpenAI-compatible server) can change provider with the key field left empty. OpenRouter still requires a replacement key and does not allow a keyless save.
 
 Every save requires a registered **Provider Type**. Missing, blank or unknown provider types are rejected, including requests sent outside the form.
 

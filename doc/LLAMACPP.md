@@ -70,7 +70,7 @@ INFO: OpenAI chat turn request: model=..., tools=0, history=3, json_reply=true
 Edit the integration and change:
 
 1. **Provider Type**: OpenAI.
-2. **API Key**: click **Clear** (nothing is stored, but a key never carries over to another provider), then leave the field empty.
+2. **API Key**: leave the field empty. Nothing is stored, so there is nothing to clear; the form no longer asks for it.
 3. **API URL**: keep it (the base URL, without `/v1`).
 4. **Model**: the exact ID from `GET /v1/models`.
 5. **Tool calling**: either turn **Enable native tool calling** on, or keep it off and turn **Structured JSON output** on. The latter is closest to the old provider, which always used the legacy JSON protocol with a grammar.

@@ -241,6 +241,7 @@ class AiConnectionTestServiceTest {
         AiIntegration stored = integration();
         stored.setId(7L);
         stored.setProviderType(AiProviderType.ANTHROPIC);
+        stored.setApiKey("ciphertext");
         when(integrationService.findById(7L)).thenReturn(Optional.of(stored));
         AiIntegration form = integration();
         form.setId(7L);
@@ -250,6 +251,24 @@ class AiConnectionTestServiceTest {
         assertStep(result.steps().get(0), "connection", Status.FAILED, "aiTest.error.providerChangedNeedsKey");
         verify(integrationService, never()).decryptApiKey(any());
         verify(provider, never()).buildRestClient(any(), any());
+    }
+
+    @Test
+    void providerChangeWithoutStoredKeyNeedsNoClear() {
+        when(provider.requiresApiKey()).thenReturn(false);
+        AiIntegration stored = integration();
+        stored.setId(7L);
+        stored.setProviderType(AiProviderType.LLAMACPP);
+        when(integrationService.findById(7L)).thenReturn(Optional.of(stored));
+        answerConnection(ChatTurn.text("yes"));
+        answerTools(ChatTurn.text("ok"));
+        AiIntegration form = integration();
+        form.setId(7L);
+
+        Result result = service.test(form, null, false);
+
+        assertStep(result.steps().get(0), "connection", Status.OK, "aiTest.connection.ok");
+        verify(provider).buildRestClient(any(), isNull());
     }
 
     @Test
