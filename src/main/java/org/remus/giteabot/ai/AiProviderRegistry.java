@@ -33,6 +33,15 @@ public class AiProviderRegistry {
     }
 
     /**
+     * Whether the provider is {@linkplain AiProviderMetadata#isDeprecated() deprecated};
+     * {@code false} for unregistered types.
+     */
+    public boolean isDeprecated(AiProviderType providerType) {
+        AiProviderMetadata provider = providersByType.get(providerType);
+        return provider != null && provider.isDeprecated();
+    }
+
+    /**
      * Returns the metadata for a specific provider type.
      */
     public Optional<AiProviderMetadata> getProvider(AiProviderType providerType) {

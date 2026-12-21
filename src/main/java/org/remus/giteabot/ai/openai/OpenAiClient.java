@@ -3,6 +3,7 @@ package org.remus.giteabot.ai.openai;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.ai.AbstractAiClient;
+import org.remus.giteabot.ai.JsonReplyScope;
 import org.remus.giteabot.ai.ToolNameSanitizer;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
@@ -41,16 +42,28 @@ public class OpenAiClient extends AbstractAiClient {
      * model's chat template expects — the bot never interprets them.
      */
     private final Map<String, Object> chatTemplateKwargs;
+    /**
+     * Sends {@code response_format: json_object} on calls inside a {@link JsonReplyScope} that
+     * advertise no tools — the integration's structured-output switch.
+     */
+    private final boolean structuredOutput;
     private final ObjectMapper jackson = AgentJackson.mapper();
 
     public OpenAiClient(RestClient restClient, String model, int maxTokens,
                         boolean nativeToolsEnabled, OpenAiFlavor flavor,
                         Map<String, Object> chatTemplateKwargs) {
+        this(restClient, model, maxTokens, nativeToolsEnabled, flavor, chatTemplateKwargs, false);
+    }
+
+    public OpenAiClient(RestClient restClient, String model, int maxTokens,
+                        boolean nativeToolsEnabled, OpenAiFlavor flavor,
+                        Map<String, Object> chatTemplateKwargs, boolean structuredOutput) {
         super(model, maxTokens);
         this.restClient = restClient;
         this.nativeToolsEnabled = nativeToolsEnabled;
         this.flavor = flavor == null ? OpenAiFlavor.STANDARD : flavor;
         this.chatTemplateKwargs = chatTemplateKwargs;
+        this.structuredOutput = structuredOutput;
     }
 
     @Override
@@ -79,6 +92,8 @@ public class OpenAiClient extends AbstractAiClient {
         List<OpenAiRequest.Tool> toolPayloads = useNativeTools ? tools.stream()
                 .map(this::toToolPayload)
                 .toList() : List.of();
+        // Never next to tools: llama.cpp rejects constrained output together with tools[].
+        boolean jsonReply = structuredOutput && !useNativeTools && JsonReplyScope.isActive();
 
         OpenAiRequest request = OpenAiRequest.builder()
                 .model(effectiveModel)
@@ -87,11 +102,12 @@ public class OpenAiClient extends AbstractAiClient {
                 .chatTemplateKwargs(chatTemplateKwargs)
                 .messages(messages)
                 .tools(useNativeTools ? toolPayloads : null)
+                .responseFormat(jsonReply ? OpenAiRequest.ResponseFormat.JSON_OBJECT : null)
                 .build();
 
-        log.info("OpenAI chat turn request: model={}, flavor={}, chat_template_kwargs={}, tools={}, history={}",
+        log.info("OpenAI chat turn request: model={}, flavor={}, chat_template_kwargs={}, tools={}, history={}, json_reply={}",
                 effectiveModel, flavor.getId(), chatTemplateKwargs,
-                toolPayloads.size(), messages.size());
+                toolPayloads.size(), messages.size(), jsonReply);
 
         OpenAiResponse response = executeRequest(request);
         return interpret(request, response);

@@ -108,6 +108,16 @@ class AiClientFactoryTest {
         verify(aiIntegrationService, never()).decryptApiKey(any());
     }
 
+    @Test
+    void getClient_openAiWithoutStoredKey_buildsAClientWithoutAKey() {
+        AiIntegration integration = createIntegration(AiProviderType.OPENAI, null);
+
+        AiClient client = aiClientFactory.getClient(integration);
+
+        assertInstanceOf(OpenAiClient.class, unwrap(client));
+        verify(aiIntegrationService, never()).decryptApiKey(any());
+    }
+
     static Stream<Arguments> localProviders() {
         return Stream.of(
                 Arguments.of(AiProviderType.OLLAMA, OllamaClient.class),

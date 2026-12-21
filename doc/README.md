@@ -44,7 +44,7 @@ Cloud providers (Anthropic, OpenAI, Google AI / Gemini) only need an API key —
 | Document | What it covers |
 |---|---|
 | [Using Ollama](OLLAMA.md) | Running with local LLMs via Ollama |
-| [Using llama.cpp](LLAMACPP.md) | Running with llama.cpp and GBNF grammar support |
+| [Using llama.cpp](LLAMACPP.md) | Running llama.cpp through the OpenAI integration, structured JSON output, migrating from the deprecated llama.cpp provider |
 
 ### Configure bots & workflows
 

@@ -3,6 +3,7 @@ package org.remus.giteabot.prworkflow;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.JsonReplyScope;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
@@ -98,6 +99,22 @@ class WorkflowAgentRunnerTest {
                 .contains("### `t1` (doc-write)\nOK: doc-write");
         assertThat(result.lastAssistantText()).isEqualTo("DONE");
         assertThat(result.budgetExhausted()).isFalse();
+    }
+
+    @Test
+    void onlyLegacyTurnsAreMarkedAsJsonReplies() {
+        List<Boolean> jsonExpected = new ArrayList<>();
+        when(ai.chat(anyList(), any(), anyList(), any(), any())).thenAnswer(invocation -> {
+            jsonExpected.add(JsonReplyScope.isActive());
+            return ChatTurn.text("DONE");
+        });
+
+        when(ai.supportsNativeTools()).thenReturn(false);
+        runner(5).run("go");
+        when(ai.supportsNativeTools()).thenReturn(true);
+        runner(5).run("go");
+
+        assertThat(jsonExpected).containsExactly(true, false);
     }
 
     @Test

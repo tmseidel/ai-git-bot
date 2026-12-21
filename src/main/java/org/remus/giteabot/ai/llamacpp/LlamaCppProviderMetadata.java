@@ -13,7 +13,13 @@ import java.util.List;
 
 /**
  * Metadata and factory for llama.cpp server integration.
+ *
+ * @deprecated llama.cpp's OpenAI-compatible server is served by the OpenAI provider (API key
+ * empty, native tool calling on or structured output on, see {@code doc/LLAMACPP.md}). Existing
+ * {@code LLAMACPP} integrations keep running; the provider is no longer offered for new ones and
+ * will be removed in a later release (#440).
  */
+@Deprecated(forRemoval = true)
 @Component
 @RequiredArgsConstructor
 public class LlamaCppProviderMetadata implements AiProviderMetadata {
@@ -47,6 +53,11 @@ public class LlamaCppProviderMetadata implements AiProviderMetadata {
     @Override
     public boolean requiresApiKey() {
         return false;
+    }
+
+    @Override
+    public boolean isDeprecated() {
+        return true;
     }
 
     @Override

@@ -3,6 +3,7 @@ package org.remus.giteabot.agent.critic;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.JsonReplyScope;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.config.AgentConfigProperties;
 
@@ -53,6 +54,22 @@ class CriticAgentTest {
 
         assertThat(result.outcome()).isEqualTo(ReflectionResult.Outcome.ITERATE);
         assertThat(result.feedback()).isEqualTo("add tests");
+    }
+
+    @Test
+    void verdictCallExpectsAJsonReply() {
+        AgentConfigProperties.CriticConfig cfg = new AgentConfigProperties.CriticConfig();
+        cfg.setEnabled(true);
+        AiClient ai = mock(AiClient.class);
+        boolean[] jsonExpected = new boolean[1];
+        when(ai.chat(any(), any(), eq(List.of()), any(), anyInt())).thenAnswer(invocation -> {
+            jsonExpected[0] = JsonReplyScope.isActive();
+            return ChatTurn.text("{\"outcome\":\"APPROVE\"}");
+        });
+
+        new CriticAgent(cfg, budget, null).review("t", "b", "s", "d", ai);
+
+        assertThat(jsonExpected[0]).isTrue();
     }
 
     @Test

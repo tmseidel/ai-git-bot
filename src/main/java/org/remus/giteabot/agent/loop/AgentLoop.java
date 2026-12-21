@@ -6,6 +6,7 @@ import org.remus.giteabot.agent.session.model.PendingMessage;
 import org.remus.giteabot.agent.shared.AgentMetricsHolder;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.JsonReplyScope;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolDescriptor;
@@ -420,6 +421,11 @@ public final class AgentLoop {
                 if (attempt > 1) {
                     // A retry repeats the round's AI call; the audit log keeps its round number.
                     AiAuditContext.markRetry();
+                }
+                if (tools.isEmpty()) {
+                    // Legacy protocol: the reply is the strategy's JSON envelope.
+                    return JsonReplyScope.expectJson(() -> aiClient.chat(history, currentMessage, tools,
+                            systemPrompt, budget.maxTokensPerCall()));
                 }
                 return aiClient.chat(history, currentMessage, tools, systemPrompt,
                         budget.maxTokensPerCall());

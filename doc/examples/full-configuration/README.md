@@ -26,7 +26,7 @@ value.
 | `botToolConfigurations` | `Read-only set` | `name`, `selectedTools[].toolName`, `.toolKind` |
 | `mcpConfigurations` | `Docs index` | `name`, `jsonContent`, `selectedTools[].qualifiedName/.serverName/.toolName/.title/.description` |
 | `deploymentTargets` | `Preview (static)`, `Staging (webhook)` | `name`, `strategyType`, `configJson`, `previewUrlTemplate`, `timeoutSeconds` |
-| `aiIntegrations` | `DeepSeek`, `OpenRouter (EU, no data collection)`, `Anthropic (direct)`, `Ollama (local)` | `name`, `providerType`, `apiUrl`, `apiKey`, `apiVersion`, `model`, `maxTokens`, `useLegacyToolCalling`, `promptCachingEnabled`, `contextWindowTokens`, `parallelWorkerLimit`, `modelFlavor`, `openRouterRegion`, `openRouterDataCollection`, `openRouterZdr` |
+| `aiIntegrations` | `DeepSeek`, `OpenRouter (EU, no data collection)`, `Anthropic (direct)`, `Ollama (local)` | `name`, `providerType`, `apiUrl`, `apiKey`, `apiVersion`, `model`, `maxTokens`, `useLegacyToolCalling`, `promptCachingEnabled`, `structuredOutputEnabled`, `contextWindowTokens`, `parallelWorkerLimit`, `modelFlavor`, `openRouterRegion`, `openRouterDataCollection`, `openRouterZdr` |
 | `gitIntegrations` | `Gitea (HTTP)`, `Gitea (SSH)` | `name`, `providerType`, `url`, `token`, `transport`, `fullClone`, `sshCleanupVerified`, `sshPrivateKey`, `sshKnownHosts` |
 | `workflowConfigurations` | `PR workflows`, `Issue workflows` | `name`, `kind`, `selectedWorkflows[].workflowKey`, `.params[].name/.value` |
 | `bots` | `demo-bot` | `name`, `webhookSecret`, `webhookSigningSecret`, `userWhitelist`, `enabled`, `branchFilter`, `sourceBranchFilter`, `language`, `runOnPrCreation`, `runOnPrUpdate`, `runOnIssueCreation`, plus the seven references (`aiIntegration`, `gitIntegration`, `systemPrompt`, `toolConfiguration`, `mcpConfiguration`, `workflowConfiguration`, `issueWorkflowConfiguration`, `deploymentTarget`) |
@@ -57,7 +57,10 @@ Values that need explaining:
   `zdr`) are read by the `OPENROUTER` provider only; the same applies to `apiVersion`, which
   is the Anthropic `anthropic-version` header (`2023-06-01` when unset). `modelFlavor` is
   `standard` or `no_reasoning` for the OpenAI-compatible providers; `apiKey` is omitted for
-  `OLLAMA` / `LLAMACPP`.
+  `OLLAMA` / `LLAMACPP` and may be omitted for `OPENAI` pointing at a local server without
+  authentication. `structuredOutputEnabled` (default `false`) is read by `OPENAI` only.
+  `LLAMACPP` is deprecated: it still imports, but new configurations use `OPENAI` (see
+  `doc/LLAMACPP.md`).
 - **`workflowConfigurations[].params`** — keys per workflow: `review` takes
   `maxDiffCharsPerChunk`, `maxDiffChunks`, `retryTruncatedChunkChars`, `excludedFilePatterns`,
   `postReviewAction`;

@@ -85,7 +85,10 @@ public class AiClientFactory {
 
     private AiClient buildClient(AiIntegration integration) {
         AiProviderMetadata provider = providerRegistry.getProviderOrThrow(integration.getProviderType());
-        String decryptedApiKey = provider.requiresApiKey() ? aiIntegrationService.decryptApiKey(integration) : null;
+        // A key can be optional (OpenAI-compatible local servers): use it whenever one is stored.
+        boolean hasStoredKey = integration.getApiKey() != null && !integration.getApiKey().isBlank();
+        String decryptedApiKey = provider.requiresApiKey() || hasStoredKey
+                ? aiIntegrationService.decryptApiKey(integration) : null;
         AiClient client = createUnwrappedClient(provider, integration, decryptedApiKey);
         return decorate(client, integration.getName(), TokenPrices.ofNullable(integration.getPriceInputPerMtok(),
                 integration.getPriceOutputPerMtok(), integration.getPriceCacheWritePerMtok(),

@@ -295,6 +295,76 @@ class AiIntegrationControllerTest {
     }
 
     @Test
+    void newForm_doesNotOfferTheDeprecatedLlamaCppProvider() throws Exception {
+        when(providerRegistry.getProviderTypes()).thenReturn(List.of(AiProviderType.LLAMACPP, AiProviderType.OPENAI));
+        when(providerRegistry.isDeprecated(AiProviderType.LLAMACPP)).thenReturn(true);
+
+        mockMvc.perform(get("/ai-integrations/new").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">OpenAI</option>")))
+                .andExpect(content().string(not(containsString(">llama.cpp</option>"))))
+                .andExpect(content().string(containsString("id=\"llamaCppDeprecatedNotice\" role=\"alert\" hidden=\"hidden\"")));
+    }
+
+    @Test
+    void editForm_keepsTheDeprecatedProviderOfAnExistingIntegrationAndShowsTheNotice() throws Exception {
+        AiIntegration existing = new AiIntegration();
+        existing.setId(7L);
+        existing.setName("Local");
+        existing.setProviderType(AiProviderType.LLAMACPP);
+        existing.setApiUrl("http://localhost:8081");
+        existing.setModel("qwen");
+        when(aiIntegrationService.findById(7L)).thenReturn(Optional.of(existing));
+        when(providerRegistry.getProviderTypes()).thenReturn(List.of(AiProviderType.LLAMACPP, AiProviderType.OPENAI));
+        when(providerRegistry.isDeprecated(AiProviderType.LLAMACPP)).thenReturn(true);
+
+        mockMvc.perform(get("/ai-integrations/7/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">llama.cpp</option>")))
+                .andExpect(content().string(containsString(">OpenAI</option>")))
+                .andExpect(content().string(containsString("id=\"llamaCppDeprecatedNotice\" role=\"alert\">")))
+                .andExpect(content().string(containsString("The llama.cpp provider is deprecated")))
+                .andExpect(content().string(containsString("id=\"structuredOutputSettings\" hidden=\"hidden\"")));
+    }
+
+    @Test
+    void editForm_showsTheStructuredOutputSwitchForOpenAi() throws Exception {
+        AiIntegration existing = new AiIntegration();
+        existing.setId(7L);
+        existing.setName("Local");
+        existing.setProviderType(AiProviderType.OPENAI);
+        existing.setApiUrl("http://localhost:8081");
+        existing.setModel("qwen");
+        existing.setStructuredOutputEnabled(true);
+        when(aiIntegrationService.findById(7L)).thenReturn(Optional.of(existing));
+        when(providerRegistry.getProviderTypes()).thenReturn(List.of(AiProviderType.OPENAI));
+
+        mockMvc.perform(get("/ai-integrations/7/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"structuredOutputSettings\">")))
+                .andExpect(content().string(containsString("Structured JSON output")))
+                .andExpect(content().string(containsString("name=\"structuredOutputEnabled\" value=\"true\" checked=\"checked\"")));
+    }
+
+    @Test
+    void save_bindsStructuredOutputInBothDirections() throws Exception {
+        mockMvc.perform(post("/ai-integrations/save").with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("providerType", "OPENAI").param("name", "Local")
+                        .param("apiUrl", "http://localhost:8081").param("model", "qwen")
+                        .param("structuredOutputEnabled", "true").param("_structuredOutputEnabled", "on"))
+                .andExpect(redirectedUrl("/ai-integrations"));
+        verify(aiIntegrationService).save(argThat(AiIntegration::isStructuredOutputEnabled), eq(false));
+
+        mockMvc.perform(post("/ai-integrations/save").with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("providerType", "OPENAI").param("name", "Local2")
+                        .param("apiUrl", "http://localhost:8081").param("model", "qwen")
+                        .param("_structuredOutputEnabled", "on"))
+                .andExpect(redirectedUrl("/ai-integrations"));
+        verify(aiIntegrationService).save(argThat(integration -> "Local2".equals(integration.getName())
+                && !integration.isStructuredOutputEnabled()), eq(false));
+    }
+
+    @Test
     void newForm_hidesModelFlavorUntilAProviderWithFlavorsIsSelected() throws Exception {
         when(providerRegistry.getProviderTypes()).thenReturn(List.of(AiProviderType.OPENAI));
         when(providerRegistry.getFlavors()).thenReturn(Map.of(AiProviderType.OPENAI,
