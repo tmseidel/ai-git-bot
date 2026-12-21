@@ -330,10 +330,6 @@ public class AiUsageService implements AuditRun.Sink {
         if (value == null || !rawPayloadsEnabled()) {
             return null;
         }
-        int maxLength = usageProperties.getEffectiveMaxRawPayloadLength();
-        if (value.length() <= maxLength) {
-            return value;
-        }
-        return value.substring(0, maxLength);
+        return TextSupport.truncate(value, usageProperties.getEffectiveMaxRawPayloadLength());
     }
 }

@@ -2,13 +2,12 @@ package org.remus.giteabot.prworkflow.cveimpact;
 
 import org.remus.giteabot.prworkflow.cveimpact.model.CandidateMatch;
 import org.remus.giteabot.prworkflow.cveimpact.model.ImpactCandidate;
+import org.remus.giteabot.util.DataFences;
 import org.remus.giteabot.util.TextSupport;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The system prompt and the kickoff message of the {@link CveImpactAgent}.
@@ -25,7 +24,6 @@ public final class CveImpactPromptLibrary {
 
     private static final int MAX_TITLE_CHARS = 300;
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern BACKTICKS = Pattern.compile("`+");
 
     private CveImpactPromptLibrary() {
     }
@@ -93,7 +91,7 @@ public final class CveImpactPromptLibrary {
         StringBuilder sb = new StringBuilder();
         sb.append("Assess the vulnerability candidates of pull request #").append(prNumber).append(".\n\n");
         sb.append("## Pull request title (data)\n\n");
-        fence(sb, "json", JSON.writeValueAsString(TextSupport.abbreviate(
+        DataFences.append(sb, "json", JSON.writeValueAsString(TextSupport.abbreviate(
                 TextSupport.collapseWhitespace(prTitle == null ? "" : prTitle), MAX_TITLE_CHARS)));
         sb.append("\n## Candidates (data: one JSON object per line)\n\n");
         StringBuilder lines = new StringBuilder();
@@ -108,9 +106,9 @@ public final class CveImpactPromptLibrary {
                 hits.append("  ").append(hit).append('\n');
             }
         }
-        fence(sb, "json", lines.toString().stripTrailing());
+        DataFences.append(sb, "json", lines.toString().stripTrailing());
         sb.append("\n## Changed lines that name the packages (data, hints only)\n\n");
-        fence(sb, "text", hits.toString().stripTrailing());
+        DataFences.append(sb, "text", hits.toString().stripTrailing());
         String shownDiff = diff == null ? "" : diff;
         boolean truncated = shownDiff.length() > MAX_DIFF_CHARS;
         if (truncated) {
@@ -118,7 +116,7 @@ public final class CveImpactPromptLibrary {
         }
         sb.append("\n## Pull request diff (data").append(truncated ? ", truncated; read the files with your tools" : "")
                 .append(")\n\n");
-        fence(sb, "diff", shownDiff);
+        DataFences.append(sb, "diff", shownDiff);
         return sb.toString();
     }
 
@@ -139,16 +137,5 @@ public final class CveImpactPromptLibrary {
         node.put("title", c.title() == null ? null
                 : TextSupport.abbreviate(TextSupport.collapseWhitespace(c.title()), MAX_TITLE_CHARS));
         return JSON.writeValueAsString(node);
-    }
-
-    /** Appends {@code content} in a fence longer than any backtick run inside it. */
-    private static void fence(StringBuilder sb, String language, String content) {
-        int longest = 0;
-        Matcher m = BACKTICKS.matcher(content);
-        while (m.find()) {
-            longest = Math.max(longest, m.group().length());
-        }
-        String fence = "`".repeat(Math.max(3, longest + 1));
-        sb.append(fence).append(language).append('\n').append(content).append('\n').append(fence).append('\n');
     }
 }
