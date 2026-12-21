@@ -62,9 +62,16 @@ If Gitea uses `[repository] DISABLE_HTTP_GIT = true`, configure SSH for reposito
 clone and push operations. The API token above remains required for comments,
 reviews, and repository metadata.
 
-Native and executable-JAR deployments require `ssh` on `PATH`; automatic setup
-also requires `ssh-keygen` and `ssh-keyscan`. The official Docker image installs
-`openssh-client` and already includes these commands.
+Native and executable-JAR deployments require `ssh`, `ssh-agent`, and `ssh-add` on
+`PATH`; automatic setup also requires `ssh-keygen` and `ssh-keyscan`. The official
+Docker image installs `openssh-client` and already includes these commands.
+
+For each SSH clone, fetch, or push, the bot creates a private directory under the
+JVM's temporary directory (`java.io.tmpdir`, usually `/tmp`) for an `ssh-agent`
+socket and removes it afterwards. That directory must be writable by the bot,
+support Unix sockets, and have a path of at most 55 characters. The defaults meet
+this. If you set `java.io.tmpdir`, for example with
+`JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=/path`, keep it short.
 
 Configure `APP_ENCRYPTION_KEY` before storing any SSH private key.
 

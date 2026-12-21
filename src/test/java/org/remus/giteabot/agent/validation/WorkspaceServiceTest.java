@@ -106,7 +106,7 @@ class WorkspaceServiceTest {
         // Regression for the agentic review BLOCKER: when the branch clone fails
         // and the PR-ref fallback kicks in, the first workspace attempt must be
         // fully removed before the second is created — otherwise a partial
-        // deletion could orphan the first attempt's credential-store file.
+        // deletion could orphan the first attempt's directory.
         Path workspaceBaseDir = tempDir.resolve("sandbox-workspaces");
         workspaceService = new WorkspaceService(workspaceBaseDir.toString(), CLONE_TIMEOUT_SECONDS);
 
@@ -389,27 +389,49 @@ class WorkspaceServiceTest {
 
     @Test
     void prepareWorkspace_sendsBasicHeaderWhenProviderOptsIn() throws IOException {
+        assertThat(prepareWorkspaceAuthorizationHeaders("/org/project/_git/repo", "pat", false, true))
+                .containsOnly("Basic " + Base64.getEncoder().encodeToString(":pat".getBytes()));
+    }
+
+    @Test
+    void prepareWorkspace_answersTheServersChallengeWithTheTokenFromTheCredentialHelper() throws IOException {
+        assertThat(prepareWorkspaceAuthorizationHeaders("/owner/repo.git", "token", true, false))
+                .containsOnly("Basic " + Base64.getEncoder().encodeToString("oauth2:token".getBytes()));
+    }
+
+    /**
+     * Runs one workspace preparation against a loopback Git server and returns the
+     * Authorization headers Git sent. When {@code challenge} is true the server first
+     * answers 401 without a header; otherwise it records the header immediately.
+     */
+    private List<String> prepareWorkspaceAuthorizationHeaders(String repoPath, String token, boolean challenge,
+                                                              boolean usesAuthorizationHeader) throws IOException {
         List<String> authorizationHeaders = new CopyOnWriteArrayList<>();
         HttpServer server = HttpServer.create(
                 new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
-            authorizationHeaders.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
-            exchange.sendResponseHeaders(404, -1);
+            String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+            if (challenge && authorization == null) {
+                exchange.getResponseHeaders().add("WWW-Authenticate", "Basic realm=\"git\"");
+                exchange.sendResponseHeaders(401, -1);
+            } else {
+                authorizationHeaders.add(authorization);
+                exchange.sendResponseHeaders(404, -1);
+            }
             exchange.close();
         });
         server.start();
         try {
-            String remote = "http://127.0.0.1:" + server.getAddress().getPort() + "/org/project/_git/repo";
+            String remote = "http://127.0.0.1:" + server.getAddress().getPort() + repoPath;
             when(platform.getRepositoryRemote("any", "any")).thenReturn(remote);
-            when(platform.getCredentials()).thenReturn(new HttpCredentials(null, "pat"));
-            when(platform.usesGitAuthorizationHeader()).thenReturn(true);
+            when(platform.getCredentials()).thenReturn(new HttpCredentials(null, token));
+            when(platform.usesGitAuthorizationHeader()).thenReturn(usesAuthorizationHeader);
 
             WorkspaceResult result = workspaceService.prepareWorkspace(
                     platform, "any", "any", "main", null);
 
             assertThat(result.success()).isFalse();
-            assertThat(authorizationHeaders).isNotEmpty().allMatch(header -> header.equals(
-                    "Basic " + Base64.getEncoder().encodeToString(":pat".getBytes())));
+            return authorizationHeaders;
         } finally {
             server.stop(0);
         }
