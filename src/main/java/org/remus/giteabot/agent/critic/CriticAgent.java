@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.agent.shared.AgentMetricsHolder;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.JsonReplyScope;
 import org.remus.giteabot.config.AgentConfigProperties;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.util.StreamUtils;
@@ -84,8 +85,9 @@ public class CriticAgent {
 
         String response;
         try {
-            response = aiClient.chat(List.of(), userMessage, List.of(), systemPrompt, maxTokens)
-                    .assistantText();
+            // The critic's verdict is one JSON object (prompts/critic.md).
+            response = JsonReplyScope.expectJson(() -> aiClient.chat(List.of(), userMessage, List.of(),
+                    systemPrompt, maxTokens)).assistantText();
         } catch (RuntimeException e) {
             log.warn("Critic AI call failed ({}); approving by default", e.getMessage());
             AgentMetricsHolder.recordCriticOutcome("error");

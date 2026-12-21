@@ -3,6 +3,7 @@ package org.remus.giteabot.ai;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.ai.google.GoogleAiProviderMetadata;
+import org.remus.giteabot.ai.llamacpp.LlamaCppProviderMetadata;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.ai.model.ModelFlavor;
 import org.remus.giteabot.ai.ollama.OllamaProviderMetadata;
@@ -27,6 +28,22 @@ class AiProviderRegistryTest {
         assertEquals(List.of(AiProviderType.GOOGLE, AiProviderType.OLLAMA), registry.getProviderTypes());
         assertEquals(List.of(AiProviderType.GOOGLE, AiProviderType.OLLAMA),
                 List.copyOf(registry.getDefaultApiUrls().keySet()));
+    }
+
+    @Test
+    @SuppressWarnings("removal")
+    void deprecatedLlamaCppProviderStaysResolvable() {
+        AiProviderRegistry registry = new AiProviderRegistry(List.of(
+                new LlamaCppProviderMetadata(TestRestClientBuilders.aiFresh()),
+                new OpenAiProviderMetadata(TestRestClientBuilders.aiFresh(), new OpenAiProperties())
+        ));
+
+        assertTrue(registry.isDeprecated(AiProviderType.LLAMACPP));
+        assertFalse(registry.isDeprecated(AiProviderType.OPENAI));
+        assertFalse(registry.isDeprecated(AiProviderType.ANTHROPIC), "unregistered types are not deprecated");
+        // Existing integrations keep resolving their provider and building a client.
+        assertTrue(registry.getProvider(AiProviderType.LLAMACPP).isPresent());
+        assertTrue(registry.getProviderTypes().contains(AiProviderType.LLAMACPP));
     }
 
     @Test

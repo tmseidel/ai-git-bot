@@ -122,6 +122,23 @@ class AiIntegrationServiceTest {
     }
 
     @Test
+    void save_providerChangeWithoutStoredKeyNeedsNoClear() {
+        AiIntegration existing = new AiIntegration();
+        existing.setProviderType(AiProviderType.LLAMACPP);
+        when(aiIntegrationRepository.findById(7L)).thenReturn(Optional.of(existing));
+        when(aiIntegrationRepository.save(any(AiIntegration.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        AiIntegration changed = new AiIntegration();
+        changed.setId(7L);
+        changed.setProviderType(AiProviderType.OLLAMA);
+
+        AiIntegration saved = ollamaService().save(changed);
+
+        assertEquals(AiProviderType.OLLAMA, saved.getProviderType());
+        assertNull(saved.getApiKey());
+        verifyNoInteractions(encryptionService);
+    }
+
+    @Test
     void save_switchToKeylessOllamaWithExplicitClearSavesWithoutACredential() {
         AiIntegration changed = new AiIntegration();
         changed.setId(7L);

@@ -51,21 +51,25 @@ public class OpenAiProviderMetadata implements AiProviderMetadata {
         return SUGGESTED_MODELS;
     }
 
+    /**
+     * {@code false}: local OpenAI-compatible servers (llama.cpp, vLLM) usually run without a
+     * key. The hosted OpenAI API still needs one and answers HTTP 401 without it.
+     */
     @Override
     public boolean requiresApiKey() {
-        return true;
+        return false;
     }
 
+    /** Sends {@code Authorization: Bearer <key>} only when a key is configured. */
     @Override
     public RestClient buildRestClient(AiIntegration integration, String decryptedApiKey) {
-        if (decryptedApiKey == null || decryptedApiKey.isBlank()) {
-            throw new IllegalStateException("OpenAI integration requires an API key");
-        }
-        return restClientBuilders.builder()
+        RestClient.Builder builder = restClientBuilders.builder()
                 .baseUrl(integration.getApiUrl())
-                .defaultHeader("Authorization", "Bearer " + decryptedApiKey)
-                .defaultHeader("Content-Type", "application/json")
-                .build();
+                .defaultHeader("Content-Type", "application/json");
+        if (decryptedApiKey != null && !decryptedApiKey.isBlank()) {
+            builder.defaultHeader("Authorization", "Bearer " + decryptedApiKey);
+        }
+        return builder.build();
     }
 
     @Override
@@ -96,7 +100,8 @@ public class OpenAiProviderMetadata implements AiProviderMetadata {
                 integration.getMaxTokens(),
                 !integration.isUseLegacyToolCalling(),
                 flavor,
-                openAiProperties.getParsedChatTemplateKwargs()
+                openAiProperties.getParsedChatTemplateKwargs(),
+                integration.isStructuredOutputEnabled()
         );
     }
 }

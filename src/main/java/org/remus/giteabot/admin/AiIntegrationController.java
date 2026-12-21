@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiProviderRegistry;
+import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.ai.openrouter.OpenRouterDataCollection;
 import org.remus.giteabot.ai.openrouter.OpenRouterRegion;
 import org.springframework.http.HttpStatus;
@@ -44,7 +45,7 @@ public class AiIntegrationController {
     @GetMapping("/new")
     public String newForm(Model model) {
         model.addAttribute("integration", new AiIntegration());
-        addProviderMetadataToModel(model);
+        addProviderMetadataToModel(model, null);
         model.addAttribute("activeNav", "ai-integrations");
         return "ai-integrations/form";
     }
@@ -54,7 +55,7 @@ public class AiIntegrationController {
         return aiIntegrationService.findById(id)
                 .map(integration -> {
                     model.addAttribute("integration", integration);
-                    addProviderMetadataToModel(model);
+                    addProviderMetadataToModel(model, integration.getProviderType());
                     model.addAttribute("activeNav", "ai-integrations");
                     return "ai-integrations/form";
                 })
@@ -64,8 +65,14 @@ public class AiIntegrationController {
                 });
     }
 
-    private void addProviderMetadataToModel(Model model) {
-        model.addAttribute("providerTypes", providerRegistry.getProviderTypes());
+    /**
+     * @param currentProvider the provider of the edited integration, {@code null} for a new one; a
+     *                        deprecated provider is offered only to integrations that already use it
+     */
+    private void addProviderMetadataToModel(Model model, AiProviderType currentProvider) {
+        model.addAttribute("providerTypes", providerRegistry.getProviderTypes().stream()
+                .filter(type -> type == currentProvider || !providerRegistry.isDeprecated(type))
+                .toList());
         model.addAttribute("defaultApiUrls", providerRegistry.getDefaultApiUrls());
         model.addAttribute("suggestedModels", providerRegistry.getSuggestedModels());
         model.addAttribute("apiKeyRequirements", providerRegistry.getApiKeyRequirements());

@@ -7,6 +7,7 @@ import org.remus.giteabot.agent.loop.ToolingMode;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.JsonReplyScope;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolCall;
@@ -315,9 +316,13 @@ public final class WorkflowAgentRunner {
                     // A retry repeats the round's AI call; the audit log keeps its round number.
                     AiAuditContext.markRetry();
                 }
-                // Legacy mode sends no tool descriptors: the tools are described in the prompt.
-                return aiClient.chat(history, currentMessage,
-                        mode == ToolingMode.NATIVE ? toolDescriptors : List.of(), systemPrompt, maxTokens);
+                if (mode == ToolingMode.NATIVE) {
+                    return aiClient.chat(history, currentMessage, toolDescriptors, systemPrompt, maxTokens);
+                }
+                // Legacy mode sends no tool descriptors: the tools are described in the prompt, and
+                // the reply is the runTools JSON envelope.
+                return JsonReplyScope.expectJson(() -> aiClient.chat(history, currentMessage,
+                        List.of(), systemPrompt, maxTokens));
             } catch (HttpClientErrorException e) {
                 if (!aiClient.isPromptTooLongError(e) || attempt == MAX_AI_ATTEMPTS) {
                     throw e;

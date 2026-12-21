@@ -37,7 +37,7 @@
 | **OpenAI**（+ OpenAI 兼容 API） | **GitHub** / **GitHub Enterprise** |
 | **Google AI / Gemini** | **GitLab**（gitlab.com 与自管理） |
 | **Ollama**（本地 LLM） | **Bitbucket Cloud** |
-| **llama.cpp**（本地 GGUF 模型） | **Azure DevOps**（Services 与 Server） |
+| **llama.cpp**（本地 GGUF 模型，通过 OpenAI 兼容 API） | **Azure DevOps**（Services 与 Server） |
 
 与大多数 AI 编码工具不同，AI-Git-Bot 不绑定于特定的 Git 平台或 AI 提供商。
 

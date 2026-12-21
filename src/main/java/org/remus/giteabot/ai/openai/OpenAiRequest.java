@@ -52,6 +52,23 @@ public class OpenAiRequest {
     /** Tool definitions advertised to the model (function calling, Step 6). */
     private List<Tool> tools;
 
+    /**
+     * Output constraint, e.g. {@code {"type": "json_object"}}. Set only on calls that expect a
+     * JSON reply and advertise no tools (llama.cpp rejects constrained output next to tools).
+     */
+    @JsonProperty("response_format")
+    private ResponseFormat responseFormat;
+
+    @Data
+    @Builder
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class ResponseFormat {
+        /** A JSON object of any shape: what every legacy JSON contract of the agents needs. */
+        public static final ResponseFormat JSON_OBJECT = ResponseFormat.builder().type("json_object").build();
+
+        private String type;
+    }
+
     @Data
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)

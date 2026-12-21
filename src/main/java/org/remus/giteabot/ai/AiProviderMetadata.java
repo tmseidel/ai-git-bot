@@ -49,6 +49,14 @@ public interface AiProviderMetadata {
     boolean requiresApiKey();
 
     /**
+     * Whether this provider is deprecated: existing integrations keep resolving and running, but
+     * the admin form no longer offers it for new integrations or other providers' integrations.
+     */
+    default boolean isDeprecated() {
+        return false;
+    }
+
+    /**
      * Derives settings the form does not set directly, such as an API URL implied
      * by another setting. Makes no network calls, so it can run on unsaved values.
      * Callers run it before {@link #validateConfiguration} and before building a client.

@@ -26,7 +26,7 @@ Docker Compose stack or recipe focused on one feature.
 | MCP deployment | Local MCP server that exposes deploy/status/teardown tools for the Full-stack QA deployment strategy. | `docker compose -f systemtest/docker-compose-mcp-deployment.yml up --build` |
 | CI_ACTION deployment | Mock GitHub-Actions-style dispatch and polling API plus the sample app; exercises provider-native CI deployment flow. | `docker compose -f systemtest/docker-compose-ci-action.yml up --build` |
 | Ollama | Local Ollama daemon for private/offline AI experiments. | `docker compose -f systemtest/docker-compose-ollama.yml up --build -d` |
-| llama.cpp | Local llama.cpp server using GGUF models; useful for grammar-constrained local agent experiments. | `docker compose -f systemtest/docker-compose-llamacpp.yml up -d` |
+| llama.cpp | Local llama.cpp server using GGUF models, used through the OpenAI provider; useful for constrained-JSON local agent experiments. | `docker compose -f systemtest/docker-compose-llamacpp.yml up -d` |
 
 ## Recipe-only scenarios
 
@@ -74,8 +74,8 @@ Ollama is simplest for local smoke tests and review-only bots.
 
 ### llama.cpp
 
-llama.cpp is useful when you want GGUF models and grammar-constrained JSON for
-agent workflows.
+llama.cpp is useful when you want GGUF models and constrained JSON output for
+agent workflows (OpenAI provider with **Structured JSON output**).
 
 - Compose: `docker compose -f systemtest/docker-compose-llamacpp.yml up -d`
 - Guide: [`LLAMACPP.md`](LLAMACPP.md)

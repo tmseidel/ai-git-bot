@@ -36,7 +36,7 @@ Supported AI/provider styles include:
 - OpenRouter
 - Google AI / Gemini
 - Ollama for local LLMs
-- llama.cpp for local LLMs
+- llama.cpp for local LLMs (through the OpenAI-compatible integration)
 - Remote Model Context Protocol (MCP) servers, controlled through persisted tool whitelists
 
 ## Main use cases
@@ -157,7 +157,7 @@ Supported AI/provider styles include:
 ### Local LLM setup
 
 - `doc/OLLAMA.md`: using Ollama with AI-Git-Bot.
-- `doc/LLAMACPP.md`: using llama.cpp, including grammar support details.
+- `doc/LLAMACPP.md`: using llama.cpp through the OpenAI provider, including structured JSON output and the migration from the deprecated llama.cpp provider.
 
 ### Outgoing events and observability
 

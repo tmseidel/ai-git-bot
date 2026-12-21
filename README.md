@@ -131,7 +131,7 @@ AI-Git-Bot turns those activities into repeatable workflows triggered by events 
 | **OpenAI** (+ OpenAI-compatible APIs) | **GitHub** / **GitHub Enterprise** |
 | **Google AI / Gemini** | **GitLab** (gitlab.com & self-managed) |
 | **Ollama** (local LLMs) | **Bitbucket Cloud** |
-| **llama.cpp** (local GGUF models) | **Azure DevOps** (Services & Server) |
+| **llama.cpp** (local GGUF models, via the OpenAI-compatible API) | **Azure DevOps** (Services & Server) |
 
 Unlike most AI coding tools, AI-Git-Bot is not tied to a specific Git platform or AI provider.
 

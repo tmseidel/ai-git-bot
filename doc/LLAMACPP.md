@@ -1,24 +1,12 @@
 # Using llama.cpp
 
-This guide covers running AI-Git-Bot with [llama.cpp](https://github.com/ggerganov/llama.cpp) for local, private AI-powered code reviews using GGUF model files — no external API keys required. This is ideal for self-hosters with compliance requirements who cannot send code to external services.
+This guide covers running AI-Git-Bot with [llama.cpp](https://github.com/ggerganov/llama.cpp) for local, private AI-powered code reviews using GGUF model files — no external API key required. This is ideal for self-hosters with compliance requirements who cannot send code to external services.
 
 ## Overview
 
-llama.cpp is a high-performance C++ inference engine for LLMs that supports a wide range of quantized model formats (GGUF). The bot connects to llama.cpp's OpenAI-compatible `/v1/completions` endpoint, which supports model routing and GBNF grammar constraints.
+llama.cpp is a high-performance C++ inference engine for LLMs that supports a wide range of quantized model formats (GGUF). Its server (`llama-server`) offers an OpenAI-compatible API, so the bot talks to it through the **OpenAI** provider: requests go to `/v1/chat/completions`, llama.cpp applies the model's own chat template from the GGUF file, and both native tool calling and constrained JSON output are available.
 
-### Key Advantages over Ollama
-
-| Feature | llama.cpp | Ollama |
-|---------|-----------|--------|
-| **GBNF Grammar** | ✅ Supported through the OpenAI-compatible endpoint | ❌ JSON mode only |
-| **Model Format** | GGUF files directly | Ollama-specific format |
-| **Agent Reliability** | ✅ Grammar-constrained JSON | ⚠️ Often fails |
-| **Memory Efficiency** | Highly optimized | Good |
-| **Setup Complexity** | Model download required | `ollama pull` |
-
-The **GBNF grammar support** is the main advantage for this bot — it allows constraining the model's output to valid JSON matching the agent's expected schema, significantly improving reliability for issue implementation.
-
-The bot requests streaming usage counters with `stream_options.include_usage`. Use a current llama.cpp server build that supports this OpenAI-compatible option if token usage reporting is required; completions remain supported when an older build omits those counters.
+> **The dedicated llama.cpp provider is deprecated.** Existing integrations with provider type **llama.cpp** keep working, but the provider is no longer offered for new integrations and will be removed in a later release. Move them to the OpenAI provider as described in [Migrating an existing llama.cpp integration](#migrating-an-existing-llamacpp-integration).
 
 ## Quick Start
 
@@ -32,13 +20,7 @@ docker compose -f systemtest/docker-compose-llamacpp.yml up -d
 docker compose -f systemtest/docker-compose-llamacpp.yml logs -f model-downloader
 ```
 
-Then start the bot and configure the AI Integration in the **web UI**:
-
-1. Go to **AI Integrations → New Integration**
-2. Select **llama.cpp** as the provider type
-3. Set the **API URL** to `http://localhost:8081`
-4. Enter the **Model** identifier (e.g., `qwen2.5-coder-7b-instruct`)
-5. Click **Save**
+Then start the bot and configure the AI Integration in the **web UI** as described in [Configuration](#configuration).
 
 **For CPU-only systems**, the default docker-compose uses the CPU-only image. For GPU acceleration, change the image to `ghcr.io/ggml-org/llama.cpp:server-cuda13` and uncomment the `deploy.resources` section.
 
@@ -47,19 +29,54 @@ Then start the bot and configure the AI Integration in the **web UI**:
 All AI provider settings are configured through the **web UI** under **AI Integrations**:
 
 1. Go to **AI Integrations → New Integration**
-2. Select **llama.cpp** as the provider type
-3. Set the **API URL** to your llama.cpp server (e.g., `http://localhost:8081` or `http://llamacpp:8081` if using Docker networking)
-4. Enter the model name configured in the server. With a single model launched using `--model`, llama.cpp ignores this value; in router mode, enter the exact model ID returned by `GET /v1/models` because it selects the model for each request.
-5. Adjust settings as needed:
+2. Select **OpenAI** as the provider type
+3. Set the **API URL** to the base URL of your llama.cpp server, without `/v1` (e.g., `http://localhost:8081` or `http://llamacpp:8081` if using Docker networking)
+4. Leave the **API Key** empty. The bot then sends no `Authorization` header. If you started `llama-server` with `--api-key`, enter that key instead.
+5. Enter the **Model**: the exact model ID returned by `GET /v1/models`. With a single model launched using `--model`, llama.cpp ignores this value; in router mode it selects the model for each request (see [Router Mode](#router-mode)).
+6. Choose how the agents call tools (section **Tool calling**):
+
+| Setup | Enable native tool calling | Structured JSON output | When to use |
+|-------|----------------------------|------------------------|-------------|
+| Native tools | On | Off (has no effect on agent turns) | Models whose chat template supports tool calls (Qwen2.5/3, Llama 3.1+, Mistral, …); needs `--jinja`, which current builds enable by default |
+| Legacy JSON protocol, constrained | Off | **On** | Smaller models that produce weak tool calls; the server can only answer with a JSON object |
+
+7. Adjust settings as needed:
 
 | Setting | Recommended Value | Why |
 |---------|-------------------|-----|
-| **Max Tokens** | `4096` | Default for llama.cpp, increase for longer responses |
+| **Max Tokens** | `4096` | Increase for longer responses |
 | **Context Window (tokens)** | Your server's `--ctx-size` | Lets the bot compact history before it overflows the context |
 
-6. Click **Save**
+8. Click **Test connection**, then **Save**
 
 > **Tip:** With a small context (e.g. 16k), also lower **Max diff chars per chunk** (e.g. `20000`) and **Max diff chunks** (e.g. `4`) on the review workflow to leave room for issue descriptions and file contents.
+
+### Structured JSON output
+
+With **Structured JSON output** on, the OpenAI client sends `response_format: {"type": "json_object"}` on every call whose reply must be a JSON object: the agents' turns in the legacy JSON protocol (native tool calling off) and the critic's verdict. llama.cpp turns this into a grammar, so the model cannot produce anything but a JSON object. The setting is explicit; the bot does not guess from the prompt.
+
+- Free-text calls (classic reviews, comment replies, the connection test) never carry it, so one integration can serve review and agent bots.
+- It is never sent together with `tools[]`: llama.cpp rejects constrained output next to tools. With native tool calling on, agent turns advertise tools and stay unconstrained.
+- It works with any server that supports OpenAI's `response_format` (vLLM too). The hosted OpenAI API requires the word "JSON" in the prompt, which every legacy agent prompt contains.
+
+The request log shows it as `json_reply=true`:
+
+```
+INFO: OpenAI chat turn request: model=..., tools=0, history=3, json_reply=true
+```
+
+## Migrating an existing llama.cpp integration
+
+Edit the integration and change:
+
+1. **Provider Type**: OpenAI.
+2. **API Key**: leave the field empty. Nothing is stored, so there is nothing to clear; the form no longer asks for it.
+3. **API URL**: keep it (the base URL, without `/v1`).
+4. **Model**: the exact ID from `GET /v1/models`.
+5. **Tool calling**: either turn **Enable native tool calling** on, or keep it off and turn **Structured JSON output** on. The latter is closest to the old provider, which always used the legacy JSON protocol with a grammar.
+6. **Test connection**, then **Save**.
+
+What changes: the server now applies the model's GGUF chat template instead of a hard-coded ChatML prompt (correct for Llama, Mistral, Gemma, Phi and other non-ChatML models), and the old provider's sampling defaults (temperature 0.7, top-p 0.9, top-k 40, repeat penalty 1.1) no longer override the server's settings; set them with `llama-server` options if you relied on them.
 
 ## Recommended Models for Coding
 
@@ -75,20 +92,20 @@ All AI provider settings are configured through the **web UI** under **AI Integr
 
 ### For Agent (Issue Implementation)
 
-The bot uses **GBNF grammar constraints** to ensure valid JSON output from llama.cpp, making the agent feature more reliable than with Ollama:
+Use native tool calling where the model handles it, otherwise the legacy JSON protocol with **Structured JSON output** on:
 
 | Model | Size | Agent Compatibility |
 |-------|------|---------------------|
 | `qwen2.5-coder-7b-instruct` | ~5 GB | ✅ **Recommended** |
 | `qwen2.5-coder-14b-instruct` | ~9 GB | ✅ Excellent |
-| `deepseek-coder-6.7b-instruct` | ~4 GB | ✅ Good with grammar |
+| `deepseek-coder-6.7b-instruct` | ~4 GB | ✅ Good with structured output |
 | `codellama-13b-instruct` | ~8 GB | ✅ Decent quality |
 
-**Note:** While grammar constraints significantly improve JSON reliability, smaller models may still struggle with complex multi-file implementations. For production agent usage, larger models (13B+) or cloud providers are recommended.
+**Note:** While constrained output significantly improves JSON reliability, smaller models may still struggle with complex multi-file implementations. For production agent usage, larger models (13B+) or cloud providers are recommended.
 
 ### Router Mode
 
-When starting llama.cpp without a model argument (router mode), configure the integration's **Model** field with the exact model ID returned by `GET /v1/models`. The bot sends this identifier in each `/v1/completions` request so llama.cpp can route and load the selected model. With a server started using `--model`, llama.cpp serves that model and ignores the request's model identifier.
+When starting llama.cpp without a model argument (router mode), configure the integration's **Model** field with the exact model ID returned by `GET /v1/models`. The bot sends this identifier in each `/v1/chat/completions` request so llama.cpp can route and load the selected model. With a server started using `--model`, llama.cpp serves that model and ignores the request's model identifier.
 
 ## Model Download
 
@@ -203,27 +220,6 @@ make -j
 make GGML_HIPBLAS=1 -j
 ```
 
-## GBNF Grammar for Agent
-
-The bot automatically uses a GBNF grammar when it detects the agent prompt, constraining the model output to valid JSON:
-
-```
-root ::= "{" ws root-content "}" ws
-root-content ::= (file-changes-field ws)? (run-tool-field ws)? (message-field ws)? done-field
-...
-```
-
-This grammar ensures:
-- Valid JSON structure
-- Reliable structured output for the agent prompts' expected JSON contracts
-- Proper nesting and types
-- No malformed output
-
-You can verify grammar is active by checking the logs:
-```
-INFO: llama.cpp chat request: GBNF grammar enabled for structured JSON output
-```
-
 ## Server Configuration
 
 ### Context Size
@@ -329,19 +325,22 @@ curl http://localhost:8081/health
 
 ### Invalid JSON from Agent
 
-If the agent still produces invalid JSON despite grammar constraints:
-- The model may be too small for the task complexity
-- Try a larger model (13B+)
-- Check that the grammar is being applied (see logs)
+If the agent produces invalid JSON with native tool calling off:
+- Check that **Structured JSON output** is on and the log shows `json_reply=true`
+- The model may be too small for the task complexity; try a larger model (13B+)
+
+### HTTP 401
+
+The server was started with `--api-key`: enter that key in the integration.
 
 ## Comparison with Other Providers
 
-| Feature | llama.cpp | Ollama | Anthropic | OpenAI |
+| Feature | llama.cpp (OpenAI provider) | Ollama | Anthropic | OpenAI |
 |---------|-----------|--------|-----------|--------|
 | **Local/Private** | ✅ | ✅ | ❌ | ❌ |
 | **No API Key** | ✅ | ✅ | ❌ | ❌ |
-| **Grammar Constraints** | ✅ | ❌ | ❌ | ❌ |
-| **Agent Reliability** | Good | Poor | Excellent | Excellent |
+| **Constrained JSON output** | ✅ | JSON mode | ❌ | ✅ (`response_format`) |
+| **Native tool calling** | ✅ (`--jinja`) | Model-dependent | ✅ | ✅ |
 | **Setup Effort** | Medium | Easy | Easy | Easy |
 | **Cost** | Hardware only | Hardware only | Per-token | Per-token |
 
@@ -349,6 +348,6 @@ If the agent still produces invalid JSON despite grammar constraints:
 
 - [llama.cpp GitHub](https://github.com/ggerganov/llama.cpp)
 - [llama.cpp Server Documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
-- [GBNF Grammar Documentation](https://github.com/ggerganov/llama.cpp/blob/master/grammars/README.md)
+- [Constrained output (grammars and JSON schema) in llama.cpp](https://github.com/ggerganov/llama.cpp/blob/master/grammars/README.md)
 - [TheBloke's GGUF Models](https://huggingface.co/TheBloke)
 - [Using Ollama](OLLAMA.md) — Alternative local LLM option

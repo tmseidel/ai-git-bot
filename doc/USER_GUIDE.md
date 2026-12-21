@@ -74,16 +74,17 @@ AI Integrations define connections to AI providers. Navigate to **AI Integration
      | OpenRouter | `https://openrouter.ai/api` | `openrouter/auto`, `tencent/hy4-flash`, `deepseek/deepseek-v4.1-flash-1017`, `z-ai/glm-5.3-flash` |
      | Google Gemini | `https://generativelanguage.googleapis.com` | gemini-4-carbon, gemini-4-neon, gemini-4-hydrogen, gemini-4-argon |
      | Ollama | `http://localhost:11434` | *(user-configured)* |
-     | llama.cpp | `http://localhost:8081` | *(user-configured)* |
+     | llama.cpp *(deprecated, existing integrations only)* | `http://localhost:8081` | *(user-configured)* |
      
    - **API URL**: Pre-filled based on provider; customize for self-hosted or proxy setups. For OpenRouter the URL is shown as text and determined by the selected region.
-   - **API Key**: Your API key (encrypted at rest when `APP_ENCRYPTION_KEY` is configured; not needed for Ollama or llama.cpp)
+   - **API Key**: Your API key (encrypted at rest when `APP_ENCRYPTION_KEY` is configured; not needed for Ollama, and optional for the OpenAI provider when it points at a local OpenAI-compatible server such as llama.cpp)
    - **API Version**: API version string (Anthropic only, e.g., `2023-06-01`)
    - **Model**: Select from the dropdown for suggested models, or type a custom model name
    - **Model Flavor**: Shown only for providers that offer flavors (currently OpenAI); available flavors are listed under the field. See the OpenAI-compatible section for details.
    - **Max Tokens**: Maximum tokens per AI response, used for reviews and comment replies (default: 16000 for hosted providers, 4096 for Ollama and llama.cpp)
    - **Parallel Worker Limit**: Maximum number of jobs that may run at the same time for this integration (`0` = unlimited, `1`–`20` = cap). See [Parallel worker limit](#parallel-worker-limit)
    - **Context Window (tokens)**: The model's total context window, used for proactive history compaction
+   - **Enable native tool calling** / **Structured JSON output**: see [Tool calling](TOOL_CALLING.md). **Structured JSON output** is shown for the OpenAI provider only and sends `response_format: {"type": "json_object"}` on calls that must return a JSON object (the agents' legacy JSON protocol, the critic's verdict) — for local servers with constrained decoding such as [llama.cpp](LLAMACPP.md) or vLLM. Off by default.
    - **Token prices (optional)**: Price per million input, output, cache-write and cache-read tokens, in the currency of the [Review quality](#review-quality) assumptions. The cost of every AI call is computed with the prices in effect when it is recorded and stored with it, so a price change applies from then on and never changes past cost. Leave empty to record tokens only. Cache prices fall back to the input price.
 3. Click **Save**
 
@@ -97,7 +98,7 @@ Diff chunking for reviews (**Max diff chars per chunk**, **Max diff chunks**, **
 - Suggested models: claude-fable-5-2 (most capable), claude-opus-5-5, claude-sonnet-5-5 (balanced), claude-haiku-5-5 (fastest)
 
 #### OpenAI
-- Requires an API key
+- Requires an API key for `api.openai.com`; leave it empty for a local OpenAI-compatible server without authentication (no `Authorization` header is sent then)
 - Compatible with OpenAI API proxies by changing the API URL
 - Suggested models: gpt-6.2-astra (flagship), gpt-6.2-sol (balanced), gpt-6.1-terra, gpt-6-luna (most efficient)
 - **Model Flavor** (this provider only): `Standard` sends no extra request fields. `No reasoning effort` sends `reasoning_effort: "none"` — use it when a gateway in front of the model (e.g. for `gpt-6-luna`) injects a default `reasoning_effort` and the provider rejects function tools on `/v1/chat/completions`
@@ -156,8 +157,9 @@ Documented examples:
 | Provider/tool | API URL | API key | Example model | Notes |
 |---------------|---------|---------|---------------|-------|
 | OpenRouter (existing generic setup) | `https://openrouter.ai/api` | OpenRouter API key | `openai/gpt-4o-mini` | For new setups, select the dedicated **OpenRouter** provider above, which uses OpenRouter's token-cap dialect and explicit routing policy. Existing **OpenAI** configurations remain supported. |
-| LM Studio local server | `http://localhost:1234` | Placeholder such as `local` if authentication is disabled | Model name shown by LM Studio | Enable LM Studio's OpenAI-compatible local server before using the integration. |
-| vLLM OpenAI-compatible server | `http://localhost:8000` | The key configured for the server, or a placeholder if auth is disabled | Served model name, for example `meta-llama/Llama-3.1-8B-Instruct` | Ensure the vLLM server exposes `/v1/chat/completions` from this base URL. |
+| LM Studio local server | `http://localhost:1234` | Empty if authentication is disabled | Model name shown by LM Studio | Enable LM Studio's OpenAI-compatible local server before using the integration. |
+| llama.cpp server (`llama-server`) | `http://localhost:8081` | Empty, or the `--api-key` the server was started with | Exact ID from `GET /v1/models` | See [Using llama.cpp](LLAMACPP.md): native tool calling on, or off with **Structured JSON output** on. |
+| vLLM OpenAI-compatible server | `http://localhost:8000` | The key configured for the server, or empty if auth is disabled | Served model name, for example `meta-llama/Llama-3.1-8B-Instruct` | Ensure the vLLM server exposes `/v1/chat/completions` from this base URL. |
 
 Other OpenAI-compatible providers may also work if they implement the expected chat completions behavior, accept Bearer-token authentication, and return OpenAI-style chat completion responses.
 
@@ -166,7 +168,7 @@ Known limitations and caveats:
 - Some providers support only part of the OpenAI API or return responses that differ from OpenAI's chat completions schema.
 - Model names are provider-specific and must match exactly.
 - Some providers require a provider-specific base path before `/v1/chat/completions`.
-- Local tools may not require authentication, but the integration still requires a non-empty API key value.
+- Local tools may not require authentication; leave the API key empty for them.
 - Compatibility can change if the provider changes its OpenAI-compatible API behavior.
 
 Troubleshooting:
@@ -186,11 +188,9 @@ Troubleshooting:
 - Enter the model name exactly as shown in `ollama list`
 
 #### llama.cpp
-- No API key required
-- For a server started with one model (`--model`), the Model field is ignored by llama.cpp
-- In router mode (no `--model`), the Model field must contain the exact model ID returned by `GET /v1/models`; llama.cpp uses it to route each request
-- Uses llama.cpp's OpenAI-compatible `/v1/completions` endpoint
-- Supports GBNF grammar constraints for reliable JSON output (agent feature)
+- **Deprecated provider.** Run llama.cpp through the **OpenAI** provider instead; see [Using llama.cpp](LLAMACPP.md). The **llama.cpp** provider type is no longer offered for new integrations; existing ones keep working and show a notice on their edit page with the migration steps.
+- Existing integrations: no API key required; for a server started with one model (`--model`), the Model field is ignored by llama.cpp; in router mode (no `--model`), the Model field must contain the exact model ID returned by `GET /v1/models`
+- The deprecated provider uses llama.cpp's `/v1/completions` endpoint with a ChatML prompt and always runs the legacy JSON protocol
 
 ### Parallel worker limit
 
@@ -207,7 +207,7 @@ The limit is applied per AI integration, so a busy integration never holds back 
 
 Click the **Edit** button on the integration's row. Leave the API Key field blank to keep the existing stored value **only when the provider stays the same**.
 
-Changing **any** provider requires a newly entered API key or an explicit **Clear** of the stored key. This also applies when switching to a keyless provider such as Ollama or llama.cpp: click **Clear** before saving so the previous provider's credential cannot be reused. OpenRouter still requires a replacement key and does not allow a keyless save.
+Changing **any** provider of an integration that has a stored key requires a newly entered API key or an explicit **Clear** of the stored key. This also applies when switching to a keyless provider such as Ollama: click **Clear** before saving so the previous provider's credential cannot be reused. An integration without a stored key (such as a llama.cpp integration, or a keyless OpenAI-compatible server) can change provider with the key field left empty. OpenRouter still requires a replacement key and does not allow a keyless save.
 
 Every save requires a registered **Provider Type**. Missing, blank or unknown provider types are rejected, including requests sent outside the form.
 

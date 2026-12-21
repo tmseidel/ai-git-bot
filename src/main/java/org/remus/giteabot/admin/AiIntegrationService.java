@@ -78,7 +78,8 @@ public class AiIntegrationService {
      * handle a newly entered key themselves.
      *
      * @throws IllegalArgumentException if the integration no longer exists
-     * @throws ProviderChangedException if the provider changed, because a key never carries over to another provider
+     * @throws ProviderChangedException if the provider changed while a key is stored, because a key
+     *                                  never carries over to another provider
      */
     public Optional<AiIntegration> findRetainedKeyOwner(AiIntegration integration, boolean clearApiKey) {
         if (clearApiKey || integration.getId() == null) {
@@ -86,7 +87,10 @@ public class AiIntegrationService {
         }
         AiIntegration existing = findById(integration.getId())
                 .orElseThrow(() -> new IllegalArgumentException("AI integration not found"));
-        if (!Objects.equals(existing.getProviderType(), integration.getProviderType())) {
+        // Only a stored key is at stake: an integration without one (Ollama, llama.cpp, a keyless
+        // OpenAI-compatible server) can change provider with nothing to clear.
+        boolean existingHasKey = existing.getApiKey() != null && !existing.getApiKey().isBlank();
+        if (existingHasKey && !Objects.equals(existing.getProviderType(), integration.getProviderType())) {
             throw new ProviderChangedException();
         }
         return Optional.of(existing);

@@ -25,14 +25,15 @@ Every provider defines tool calling differently: request format, response format
 | OpenAI-compatible APIs | Tool arguments are usually JSON strings inside `tool_calls`; quality depends heavily on model capability. |
 | Google Gemini | Tool/function names and Gemini 3.x thought-signature replay are stricter than many other providers. |
 | Ollama | Native tool support depends on Ollama version and model template; some models ignore tools or produce weak calls. |
-| llama.cpp | Always uses the legacy path; there is no native tool API for the bot to use. |
+| llama.cpp | Use the OpenAI provider: native tools work with `--jinja` (default in current builds); with native tool calling off, turn on **Structured JSON output** so the legacy JSON replies are constrained. The deprecated **llama.cpp** provider always uses the legacy path. |
 
 Conceptually, the bot keeps agent workflows provider-neutral: it offers a set of allowed tools to the model, executes allowed tool requests, records results, and asks the model to continue. If native provider tooling is unavailable or disabled, the same workflow is described in text and parsed from the model's JSON response instead.
 
 ## Fallbacks and safety nets
 
 - **Automatic legacy fallback:** if a provider integration does not support native tools, or **Enable native tool calling** is off, the bot uses the legacy prompt-based path.
-- **llama.cpp:** always stays on legacy mode.
+- **Structured JSON output (OpenAI provider):** in legacy mode the reply must be a JSON object; with this switch on, the bot asks the server for one (`response_format: json_object`) — only on those calls, never together with tools. See [Using llama.cpp](LLAMACPP.md#structured-json-output).
+- **Deprecated llama.cpp provider:** always stays on legacy mode.
 - **History cleanup:** current releases drop obviously invalid historic tool-call/result pairs before retrying provider requests, and a replayed turn whose only content was its tool calls is sent as `[called <tools>]` instead of empty text — Anthropic and Gemini reject an empty message, which a native session replayed in legacy mode is full of.
 - **Closing round:** the writer's answer round keeps its tool declarations; a model that ignores the wrap-up instruction and keeps calling tools ends on the *"I need more context"* comment rather than on a provider error.
 - **Gemini compatibility:** current releases preserve Gemini 3.x metadata required for follow-up tool calls.
@@ -120,7 +121,8 @@ Smaller, older, or heavily quantized local models are much more likely to misuse
 | MCP tools receive empty/truncated arguments | Upgrade to current release, verify MCP whitelist/config, then try legacy mode. |
 | Model writes files but never builds | Confirm validation is enabled; try a stronger model or legacy mode. |
 | Ollama ignores tools | Try a larger model, update Ollama, or use legacy mode. |
-| llama.cpp ignores native toggle | Expected; it always uses legacy mode. |
+| Deprecated llama.cpp provider ignores native toggle | Expected; it always uses legacy mode. Move the integration to the OpenAI provider ([Using llama.cpp](LLAMACPP.md#migrating-an-existing-llamacpp-integration)). |
+| Small local model returns broken JSON in legacy mode | OpenAI provider: turn **Structured JSON output** on. |
 
 ## See also
 

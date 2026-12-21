@@ -18,6 +18,7 @@ import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.JsonReplyScope;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
@@ -659,6 +660,24 @@ class AgentLoopTest {
 
             assertThat(outcome.payload()).isEqualTo("legacy");
             verify(aiClient).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
+        }
+
+        /** Only legacy turns expect the JSON envelope, so only they may be constrained to JSON. */
+        @ParameterizedTest(name = "client supports native tools: {0}")
+        @ValueSource(booleans = {true, false})
+        void run_marksOnlyLegacyTurnsAsJsonReplies(boolean clientSupportsNativeTools) {
+            when(aiClient.supportsNativeTools()).thenReturn(clientSupportsNativeTools);
+            List<Boolean> jsonExpected = new ArrayList<>();
+            when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt()))
+                    .thenAnswer(invocation -> {
+                        jsonExpected.add(JsonReplyScope.isActive());
+                        return ChatTurn.text("done");
+                    });
+
+            nativeLoop().run(ctx, "go", reportingStrategy(List.of(new ToolDescriptor("ping", "ping", null))));
+
+            assertThat(jsonExpected).containsExactly(!clientSupportsNativeTools);
+            assertThat(JsonReplyScope.isActive()).isFalse();
         }
 
         static Stream<Arguments> legacyFallbacks() {

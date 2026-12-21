@@ -78,6 +78,19 @@ public class AiIntegration {
     @Column(name = "prompt_caching_enabled", nullable = false)
     private boolean promptCachingEnabled = true;
 
+    /**
+     * Constrains replies that must follow the legacy JSON contract to a JSON object: the OpenAI
+     * client then sends {@code response_format: {"type": "json_object"}} on the calls the agents
+     * mark with {@link org.remus.giteabot.ai.JsonReplyScope}, so a server with constrained
+     * decoding (llama.cpp, vLLM) cannot produce anything else. Free-text calls (classic reviews,
+     * comment replies) and calls that advertise native tools never carry it.
+     *
+     * <p>Off by default. Only the OpenAI provider reads it; it matters only with native tool
+     * calling off, where the agents use the legacy JSON protocol.</p>
+     */
+    @Column(name = "structured_output_enabled", nullable = false)
+    private boolean structuredOutputEnabled = false;
+
     @Column(nullable = false)
     private int contextWindowTokens = 200_000;
 
@@ -174,6 +187,7 @@ public class AiIntegration {
         copy.setMaxTokens(maxTokens);
         copy.setUseLegacyToolCalling(useLegacyToolCalling);
         copy.setPromptCachingEnabled(promptCachingEnabled);
+        copy.setStructuredOutputEnabled(structuredOutputEnabled);
         copy.setContextWindowTokens(contextWindowTokens);
         copy.setParallelWorkerLimit(parallelWorkerLimit);
         copy.setModelFlavor(modelFlavor);

@@ -85,7 +85,7 @@ ai code review, code review bot, pull request automation, AI unit tests, unit te
 - [Bitbucket Setup](doc/BITBUCKET_SETUP.md): Bitbucket Cloud API token and webhook configuration.
 - [Azure DevOps Setup](doc/AZURE_DEVOPS_SETUP.md): Personal Access Token, the organization/project/repository address format, and Service Hook configuration for Azure DevOps.
 - [Ollama](doc/OLLAMA.md): local LLM setup through Ollama.
-- [llama.cpp](doc/LLAMACPP.md): local llama.cpp setup and grammar support.
+- [llama.cpp](doc/LLAMACPP.md): local llama.cpp through the OpenAI provider, structured JSON output, migration from the deprecated llama.cpp provider.
 
 ## Important source areas
 
