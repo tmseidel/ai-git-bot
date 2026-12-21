@@ -1,6 +1,8 @@
 package org.remus.giteabot.secret;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
 import java.util.List;
@@ -109,6 +111,66 @@ class SecretTemplateTest {
         SecretTemplate template = template(List.of(), literal("  literal  "));
 
         assertThat(template.expose()).isEqualTo("  literal  ");
+    }
+
+    @Test
+    void testExposeOrThrowResolvesReferencesAndStripsResolvedWhitespace() {
+        SecretTemplate template = template(
+                List.of(FakeSecretSource.of("env", Map.of("TOKEN", "  s3cret\n"))),
+                literal("Bearer "), TOKEN);
+
+        assertThat(template.exposeOrThrow()).isEqualTo("Bearer s3cret");
+    }
+
+    @Test
+    void testExposeOrThrowRejectsUnknownSourceType() {
+        SecretTemplate template = template(List.of(), TOKEN);
+
+        assertThatThrownBy(template::exposeOrThrow)
+                .isInstanceOf(KeyResolveException.class)
+                .hasMessageContaining("No secret source")
+                .hasMessageContaining("${env:TOKEN}");
+    }
+
+    @Test
+    void testExposeOrThrowRejectsUnresolvedKey() {
+        SecretTemplate template = template(List.of(FakeSecretSource.empty("env")), TOKEN);
+
+        assertThatThrownBy(template::exposeOrThrow)
+                .isInstanceOf(KeyResolveException.class)
+                .hasMessageContaining("could not be resolved")
+                .hasMessageContaining("${env:TOKEN}");
+    }
+
+    @Test
+    void testExposeOrThrowPropagatesResolveFailures() {
+        SecretTemplate template = template(List.of(FakeSecretSource.failing("env")), TOKEN);
+
+        assertThatThrownBy(template::exposeOrThrow)
+                .isInstanceOf(KeyResolveException.class)
+                .hasMessageContaining("TOKEN");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \n"})
+    void testExposeOrThrowRejectsReferenceResolvingToBlankValue(String value) {
+        SecretTemplate template = template(
+                List.of(FakeSecretSource.of("env", Map.of("TOKEN", value))),
+                literal("Bearer "), TOKEN);
+
+        assertThatThrownBy(template::exposeOrThrow)
+                .isInstanceOf(KeyResolveException.class)
+                .hasMessageContaining("empty value")
+                .hasMessageContaining("${env:TOKEN}");
+    }
+
+    @Test
+    void testExposeKeepsAcceptingEmptyValues() {
+        SecretTemplate template = template(
+                List.of(FakeSecretSource.of("env", Map.of("TOKEN", ""))),
+                literal("Bearer "), TOKEN);
+
+        assertThat(template.expose()).isEqualTo("Bearer ");
     }
 
     private static SecretTemplate template(List<SecretSource> sources, Segment... segments) {

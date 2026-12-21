@@ -504,10 +504,15 @@ no separate schema to learn or keep in sync.
 - The document must declare at least one administrator with a password. Without one it is
   refused as a whole: nothing is imported and the instance stays unconfigured for `/setup`.
   Exported documents carry no password, so add one before using an export as a document.
-- Credentials are plaintext in the document and encrypted at rest on import
-  (`APP_ENCRYPTION_KEY`).
+- Credentials may be plaintext or [secret references](doc/SECRET_REFERENCES.md) such as
+  `${env:MY_API_KEY}`. References are resolved once on import, and the result is stored like a
+  literal: passwords hashed, other credentials encrypted (`APP_ENCRYPTION_KEY`), except a bot's
+  `webhookSecret`, which is part of its webhook URL and stored in plain text. An unresolved or
+  empty reference rejects the whole document. Later changes to the environment do not update the
+  stored credential.
 - `GET /config/export` returns the current instance in the same shape — use it to turn a
-  UI-configured instance into a document. The admin UI offers the same download under
+  UI-configured instance into a document. Secret references stored in credentials are exported
+  escaped (`$${env:NAME}`), so an import keeps them as references. The admin UI offers the same download under
   **System settings → General application settings**, so it does not depend on the banner.
 - [`doc/examples/full-configuration`](doc/examples/full-configuration/docker-compose.yml) is
   a complete example: every editable property of every entity set, with notes on the values

@@ -2,6 +2,8 @@ package org.remus.giteabot.admin.configexchange;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.remus.giteabot.admin.AdminService;
 import org.remus.giteabot.admin.AdminUserRepository;
 import org.remus.giteabot.admin.AiIntegrationRepository;
@@ -9,24 +11,36 @@ import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.EncryptionService;
 import org.remus.giteabot.admin.GitIntegrationRepository;
 import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.admin.GitIntegrationService;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.eventhook.EventHookEndpointRepository;
+import org.remus.giteabot.eventhook.EventHookEndpointService;
 import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
+import org.remus.giteabot.prworkflow.config.DeploymentTargetRepository;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationRepository;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionRepository;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowSelection;
 import org.remus.giteabot.prworkflow.config.model.WorkflowConfigurationKind;
+import org.remus.giteabot.secret.FakeSecretSource;
+import org.remus.giteabot.secret.SecretSource;
 import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
+import org.remus.giteabot.systemsettings.McpConfigurationRepository;
+import org.remus.giteabot.systemsettings.McpConfigurationService;
 import org.remus.giteabot.systemsettings.BotToolSelectionRepository;
 import org.remus.giteabot.systemsettings.SystemPromptRepository;
 import org.remus.giteabot.systemsettings.entity.BotToolSelection;
+import org.remus.giteabot.systemsettings.entity.McpConfiguration;
 import org.remus.giteabot.systemsettings.entity.SystemPrompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -34,9 +48,11 @@ import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -51,7 +67,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@Import(ConfigExchangeServiceTest.TestSecrets.class)
 class ConfigExchangeServiceTest {
+
+    private static final String COMPLEX_SECRET = "line1\nline2\"quoted\\slash";
+    private static final String SSH_KEY = """
+            -----BEGIN OPENSSH PRIVATE KEY-----
+            test-only-key-material
+            -----END OPENSSH PRIVATE KEY-----""";
+    private static final Map<String, String> TEST_SECRETS = Map.ofEntries(
+            Map.entry("ADMIN_PASSWORD", "resolved-admin-password"),
+            Map.entry("AI_API_KEY", "resolved-api-key"),
+            Map.entry("GIT_TOKEN", "resolved-git-token"),
+            Map.entry("WEBHOOK_SECRET", "resolved-webhook-secret"),
+            Map.entry("WEBHOOK_SIGNING_SECRET", "resolved-webhook-signing-secret"),
+            Map.entry("HOOK_SECRET", "resolved-hook-secret"),
+            Map.entry("HOOK_TOKEN", "resolved-hook-token"),
+            Map.entry("COMPLEX_SECRET", COMPLEX_SECRET),
+            Map.entry("SSH_KEY", SSH_KEY + "\n"),
+            Map.entry("MCP_TOKEN", "resolved-mcp-token"),
+            Map.entry("MCP_CLIENT_SECRET", "resolved-mcp-client-secret"),
+            Map.entry("EMPTY", ""));
 
     private static final String FIXTURE = "configexchange/trial-config.json";
 
@@ -68,11 +104,18 @@ class ConfigExchangeServiceTest {
     @Autowired private BotToolSelectionRepository botToolSelectionRepository;
     @Autowired private EncryptionService encryptionService;
     @Autowired private EventHookEndpointRepository eventHookEndpointRepository;
+    @Autowired private EventHookEndpointService eventHookEndpointService;
+    @Autowired private DeploymentTargetRepository deploymentTargetRepository;
+    @Autowired private GitIntegrationService gitIntegrationService;
+    @Autowired private McpConfigurationRepository mcpConfigurationRepository;
+    @Autowired private McpConfigurationService mcpConfigurationService;
 
     @BeforeEach
     void resetConfigTables() {
         eventHookEndpointRepository.deleteAll();
         botRepository.deleteAll();
+        deploymentTargetRepository.deleteAll();
+        mcpConfigurationRepository.deleteAll();
         workflowConfigurationRepository.deleteAll();
         aiIntegrationRepository.deleteAll();
         gitIntegrationRepository.deleteAll();
@@ -128,6 +171,298 @@ class ConfigExchangeServiceTest {
     }
 
     @Test
+    void resolvesSecretReferencesInScalarCredentialFieldsDuringImport() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        firstEntry(root, "adminUsers").put("password", "${test:ADMIN_PASSWORD}");
+        firstEntry(root, "aiIntegrations").put("apiKey", "${test:AI_API_KEY}");
+        firstEntry(root, "gitIntegrations").put("token", "${test:GIT_TOKEN}");
+        firstEntry(root, "bots")
+                .put("webhookSecret", "${test:WEBHOOK_SECRET}")
+                .put("webhookSigningSecret", "${test:WEBHOOK_SIGNING_SECRET}");
+        eventHook(root, "Resolved hook", "https://hooks.example.test/secret")
+                .put("secret", "${test:HOOK_SECRET}")
+                .put("authorizationHeader", "Bearer ${test:HOOK_TOKEN}")
+                .put("customHeaders", "{\"X-Api-Key\":\"${test:HOOK_TOKEN}\"}");
+
+        configExchangeService.importDocument(root);
+
+        var admin = adminUserRepository.findByUsername("trial-admin").orElseThrow();
+        assertTrue(new BCryptPasswordEncoder().matches("resolved-admin-password",
+                admin.getPasswordHash()), "the resolved admin password must be hashed");
+        AiIntegration ai = aiIntegrationRepository.findByName("Trial AI").orElseThrow();
+        assertEquals("resolved-api-key", encryptionService.decrypt(ai.getApiKey()));
+        assertNotEquals("resolved-api-key", ai.getApiKey(),
+                "the resolved credential must be encrypted at rest");
+        GitIntegration git = gitIntegrationRepository.findByName("Trial Git").orElseThrow();
+        assertEquals("resolved-git-token", encryptionService.decrypt(git.getToken()));
+        Bot bot = botRepository.findByName("trial").orElseThrow();
+        assertEquals("/api/webhook/resolved-webhook-secret", bot.getWebhookPath());
+        assertEquals("resolved-webhook-signing-secret",
+                encryptionService.decrypt(bot.getWebhookSigningSecret()));
+        EventHookEndpoint endpoint = onlyEndpoint();
+        assertEquals("resolved-hook-secret", eventHookEndpointService.decryptSecret(endpoint));
+        assertNotEquals("resolved-hook-secret", endpoint.getSecret(),
+                "the resolved webhook secret must be encrypted at rest");
+        assertEquals("Bearer resolved-hook-token",
+                eventHookEndpointService.decryptAuthorizationHeader(endpoint));
+        assertEquals("resolved-hook-token", ConfigExchangeJson.mapper()
+                .readTree(eventHookEndpointService.decryptCustomHeaders(endpoint))
+                .path("X-Api-Key").asString());
+        assertEquals("${test:AI_API_KEY}", root.path("aiIntegrations").get(0).path("apiKey").asString(),
+                "resolving must not write a plaintext credential back into the caller's document");
+    }
+
+    @Test
+    void resolvesSecretReferencesInsideJsonStringFieldsWithEscaping() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        deploymentTarget(root, """
+                {"webhookUrl":"https://deploy.example.test/hook",\
+                "sharedSecret":"${test:COMPLEX_SECRET}",\
+                "nested":["prefix-${test:HOOK_TOKEN}"]}""");
+        eventHook(root, "Complex hook", "https://hooks.example.test/complex")
+                .put("customHeaders", "{\"X-Complex\":\"${test:COMPLEX_SECRET}\"}");
+
+        configExchangeService.importDocument(root);
+
+        JsonNode exported = configExchangeService.export();
+        JsonNode config = ConfigExchangeJson.mapper().readTree(
+                exported.path("deploymentTargets").get(0).path("configJson").asString());
+        assertEquals(COMPLEX_SECRET, config.path("sharedSecret").asString());
+        assertEquals("prefix-resolved-hook-token", config.path("nested").get(0).asString());
+        JsonNode headers = ConfigExchangeJson.mapper().readTree(
+                exported.path("eventHookEndpoints").get(0).path("customHeaders").asString());
+        assertEquals(COMPLEX_SECRET, headers.path("X-Complex").asString(),
+                "quotes, backslashes and newlines from a resolved value must stay valid JSON");
+    }
+
+    @Test
+    void keepsEscapedSecretReferenceAsLiteralCredential() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        firstEntry(root, "aiIntegrations").put("apiKey", "$${test:AI_API_KEY}");
+
+        configExchangeService.importDocument(root);
+
+        AiIntegration ai = aiIntegrationRepository.findByName("Trial AI").orElseThrow();
+        assertEquals("${test:AI_API_KEY}", encryptionService.decrypt(ai.getApiKey()));
+    }
+
+    @Test
+    void rejectsUnresolvedSecretReferenceAndRollsBackTheWholeImport() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        firstEntry(root, "aiIntegrations").put("apiKey", "${test:MISSING}");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> configExchangeService.importDocument(root));
+
+        assertTrue(error.getMessage().startsWith("aiIntegrations[0]:"), error.getMessage());
+        assertTrue(error.getMessage().contains("apiKey"), error.getMessage());
+        assertTrue(error.getMessage().contains("${test:MISSING}"), error.getMessage());
+        assertEquals(0, adminUserRepository.count(),
+                "a later unresolved reference must roll back rows already written by the import");
+        assertEquals(0, aiIntegrationRepository.count());
+        assertTrue(adminService.isSetupRequired(), "the instance stays ready for /setup");
+    }
+
+    @Test
+    void rejectsAdministratorReferenceThatResolvesToBlank() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        firstEntry(root, "adminUsers").put("password", "${test:EMPTY}");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> configExchangeService.importDocument(root));
+
+        assertTrue(error.getMessage().startsWith("adminUsers[0]:"), error.getMessage());
+        assertTrue(error.getMessage().contains("empty value"), error.getMessage());
+        assertEquals(0, adminUserRepository.count(),
+                "an empty resolved password must not silently leave /setup claimable");
+    }
+
+    @Test
+    void rejectsSigningSecretReferenceThatResolvesToEmpty() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        firstEntry(root, "bots").put("webhookSigningSecret", "${test:EMPTY}");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> configExchangeService.importDocument(root));
+
+        assertTrue(error.getMessage().startsWith("bots[0]:"), error.getMessage());
+        assertTrue(error.getMessage().contains("webhookSigningSecret"), error.getMessage());
+        assertTrue(error.getMessage().contains("empty value"), error.getMessage());
+        assertEquals(0, botRepository.count(),
+                "an empty signing secret must not import a bot without signature verification");
+        assertEquals(0, adminUserRepository.count());
+    }
+
+    @Test
+    void unescapesSecretReferenceEscapesInJsonFieldsWithoutAnyReference() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        deploymentTarget(root, """
+                {"webhookUrl":"https://deploy.example.test/hook",\
+                "sharedSecret":"$${test:HOOK_TOKEN}"}""");
+        eventHook(root, "Escaped hook", "https://hooks.example.test/escaped")
+                .put("customHeaders", "{\"X-Literal\":\"$${test:HOOK_TOKEN}\"}");
+
+        configExchangeService.importDocument(root);
+
+        JsonNode config = ConfigExchangeJson.mapper().readTree(encryptionService.decrypt(
+                deploymentTargetRepository.findByName("Hooks").orElseThrow().getConfigJson()));
+        assertEquals("${test:HOOK_TOKEN}", config.path("sharedSecret").asString());
+        JsonNode headers = ConfigExchangeJson.mapper().readTree(
+                eventHookEndpointService.decryptCustomHeaders(onlyEndpoint()));
+        assertEquals("${test:HOOK_TOKEN}", headers.path("X-Literal").asString(),
+                "an escape is unescaped even when the document holds no real reference");
+    }
+
+    @Test
+    void resolvesSecretReferenceWhenOverridingAnExistingRow() throws IOException {
+        configExchangeService.importDocument(document());
+        ObjectNode root = (ObjectNode) document();
+        firstEntry(root, "aiIntegrations").put("apiKey", "${test:AI_API_KEY}");
+
+        configExchangeService.importDocument(root);
+
+        AiIntegration ai = aiIntegrationRepository.findByName("Trial AI").orElseThrow();
+        assertEquals("resolved-api-key", encryptionService.decrypt(ai.getApiKey()),
+                "the merge into the existing row must use the resolved credential");
+        assertEquals(1, aiIntegrationRepository.count());
+    }
+
+    @Test
+    void resolvesSshPrivateKeyReference() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        firstEntry(root, "gitIntegrations")
+                .put("transport", "SSH")
+                .put("sshPrivateKey", "${test:SSH_KEY}")
+                .put("sshKnownHosts", "[gitea.example.com]:2222 ssh-ed25519 AQID\n");
+
+        configExchangeService.importDocument(root);
+
+        GitIntegration git = gitIntegrationRepository.findByName("Trial Git").orElseThrow();
+        assertEquals(SSH_KEY, gitIntegrationService.decryptSshPrivateKey(git));
+        assertNotEquals(SSH_KEY, git.getSshPrivateKey(),
+                "the resolved key must be encrypted at rest");
+    }
+
+    @Test
+    void rejectsJsonFieldWithSecretReferenceThatIsNotValidJson() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        eventHook(root, "Broken hook", "https://hooks.example.test/broken")
+                .put("customHeaders", "X-Api-Key: ${test:HOOK_TOKEN}");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> configExchangeService.importDocument(root));
+
+        assertTrue(error.getMessage().startsWith("eventHookEndpoints[0]:"), error.getMessage());
+        assertTrue(error.getMessage().contains("not valid JSON"), error.getMessage());
+        assertFalse(error.getMessage().contains("resolved-hook-token"), error.getMessage());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"aiIntegrations,apiKey", "adminUsers,password"})
+    void rejectsNonStringCredential(String section, String field) throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        firstEntry(root, section).put(field, 1234567890);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> configExchangeService.importDocument(root));
+
+        assertEquals(section + "[0]: " + field + " must be a string", error.getMessage());
+    }
+
+    @Test
+    void resolvesOnlyTheCredentialFieldsOfAnMcpConfiguration() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        mcpConfiguration(root, """
+                {"mcpServers": {"github": {
+                  "url": "https://mcp.example.test/${test:MCP_TOKEN}",
+                  "authorization_token": "${test:MCP_TOKEN}",
+                  "headers": {"X-Rotating": "$${test:MCP_TOKEN}"},
+                  "oauth": {"token_url": "https://idp.example.test/token", "client_id": "bot",
+                            "client_secret": "${test:MCP_CLIENT_SECRET}"}}}}""");
+
+        configExchangeService.importDocument(root);
+
+        McpConfiguration configuration = mcpConfigurationRepository.findByName("Trial MCP").orElseThrow();
+        JsonNode server = ConfigExchangeJson.mapper()
+                .readTree(mcpConfigurationService.getDecryptedJsonContent(configuration))
+                .path("mcpServers").path("github");
+        assertEquals("resolved-mcp-token", server.path("authorization_token").asString());
+        assertEquals("resolved-mcp-client-secret", server.path("oauth").path("client_secret").asString());
+        assertEquals("${test:MCP_TOKEN}", server.path("headers").path("X-Rotating").asString(),
+                "an escaped reference is stored as a reference, for the MCP client to resolve per request");
+        assertEquals("https://mcp.example.test/${test:MCP_TOKEN}", server.path("url").asString(),
+                "a reference in the URL must never be resolved: the URL is logged");
+    }
+
+    @Test
+    void rejectsUnresolvedMcpCredentialReference() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        mcpConfiguration(root, """
+                [{"name": "github", "url": "https://mcp.example.test/mcp",
+                  "authorization_token": "${test:MISSING}"}]""");
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> configExchangeService.importDocument(root));
+
+        assertTrue(error.getMessage().startsWith("mcpConfigurations[0]:"), error.getMessage());
+        assertTrue(error.getMessage().contains("jsonContent[0].authorization_token"), error.getMessage());
+        assertEquals(0, mcpConfigurationRepository.count());
+    }
+
+    @Test
+    void exportEscapesStoredReferencesSoThatAReImportKeepsThem() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        firstEntry(root, "aiIntegrations").put("apiKey", "$${test:AI_API_KEY}");
+        mcpConfiguration(root, """
+                {"mcpServers": {"github": {
+                  "url": "https://mcp.example.test/${test:MCP_TOKEN}",
+                  "authorization_token": "$${test:MISSING}",
+                  "headers": {"X-Literal": "$$${test:MCP_TOKEN}"}}}}""");
+        deploymentTarget(root, "{\"sharedSecret\":\"$${test:HOOK_TOKEN}\"}");
+        eventHook(root, "Escaped hook", "https://hooks.example.test/escaped")
+                .put("customHeaders", "{\"X-Literal\":\"$${test:HOOK_TOKEN}\"}");
+        configExchangeService.importDocument(root);
+
+        ObjectNode exported = configExchangeService.export();
+        assertEquals("$${test:AI_API_KEY}",
+                exported.path("aiIntegrations").get(0).path("apiKey").asString());
+        resetConfigTables();
+        firstEntry(exported, "adminUsers").put("password", "another-password");
+        configExchangeService.importDocument(exported);
+
+        AiIntegration ai = aiIntegrationRepository.findByName("Trial AI").orElseThrow();
+        assertEquals("${test:AI_API_KEY}", encryptionService.decrypt(ai.getApiKey()));
+        JsonNode server = ConfigExchangeJson.mapper()
+                .readTree(mcpConfigurationService.getDecryptedJsonContent(
+                        mcpConfigurationRepository.findByName("Trial MCP").orElseThrow()))
+                .path("mcpServers").path("github");
+        assertEquals("${test:MISSING}", server.path("authorization_token").asString(),
+                "a reference for request time must neither be resolved nor reject the document");
+        assertEquals("$${test:MCP_TOKEN}", server.path("headers").path("X-Literal").asString(),
+                "text the MCP client reads as an escape stays an escape");
+        assertEquals("https://mcp.example.test/${test:MCP_TOKEN}", server.path("url").asString(),
+                "the URL is not a credential, so it is not escaped either");
+        assertEquals("{\"sharedSecret\":\"${test:HOOK_TOKEN}\"}", encryptionService.decrypt(
+                deploymentTargetRepository.findByName("Hooks").orElseThrow().getConfigJson()));
+        assertEquals("{\"X-Literal\":\"${test:HOOK_TOKEN}\"}",
+                eventHookEndpointService.decryptCustomHeaders(onlyEndpoint()));
+    }
+
+    @Test
+    void exportsAMalformedJsonFieldAsStored() throws IOException {
+        ObjectNode root = (ObjectNode) document();
+        eventHook(root, "Broken hook", "https://hooks.example.test/broken");
+        configExchangeService.importDocument(root);
+        eventHookEndpointService.save(onlyEndpoint(), null, null, "X-Api-Key: ${test:HOOK_TOKEN}");
+
+        JsonNode exported = configExchangeService.export();
+
+        assertEquals("X-Api-Key: ${test:HOOK_TOKEN}",
+                exported.path("eventHookEndpoints").get(0).path("customHeaders").asString(),
+                "one malformed row must not make the export unavailable");
+    }
+
+    @Test
     void secondImportCreatesNothing() throws IOException {
         configExchangeService.importDocument(document());
 
@@ -172,7 +507,7 @@ class ConfigExchangeServiceTest {
     @Test
     void rejectsReferenceToUndeclaredIntegration() throws IOException {
         ObjectNode root = (ObjectNode) document();
-        ((ObjectNode) root.path("bots").get(0)).putObject("aiIntegration").put("name", "Missing AI");
+        firstEntry(root, "bots").putObject("aiIntegration").put("name", "Missing AI");
 
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> configExchangeService.importDocument(root));
@@ -217,7 +552,7 @@ class ConfigExchangeServiceTest {
     @Test
     void refusesADocumentWithoutAnAdministratorPasswordAndImportsNothing() throws IOException {
         ObjectNode root = (ObjectNode) document();
-        ((ObjectNode) root.path("adminUsers").get(0)).remove("password");
+        firstEntry(root, "adminUsers").remove("password");
 
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> configExchangeService.importDocument(root));
@@ -304,10 +639,7 @@ class ConfigExchangeServiceTest {
     @Test
     void anExportedEndpointKeepsItsBotScope() throws IOException {
         ObjectNode root = (ObjectNode) document();
-        root.putArray("eventHookEndpoints").addObject()
-                .put("name", "Ops hook")
-                .put("url", "https://ops.example/hook")
-                .put("eventTypes", "PR_WORKFLOW_COMPLETED")
+        eventHook(root, "Ops hook", "https://ops.example/hook")
                 .putObject("bot").put("name", "trial");
 
         configExchangeService.importDocument(root);
@@ -336,10 +668,7 @@ class ConfigExchangeServiceTest {
     @Test
     void anUnscopedEndpointStaysGlobal() throws IOException {
         ObjectNode root = (ObjectNode) document();
-        root.putArray("eventHookEndpoints").addObject()
-                .put("name", "Ops hook")
-                .put("url", "https://ops.example/hook")
-                .put("eventTypes", "PR_WORKFLOW_COMPLETED");
+        eventHook(root, "Ops hook", "https://ops.example/hook");
 
         configExchangeService.importDocument(root);
 
@@ -351,10 +680,7 @@ class ConfigExchangeServiceTest {
     @Test
     void rejectsAnEndpointScopedToAnUndeclaredBot() throws IOException {
         ObjectNode root = (ObjectNode) document();
-        root.putArray("eventHookEndpoints").addObject()
-                .put("name", "Ops hook")
-                .put("url", "https://ops.example/hook")
-                .put("eventTypes", "PR_WORKFLOW_COMPLETED")
+        eventHook(root, "Ops hook", "https://ops.example/hook")
                 .putObject("bot").put("name", "ghost");
 
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
@@ -386,6 +712,43 @@ class ConfigExchangeServiceTest {
         return workflowSelectionRepository.findByConfigurationId(configurationId).stream()
                 .map(WorkflowSelection::getWorkflowKey)
                 .toList();
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TestSecrets {
+
+        @Bean
+        SecretSource testSecretSource() {
+            return FakeSecretSource.of("test", TEST_SECRETS);
+        }
+    }
+
+    /** The first entry of a document section, to override one of its fields. */
+    private static ObjectNode firstEntry(ObjectNode root, String section) {
+        return (ObjectNode) root.path(section).get(0);
+    }
+
+    /** Adds the MCP configuration "Trial MCP" to the document. */
+    private static void mcpConfiguration(ObjectNode root, String jsonContent) {
+        root.putArray("mcpConfigurations").addObject()
+                .put("name", "Trial MCP")
+                .put("jsonContent", jsonContent);
+    }
+
+    /** Adds the webhook deployment target "Hooks" to the document. */
+    private static void deploymentTarget(ObjectNode root, String configJson) {
+        root.putArray("deploymentTargets").addObject()
+                .put("name", "Hooks")
+                .put("strategyType", "WEBHOOK")
+                .put("configJson", configJson);
+    }
+
+    /** Adds an outgoing webhook for completed PR workflows to the document. */
+    private static ObjectNode eventHook(ObjectNode root, String name, String url) {
+        return root.putArray("eventHookEndpoints").addObject()
+                .put("name", name)
+                .put("url", url)
+                .put("eventTypes", "PR_WORKFLOW_COMPLETED");
     }
 
     private static SystemPrompt defaultPrompt() {

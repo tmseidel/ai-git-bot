@@ -481,7 +481,9 @@ Git 平台与工作流生成该文档，并输出包含 `APP_CONFIG_JSON` 的 `d
   工具配置。
 - 文档中必须至少有一名带密码的管理员。否则整个文档会被拒绝：不会导入任何内容，实例保持未配置状态，
   可通过 `/setup` 完成设置。导出的文档不包含密码，需先添加密码才能作为文档使用。
-- 凭据在文档中是明文，导入时按存储加密（`APP_ENCRYPTION_KEY`）。
+- 凭据可以是明文，也可以是 `${env:MY_API_KEY}` 这样的[密钥引用](doc/SECRET_REFERENCES.md)。引用只在
+  导入时解析一次，结果的存储方式与明文值相同（使用 `APP_ENCRYPTION_KEY` 加密）。存在无法解析或为空的
+  引用时，整个文档会被拒绝。之后更改环境变量不会更新已存储的凭据。
 - `GET /config/export` 以相同格式返回当前实例，用于把在界面中配置好的实例转换为文档。管理界面在
   “系统设置” → “应用通用设置”中也提供同样的下载按钮，不依赖横幅提示。
 - [`doc/examples/full-configuration`](doc/examples/full-configuration/docker-compose.yml) 是

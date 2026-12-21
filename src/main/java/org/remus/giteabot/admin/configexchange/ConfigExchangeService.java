@@ -6,18 +6,25 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.AdminService;
 import org.remus.giteabot.admin.BotRepository;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.mcp.McpConfigurationParser;
+import org.remus.giteabot.secret.SecretTemplate;
+import org.remus.giteabot.secret.SecretTemplateParser;
 import org.remus.giteabot.systemsettings.SystemPromptService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.StringNode;
 
 import java.lang.reflect.Field;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.Map;
 
@@ -29,6 +36,13 @@ import java.util.Map;
  * reduced to {@code {"name": …}}. That is why there is no DTO and no schema version — a
  * new entity field flows through both directions without a code change, and an
  * unknown key is simply ignored on import.</p>
+ *
+ * <p>Credential fields named by {@link ConfigTable#secretFields()} may hold a
+ * {@code ${type:key}} secret reference. They are resolved once, before the row is saved, and
+ * the resolved value is persisted like a literal credential. An unresolved, empty or invalid
+ * reference aborts the whole import; neither the placeholder nor a blank credential is stored,
+ * and the error message never includes a resolved value. The export escapes the references it
+ * finds in these fields, so that importing an exported document stores them unchanged.</p>
  *
  * <p>Import semantics (see {@code doc/DEPLOYMENT.md}): validate, strip identity,
  * resolve references, then save through the owning service. A row whose name already
@@ -50,6 +64,8 @@ public class ConfigExchangeService {
     private static final ObjectMapper MAPPER = ConfigExchangeJson.mapper();
 
     private final ConfigExchangeRegistry registry;
+    private final SecretTemplateParser secretTemplateParser;
+    private final McpConfigurationParser mcpConfigurationParser;
     private final AdminService adminService;
     private final SystemPromptService systemPromptService;
     private final BotRepository botRepository;
@@ -115,9 +131,10 @@ public class ConfigExchangeService {
         for (JsonNode node : section) {
             int position = index++;
             try {
+                JsonNode resolved = resolveSecretReferences(table, node);
                 if (table.save() == null) {
-                    created += importAdminUser(node);
-                } else if (importOne(table, node, lookups, declared)) {
+                    created += importAdminUser(resolved);
+                } else if (importOne(table, resolved, lookups, declared)) {
                     created++;
                 }
             } catch (RuntimeException e) {
@@ -197,8 +214,9 @@ public class ConfigExchangeService {
 
     /**
      * Admin accounts are the one row type whose document form is not the entity: the
-     * password arrives in plaintext and must be hashed, so the generic save path is
-     * bypassed for {@link org.remus.giteabot.admin.entity.AdminUser}.
+     * password arrives in plaintext (a secret reference is already resolved) and
+     * must be hashed, so the generic save path is bypassed for
+     * {@link org.remus.giteabot.admin.entity.AdminUser}.
      *
      * <p>{@link #requireAdministrator} has already refused a document without any usable
      * administrator, so a passwordless entry that reaches this method is an extra one — an
@@ -227,6 +245,93 @@ public class ConfigExchangeService {
         return 1;
     }
 
+    /**
+     * Returns a copy of one entry with the table's credential fields resolved. The caller's tree is
+     * never mutated: a resolved credential must not leak back into the document object.
+     */
+    private JsonNode resolveSecretReferences(ConfigTable<?> table, JsonNode node) {
+        if (table.secretFields().isEmpty()) {
+            return node;
+        }
+        if (!(node instanceof ObjectNode object)) {
+            throw new IllegalArgumentException("entry must be a JSON object");
+        }
+        ObjectNode resolved = object.deepCopy();
+        for (ConfigTable.SecretField field : table.secretFields()) {
+            JsonNode declared = object.get(field.name());
+            if (declared == null || declared.isNull()) {
+                continue;
+            }
+            if (!declared.isString()) {
+                throw new IllegalArgumentException(field.name() + " must be a string");
+            }
+            resolved.put(field.name(),
+                    rewriteSecretField(field, declared.asString(), this::resolveSecretValue));
+        }
+        return resolved;
+    }
+
+    /**
+     * Passes every value of the field that may hold a secret reference through {@code rewrite},
+     * which receives the location of the value and the value itself. A field without {@code ${} is
+     * kept exactly as written.
+     *
+     * <p>JSON fields are parsed first, which keeps quotes, backslashes and newlines in a resolved
+     * secret escaped correctly. In an MCP configuration only the credentials are rewritten, not
+     * the server URL in particular; a {@code $${...}} escape there is imported as a {@code ${...}}
+     * reference that the MCP client resolves at request time.</p>
+     *
+     * @throws IllegalArgumentException when a JSON field that needs rewriting is not valid JSON
+     */
+    private String rewriteSecretField(ConfigTable.SecretField field, String value,
+                                      BiFunction<String, String, String> rewrite) {
+        if (!value.contains("${")) {
+            return value;
+        }
+        try {
+            return switch (field.kind()) {
+                case TEXT -> rewrite.apply(field.name(), value);
+                case JSON_VALUES -> MAPPER.writeValueAsString(
+                        rewriteJsonStrings(MAPPER.readTree(value), field.name(), rewrite));
+                case MCP_CREDENTIALS ->
+                        mcpConfigurationParser.replaceCredentials(value, field.name(), rewrite);
+            };
+        } catch (JacksonException e) {
+            throw new IllegalArgumentException(
+                    field.name() + " contains secret references or escapes but is not valid JSON", e);
+        }
+    }
+
+    /** Strict resolution: unlike at request time, an unresolved credential must not reach storage. */
+    private String resolveSecretValue(String field, String value) {
+        try {
+            SecretTemplate template = secretTemplateParser.parse(value);
+            return template.exposeOrThrow();
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(field + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** Returns {@code node} with every string leaf rewritten; objects and arrays change in place. */
+    private static JsonNode rewriteJsonStrings(JsonNode node, String path,
+                                               BiFunction<String, String, String> rewrite) {
+        if (node.isString()) {
+            return StringNode.valueOf(rewrite.apply(path, node.asString()));
+        }
+        if (node instanceof ObjectNode object) {
+            for (Map.Entry<String, JsonNode> entry : List.copyOf(object.properties())) {
+                String childPath = path + "." + entry.getKey();
+                object.set(entry.getKey(), rewriteJsonStrings(entry.getValue(), childPath, rewrite));
+            }
+        } else if (node instanceof ArrayNode array) {
+            for (int index = 0; index < array.size(); index++) {
+                array.set(index,
+                        rewriteJsonStrings(array.get(index), path + "[" + index + "]", rewrite));
+            }
+        }
+        return node;
+    }
+
     /** Every table as a document — what {@code GET /config/export} returns. */
     @Transactional(readOnly = true)
     public ObjectNode export() {
@@ -246,8 +351,31 @@ public class ConfigExchangeService {
             if (table.exportSecrets() != null) {
                 table.exportSecrets().accept(entity, node);
             }
+            escapeSecretReferences(table, node);
             ConfigExchangeJson.clean(node);
             items.add(node);
+        }
+    }
+
+    /**
+     * Escapes the references a stored credential contains. The importer would otherwise resolve
+     * them: a reference the MCP client resolves on every request would become a fixed value, or
+     * reject the document.
+     */
+    private void escapeSecretReferences(ConfigTable<?> table, ObjectNode node) {
+        for (ConfigTable.SecretField field : table.secretFields()) {
+            JsonNode stored = node.get(field.name());
+            if (stored == null || !stored.isString()) {
+                continue;
+            }
+            try {
+                node.put(field.name(), rewriteSecretField(field, stored.asString(),
+                        (path, value) -> secretTemplateParser.escape(value)));
+            } catch (IllegalArgumentException e) {
+                // One malformed row must not make the whole export unavailable.
+                log.warn("Config export: {} '{}' is exported as stored: {}", table.jsonKey(),
+                        node.path("name").asString(""), e.getMessage());
+            }
         }
     }
 

@@ -91,8 +91,8 @@ public class ConfigExchangeRegistry {
 
         List<ConfigTable<?>> declared = new ArrayList<>();
 
-        // Admin accounts: the document carries a plaintext password, which the importer
-        // hashes through AdminService. The only non-pure entity (no save consumer).
+        // Admin accounts: the document carries a password, which the importer hashes through
+        // AdminService itself. The only non-pure entity (no save consumer).
         declared.add(new ConfigTable<>("adminUsers", AdminUser.class,
                 AdminUser::getUsername,
                 adminUserRepository::findAll,
@@ -100,7 +100,8 @@ public class ConfigExchangeRegistry {
                 null,
                 null,
                 null,
-                null));
+                null,
+                List.of(ConfigTable.SecretField.text("password"))));
 
         declared.add(new ConfigTable<>("systemPrompts", SystemPrompt.class,
                 SystemPrompt::getName,
@@ -109,7 +110,8 @@ public class ConfigExchangeRegistry {
                 systemPromptService::save,
                 null,
                 null,
-                null));
+                null,
+                List.of()));
 
         declared.add(new ConfigTable<>("botToolConfigurations", BotToolConfiguration.class,
                 BotToolConfiguration::getName,
@@ -118,7 +120,8 @@ public class ConfigExchangeRegistry {
                 botToolConfigurationService::save,
                 null,
                 null,
-                null));
+                null,
+                List.of()));
 
         declared.add(new ConfigTable<>("mcpConfigurations", McpConfiguration.class,
                 McpConfiguration::getName,
@@ -131,7 +134,10 @@ public class ConfigExchangeRegistry {
                 // hold plaintext again — also the field the document does not declare.
                 configuration -> configuration.setJsonContent(
                         mcpConfigurationService.getDecryptedJsonContent(configuration)),
-                null));
+                null,
+                // Only the credential fields: a reference in the server URL or name would put
+                // the resolved secret into the log. $${...} keeps a reference for request time.
+                List.of(ConfigTable.SecretField.mcpCredentials("jsonContent"))));
 
         declared.add(new ConfigTable<>("deploymentTargets", DeploymentTarget.class,
                 DeploymentTarget::getName,
@@ -140,7 +146,9 @@ public class ConfigExchangeRegistry {
                 deploymentTargetService::save,
                 null,
                 null,
-                null));
+                null,
+                // configJson is a JSON document in a string; references may stand in any value.
+                List.of(ConfigTable.SecretField.jsonValues("configJson"))));
 
         declared.add(new ConfigTable<>("aiIntegrations", AiIntegration.class,
                 AiIntegration::getName,
@@ -151,7 +159,8 @@ public class ConfigExchangeRegistry {
                         aiIntegrationService.decryptApiKey(integration)),
                 integration -> integration.setApiKey(
                         aiIntegrationService.decryptApiKey(integration)),
-                null));
+                null,
+                List.of(ConfigTable.SecretField.text("apiKey"))));
 
         declared.add(new ConfigTable<>("gitIntegrations", GitIntegration.class,
                 GitIntegration::getName,
@@ -167,7 +176,9 @@ public class ConfigExchangeRegistry {
                 // No decrypt step: GitIntegrationService keeps the stored ciphertext on a blank
                 // field, so it never re-encrypts what it did not receive as plaintext.
                 null,
-                null));
+                null,
+                List.of(ConfigTable.SecretField.text("token"),
+                        ConfigTable.SecretField.text("sshPrivateKey"))));
 
         declared.add(new ConfigTable<>("workflowConfigurations", WorkflowConfiguration.class,
                 WorkflowConfiguration::getName,
@@ -185,7 +196,8 @@ public class ConfigExchangeRegistry {
                 null,
                 null,
                 configuration -> validateWorkflowKeys(configuration, prWorkflowRegistry,
-                        issueWorkflowRegistry)));
+                        issueWorkflowRegistry),
+                List.of()));
 
         declared.add(new ConfigTable<>("bots", Bot.class,
                 Bot::getName,
@@ -196,7 +208,9 @@ public class ConfigExchangeRegistry {
                         botService.getDecryptedWebhookSigningSecret(bot)),
                 bot -> bot.setWebhookSigningSecret(
                         botService.getDecryptedWebhookSigningSecret(bot)),
-                null));
+                null,
+                List.of(ConfigTable.SecretField.text("webhookSecret"),
+                        ConfigTable.SecretField.text("webhookSigningSecret"))));
 
         // Outgoing webhooks: the column does not make the name unique, so the first row of that
         // name is the one a re-import merges into — an existing endpoint is updated instead of
@@ -225,7 +239,10 @@ public class ConfigExchangeRegistry {
                     endpoint.setCustomHeaders(
                             eventHookEndpointService.decryptCustomHeaders(endpoint));
                 },
-                null));
+                null,
+                List.of(ConfigTable.SecretField.text("secret"),
+                        ConfigTable.SecretField.text("authorizationHeader"),
+                        ConfigTable.SecretField.jsonValues("customHeaders"))));
 
         this.tables = List.copyOf(declared);
         this.lookups = Map.copyOf(buildLookups(declared));

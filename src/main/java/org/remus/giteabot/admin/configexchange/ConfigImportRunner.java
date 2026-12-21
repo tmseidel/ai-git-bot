@@ -74,9 +74,10 @@ public class ConfigImportRunner implements SmartInitializingSingleton {
         try {
             int created = configExchangeService.importDocument(root);
             configMode.markApplied(created);
-            log.info("Config import applied: {} rows created. Remove APP_CONFIG_JSON / "
-                    + "APP_CONFIG_FILE once the instance is set up: the document contains "
-                    + "credentials in plain text.", created);
+            log.info("""
+                    Config import applied: {} rows created. Remove APP_CONFIG_JSON / \
+                    APP_CONFIG_FILE once the instance is set up: the document may still \
+                    contain literal credentials.""", created);
         } catch (RuntimeException e) {
             configMode.markFailed();
             log.error("Config import failed ({}); starting unconfigured — complete the setup "
