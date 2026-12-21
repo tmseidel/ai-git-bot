@@ -77,6 +77,11 @@ public interface RepositoryApiClient {
      * Azure DevOps opens an active comment thread. No formal review state is changed; use
      * {@link #postReview} or {@link #postReviewAction} to approve or request changes.
      * <p>
+     * Only workflows that take a formal decision may use this: Gitea and GitHub show the latest
+     * review of a reviewer, and a {@code COMMENT} review replaces the bot's approve or
+     * request-changes there. Workflows that only report a result use
+     * {@link #postPullRequestComment} instead.
+     * <p>
      * Unlike {@link #postPullRequestComment}, no comment ID is returned, so the posted comment
      * cannot be addressed later. Provider failures propagate, except on Azure DevOps, which logs
      * the failure and returns.
