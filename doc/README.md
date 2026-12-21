@@ -82,7 +82,7 @@ Cloud providers (Anthropic, OpenAI, Google AI / Gemini) only need an API key —
 
 | Document | What it covers |
 |---|---|
-| [Local Development](LOCAL_DEVELOPMENT.md) | Building, testing, running natively, adding providers |
+| [Local Development](LOCAL_DEVELOPMENT.md) | Building, testing, running natively, adding providers and secret sources |
 | [Architecture](ARCHITECTURE.md) | The gateway concept and top-level system design |
 | [Contributing](../CONTRIBUTING.md) | Contribution guidelines and coding conventions |
 | [Security Policy](../SECURITY.md) | Vulnerability reporting |

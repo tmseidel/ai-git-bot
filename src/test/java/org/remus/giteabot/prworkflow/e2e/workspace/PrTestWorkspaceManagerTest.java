@@ -81,7 +81,7 @@ class PrTestWorkspaceManagerTest {
     void rejectsRelativeConfiguredRoot() {
         // A relative root would silently resolve against the process working
         // directory; the manager must fail fast instead.
-        assertThatThrownBy(() -> new PrTestWorkspaceManager("relative/root", false))
+        assertThatThrownBy(() -> new PrTestWorkspaceManager(new E2eWorkspaceProperties("relative/root", false)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("absolute");
     }

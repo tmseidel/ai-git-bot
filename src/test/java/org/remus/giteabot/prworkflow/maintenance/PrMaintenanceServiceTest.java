@@ -8,6 +8,7 @@ import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.IssueImplementationService;
 import org.remus.giteabot.agent.validation.TestGit;
 import org.remus.giteabot.agent.validation.Workspace;
+import org.remus.giteabot.agent.validation.WorkspaceProperties;
 import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.PullRequestWorkspaceMode;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
@@ -90,7 +91,7 @@ class PrMaintenanceServiceTest {
         when(platform.getCredentials()).thenReturn(new HttpCredentials(null, ""));
         when(platform.getUser(any())).thenReturn(TestPlatforms.USER);
 
-        WorkspaceService real = new WorkspaceService(tmp.resolve("workspaces").toString(), 60);
+        WorkspaceService real = new WorkspaceService(new WorkspaceProperties(tmp.resolve("workspaces").toString(), 60));
         workspaceService = mock(WorkspaceService.class);
         when(workspaceService.preparePullRequestWorkspace(eq(platform), eq(OWNER), eq(REPO), anyString(), eq(PR),
                 eq(PullRequestWorkspaceMode.PUSH_BACK))).thenAnswer(inv -> {

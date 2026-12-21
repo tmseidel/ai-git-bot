@@ -51,7 +51,7 @@ class WorkspaceRevisionsTest {
         RepositoryPlatform platform = mock(RepositoryPlatform.class);
         when(platform.getRepositoryRemote(any(), any())).thenReturn(origin.toUri().toString());
         when(platform.getCredentials()).thenReturn(new HttpCredentials(null, "token"));
-        WorkspaceResult result = new WorkspaceService(tmp.resolve("workspaces").toString(), 60)
+        WorkspaceResult result = new WorkspaceService(new WorkspaceProperties(tmp.resolve("workspaces").toString(), 60))
                 .prepareWorkspace(platform, "acme", "web", "feature", null);
         assertThat(result.success()).as(String.valueOf(result.error())).isTrue();
         workspace = result.workspace();

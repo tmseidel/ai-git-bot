@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.readmesync;
 
 import org.mockito.ArgumentCaptor;
+import org.remus.giteabot.agent.validation.WorkspaceProperties;
 import org.remus.giteabot.util.GlobSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -93,7 +94,7 @@ class ReadmeSyncWritebackTest {
             return new ReadmeSyncAgent.Result(3, "done", false);
         });
         service = new ReadmeSyncService(platform, mock(AiClient.class), new SystemPrompt(),
-                new WorkspaceService(root.resolve("workspaces").toString(), 60), agent,
+                new WorkspaceService(new WorkspaceProperties(root.resolve("workspaces").toString(), 60)), agent,
                 mock(WorkflowToolSurfaceFactory.class));
     }
 

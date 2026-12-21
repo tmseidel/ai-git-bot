@@ -274,3 +274,35 @@ To add support for a new Git hosting platform:
 5. Create a webhook controller to handle provider-specific payload format
 6. The provider will automatically be discovered by `RepositoryProviderRegistry`
 
+## Adding a New Secret Source
+
+The `${type:key}` grammar of [secret references](SECRET_REFERENCES.md) is not tied to a particular backend. A new one (Vault, a cloud secret manager) is added by implementing `SecretSource` in `org.remus.giteabot.secret` and publishing it as a Spring bean:
+
+```java
+@Component
+public class VaultSecretSource implements SecretSource {
+
+    @Override
+    public String type() {
+        return "vault";   // makes ${vault:path/to/secret} resolvable
+    }
+
+    @Override
+    public Optional<SecretValue> resolve(String key) {
+        // Optional.empty() -> unresolved, the reference is used as written
+        // KeyResolveException -> the key is invalid or refused, the operation fails
+    }
+}
+```
+
+`SecretSourceRegistry` picks the bean up automatically and routes references by `type()`. No consumer of a reference — MCP or otherwise — needs to change: fields already hold a `SecretTemplate`, which resolves whatever source types are registered at the time it is used.
+
+The contract a source must honour:
+
+| Return | Meaning |
+|---|---|
+| `Optional.of(value)` | Resolved; the value replaces the reference |
+| `Optional.empty()` | Not found, or not permitted — the reference is used as written |
+| throw `KeyResolveException` | The key is malformed or refused — the whole operation fails, and the message is shown to the operator |
+
+Document the new source type, its whitelist and anything it refuses to read in [Secret References](SECRET_REFERENCES.md), next to `env` and `file`.

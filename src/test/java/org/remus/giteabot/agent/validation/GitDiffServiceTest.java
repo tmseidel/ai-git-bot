@@ -38,7 +38,7 @@ class GitDiffServiceTest {
         git("config", "uploadpack.allowAnySHA1InWant", "true");
 
         workspaces = tempDir.resolve("workspaces");
-        service = new GitDiffService(new WorkspaceService(workspaces.toString(), 60));
+        service = new GitDiffService(new WorkspaceService(new WorkspaceProperties(workspaces.toString(), 60)));
         platform = mock(RepositoryPlatform.class);
         when(platform.getRepositoryRemote("owner", "repo")).thenReturn(origin.toUri().toString());
         when(platform.getCredentials()).thenReturn(new HttpCredentials(null, "token"));
@@ -120,7 +120,7 @@ class GitDiffServiceTest {
 
     @Test
     void diffCommits_returnsNullAndCleansUpWhenGitInitFails() throws Exception {
-        WorkspaceService failingInit = new WorkspaceService(workspaces.toString(), 60) {
+        WorkspaceService failingInit = new WorkspaceService(new WorkspaceProperties(workspaces.toString(), 60)) {
             @Override
             Workspace newWorkspace(Path workspaceRoot, RepositoryUser repositoryUser, Consumer<Workspace> onCleanedUp) {
                 return new Workspace(workspaceRoot, repositoryUser, onCleanedUp) {

@@ -45,7 +45,7 @@ class WorkspaceServiceTest {
 
     @BeforeEach
     void createWorkspaceService() {
-        workspaceService = new WorkspaceService(null, CLONE_TIMEOUT_SECONDS);
+        workspaceService = new WorkspaceService(new WorkspaceProperties(null, CLONE_TIMEOUT_SECONDS));
         lenient().when(platform.getClient()).thenReturn(repositoryClient);
         // Mirrors the interface default so a fixture can publish refs/pull/<n>/head
         // without every test restating it; the GitLab override has its own test.
@@ -108,7 +108,7 @@ class WorkspaceServiceTest {
         // fully removed before the second is created — otherwise a partial
         // deletion could orphan the first attempt's directory.
         Path workspaceBaseDir = tempDir.resolve("sandbox-workspaces");
-        workspaceService = new WorkspaceService(workspaceBaseDir.toString(), CLONE_TIMEOUT_SECONDS);
+        workspaceService = new WorkspaceService(new WorkspaceProperties(workspaceBaseDir.toString(), CLONE_TIMEOUT_SECONDS));
 
         Path remoteDir = createBareRepository("pr", "pr content");
         pushMainAs("pr", "refs/pull/42/head");
@@ -357,7 +357,7 @@ class WorkspaceServiceTest {
     @Test
     void prepareWorkspace_returnsFailureWhenProviderResolutionFailsWithoutAllocatingWorkspace() {
         Path workspaceBaseDir = tempDir.resolve("sandbox-workspaces");
-        workspaceService = new WorkspaceService(workspaceBaseDir.toString(), CLONE_TIMEOUT_SECONDS);
+        workspaceService = new WorkspaceService(new WorkspaceProperties(workspaceBaseDir.toString(), CLONE_TIMEOUT_SECONDS));
         when(platform.getRepositoryRemote("owner", "repo"))
                 .thenThrow(new IllegalStateException("provider unavailable"));
 
@@ -374,7 +374,7 @@ class WorkspaceServiceTest {
     @Test
     void createWorkspace_usesConfiguredBaseDirectory() throws IOException {
         Path workspaceBaseDir = tempDir.resolve("sandbox-workspaces");
-        workspaceService = new WorkspaceService(workspaceBaseDir.toString(), CLONE_TIMEOUT_SECONDS);
+        workspaceService = new WorkspaceService(new WorkspaceProperties(workspaceBaseDir.toString(), CLONE_TIMEOUT_SECONDS));
 
         Workspace workspace = workspaceService.createWorkspace(TestPlatforms.USER);
 
@@ -536,7 +536,7 @@ class WorkspaceServiceTest {
     private static final class FailOnceCleanupWorkspaceService extends WorkspaceService {
 
         FailOnceCleanupWorkspaceService() {
-            super(null, CLONE_TIMEOUT_SECONDS);
+            super(new WorkspaceProperties(null, CLONE_TIMEOUT_SECONDS));
         }
 
         private boolean fail = true;
