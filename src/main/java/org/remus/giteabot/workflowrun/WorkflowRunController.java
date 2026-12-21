@@ -26,19 +26,21 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * The Workflow runs page: one entry per triggered workflow with its AI interactions (rounds) and
  * tool calls, filterable through the query string ({@link WorkflowRunFilterForm}), plus the
  * tool usage of the filtered runs (its own tab), the interaction details modal's content (an
- * HTML fragment), the raw payloads, the export, and clearing.
+ * HTML fragment), the raw payloads, the export, clearing, and stopping one run.
  */
 @Controller
 @RequiredArgsConstructor
 public class WorkflowRunController {
 
     private final WorkflowRunQueryService queryService;
+    private final WorkflowRunCancelService cancelService;
     private final AiUsageService aiUsageService;
     private final MessageSource messageSource;
 
@@ -111,6 +113,25 @@ public class WorkflowRunController {
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"workflow-runs.json\"");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         queryService.export(filter.toFilter(), response.getOutputStream());
+    }
+
+    /**
+     * Stops one run: the agent loop checks the request at its next round boundary and the run ends
+     * as cancelled. A run that already ended is left as it is, so a second click changes nothing.
+     */
+    @PostMapping("/workflow-runs/{id}/cancel")
+    public String cancel(@PathVariable long id, RedirectAttributes redirectAttributes) {
+        WorkflowRunCancelService.Outcome outcome = cancelService.cancel(id);
+        Locale locale = LocaleContextHolder.getLocale();
+        switch (outcome) {
+            case CANCELLED -> redirectAttributes.addFlashAttribute("success",
+                    messageSource.getMessage("workflowRuns.cancel.requested", null, locale));
+            case ALREADY_FINISHED -> redirectAttributes.addFlashAttribute("warning",
+                    messageSource.getMessage("workflowRuns.cancel.alreadyFinished", null, locale));
+            case NOT_FOUND -> redirectAttributes.addFlashAttribute("warning",
+                    messageSource.getMessage("workflowRuns.cancel.notFound", null, locale));
+        }
+        return "redirect:/workflow-runs";
     }
 
     /** Removes every finished run with its interactions and tool calls. */

@@ -58,6 +58,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -65,6 +66,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -88,6 +90,9 @@ class WorkflowRunControllerTest {
 
     @MockitoBean
     private WorkflowRunQueryService queryService;
+
+    @MockitoBean
+    private WorkflowRunCancelService cancelService;
 
     @MockitoBean
     private AiUsageService aiUsageService;
@@ -393,6 +398,68 @@ class WorkflowRunControllerTest {
     }
 
     @Test
+    void activeRunsOfferACancelButtonAndFinishedOnesDoNot() throws Exception {
+        stubPage(List.of(activeRun(42L, RunStatus.RUNNING), activeRun(43L, RunStatus.QUEUED),
+                activeRun(44L, RunStatus.SUCCEEDED), activeRun(45L, RunStatus.CANCELLED)), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("action=\"/workflow-runs/42/cancel\"")))
+                .andExpect(content().string(containsString("action=\"/workflow-runs/43/cancel\"")))
+                // finishing the run removes the control, and the confirmation guards the click
+                .andExpect(content().string(not(containsString("action=\"/workflow-runs/44/cancel\""))))
+                .andExpect(content().string(not(containsString("action=\"/workflow-runs/45/cancel\""))))
+                .andExpect(content().string(containsString("return confirm(")));
+    }
+
+    @Test
+    void cancelledRunIsShownAsItsOwnState() throws Exception {
+        stubPage(List.of(activeRun(42L, RunStatus.CANCELLED)), false);
+
+        mockMvc.perform(get("/workflow-runs").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Cancelled")))
+                .andExpect(content().string(containsString("state=CANCELLED")));
+    }
+
+    @Test
+    void cancelStopsTheRunAndRedirectsWithWhatTheRequestDid() throws Exception {
+        when(cancelService.cancel(42L)).thenReturn(WorkflowRunCancelService.Outcome.CANCELLED);
+
+        mockMvc.perform(post("/workflow-runs/42/cancel").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/workflow-runs"))
+                .andExpect(flash().attribute("success", containsString("recorded as cancelled")));
+
+        verify(cancelService).cancel(42L);
+    }
+
+    @Test
+    void cancellingAFinishedRunChangesNothingAndSaysSo() throws Exception {
+        when(cancelService.cancel(42L)).thenReturn(WorkflowRunCancelService.Outcome.ALREADY_FINISHED);
+
+        mockMvc.perform(post("/workflow-runs/42/cancel").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/workflow-runs"))
+                .andExpect(flash().attribute("warning", containsString("already finished")));
+    }
+
+    @Test
+    void cancellingAnUnknownRunSaysItDoesNotExist() throws Exception {
+        when(cancelService.cancel(404L)).thenReturn(WorkflowRunCancelService.Outcome.NOT_FOUND);
+
+        mockMvc.perform(post("/workflow-runs/404/cancel").with(user("admin").roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/workflow-runs"))
+                .andExpect(flash().attribute("warning", containsString("does not exist")));
+    }
+
+    @Test
+    void cancellingRequiresACsrfToken() throws Exception {
+        mockMvc.perform(post("/workflow-runs/42/cancel").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isForbidden());
+
+        verify(cancelService, never()).cancel(anyLong());
+    }
+
+    @Test
     void theOldUsagePageIsGone() throws Exception {
         mockMvc.perform(get("/usage").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isNotFound());
@@ -493,6 +560,7 @@ class WorkflowRunControllerTest {
         counts.put(RunStatus.ERROR, 0L);
         counts.put(RunStatus.RUNNING, 0L);
         counts.put(RunStatus.QUEUED, 0L);
+        counts.put(RunStatus.CANCELLED, 0L);
         when(queryService.countByState(any())).thenReturn(counts);
         when(queryService.filterOptions()).thenReturn(new FilterOptions(List.of("owner/repo"),
                 List.of("agentic-review"), List.of(new BotOption(1L, "Default Bot"))));
@@ -505,6 +573,14 @@ class WorkflowRunControllerTest {
         run.setWorkflowType("review");
         run.setState(state);
         return run;
+    }
+
+    /** A row of the list with nothing but its state: no AI requests, no trigger link. */
+    private static RunView activeRun(long id, RunStatus state) {
+        WorkflowRun run = run(id, state);
+        run.setStartedAt(STARTED);
+        run.setEndedAt(RunStatus.ACTIVE.contains(state) ? null : STARTED.plusSeconds(30));
+        return RunView.of(run, List.of(), null, STARTED.plusSeconds(60));
     }
 
     private static RunView reviewRun() {

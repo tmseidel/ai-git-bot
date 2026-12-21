@@ -64,6 +64,7 @@
                             <th class="text-end" th:text="#{workflowRuns.column.rounds}">Rounds</th>
                             <th class="text-end" th:text="#{workflowRuns.column.toolCalls}">Tool calls</th>
                             <th class="text-end" th:text="#{workflowRuns.column.tokens}">Tokens in / out</th>
+                            <th class="text-end"><span class="visually-hidden" th:text="#{workflowRuns.column.actions}">Actions</span></th>
                         </tr>
                         </thead>
                         <tbody th:each="r : ${runs.content}" th:with="expanded=${filter.expand != null && filter.expand == r.run.id}">
@@ -102,9 +103,19 @@
                                 <span class="text-secondary">/</span>
                                 <span th:data-number="${r.outputTokens}" th:text="${r.outputTokens}">0</span>
                             </td>
+                            <td class="text-end text-nowrap">
+                                <form th:if="${T(org.remus.giteabot.workflowrun.model.RunStatus).ACTIVE.contains(r.run.state)}"
+                                      th:action="@{/workflow-runs/{id}/cancel(id=${r.run.id})}" method="post" class="d-inline"
+                                      th:attr="onsubmit=|return confirm('#{workflowRuns.confirmCancel}')|">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm"
+                                            th:aria-label="#{workflowRuns.cancelRun(${r.run.id})}">
+                                        <i class="bi bi-stop-circle" aria-hidden="true"></i> <span th:text="#{button.cancel}">Cancel</span>
+                                    </button>
+                                </form>
+                            </td>
                         </tr>
                         <tr th:id="|run-detail-${r.run.id}|" class="run-detail" th:classappend="${expanded} ? '' : 'd-none'">
-                            <td colspan="11" class="p-0">
+                            <td colspan="12" class="p-0">
                                 <div class="bg-body-tertiary border-top pe-4 py-3 d-flex flex-column gap-3 run-detail-cell">
                                     <div class="d-flex flex-wrap align-items-center gap-4 small">
                                         <span class="d-inline-flex align-items-center gap-2">
@@ -311,6 +322,7 @@
         <span th:if="${state == 'ERROR'}" class="badge text-bg-danger"><i class="bi bi-x-octagon" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.ERROR}">Error</span></span>
         <span th:if="${state == 'RUNNING'}" class="badge text-bg-primary"><i class="bi bi-hourglass-split" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.RUNNING}">Running</span></span>
         <span th:if="${state == 'QUEUED'}" class="badge text-bg-secondary"><i class="bi bi-clock" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.QUEUED}">Queued</span></span>
+        <span th:if="${state == 'CANCELLED'}" class="badge text-bg-dark"><i class="bi bi-stop-circle" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.CANCELLED}">Cancelled</span></span>
     </th:block>
 
     <!-- The output speed (tokens/s, one decimal, localized by data-decimal), with the unit if asked; "—" without a value. -->
