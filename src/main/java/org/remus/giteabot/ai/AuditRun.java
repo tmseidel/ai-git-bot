@@ -37,6 +37,15 @@ public final class AuditRun implements AutoCloseable {
 
         /** A tool call of the current interaction finished. */
         void toolCallFinished(AuditRun run, ToolCallRecord record);
+
+        /**
+         * Whether the operator asked this run to cancel (polled by the running loop at its round
+         * boundaries). The request comes from another thread, so it is read from where the run is
+         * stored; a sink that stores nothing never cancels.
+         */
+        default boolean cancelRequested(AuditRun run) {
+            return false;
+        }
     }
 
     /** One finished tool call, as reported by {@link ToolCallAudit}. */
@@ -81,6 +90,8 @@ public final class AuditRun implements AutoCloseable {
 
     private boolean roundLimitReached;
     private String failureMessage;
+    /** Set once the operator's cancel request was seen; stays true for the rest of the run. */
+    private boolean cancelRequested;
 
     AuditRun(String workflowType, AuditTrigger trigger) {
         this.workflowType = workflowType;
@@ -165,6 +176,18 @@ public final class AuditRun implements AutoCloseable {
 
     public boolean isPersisted() {
         return runId != null;
+    }
+
+    /**
+     * Whether the operator asked this run to cancel (the Workflow runs page). Polled at the round
+     * boundaries of the agent loop, so it reaches the loop from the thread that made the request;
+     * once seen, it stays {@code true} until the run ends.
+     */
+    public boolean cancelRequested() {
+        if (!cancelRequested && sink != null && runId != null) {
+            cancelRequested = sink.cancelRequested(this);
+        }
+        return cancelRequested;
     }
 
     /** Leaves the run: it is no longer the thread's open run, and its outcome is persisted. */

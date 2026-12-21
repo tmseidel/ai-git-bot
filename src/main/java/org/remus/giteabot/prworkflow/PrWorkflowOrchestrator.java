@@ -26,6 +26,7 @@ import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
+import org.remus.giteabot.workflowrun.RunCancelledByUserException;
 import org.remus.giteabot.workflowrun.WorkflowRunTriggers;
 import org.springframework.stereotype.Service;
 
@@ -146,8 +147,11 @@ public class PrWorkflowOrchestrator {
             return concurrencyLimiter.withPermit(bot.getAiIntegration(),
                     () -> runWithPermit(bot, payload, workflow, hints, owner, repoName, prNumber, auditRun));
         } catch (WorkflowCancelledException cancelled) {
-            // Interrupted while waiting for the slot (shutdown): the job never started.
-            auditRun.fail("Cancelled: " + cancelled.getMessage());
+            // Interrupted while waiting for the slot (shutdown): the job never started. A run the
+            // operator cancelled keeps the CANCELLED state the request already wrote: not a failure.
+            if (!(cancelled instanceof RunCancelledByUserException)) {
+                auditRun.fail("Cancelled: " + cancelled.getMessage());
+            }
             throw cancelled;
         } finally {
             auditRun.close();
@@ -269,6 +273,32 @@ public class PrWorkflowOrchestrator {
             publishRunEvent(effective == PrWorkflowRunStatus.SUCCESS ? EventHookEventType.PR_WORKFLOW_COMPLETED : EventHookEventType.PR_WORKFLOW_FAILED, bot, owner, repoName, prNumber, completedData);
             log.info("[Workflow '{}'] Finished run id={} status={}", workflow.key(), completed.getId(), effective);
             return completed;
+        } catch (RunCancelledByUserException cancelled) {
+            // The operator stopped this run on the Workflow runs page: the PR run says so instead of
+            // looking superseded by a newer one, and nothing is published after the cancellation.
+            String summary = truncateForSummary(cancelled.getMessage());
+            try {
+                runService.appendStep(run.getId(), "cancelled", "INFO", cancelled.getMessage());
+                runService.complete(run.getId(), PrWorkflowRunStatus.CANCELLED_BY_USER,
+                        "Cancelled by the operator");
+            } catch (RuntimeException persistErr) {
+                log.warn("Failed to persist the cancellation of run id={}: {}", run.getId(),
+                        persistErr.getMessage());
+            }
+            metrics.recordRun(workflow.key(), PrWorkflowRunStatus.CANCELLED_BY_USER,
+                    Duration.between(startInstant, Instant.now()));
+            auditService.record(PrAuditEvent.builder()
+                    .eventType(AuditEventType.PR_WORKFLOW_RUN_COMPLETED)
+                    .eventTimestamp(Instant.now())
+                    .botId(bot.getId()).repoOwner(owner).repoName(repoName).prNumber(prNumber)
+                    .runId(run.getId())
+                    .actorType(ActorType.SYSTEM.name()).actorId("orchestrator")
+                    .eventPayloadJson(PrAuditEventService.toJson(Map.of(
+                            "run_status", "CANCELLED_BY_USER", "workflow_key", workflow.key(),
+                            "reason", summary)))
+                    .build());
+            log.info("[Workflow '{}'] Run id={} CANCELLED_BY_USER", workflow.key(), run.getId());
+            return runService.getById(run.getId());
         } catch (WorkflowCancelledException cancelled) {
             auditRun.fail("Cancelled: " + cancelled.getMessage());
             try {

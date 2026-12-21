@@ -75,6 +75,15 @@ public final class AiAuditContext {
         }
     }
 
+    /**
+     * Whether the operator cancelled the open run. The agent loop asks this before starting its
+     * next round; {@code false} when no stored run is open.
+     */
+    public static boolean isCancellationRequested() {
+        AuditRun run = CURRENT.get();
+        return run != null && run.cancelRequested();
+    }
+
     /** Closes the open run, if any (persisting its end), and clears the context. */
     public static void clear() {
         AuditRun run = CURRENT.get();

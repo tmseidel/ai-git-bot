@@ -239,6 +239,25 @@ public class AiUsageService implements AuditRun.Sink {
         }
     }
 
+    /**
+     * Whether the operator cancelled this run on the Workflow runs page: the request writes
+     * {@link RunStatus#CANCELLED} on the run's stored row from another thread, so the running loop
+     * reads it back there ({@link AuditRun#cancelRequested()}).
+     */
+    @Override
+    public boolean cancelRequested(AuditRun run) {
+        Long runId = run.getRunId();
+        if (runId == null) {
+            return false;
+        }
+        try {
+            return runRepository.findStateById(runId).map(RunStatus.CANCELLED::equals).orElse(false);
+        } catch (Exception e) {
+            log.warn("Failed to read the state of workflow run {}: {}", runId, e.getMessage());
+            return false;
+        }
+    }
+
     @Override
     public void toolCallFinished(AuditRun run, AuditRun.ToolCallRecord record) {
         Long interactionId = run.getInteractionId();

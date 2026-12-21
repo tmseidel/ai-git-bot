@@ -11,6 +11,7 @@ import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.util.Throwables;
+import org.remus.giteabot.workflowrun.RunCancelledByUserException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
@@ -94,6 +95,15 @@ public final class AgentLoop {
                 ctx.issueNumber(), providerTag, resolvedMode, tools.size());
 
         for (int round = 1; round <= budget.maxRounds(); round++) {
+            // The operator can stop this run on the Workflow runs page. The loop is the only place
+            // that sees the request (it polls the run's stored state), and it honours it here, at
+            // the round boundary: the AI call in flight and the tool calls of the round that just
+            // ended still finished, and nothing after them starts.
+            if (AiAuditContext.isCancellationRequested()) {
+                log.info("AgentLoop for issue #{}: cancelled by the operator before round {}/{}",
+                        ctx.issueNumber(), round, budget.maxRounds());
+                throw new RunCancelledByUserException();
+            }
             if (ctx.progressConsumer() != null) {
                 ctx.progressConsumer().accept(new AgentRunContext.ProgressUpdate(
                         round, WAITING_FOR_MODEL, 0));

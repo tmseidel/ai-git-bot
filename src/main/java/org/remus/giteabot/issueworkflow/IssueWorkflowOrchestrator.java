@@ -16,6 +16,7 @@ import org.remus.giteabot.notification.WorkflowRetryNotices;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.workflowrun.RunCancelledByUserException;
 import org.remus.giteabot.workflowrun.WorkflowRunTriggers;
 import org.springframework.stereotype.Service;
 
@@ -81,6 +82,11 @@ public class IssueWorkflowOrchestrator {
                     workflow.onIssueAssigned(context(bot, payload, workflow.key()));
                 });
                 publishIssueEvent(EventHookEventType.ISSUE_ASSIGNMENT_COMPLETED, bot, payload, null, false);
+            } catch (RunCancelledByUserException cancelled) {
+                // The operator stopped this run on the Workflow runs page: the run row is already
+                // CANCELLED (not a failure) and the issue gets no completion event.
+                log.info("[Bot '{}'] Issue workflow '{}' cancelled by the operator",
+                        bot.getName(), workflow.key());
             } catch (WorkflowCancelledException cancelled) {
                 auditRun.fail("Cancelled: " + cancelled.getMessage());
                 log.info("[Bot '{}'] Issue workflow '{}' cancelled: {}",
@@ -140,6 +146,9 @@ public class IssueWorkflowOrchestrator {
                 retryNotices.installForIssue(bot, workflow.key(), issue.owner(), issue.repo(), issue.number());
                 concurrencyLimiter.runWithPermit(bot.getAiIntegration(),
                         () -> workflow.onIssueComment(context(bot, payload, workflow.key())));
+            } catch (RunCancelledByUserException cancelled) {
+                log.info("[Bot '{}'] Issue workflow '{}' cancelled by the operator while handling a comment",
+                        bot.getName(), workflow.key());
             } catch (WorkflowCancelledException cancelled) {
                 auditRun.fail("Cancelled: " + cancelled.getMessage());
                 log.info("[Bot '{}'] Issue workflow '{}' cancelled: {}",

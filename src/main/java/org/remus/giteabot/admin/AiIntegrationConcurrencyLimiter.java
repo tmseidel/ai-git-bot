@@ -3,14 +3,18 @@ package org.remus.giteabot.admin;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.ai.AiAuditContext;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
+import org.remus.giteabot.workflowrun.RunCancelledByUserException;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -55,6 +59,12 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class AiIntegrationConcurrencyLimiter {
 
+    /**
+     * How often a queued job looks whether its run was cancelled on the Workflow runs page while
+     * it waits for a slot.
+     */
+    static final long CANCEL_POLL_INTERVAL_MS = 500;
+
     private final ConcurrentMap<Long, Gate> gates = new ConcurrentHashMap<>();
     private final AiUsageService aiUsageService;
 
@@ -68,6 +78,8 @@ public class AiIntegrationConcurrencyLimiter {
      * @throws WorkflowCancelledException when the wait is interrupted: a job
      *         whose application is shutting down must neither run without a
      *         permit nor be recorded as a failed run
+     * @throws RunCancelledByUserException when the operator cancelled the queued run
+     *         while it waited: it never gets a slot, so it never calls the AI
      */
     public <T> T withPermit(AiIntegration integration, Supplier<T> action) {
         Gate gate = gateFor(integration);
@@ -76,7 +88,7 @@ public class AiIntegrationConcurrencyLimiter {
         }
         if (!gate.tryAcquire()) {
             aiUsageService.runQueued();
-            gate.acquire();
+            gate.acquire(AiAuditContext::isCancellationRequested);
             aiUsageService.runAdmitted();
         }
         try {
@@ -157,11 +169,20 @@ public class AiIntegrationConcurrencyLimiter {
             }
         }
 
-        void acquire() {
+        /**
+         * Waits for a slot. The wait is polled rather than indefinite, so a queued job whose run
+         * the operator cancelled on the Workflow runs page gives up without ever getting a slot.
+         *
+         * @throws RunCancelledByUserException when {@code cancelRequested} became true while waiting
+         */
+        void acquire(BooleanSupplier cancelRequested) {
             lock.lock();
             try {
                 while (limit > 0 && inFlight >= limit) {
-                    slotReleased.await();
+                    if (cancelRequested.getAsBoolean()) {
+                        throw new RunCancelledByUserException();
+                    }
+                    slotReleased.await(CANCEL_POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
                 }
                 inFlight++;
             } catch (InterruptedException e) {
