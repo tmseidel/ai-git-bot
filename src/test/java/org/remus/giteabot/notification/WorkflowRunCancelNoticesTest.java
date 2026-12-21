@@ -6,7 +6,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.BotService;
-import org.remus.giteabot.admin.GitIntegrationService;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
@@ -28,23 +27,27 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class WorkflowRunCancelNoticesTest {
 
-    @Mock private GitIntegrationService gitIntegrationService;
-    @Mock private RepositoryPlatformFactory repositoryPlatformFactory;
     @Mock private BotService botService;
+    @Mock private RepositoryPlatformFactory repositoryPlatformFactory;
     @Mock private RepositoryApiClient repositoryApiClient;
 
     private WorkflowRunCancelNotices notices;
     private GitIntegration integration;
+    private Bot bot;
 
     @BeforeEach
     void setUp() {
-        notices = new WorkflowRunCancelNotices(gitIntegrationService, repositoryPlatformFactory, botService);
+        notices = new WorkflowRunCancelNotices(botService, repositoryPlatformFactory);
         integration = new GitIntegration();
+        integration.setId(3L);
+        bot = new Bot();
+        bot.setId(1L);
+        bot.setGitIntegration(integration);
     }
 
     @Test
     void pullRequestRun_getsTheNoticeOnItsPullRequest() {
-        when(gitIntegrationService.findByName("gitea")).thenReturn(Optional.of(integration));
+        when(botService.findById(1L)).thenReturn(Optional.of(bot));
         when(repositoryPlatformFactory.getApiClient(integration)).thenReturn(repositoryApiClient);
 
         notices.post(run(TriggerKind.PULL_REQUEST, 7L));
@@ -55,7 +58,7 @@ class WorkflowRunCancelNoticesTest {
 
     @Test
     void issueRun_getsTheNoticeOnItsIssue() {
-        when(gitIntegrationService.findByName("gitea")).thenReturn(Optional.of(integration));
+        when(botService.findById(1L)).thenReturn(Optional.of(bot));
         when(repositoryPlatformFactory.getApiClient(integration)).thenReturn(repositoryApiClient);
 
         notices.post(run(TriggerKind.ISSUE, 12L));
@@ -66,10 +69,8 @@ class WorkflowRunCancelNoticesTest {
 
     @Test
     void noticeIsWrittenInTheBotsResponseLanguage() {
-        Bot bot = new Bot();
         bot.setLanguage("de");
         when(botService.findById(1L)).thenReturn(Optional.of(bot));
-        when(gitIntegrationService.findByName("gitea")).thenReturn(Optional.of(integration));
         when(repositoryPlatformFactory.getApiClient(integration)).thenReturn(repositoryApiClient);
 
         notices.post(run(TriggerKind.ISSUE, 12L));
@@ -82,12 +83,32 @@ class WorkflowRunCancelNoticesTest {
     void runWithoutCommentTarget_postsNothing() {
         notices.post(run(TriggerKind.ISSUE, null));
 
-        verifyNoInteractions(gitIntegrationService, repositoryPlatformFactory, botService);
+        verifyNoInteractions(botService, repositoryPlatformFactory);
+    }
+
+    @Test
+    void runWithoutBot_postsNothing() {
+        WorkflowRun run = run(TriggerKind.ISSUE, 12L);
+        run.setBotId(null);
+
+        notices.post(run);
+
+        verifyNoInteractions(botService, repositoryPlatformFactory);
+    }
+
+    @Test
+    void missingBot_postsNothingAndDoesNotThrow() {
+        when(botService.findById(1L)).thenReturn(Optional.empty());
+
+        assertDoesNotThrow(() -> notices.post(run(TriggerKind.PULL_REQUEST, 7L)));
+
+        verifyNoInteractions(repositoryPlatformFactory);
     }
 
     @Test
     void missingGitIntegration_postsNothingAndDoesNotThrow() {
-        when(gitIntegrationService.findByName("gitea")).thenReturn(Optional.empty());
+        bot.setGitIntegration(null);
+        when(botService.findById(1L)).thenReturn(Optional.of(bot));
 
         assertDoesNotThrow(() -> notices.post(run(TriggerKind.PULL_REQUEST, 7L)));
 
@@ -96,7 +117,7 @@ class WorkflowRunCancelNoticesTest {
 
     @Test
     void failingCommentApi_isSwallowed() {
-        when(gitIntegrationService.findByName("gitea")).thenReturn(Optional.of(integration));
+        when(botService.findById(1L)).thenReturn(Optional.of(bot));
         when(repositoryPlatformFactory.getApiClient(integration)).thenReturn(repositoryApiClient);
         doThrow(new IllegalStateException("permission denied"))
                 .when(repositoryApiClient).postIssueComment(any(), any(), any(), any());

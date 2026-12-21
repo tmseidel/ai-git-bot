@@ -3,10 +3,8 @@ package org.remus.giteabot.notification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.BotService;
-import org.remus.giteabot.admin.GitIntegrationService;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
 import org.remus.giteabot.admin.entity.Bot;
-import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.repository.RepositoryApiClient;
@@ -18,23 +16,22 @@ import org.springframework.stereotype.Component;
  * cancelled it on the Workflow runs page. A cancelled run publishes nothing further, so without
  * the notice the people watching the issue would only see the bot go quiet.
  *
- * <p>Best-effort, like the retry notices ({@link WorkflowRetryNotices}): a missing Git integration,
- * an unresolvable provider or a failing comment API is logged and never affects the cancellation.
- * The run knows the coordinates from its stored row, so nothing of the running workflow is
- * needed.</p>
+ * <p>Best-effort, like the retry notices ({@link WorkflowRetryNotices}): a missing bot or Git
+ * integration, an unresolvable provider or a failing comment API is logged and never affects the
+ * cancellation. The run knows the coordinates from its stored row, and the bot it belongs to is
+ * reloaded by its id, so nothing of the running workflow is needed.</p>
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class WorkflowRunCancelNotices {
 
-    private final GitIntegrationService gitIntegrationService;
-    private final RepositoryPlatformFactory repositoryPlatformFactory;
     private final BotService botService;
+    private final RepositoryPlatformFactory repositoryPlatformFactory;
 
     /**
      * Posts the cancel notice for a run the operator cancelled. A run without a trigger target (or
-     * whose Git integration is gone) is a logged no-op.
+     * whose bot is gone) is a logged no-op.
      */
     public void post(WorkflowRun run) {
         if (run == null || run.getTriggerKind() == null || run.getTriggerNumber() == null
@@ -42,14 +39,13 @@ public class WorkflowRunCancelNotices {
             return;
         }
         try {
-            GitIntegration integration = gitIntegrationService.findByName(run.getGitIntegrationName()).orElse(null);
-            if (integration == null) {
-                log.debug("[Run {}] No cancel notice: Git integration '{}' no longer exists",
-                        run.getId(), run.getGitIntegrationName());
+            Bot bot = run.getBotId() == null ? null : botService.findById(run.getBotId()).orElse(null);
+            if (bot == null || bot.getGitIntegration() == null) {
+                log.debug("[Run {}] No cancel notice: Bot {} no longer exists", run.getId(), run.getBotId());
                 return;
             }
-            String body = body(language(run));
-            RepositoryApiClient client = repositoryPlatformFactory.getApiClient(integration);
+            String body = body(bot.getLanguage());
+            RepositoryApiClient client = repositoryPlatformFactory.getApiClient(bot.getGitIntegration());
             if (run.getTriggerKind() == TriggerKind.PULL_REQUEST) {
                 client.postPullRequestComment(run.getRepoOwner(), run.getRepoName(), run.getTriggerNumber(), body);
             } else {
@@ -65,12 +61,5 @@ public class WorkflowRunCancelNotices {
     static String body(String language) {
         return "⏹️ **" + BotLanguages.text(language, "notice.cancel.title") + "**\n\n"
                 + BotLanguages.text(language, "notice.cancel.body");
-    }
-
-    private String language(WorkflowRun run) {
-        if (run.getBotId() == null) {
-            return null;
-        }
-        return botService.findById(run.getBotId()).map(Bot::getLanguage).orElse(null);
     }
 }
