@@ -2,6 +2,7 @@ package org.remus.giteabot.workflowrun;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.notification.WorkflowRunCancelNotices;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,10 +38,12 @@ public class WorkflowRunCancelService {
     }
 
     private final WorkflowRunRepository runRepository;
+    private final WorkflowRunCancelNotices cancelNotices;
 
     /**
      * Asks the run {@code runId} to stop: an active run becomes {@code CANCELLED} right away with
-     * its end time and no error message.
+     * its end time and no error message, and the issue or pull request the run works on gets a
+     * short comment saying so — a cancelled run publishes nothing else.
      *
      * @return whether this request cancelled the run, the run had already ended, or it does not exist
      */
@@ -48,6 +51,8 @@ public class WorkflowRunCancelService {
     public Outcome cancel(long runId) {
         if (runRepository.cancel(runId, Instant.now()) > 0) {
             log.info("Workflow run {} cancelled by the operator: it stops at its next round boundary", runId);
+            // Best-effort: the notice never undoes the cancellation.
+            runRepository.findById(runId).ifPresent(cancelNotices::post);
             return Outcome.CANCELLED;
         }
         if (runRepository.existsById(runId)) {

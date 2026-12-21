@@ -43,6 +43,12 @@ public class GitIntegrationService {
         return gitIntegrationRepository.findById(id);
     }
 
+    /** The Git integration named {@code name}, e.g. resolved from a stored workflow run. */
+    @Transactional(readOnly = true)
+    public Optional<GitIntegration> findByName(String name) {
+        return name == null || name.isBlank() ? Optional.empty() : gitIntegrationRepository.findByName(name);
+    }
+
     /**
      * The ids of every Git integration that talks to the same Git host as integration
      * {@code integrationId} — the same provider and the same URL (compared without case and
