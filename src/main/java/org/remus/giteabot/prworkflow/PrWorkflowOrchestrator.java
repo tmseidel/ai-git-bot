@@ -82,6 +82,11 @@ public class PrWorkflowOrchestrator {
             }
             try {
                 runs.add(run(bot, payload, key));
+            } catch (WorkflowCancelledException cancelled) {
+                // Cancelled by an operator while queued (#764), or interrupted by a shutdown: not a
+                // failure, and the orchestrator (or the shutdown) already told the pull request.
+                log.info("[Bot '{}'] Workflow '{}' cancelled: {}",
+                        bot.getName(), key, cancelled.getMessage());
             } catch (RuntimeException e) {
                 log.error("[Bot '{}'] Workflow '{}' failed: {}", bot.getName(), key, e.getMessage(), e);
             }
