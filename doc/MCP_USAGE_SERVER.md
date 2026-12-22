@@ -78,7 +78,7 @@ The filters are those of the Workflow runs page, and a filter returns the same r
 | `number` | Number | pull request or issue number |
 | `type` | Workflow | workflow key, e.g. `agentic-review` |
 | `bot` | Bot | bot id (`botId` in the rows) |
-| `state` | State buttons | `QUEUED`, `RUNNING`, `SUCCEEDED` or `ERROR` |
+| `state` | State buttons | `QUEUED`, `RUNNING`, `SUCCEEDED`, `ERROR` or `CANCELLED` |
 | `warnings` | Warnings | `true`: only runs that reached the round limit or have a truncated output |
 | `failedCalls` | Failed AI calls | `true`: only runs with a failed AI call that was not retried |
 | `from`, `to` | Started from / until | local date-time such as `2026-12-01T00:00`; `to` is exclusive |

@@ -20,6 +20,7 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.PromptService;
 import org.remus.giteabot.event.model.WebhookPayload;
@@ -35,6 +36,7 @@ import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.repository.model.RepositoryUser;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.util.ArrayList;
@@ -49,6 +51,7 @@ import static org.mockito.Mockito.anyBoolean;
 import static org.mockito.Mockito.anyInt;
 import static org.mockito.Mockito.anyList;
 import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.argThat;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.contains;
@@ -539,6 +542,36 @@ class IssueImplementationServiceTest {
 
         verify(repositoryClient, atLeastOnce()).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L),
                 contains("I hit an internal error while processing this request: `simulated coding failure`"));
+    }
+
+    /**
+     * Stop agent (#764): a cancelled implementation makes no AI call, pushes nothing, opens no pull
+     * request, posts no error, shows "Cancelled" in its status comment and releases the issue.
+     */
+    @Test
+    void handleIssueAssigned_cancelledByAnOperator_publishesNothingAndReleasesTheIssue() {
+        WebhookPayload payload = createIssuePayload();
+        when(repositoryClient.postIssueComment(eq("testowner"), eq("testrepo"), eq(42L), startsWith("## 🤖")))
+                .thenReturn(CommentId.NumericCommentId.of(77L));
+        when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
+        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
+        when(workspaceService.prepareWorkspace(eq(repositoryPlatform), eq("testowner"), eq("testrepo"),
+                eq("main"), isNull()))
+                .thenReturn(WorkspaceResult.success(workspace));
+
+        try (var run = TestAuditRuns.openCancellable(() -> true)) {
+            assertThatThrownBy(() -> service.handleIssueAssigned(payload))
+                    .isInstanceOf(WorkflowRunCancelledException.class);
+        }
+
+        verify(aiClient, never()).chat(anyList(), any(), anyList(), any(), any());
+        verify(workspace, never()).commitAndPush(any(), any(), anyBoolean());
+        verify(repositoryClient, never()).createPullRequest(any(), any(), any(), any(), any(), any());
+        verify(repositoryClient, never()).postIssueComment(any(), any(), any(), contains("internal error"));
+        verify(repositoryClient).updateIssueComment(eq("testowner"), eq("testrepo"), eq(42L), any(),
+                contains(BotLanguages.text(null, "notice.codingAgent.status.cancelled")));
+        verify(sessionService).deleteUnpublishedSession(argThat(session -> session.getId() == 1L));
+        verify(sessionService, never()).setStatus(any(), eq(AgentSession.AgentSessionStatus.FAILED));
     }
 
     @Test

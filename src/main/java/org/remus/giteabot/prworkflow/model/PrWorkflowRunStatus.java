@@ -20,7 +20,8 @@ import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
  *                  │
  *                  └──▶ WAITING_DEPLOY ──▶ RUNNING ──▶ …
  *
- *   * ──▶ CANCELLED        (when a newer run for the same PR supersedes this one)
+ *   * ──▶ CANCELLED          (when a newer run for the same PR supersedes this one)
+ *   * ──▶ CANCELLED_BY_USER  (an operator cancelled its workflow run on the Workflow runs page)
  * </pre>
  *
  * <p>{@link #WAITING_DEPLOY} is introduced for milestone M3 (deployment
@@ -32,10 +33,12 @@ public enum PrWorkflowRunStatus {
     WAITING_DEPLOY,
     SUCCESS,
     FAILED,
-    CANCELLED;
+    CANCELLED,
+    /** An operator cancelled the run (#764); unlike {@link #CANCELLED}, nothing superseded it. */
+    CANCELLED_BY_USER;
 
     public boolean isTerminal() {
-        return this == SUCCESS || this == FAILED || this == CANCELLED;
+        return this == SUCCESS || this == FAILED || this == CANCELLED || this == CANCELLED_BY_USER;
     }
 
     public boolean isActive() {

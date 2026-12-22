@@ -11,11 +11,13 @@ public enum RunStatus {
     /** Still in progress. */
     RUNNING,
     SUCCEEDED,
-    ERROR;
+    ERROR,
+    /** Cancelled by an operator on the Workflow runs page (not a failure). */
+    CANCELLED;
 
     /** A run in one of these states is still in progress. */
     public static final Set<RunStatus> ACTIVE = Set.of(QUEUED, RUNNING);
 
     /** A run in one of these states has ended. */
-    public static final Set<RunStatus> FINISHED = Set.of(SUCCEEDED, ERROR);
+    public static final Set<RunStatus> FINISHED = Set.of(SUCCEEDED, ERROR, CANCELLED);
 }

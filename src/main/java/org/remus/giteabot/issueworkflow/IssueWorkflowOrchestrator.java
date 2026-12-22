@@ -12,10 +12,12 @@ import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.notification.CommentAcknowledgement;
+import org.remus.giteabot.notification.RunCancellationNotices;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 import org.remus.giteabot.workflowrun.WorkflowRunTriggers;
 import org.springframework.stereotype.Service;
 
@@ -61,6 +63,7 @@ public class IssueWorkflowOrchestrator {
     private final CommentAcknowledgement commentAcknowledgement;
     private final AiIntegrationConcurrencyLimiter concurrencyLimiter;
     private final AiUsageService aiUsageService;
+    private final RunCancellationNotices cancellationNotices;
 
     /**
      * Runs every issue workflow enabled on the bot's issue-assigned
@@ -85,6 +88,9 @@ public class IssueWorkflowOrchestrator {
                 auditRun.fail("Cancelled: " + cancelled.getMessage());
                 log.info("[Bot '{}'] Issue workflow '{}' cancelled: {}",
                         bot.getName(), workflow.key(), cancelled.getMessage());
+                if (cancelled instanceof WorkflowRunCancelledException) {
+                    cancellationNotices.postForIssue(bot, workflow.key(), issue.owner(), issue.repo(), issue.number());
+                }
             } catch (Exception e) {
                 auditRun.fail(e.getMessage());
                 log.error("[Bot '{}'] Issue workflow '{}' failed on issue assignment: {}",
@@ -144,6 +150,9 @@ public class IssueWorkflowOrchestrator {
                 auditRun.fail("Cancelled: " + cancelled.getMessage());
                 log.info("[Bot '{}'] Issue workflow '{}' cancelled: {}",
                         bot.getName(), workflow.key(), cancelled.getMessage());
+                if (cancelled instanceof WorkflowRunCancelledException) {
+                    cancellationNotices.postForIssue(bot, workflow.key(), issue.owner(), issue.repo(), issue.number());
+                }
             } catch (Exception e) {
                 auditRun.fail(e.getMessage());
                 log.error("[Bot '{}'] Issue workflow '{}' failed on issue comment: {}",

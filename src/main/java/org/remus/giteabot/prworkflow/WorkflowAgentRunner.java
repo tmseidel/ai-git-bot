@@ -13,6 +13,7 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.util.TextSupport;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 import org.springframework.web.client.HttpClientErrorException;
 
 import java.util.ArrayList;
@@ -137,10 +138,20 @@ public final class WorkflowAgentRunner {
      * Runs the loop. Returns when the model produces a text-only turn (final answer) or the loop
      * runs out of rounds.
      *
+     * <p>Like the coding agent's loop, it stops at a round boundary when an operator cancelled the
+     * run (#764): before each round's AI call and once more when it ends.</p>
+     *
      * @throws RuntimeException when an AI call fails (after the retries): the workflow fails
      *         instead of mistaking the failure for an agent with nothing to do
+     * @throws WorkflowRunCancelledException when an operator cancelled the run
      */
     public Result run(String initialUserMessage) {
+        Result result = runRounds(initialUserMessage);
+        WorkflowRunCancelledException.throwIfRequested();
+        return result;
+    }
+
+    private Result runRounds(String initialUserMessage) {
         ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, toolDescriptors);
         List<AiMessage> history = new ArrayList<>();
         String currentMessage = initialUserMessage;
@@ -148,6 +159,7 @@ public final class WorkflowAgentRunner {
         String lastAssistantText = "";
 
         for (int round = 1; round <= maxRounds; round++) {
+            WorkflowRunCancelledException.throwIfRequested();
             int freed = compactor.compact(history);
             if (freed > 0) {
                 log.debug("[{}] round {}: compacted history, freed {} chars", agentLabel, round, freed);

@@ -122,6 +122,27 @@ public class AgentSessionService {
         return Optional.of(savedSession);
     }
 
+    /**
+     * Deletes a session with its messages when an operator cancelled the run that created it (#764),
+     * so the issue is free for a new run, as if the cancelled run had never started. A session that
+     * already published something (an issue or a pull request, e.g. from the round that was still in
+     * progress) is kept: deleting it would let the next run publish it again. A session without an
+     * id (never stored) is ignored.
+     */
+    @Transactional
+    public void deleteUnpublishedSession(AgentSession session) {
+        if (session == null || session.getId() == null) {
+            return;
+        }
+        repository.findById(session.getId())
+                .filter(stored -> stored.getGeneratedIssueNumber() == null && stored.getPrNumber() == null)
+                .ifPresent(stored -> {
+                    log.info("Deleting agent session {} of issue #{} in {}/{}", stored.getId(),
+                            stored.getIssueNumber(), stored.getRepoOwner(), stored.getRepoName());
+                    repository.delete(stored);
+                });
+    }
+
     @Transactional(readOnly = true)
     public Optional<AgentSession> getSessionByPr(String owner, String repo, Long prNumber) {
         return repository.findByRepoOwnerAndRepoNameAndPrNumber(owner, repo, prNumber);

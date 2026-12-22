@@ -276,7 +276,7 @@ were inserted or deleted, and correlate AI interactions with token usage.
 | `PR_WORKFLOW_RUN_STARTED` | A workflow starts for a pull request. |
 | `PR_WORKFLOW_STEP_APPENDED` | A workflow records a named step (e.g. `fetch-diff`). |
 | `TOOL_CALL_EXECUTED` | The AI agent calls a tool during an agentic workflow. Stores the tool name, arguments (truncated to 2 KB), result excerpt (1 KB), success flag, round number, duration, and token counts. |
-| `PR_WORKFLOW_RUN_COMPLETED` | A workflow finishes (SUCCESS, FAILED, or CANCELLED). |
+| `PR_WORKFLOW_RUN_COMPLETED` | A workflow finishes (SUCCESS, FAILED, CANCELLED, or CANCELLED_BY_USER when an operator cancelled its workflow run). |
 | `REVIEW_COMPLETED` | A review-category workflow posts its review to the PR. |
 
 Every event carries the bot ID, repository, PR number, run ID, and a UTC

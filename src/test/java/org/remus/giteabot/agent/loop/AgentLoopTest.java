@@ -24,6 +24,7 @@ import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.web.client.HttpClientErrorException;
@@ -35,6 +36,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -102,6 +104,86 @@ class AgentLoopTest {
         verify(sessionService).flushMessages(any(), eq(List.of(
                 new PendingMessage("user", "go"),
                 new PendingMessage("assistant", "ai-final"))), eq(100L), eq(7L));
+    }
+
+    /**
+     * Stop agent (#764): a cancellation requested while a round runs lets that round finish (its AI
+     * call and its step), but no further round starts.
+     */
+    @Test
+    void run_cancelRequestedDuringARound_finishesTheRoundButStartsNoFurtherOne() {
+        AgentLoop loop = loop();
+        AtomicBoolean cancelRequested = new AtomicBoolean();
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenAnswer(inv -> {
+                    cancelRequested.set(true); // the operator clicks while the model answers
+                    return ChatTurn.text("first-ai");
+                });
+        AtomicInteger steps = new AtomicInteger();
+        AgentStrategy strategy = new AgentStrategy() {
+            @Override public String systemPrompt() { return "sys"; }
+            @Override public StepDecision step(AgentRunContext c, String r, int round) {
+                steps.incrementAndGet();
+                return new StepDecision.Continue("next");
+            }
+            @Override public LoopOutcome onBudgetExhausted(AgentRunContext c) {
+                throw new AssertionError("a cancelled run must not run out of rounds");
+            }
+        };
+
+        try (var run = TestAuditRuns.openCancellable(cancelRequested::get)) {
+            assertThatThrownBy(() -> loop.run(ctx, "go", strategy))
+                    .isInstanceOf(WorkflowRunCancelledException.class);
+            assertThat(run.isCancelled()).isTrue();
+        }
+
+        verify(aiClient, times(1)).chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt());
+        assertThat(steps).hasValue(1);
+        // The finished round is still recorded in the session.
+        verify(sessionService).flushMessages(any(), anyList(), anyLong(), anyLong());
+    }
+
+    /** A cancellation requested during the final round still stops the run: its caller publishes nothing. */
+    @Test
+    void run_cancelRequestedDuringTheFinalRound_stopsTheRunInsteadOfReturningItsOutcome() {
+        AgentLoop loop = loop();
+        AtomicBoolean cancelRequested = new AtomicBoolean();
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenAnswer(inv -> {
+                    cancelRequested.set(true);
+                    return ChatTurn.text("final");
+                });
+
+        try (var run = TestAuditRuns.openCancellable(cancelRequested::get)) {
+            assertThatThrownBy(() -> loop.run(ctx, "go", finishingStrategy()))
+                    .isInstanceOf(WorkflowRunCancelledException.class);
+        }
+    }
+
+    /** A run cancelled before its first round never calls the AI. */
+    @Test
+    void run_cancelRequestedBeforeTheFirstRound_makesNoAiCall() {
+        AgentLoop loop = loop();
+
+        try (var run = TestAuditRuns.openCancellable(() -> true)) {
+            assertThatThrownBy(() -> loop.run(ctx, "go", finishingStrategy()))
+                    .isInstanceOf(WorkflowRunCancelledException.class);
+        }
+
+        verify(aiClient, never()).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
+    }
+
+    /** Without a cancellation request the checks change nothing. */
+    @Test
+    void run_withoutACancelRequest_runsToItsOutcome() {
+        AgentLoop loop = loop();
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
+                .thenReturn(ChatTurn.text("final"));
+
+        try (var run = TestAuditRuns.openCancellable(() -> false)) {
+            assertThat(loop.run(ctx, "go", finishingStrategy()).success()).isTrue();
+            assertThat(run.isCancelled()).isFalse();
+        }
     }
 
     @Test
