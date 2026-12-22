@@ -160,7 +160,6 @@ public class AgentSessionService {
         session.setLastPlanJson(null);
         session.setLastPlanAt(null);
         session.setStatus(AgentSession.AgentSessionStatus.IN_PROGRESS);
-        session.getMessages().size();
         log.info("Restarting FAILED {} agent session {} for issue #{} in {}/{}",
                 sessionType, session.getId(), issueNumber, owner, repo);
         return Optional.of(session);

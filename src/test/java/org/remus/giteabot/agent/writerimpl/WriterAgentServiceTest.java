@@ -297,11 +297,6 @@ class WriterAgentServiceTest {
     }
 
     /**
-     * Follow-up comments continue a writer session that waits for answers. Whoever is on the
-     * bot's user whitelist may answer, not only the issue author: on an issue the writer created
-     * itself, the author is the bot.
-     */
-    /**
      * Re-assigning an issue whose session already exists (#764): a FAILED writer session is
      * restarted so the assignment starts a new run, any other session still skips the assignment —
      * and says so on the issue instead of only logging it.
@@ -390,6 +385,11 @@ class WriterAgentServiceTest {
         }
     }
 
+    /**
+     * Follow-up comments continue a writer session that waits for answers. Whoever is on the
+     * bot's user whitelist may answer, not only the issue author: on an issue the writer created
+     * itself, the author is the bot.
+     */
     @Nested
     @ExtendWith(MockitoExtension.class)
     class CommentFollowUp {

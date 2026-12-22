@@ -50,13 +50,6 @@ class AgentSessionServiceTest {
     }
 
     /**
-     * The Phase 2 batch-flush contract of {@link AgentSessionService#flushMessages}:
-     * all of a round's messages and the cumulative token counts are written to the
-     * managed entity, and the messages carry strictly-increasing, call-ordered
-     * timestamps so the unordered {@code messages} Set replays in the order they
-     * were produced.
-     */
-    /**
      * The gate a re-assignment walks through (#764): only a FAILED session of the assigning agent
      * is restarted, and restarting means an empty history and no branch, PR or plan — the row
      * itself stays, because {@code agent_sessions} is unique per issue.
@@ -136,6 +129,13 @@ class AgentSessionServiceTest {
         }
     }
 
+    /**
+     * The Phase 2 batch-flush contract of {@link AgentSessionService#flushMessages}:
+     * all of a round's messages and the cumulative token counts are written to the
+     * managed entity, and the messages carry strictly-increasing, call-ordered
+     * timestamps so the unordered {@code messages} Set replays in the order they
+     * were produced.
+     */
     @Nested
     class FlushMessages {
 
