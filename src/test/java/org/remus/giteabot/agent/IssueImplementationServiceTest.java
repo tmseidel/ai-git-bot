@@ -1550,6 +1550,49 @@ class IssueImplementationServiceTest {
         return payload;
     }
 
+    // ---- re-assignment with an existing session (#764) ----
+
+    @Test
+    void handleIssueAssigned_failedSession_restartsItAndStartsANewRun() {
+        WebhookPayload payload = createIssuePayload();
+        AgentSession failed = new AgentSession("testowner", "testrepo", 42L, "Add new feature X");
+        failed.setId(5L);
+        failed.setStatus(AgentSession.AgentSessionStatus.FAILED);
+        when(sessionService.getSessionByIssue("testowner", "testrepo", 42L)).thenReturn(Optional.of(failed));
+        when(sessionService.restartFailedSession("testowner", "testrepo", 42L,
+                AgentSession.AgentSessionType.CODING)).thenReturn(Optional.of(failed));
+        when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
+        // The run is cut short at the workspace; reaching it proves a run was started.
+        when(workspaceService.prepareWorkspace(eq(repositoryPlatform), eq("testowner"), eq("testrepo"),
+                eq("main"), isNull())).thenReturn(WorkspaceResult.failure("clone failed"));
+
+        service.handleIssueAssigned(payload);
+
+        verify(sessionService, never()).createSession(anyString(), anyString(), any(), anyString());
+        verify(sessionService).restartFailedSession("testowner", "testrepo", 42L,
+                AgentSession.AgentSessionType.CODING);
+        verify(workspaceService).prepareWorkspace(eq(repositoryPlatform), eq("testowner"), eq("testrepo"),
+                eq("main"), isNull());
+    }
+
+    @Test
+    void handleIssueAssigned_sessionStillRunning_isSkippedAndToldOnTheIssue() {
+        WebhookPayload payload = createIssuePayload();
+        AgentSession running = new AgentSession("testowner", "testrepo", 42L, "Add new feature X");
+        running.setStatus(AgentSession.AgentSessionStatus.IN_PROGRESS);
+        when(sessionService.getSessionByIssue("testowner", "testrepo", 42L)).thenReturn(Optional.of(running));
+        when(sessionService.restartFailedSession("testowner", "testrepo", 42L,
+                AgentSession.AgentSessionType.CODING)).thenReturn(Optional.empty());
+
+        service.handleIssueAssigned(payload);
+
+        verify(sessionService, never()).createSession(anyString(), anyString(), any(), anyString());
+        verify(workspaceService, never()).prepareWorkspace(any(), anyString(), anyString(), anyString(), any());
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postIssueComment(eq("testowner"), eq("testrepo"), eq(42L), comment.capture());
+        assertThat(comment.getValue()).contains("IN_PROGRESS");
+    }
+
     private WebhookPayload createIssuePayload() {
         WebhookPayload payload = new WebhookPayload();
 

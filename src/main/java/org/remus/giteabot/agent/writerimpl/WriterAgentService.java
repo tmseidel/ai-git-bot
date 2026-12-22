@@ -137,23 +137,40 @@ public class WriterAgentService {
             return;
         }
 
+        // An existing session of the other agent, or one that has not failed, skips the
+        // assignment and says so on the issue; a FAILED writer session is restarted, so
+        // re-assigning the issue starts a new run (#764).
         AgentSession existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber).orElse(null);
+        AgentSession restartedSession = null;
         if (existingSession != null) {
             if (existingSession.getSessionType() != AgentSession.AgentSessionType.WRITER) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
                         writerComment("🤖", "notice.writerAgent.codingSessionExists"));
+                log.info("Session already exists for issue #{} in {}/{}", issueNumber, owner, repo);
+                return;
             }
-            log.info("Session already exists for issue #{} in {}/{}", issueNumber, owner, repo);
-            return;
+            restartedSession = sessionService.restartFailedSession(owner, repo, issueNumber,
+                    AgentSession.AgentSessionType.WRITER).orElse(null);
+            if (restartedSession == null) {
+                log.info("Writer session for issue #{} in {}/{} is {} and not FAILED, skipping the assignment",
+                        issueNumber, owner, repo, existingSession.getStatus());
+                repositoryClient.postIssueComment(owner, repo, issueNumber,
+                        writerComment("🤖", "notice.writerAgent.sessionExists",
+                                existingSession.getStatus().name()));
+                return;
+            }
+            log.info("Restarting FAILED writer session for issue #{} in {}/{}", issueNumber, owner, repo);
         }
 
         String issueAuthor = findIssueAuthor(owner, repo, issueNumber);
-        AgentSession session = null;
+        AgentSession session = restartedSession;
         String baseBranch = issueRef != null && !issueRef.isBlank()
                 ? issueRef : repositoryClient.getDefaultBranch(owner, repo);
         try {
-            session = sessionService.createSession(owner, repo, issueNumber, issueTitle,
-                    AgentSession.AgentSessionType.WRITER, issueAuthor);
+            if (session == null) {
+                session = sessionService.createSession(owner, repo, issueNumber, issueTitle,
+                        AgentSession.AgentSessionType.WRITER, issueAuthor);
+            }
             sessionService.setBranchName(session, baseBranch);
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.UPDATING);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
