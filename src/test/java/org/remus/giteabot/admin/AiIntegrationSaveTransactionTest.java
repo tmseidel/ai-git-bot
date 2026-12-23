@@ -27,6 +27,7 @@ class AiIntegrationSaveTransactionTest {
     @ValueSource(booleans = {false, true})
     void bothSaveOverloadsSuspendCallerTransactionDuringValidation(boolean explicitClearArgument) {
         var repository = mock(AiIntegrationRepository.class);
+        var creditCooldown = mock(AiCreditCooldown.class);
         var encryption = mock(EncryptionService.class);
         var registry = mock(AiProviderRegistry.class);
         var provider = mock(AiProviderMetadata.class);
@@ -46,7 +47,7 @@ class AiIntegrationSaveTransactionTest {
             context.registerBean("transactionManager", DataSourceTransactionManager.class, () -> transactions);
             context.registerBean(AiIntegrationService.class,
                     () -> new AiIntegrationService(repository, encryption, registry,
-                            mock(AiIntegrationConcurrencyLimiter.class)));
+                            mock(AiIntegrationConcurrencyLimiter.class), creditCooldown));
             context.refresh();
             var service = context.getBean(AiIntegrationService.class);
             var integration = new AiIntegration();

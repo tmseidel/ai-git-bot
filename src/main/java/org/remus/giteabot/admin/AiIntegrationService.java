@@ -26,6 +26,7 @@ public class AiIntegrationService {
     private final EncryptionService encryptionService;
     private final AiProviderRegistry providerRegistry;
     private final AiIntegrationConcurrencyLimiter concurrencyLimiter;
+    private final AiCreditCooldown creditCooldown;
 
     @Transactional(readOnly = true)
     public List<AiIntegration> findAll() {
@@ -72,7 +73,13 @@ public class AiIntegrationService {
         provider.validateConfiguration(integration, validationKey);
         validateFallback(integration);
         integration.setApiKey(newKey ? encryptionService.encrypt(apiKey) : retainedCiphertext);
-        return aiIntegrationRepository.save(integration);
+        AiIntegration saved = aiIntegrationRepository.save(integration);
+        // A save is the operator's signal that the integration is usable again (a new key, a top-up);
+        // it ends the cool-down even when no column changed and no UPDATE was issued.
+        if (saved.getId() != null) {
+            creditCooldown.clear(saved.getId());
+        }
+        return saved;
     }
 
     /**

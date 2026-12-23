@@ -36,6 +36,9 @@ class AiIntegrationServiceTest {
     @Mock
     private AiIntegrationConcurrencyLimiter concurrencyLimiter;
 
+    @Mock
+    private AiCreditCooldown creditCooldown;
+
     @InjectMocks
     private AiIntegrationService aiIntegrationService;
 
@@ -170,7 +173,8 @@ class AiIntegrationServiceTest {
 
     private AiIntegrationService ollamaService() {
         return new AiIntegrationService(aiIntegrationRepository, encryptionService,
-                new AiProviderRegistry(List.of(new OllamaProviderMetadata(null))), concurrencyLimiter);
+                new AiProviderRegistry(List.of(new OllamaProviderMetadata(null))), concurrencyLimiter,
+                creditCooldown);
     }
 
     @Test
@@ -201,6 +205,32 @@ class AiIntegrationServiceTest {
         assertNull(result.getApiKey());
         verify(aiIntegrationRepository, never()).findById(anyLong());
         verify(encryptionService, never()).encrypt(anyString());
+    }
+
+    @Test
+    void save_releasesTheCooldownOfTheSavedIntegration() {
+        AiIntegration integration = new AiIntegration();
+        integration.setId(7L);
+        integration.setApiKey("");
+        AiIntegration existing = new AiIntegration();
+        existing.setApiKey("stored-encrypted-key");
+        when(aiIntegrationRepository.findById(7L)).thenReturn(Optional.of(existing));
+        when(aiIntegrationRepository.save(any(AiIntegration.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        aiIntegrationService.save(integration);
+
+        verify(creditCooldown).clear(7L);
+    }
+
+    @Test
+    void save_anIntegrationWithoutStoredIdReleasesNoCooldown() {
+        AiIntegration integration = new AiIntegration();
+        integration.setApiKey(null);
+        when(aiIntegrationRepository.save(any(AiIntegration.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        aiIntegrationService.save(integration);
+
+        verifyNoInteractions(creditCooldown);
     }
 
     @Test

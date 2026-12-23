@@ -15,8 +15,9 @@ import java.util.concurrent.ConcurrentMap;
  * to the fallback integration for {@code ai-fallback.cooldown} instead of failing first each time.
  *
  * <p>In memory only: after a restart every integration is tried once again, which costs one
- * refused request. A cool-down belongs to one saved version of the integration ({@code updatedAt}):
- * once an operator saves it (for example with a new key), it is tried again at once.</p>
+ * refused request. Saving the integration ends its cool-down at once
+ * ({@link AiIntegrationService#save} clears it), and a cool-down only applies to the saved version
+ * it was started for ({@code updatedAt}), so an edit that changes a column releases it as well.</p>
  */
 @Component
 public class AiCreditCooldown {
@@ -40,6 +41,14 @@ public class AiCreditCooldown {
     /** Starts the cool-down of the integration {@code id} as saved at {@code version}. */
     public void markExhausted(long id, long version) {
         exhausted.put(id, new Entry(version, clock.instant().plus(properties.getCooldown())));
+    }
+
+    /**
+     * Ends the cool-down of the integration {@code id} at once, so a saved change (for example a new
+     * API key) makes it tried again without waiting for the cool-down to run out.
+     */
+    public void clear(long id) {
+        exhausted.remove(id);
     }
 
     /** Whether calls of the integration {@code id}, saved at {@code version}, should skip it for now. */

@@ -176,6 +176,16 @@ class FallbackAiClientTest {
     }
 
     @Test
+    void clearingTheCooldownEndsItForTheSameVersion() {
+        cooldown.markExhausted(PRIMARY, VERSION);
+
+        cooldown.clear(PRIMARY);
+
+        assertThat(cooldown.isCoolingDown(PRIMARY, VERSION)).as("saved again, no new version").isFalse();
+        assertThat(cooldown.isCoolingDown(FALLBACK, VERSION)).as("other integrations").isFalse();
+    }
+
+    @Test
     void whenEveryIntegrationOfTheChainIsExhaustedTheLastRefusalIsThrown() {
         HttpClientErrorException refusedA = noCredit("A");
         HttpClientErrorException refusedB = noCredit("B");
