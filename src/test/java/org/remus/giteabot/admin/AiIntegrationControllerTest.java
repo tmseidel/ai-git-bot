@@ -347,6 +347,46 @@ class AiIntegrationControllerTest {
     }
 
     @Test
+    void editForm_offersEveryOtherIntegrationAsFallbackAndSelectsTheCurrentOne() throws Exception {
+        AiIntegration reserve = new AiIntegration();
+        reserve.setId(8L);
+        reserve.setName("Reserve account");
+        reserve.setProviderType(AiProviderType.OPENAI);
+        AiIntegration integration = new AiIntegration();
+        integration.setId(7L);
+        integration.setName("Main account");
+        integration.setProviderType(AiProviderType.ANTHROPIC);
+        integration.setFallbackIntegration(reserve);
+        when(aiIntegrationService.findById(7L)).thenReturn(Optional.of(integration));
+        when(aiIntegrationService.findAll()).thenReturn(List.of(integration, reserve));
+
+        mockMvc.perform(get("/ai-integrations/7/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"fallbackIntegrationId\"")))
+                .andExpect(content().string(containsString(
+                        "value=\"8\" selected=\"selected\">Reserve account (OpenAI)</option>")))
+                .andExpect(content().string(not(containsString("Main account (Anthropic)</option>"))));
+    }
+
+    @Test
+    void save_bindsTheFallbackIntegrationById() throws Exception {
+        mockMvc.perform(post("/ai-integrations/save").with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("providerType", "ANTHROPIC").param("name", "Main")
+                        .param("model", "claude").param("fallbackIntegrationId", "8"))
+                .andExpect(redirectedUrl("/ai-integrations"));
+        verify(aiIntegrationService).save(argThat(integration -> "Main".equals(integration.getName())
+                && integration.getFallbackIntegration() != null
+                && integration.getFallbackIntegration().getId() == 8L), eq(false));
+
+        mockMvc.perform(post("/ai-integrations/save").with(user("admin").roles("ADMIN")).with(csrf())
+                        .param("providerType", "ANTHROPIC").param("name", "NoFallback")
+                        .param("model", "claude").param("fallbackIntegrationId", ""))
+                .andExpect(redirectedUrl("/ai-integrations"));
+        verify(aiIntegrationService).save(argThat(integration -> "NoFallback".equals(integration.getName())
+                && integration.getFallbackIntegration() == null), eq(false));
+    }
+
+    @Test
     void save_bindsStructuredOutputInBothDirections() throws Exception {
         mockMvc.perform(post("/ai-integrations/save").with(user("admin").roles("ADMIN")).with(csrf())
                         .param("providerType", "OPENAI").param("name", "Local")

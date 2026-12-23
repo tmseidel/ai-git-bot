@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.ai.AbstractAiClient;
 import org.remus.giteabot.ai.JsonReplyScope;
+import org.remus.giteabot.ai.ProviderErrorResponse;
 import org.remus.giteabot.ai.ToolNameSanitizer;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
@@ -13,6 +14,7 @@ import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -123,6 +125,24 @@ public class OpenAiClient extends AbstractAiClient {
         return normalized.contains("maximum context length")
                 || normalized.contains("too many tokens")
                 || normalized.contains("max_completion_tokens");
+    }
+
+    /**
+     * OpenAI answers an account without usable credit with HTTP 429 and
+     * {@code insufficient_quota} as error code and type ("You exceeded your current quota, please
+     * check your plan and billing details"). An ordinary rate limit is also HTTP 429, but with
+     * {@code rate_limit_exceeded}, so the status alone decides nothing. OpenAI-compatible servers
+     * that do not bill never send the marker.
+     */
+    @Override
+    public boolean isCreditExhaustedError(Throwable error) {
+        RestClientResponseException http = ProviderErrorResponse.httpError(error);
+        if (http == null || !http.getStatusCode().is4xxClientError()) {
+            return false;
+        }
+        JsonNode body = ProviderErrorResponse.errorObject(http);
+        return "insufficient_quota".equals(ProviderErrorResponse.text(body, "code"))
+                || "insufficient_quota".equals(ProviderErrorResponse.text(body, "type"));
     }
 
     private List<OpenAiRequest.Message> buildMessages(String systemPrompt,

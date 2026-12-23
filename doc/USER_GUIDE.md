@@ -86,6 +86,7 @@ AI Integrations define connections to AI providers. Navigate to **AI Integration
    - **Context Window (tokens)**: The model's total context window, used for proactive history compaction
    - **Enable native tool calling** / **Structured JSON output**: see [Tool calling](TOOL_CALLING.md). **Structured JSON output** is shown for the OpenAI provider only and sends `response_format: {"type": "json_object"}` on calls that must return a JSON object (the agents' legacy JSON protocol, the critic's verdict) — for local servers with constrained decoding such as [llama.cpp](LLAMACPP.md) or vLLM. Off by default.
    - **Token prices (optional)**: Price per million input, output, cache-write and cache-read tokens, in the currency of the [Review quality](#review-quality) assumptions. The cost of every AI call is computed with the prices in effect when it is recorded and stored with it, so a price change applies from then on and never changes past cost. Leave empty to record tokens only. Cache prices fall back to the input price.
+   - **Fallback integration (optional)**: Another AI integration that takes over when this one's provider reports that the account has no credit left. See [Fallback when credit runs out](#fallback-when-credit-runs-out)
 3. Click **Save**
 
 Diff chunking for reviews (**Max diff chars per chunk**, **Max diff chunks**, **Retry truncated chunk chars**) is configured per review workflow, not on the AI Integration.
@@ -203,6 +204,31 @@ The value is validated when the integration is saved — the form and the server
 
 The limit is applied per AI integration, so a busy integration never holds back jobs that use a different one, and every bot's jobs are bounded by the limit of the AI integration it is configured with. It is intended for self-hosted or resource-constrained providers (for example a local vLLM or llama.cpp backend) that become unstable or slow when several reviews run against them at once, and for rate-limited providers: with `0`, every triggered job calls the provider at once, so a burst of reviews is likely to fail with HTTP 429. The counter lives in the running application, so in a multi-instance deployment the limit applies per instance rather than globally.
 
+### Fallback when credit runs out
+
+Many providers bill prepaid: once the balance behind an API key is used up, or a spend limit is reached, every request is refused until someone tops it up. When a team has a second balance (another organization, a reserve account, a different provider), pick its integration as the **Fallback integration** of the first one, and the bot keeps working instead of failing every workflow.
+
+- **Only exhausted credit switches.** The refused call is repeated once with the fallback, and the run continues. Authentication errors, rate limits, overloads, prompt-too-long and malformed requests never switch; they behave exactly as without a fallback.
+- **The bot returns by itself.** After a switch, calls go straight to the fallback for the cool-down (`AI_FALLBACK_COOLDOWN`, default 30 minutes); then the original integration is tried again, so it is used again once its credit is topped up. Saving the original integration (for example with a new API key) ends the cool-down at once. The cool-down is kept in memory, so after a restart the original is tried first again.
+- **Chains are allowed.** A fallback can have a fallback of its own (A → B → C); each integration is tried at most once per call. When every one of them is out of credit, the last provider error is reported as without a fallback. Cycles are refused on save.
+- **Another provider is fine, another tool-calling mode is not.** A switch can happen in the middle of an agent conversation, which only the same mode can continue, so the fallback must have the same **Enable native tool calling** setting (llama.cpp counts as legacy). Saving refuses a mismatch in both directions: on the integration that names the fallback, and on a fallback whose mode would no longer match an integration that uses it.
+- **Usage stays per integration.** Every request is recorded under the integration that served it, with its own token prices: the refused attempt under the original, the repeated one under the fallback, both in the same round on the [Workflow runs page](#workflow-runs). Each switch is logged as a warning naming both integrations.
+- **Concurrency.** A job holds the [Parallel worker limit](#parallel-worker-limit) slot of its bot's integration while it runs, also while its calls are served by the fallback; the fallback's own limit is not applied to them.
+
+What counts as exhausted credit, per provider:
+
+| Provider | Response |
+|----------|----------|
+| Anthropic | HTTP `400` `invalid_request_error` "Your credit balance is too low …" or "You have reached your specified (workspace) API usage limits …"; HTTP `429` with `details.error_code` `enforced_spend_limit_reached` (monthly spend cap of the usage tier). HTTP `402` `billing_error` (payment details) does not switch: it needs a human. |
+| OpenAI / OpenAI-compatible | HTTP `429` with code or type `insufficient_quota`. An ordinary rate limit (`rate_limit_exceeded`) does not switch. |
+| OpenRouter | HTTP `402`: account balance, key credit limit, workspace or guardrail budget. The in-flight spending budget (`openrouter_in_flight_budget`, sent with `Retry-After`) is a short wait and is retried instead. |
+| Google Gemini | HTTP `402` (prepay balance empty), or HTTP `429` "Your prepayment credits are depleted". A plain `RESOURCE_EXHAUSTED` quota limit does not switch. |
+| Ollama, llama.cpp | Never (no billing). |
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_FALLBACK_COOLDOWN` | `30m` | How long calls go straight to the fallback after an integration ran out of credit, before it is tried again |
+
 ### Editing an AI Integration
 
 Click the **Edit** button on the integration's row. Leave the API Key field blank to keep the existing stored value **only when the provider stays the same**.
@@ -219,7 +245,7 @@ Click the **Clone** button on the integration's row to create a variant, for exa
 
 ### Deleting an AI Integration
 
-Click the **Delete** button on the integration's row. You'll be asked to confirm. Note: You cannot delete an integration that is in use by a bot.
+Click the **Delete** button on the integration's row. You'll be asked to confirm. Note: You cannot delete an integration that is in use by a bot. Deleting an integration that other integrations use as their [fallback](#fallback-when-credit-runs-out) removes it as their fallback.
 
 ## Managing Git Integrations
 
@@ -1069,7 +1095,7 @@ Providers occasionally refuse a request because they are overloaded — Google a
 * **The affected PR or issue is told.** Once four attempts have failed, the bot posts a comment naming the next attempt ("Next attempt **5 of 10** at 2026-09-18 11:14:21 UTC"). The first waits last only seconds and usually end a brief rate limit, so they are not announced; every attempt still appears in the logs and on the workflow run page. At most one such comment is posted per `AI_RETRY_NOTICE_COOLDOWN` (default 5 minutes) and run, so a long outage never floods the conversation.
 * **Giving up is reported too.** When the attempt budget is exhausted, a second comment states how many attempts ran, the backoff used, the last provider error, and that the next retry only happens when the workflow is triggered again (push an update or mention the bot).
 * **`Retry-After` is honoured.** When a failed response (any HTTP `4xx` or `5xx` — typically a rate limit, HTTP `429`) carries a `Retry-After` header, the call is retried after the time it names instead of the backoff plan: never earlier — the jitter only lengthens the wait — so throttled calls do not all return at once. The header is read in seconds (the form all AI providers use), and the wait is capped at `AI_RETRY_MAX_DELAY`, because some providers announce waits of hours. The notices list the waits actually used.
-* **Otherwise only provider overloads are retried.** Overload wording in a response body counts only on HTTP `5xx` (`overloaded`, `high demand`, `over capacity`, `temporarily unavailable`, or Google's `"status": "UNAVAILABLE"`), as does an OpenRouter error typed `provider_unavailable` or `provider_overloaded`; a `4xx` is never retried, even when its body mentions availability — at that status the wording describes the request, the model or the account rather than the provider's capacity. A bare `unavailable` is not overload wording either, on any status. Rate limits without a `Retry-After` header (HTTP `429` / `RESOURCE_EXHAUSTED`), authentication failures and prompt-too-long errors are not retried — a quota refusal needs operator attention, and the other two are handled elsewhere (history compaction, error reporting). Transient network failures (read timeouts, connection resets) already have their own single retry inside the agent loop.
+* **Otherwise only provider overloads are retried.** Overload wording in a response body counts only on HTTP `5xx` (`overloaded`, `high demand`, `over capacity`, `temporarily unavailable`, or Google's `"status": "UNAVAILABLE"`), as does an OpenRouter error typed `provider_unavailable` or `provider_overloaded`; a `4xx` is never retried, even when its body mentions availability — at that status the wording describes the request, the model or the account rather than the provider's capacity. A bare `unavailable` is not overload wording either, on any status. Rate limits without a `Retry-After` header (HTTP `429` / `RESOURCE_EXHAUSTED`), authentication failures and prompt-too-long errors are not retried — a quota refusal needs operator attention, and the other two are handled elsewhere (history compaction, error reporting). Exhausted credit is never retried, not even with a `Retry-After` header, because the same key keeps failing; an integration with a [fallback](#fallback-when-credit-runs-out) repeats the call there instead. Transient network failures (read timeouts, connection resets) already have their own single retry inside the agent loop.
 * **Where it applies.** Every AI interaction goes through the same client, so PR reviews, agentic reviews, follow-up clarifications, unit-test generation, README sync, i18n coverage, issue coding/writer/triage and E2E test authoring all benefit without per-workflow configuration.
 
 | Variable | Default | Description |

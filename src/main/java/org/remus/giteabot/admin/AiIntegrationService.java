@@ -10,9 +10,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -68,6 +70,7 @@ public class AiIntegrationService {
         integration.setApiKey(newKey ? apiKey : retainedCiphertext);
         provider.canonicalize(integration);
         provider.validateConfiguration(integration, validationKey);
+        validateFallback(integration);
         integration.setApiKey(newKey ? encryptionService.encrypt(apiKey) : retainedCiphertext);
         return aiIntegrationRepository.save(integration);
     }
@@ -94,6 +97,51 @@ public class AiIntegrationService {
             throw new ProviderChangedException();
         }
         return Optional.of(existing);
+    }
+
+    /**
+     * Checks the fallback settings around {@code integration} before it is saved: its fallback must
+     * exist, must not lead back to it (directly or through a chain), and must use the same
+     * tool-calling mode — a switch can happen in the middle of an agent conversation, whose history
+     * only one mode can continue. The same mode rule applies to every integration that already uses
+     * {@code integration} as its fallback, so changing the mode here cannot break them.
+     * Replaces the referenced fallback with the stored row.
+     *
+     * @throws IllegalArgumentException if a rule is broken
+     */
+    void validateFallback(AiIntegration integration) {
+        AiIntegration reference = integration.getFallbackIntegration();
+        if (reference != null) {
+            AiIntegration fallback = reference.getId() == null ? null
+                    : aiIntegrationRepository.findById(reference.getId()).orElse(null);
+            if (fallback == null) {
+                throw new IllegalArgumentException("The fallback AI integration no longer exists");
+            }
+            Set<Long> chain = new HashSet<>();
+            if (integration.getId() != null) {
+                chain.add(integration.getId());
+            }
+            for (AiIntegration step = fallback; step != null; step = step.getFallbackIntegration()) {
+                if (!chain.add(step.getId())) {
+                    throw new IllegalArgumentException("The fallback integration '" + fallback.getName()
+                            + "' leads back to this integration; a fallback chain must not form a cycle");
+                }
+            }
+            if (fallback.usesNativeToolCalling() != integration.usesNativeToolCalling()) {
+                throw new IllegalArgumentException("The fallback integration '" + fallback.getName()
+                        + "' must use the same tool-calling mode (native or legacy) as this integration");
+            }
+            integration.setFallbackIntegration(fallback);
+        }
+        if (integration.getId() != null) {
+            for (AiIntegration user : aiIntegrationRepository.findByFallbackIntegrationId(integration.getId())) {
+                if (user.usesNativeToolCalling() != integration.usesNativeToolCalling()) {
+                    throw new IllegalArgumentException("The integration '" + user.getName()
+                            + "' uses this one as its fallback and must keep the same tool-calling mode"
+                            + " (native or legacy)");
+                }
+            }
+        }
     }
 
     /** A blank key field cannot keep the stored key once the provider changed. */

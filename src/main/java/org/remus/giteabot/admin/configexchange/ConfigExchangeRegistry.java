@@ -39,9 +39,12 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -144,7 +147,7 @@ public class ConfigExchangeRegistry {
 
         declared.add(new ConfigTable<>("aiIntegrations", AiIntegration.class,
                 AiIntegration::getName,
-                aiIntegrationService::findAll,
+                () -> fallbacksFirst(aiIntegrationService.findAll()),
                 aiIntegrationRepository::findByName,
                 aiIntegrationService::save,
                 (integration, node) -> put(node, "apiKey",
@@ -253,6 +256,32 @@ public class ConfigExchangeRegistry {
                     name -> (Optional<Object>) table.findByName().apply(name));
         }
         return map;
+    }
+
+    /**
+     * Orders AI integrations so that each comes after its fallback integration: the importer
+     * resolves the reference by name against the rows it already imported.
+     */
+    static List<AiIntegration> fallbacksFirst(List<AiIntegration> integrations) {
+        Map<Long, AiIntegration> byId = new HashMap<>();
+        integrations.forEach(integration -> byId.put(integration.getId(), integration));
+        Map<Long, AiIntegration> ordered = new LinkedHashMap<>();
+        for (AiIntegration integration : integrations) {
+            addAfterFallbacks(integration, byId, ordered, new HashSet<>());
+        }
+        return List.copyOf(ordered.values());
+    }
+
+    private static void addAfterFallbacks(AiIntegration integration, Map<Long, AiIntegration> byId,
+                                          Map<Long, AiIntegration> ordered, Set<Long> visiting) {
+        if (ordered.containsKey(integration.getId()) || !visiting.add(integration.getId())) {
+            return;
+        }
+        AiIntegration fallback = integration.getFallbackIntegration();
+        if (fallback != null && byId.containsKey(fallback.getId())) {
+            addAfterFallbacks(byId.get(fallback.getId()), byId, ordered, visiting);
+        }
+        ordered.put(integration.getId(), integration);
     }
 
     private static void put(ObjectNode node, String field, String value) {

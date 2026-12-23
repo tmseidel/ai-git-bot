@@ -319,4 +319,114 @@ class AiIntegrationServiceTest {
         assertTrue(ex.getMessage().contains("not found"));
         verify(aiIntegrationRepository, never()).save(any(AiIntegration.class));
     }
+
+    // --- Fallback integration (#767) ---
+
+    private static AiIntegration integration(Long id, String name, AiProviderType type, boolean legacyTools) {
+        AiIntegration integration = new AiIntegration();
+        integration.setId(id);
+        integration.setName(name);
+        integration.setProviderType(type);
+        integration.setUseLegacyToolCalling(legacyTools);
+        return integration;
+    }
+
+    private static AiIntegration reference(Long id) {
+        AiIntegration reference = new AiIntegration();
+        reference.setId(id);
+        return reference;
+    }
+
+    @Test
+    void save_fallbackOfAnotherProviderWithTheSameToolModeIsStoredAsTheStoredRow() {
+        AiIntegration reserve = integration(2L, "Reserve", AiProviderType.OPENAI, false);
+        when(aiIntegrationRepository.findById(2L)).thenReturn(Optional.of(reserve));
+        when(aiIntegrationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        AiIntegration main = integration(null, "Main", AiProviderType.ANTHROPIC, false);
+        main.setApiKey("key");
+        main.setFallbackIntegration(reference(2L));
+
+        AiIntegration saved = aiIntegrationService.save(main);
+
+        assertSame(reserve, saved.getFallbackIntegration());
+    }
+
+    @Test
+    void save_refusesAFallbackWithAnotherToolCallingMode() {
+        when(aiIntegrationRepository.findById(2L))
+                .thenReturn(Optional.of(integration(2L, "Legacy", AiProviderType.OPENAI, true)));
+        AiIntegration main = integration(null, "Main", AiProviderType.ANTHROPIC, false);
+        main.setFallbackIntegration(reference(2L));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> aiIntegrationService.save(main));
+
+        assertTrue(e.getMessage().contains("tool-calling mode"), e.getMessage());
+        verify(aiIntegrationRepository, never()).save(any());
+    }
+
+    @Test
+    void save_llamaCppCountsAsLegacyToolCalling() {
+        // llama.cpp ignores the switch and always speaks the legacy protocol.
+        when(aiIntegrationRepository.findById(2L))
+                .thenReturn(Optional.of(integration(2L, "Local", AiProviderType.LLAMACPP, false)));
+        AiIntegration main = integration(null, "Main", AiProviderType.OPENAI, false);
+        main.setFallbackIntegration(reference(2L));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> aiIntegrationService.save(main));
+        assertTrue(e.getMessage().contains("tool-calling mode"), e.getMessage());
+    }
+
+    @Test
+    void save_refusesItselfAsFallback() {
+        AiIntegration stored = integration(1L, "Main", AiProviderType.ANTHROPIC, false);
+        when(aiIntegrationRepository.findById(1L)).thenReturn(Optional.of(stored));
+        AiIntegration main = integration(1L, "Main", AiProviderType.ANTHROPIC, false);
+        main.setFallbackIntegration(reference(1L));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> aiIntegrationService.save(main));
+
+        assertTrue(e.getMessage().contains("cycle"), e.getMessage());
+        verify(aiIntegrationRepository, never()).save(any());
+    }
+
+    @Test
+    void save_refusesAChainThatLeadsBack() {
+        // A -> B, and B already falls back to A.
+        AiIntegration storedA = integration(1L, "A", AiProviderType.ANTHROPIC, false);
+        AiIntegration storedB = integration(2L, "B", AiProviderType.ANTHROPIC, false);
+        storedB.setFallbackIntegration(storedA);
+        when(aiIntegrationRepository.findById(1L)).thenReturn(Optional.of(storedA));
+        when(aiIntegrationRepository.findById(2L)).thenReturn(Optional.of(storedB));
+        AiIntegration a = integration(1L, "A", AiProviderType.ANTHROPIC, false);
+        a.setFallbackIntegration(reference(2L));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> aiIntegrationService.save(a));
+        assertTrue(e.getMessage().contains("cycle"), e.getMessage());
+        verify(aiIntegrationRepository, never()).save(any());
+    }
+
+    @Test
+    void save_refusesAFallbackThatNoLongerExists() {
+        when(aiIntegrationRepository.findById(9L)).thenReturn(Optional.empty());
+        AiIntegration main = integration(null, "Main", AiProviderType.ANTHROPIC, false);
+        main.setFallbackIntegration(reference(9L));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> aiIntegrationService.save(main));
+        assertTrue(e.getMessage().contains("no longer exists"), e.getMessage());
+    }
+
+    @Test
+    void save_refusesAToolModeChangeThatBreaksAnIntegrationUsingThisOneAsFallback() {
+        AiIntegration user = integration(1L, "Main", AiProviderType.ANTHROPIC, false);
+        when(aiIntegrationRepository.findByFallbackIntegrationId(2L)).thenReturn(List.of(user));
+        when(aiIntegrationRepository.findById(2L))
+                .thenReturn(Optional.of(integration(2L, "Reserve", AiProviderType.OPENAI, false)));
+        AiIntegration reserve = integration(2L, "Reserve", AiProviderType.OPENAI, true);
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> aiIntegrationService.save(reserve));
+
+        assertTrue(e.getMessage().contains("Main"), e.getMessage());
+        verify(aiIntegrationRepository, never()).save(any());
+    }
 }

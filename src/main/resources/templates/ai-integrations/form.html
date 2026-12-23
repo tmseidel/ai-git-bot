@@ -280,6 +280,26 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="col-12">
+                            <hr/>
+                            <h5 class="mb-3">
+                                <i class="bi bi-arrow-repeat"></i> <span th:text="#{label.ai.fallback}">Fallback when credit runs out</span>
+                            </h5>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="fallbackIntegrationId" class="form-label" th:text="#{label.ai.fallbackIntegration}">Fallback integration</label>
+                                    <select class="form-select" id="fallbackIntegrationId" name="fallbackIntegrationId">
+                                        <option value="" th:text="#{label.ai.noFallback}">No fallback</option>
+                                        <option th:each="candidate : ${fallbackCandidates}"
+                                                th:text="|${candidate.name} (${candidate.providerType.displayName})|"
+                                                th:value="${candidate.id}" th:selected="${integration.fallbackIntegration != null and integration.fallbackIntegration.id == candidate.id}"></option>
+                                    </select>
+                                    <div class="form-text" th:text="#{help.ai.fallbackIntegration}">
+                                        Used only when the provider reports that this account has no credit left (prepaid balance or spend limit used up). The refused call is repeated with the fallback, and this integration is tried again after a cool-down (ai-fallback.cooldown, 30 minutes by default). The fallback may use another provider, but must use the same tool-calling mode.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="mt-4">

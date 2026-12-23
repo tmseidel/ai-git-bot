@@ -3,6 +3,7 @@ package org.remus.giteabot.ai.google;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.ai.AbstractAiClient;
+import org.remus.giteabot.ai.ProviderErrorResponse;
 import org.remus.giteabot.ai.ToolNameSanitizer;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
@@ -11,6 +12,7 @@ import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -293,6 +295,24 @@ public class GoogleAiClient extends AbstractAiClient {
                 || normalized.contains("maximum number of tokens")
                 || normalized.contains("exceeds the maximum")
                 || normalized.contains("token limit");
+    }
+
+    /**
+     * Gemini with prepaid billing (https://ai.google.dev/gemini-api/docs/billing): an empty
+     * balance stops every key of the billing account with HTTP 402; some projects instead get
+     * HTTP 429 {@code RESOURCE_EXHAUSTED} "Your prepayment credits are depleted". A 429 without
+     * that message is an ordinary quota or rate limit. {@link #chat} wraps 4xx responses in an
+     * {@link IllegalStateException}, so the response is looked up among the causes.
+     */
+    @Override
+    public boolean isCreditExhaustedError(Throwable error) {
+        RestClientResponseException http = ProviderErrorResponse.httpError(error);
+        if (http == null) {
+            return false;
+        }
+        int status = http.getStatusCode().value();
+        return status == 402 || status == 429 && ProviderErrorResponse.text(
+                ProviderErrorResponse.errorObject(http), "message").contains("prepayment credits are depleted");
     }
 
     private GoogleAiRequest.Content textContent(String role, String text) {
