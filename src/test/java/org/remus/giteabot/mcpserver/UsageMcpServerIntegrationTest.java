@@ -187,7 +187,7 @@ class UsageMcpServerIntegrationTest {
         assertThat(listRuns.get("required")).isEmpty();
         JsonNode properties = listRuns.get("properties");
         assertThat(properties.get("state").get("enum").toString())
-                .isEqualTo("[\"QUEUED\",\"RUNNING\",\"SUCCEEDED\",\"ERROR\"]");
+                .isEqualTo("[\"QUEUED\",\"RUNNING\",\"SUCCEEDED\",\"ERROR\",\"CANCELLED\"]");
         assertThat(properties.get("size").get("type").asString()).isEqualTo("integer");
         assertThat(properties.get("size").get("maximum").asInt()).isEqualTo(100);
         assertThat(properties.get("size").get("default").asInt()).isEqualTo(20);

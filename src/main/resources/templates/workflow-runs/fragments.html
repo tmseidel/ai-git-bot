@@ -89,7 +89,7 @@
                     <span class="badge text-bg-secondary ms-1"
                           th:text="${allCount}">0</span>
                 </a>
-                <a th:each="s : ${ {'SUCCEEDED', 'ERROR', 'RUNNING', 'QUEUED'} }"
+                <a th:each="s : ${ {'SUCCEEDED', 'ERROR', 'CANCELLED', 'RUNNING', 'QUEUED'} }"
                    th:with="selected=${filter.selectedState()?.name()}"
                    th:href="|@{${base}}?${filter.with('state', s)}|"
                    th:class="${selected == s} ? 'btn btn-secondary' : 'btn btn-outline-secondary'"

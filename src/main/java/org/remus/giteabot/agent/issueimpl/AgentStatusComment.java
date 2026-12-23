@@ -37,7 +37,7 @@ import java.util.stream.Stream;
 public final class AgentStatusComment {
 
     /** The state shown in the comment's header. */
-    public enum Status { RUNNING, COMPLETED, FAILED }
+    public enum Status { RUNNING, COMPLETED, FAILED, CANCELLED }
 
     /** Activity entries kept in the comment; older ones collapse into one line. */
     static final int MAX_ENTRIES = 40;
@@ -182,6 +182,7 @@ public final class AgentStatusComment {
                     case RUNNING -> "⏳ " + text("notice.codingAgent.status.running");
                     case COMPLETED -> "✅ " + text("notice.codingAgent.status.completed");
                     case FAILED -> "❌ " + text("notice.codingAgent.status.failed");
+                    case CANCELLED -> "⏹️ " + text("notice.codingAgent.status.cancelled");
                 })
                 .append("  \n**").append(text("notice.codingAgent.status.started")).append(":** ")
                 .append(DATE_TIME.format(startedAt))

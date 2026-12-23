@@ -17,10 +17,13 @@ import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.notification.CommentAcknowledgement;
+import org.remus.giteabot.notification.RunCancellationNotices;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
+import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,6 +57,7 @@ class IssueWorkflowOrchestratorTest {
     @Mock private BotService botService;
     @Mock private EventHookPublisher eventHookPublisher;
     @Mock private WorkflowRetryNotices retryNotices;
+    @Mock private RunCancellationNotices cancellationNotices;
     @Mock private CommentAcknowledgement commentAcknowledgement;
     @Mock private AiUsageService aiUsageService;
 
@@ -87,7 +91,7 @@ class IssueWorkflowOrchestratorTest {
     private IssueWorkflowOrchestrator newOrchestrator(IssueWorkflow workflow, AiIntegrationConcurrencyLimiter limiter) {
         return new IssueWorkflowOrchestrator(new IssueWorkflowRegistry(List.of(workflow)),
                 workflowSelectionService, botService, eventHookPublisher,
-                retryNotices, commentAcknowledgement, limiter, aiUsageService);
+                retryNotices, commentAcknowledgement, limiter, aiUsageService, cancellationNotices);
     }
 
     @BeforeEach
@@ -209,6 +213,46 @@ class IssueWorkflowOrchestratorTest {
                 any(), any(), any(), any(), any(), anyMap());
     }
 
+    /** Stop agent (#764): an operator's cancellation is no failure, and the issue gets a short note. */
+    @Test
+    void runAssigned_cancelledByAnOperator_postsTheNoteAndRecordsNoFailure() {
+        recording.failOnAssigned = new WorkflowRunCancelledException(9L);
+
+        orchestrator.runAssigned(bot, issuePayload());
+
+        verify(cancellationNotices).postForIssue(bot, "issue-x", "Test", "my-repo", 12L);
+        verify(botService, never()).recordError(any(), any());
+        verify(eventHookPublisher, never()).publish(eq(EventHookEventType.ISSUE_ASSIGNMENT_FAILED),
+                any(), any(), any(), any(), any(), anyMap());
+        verify(eventHookPublisher, never()).publish(eq(EventHookEventType.ISSUE_ASSIGNMENT_COMPLETED),
+                any(), any(), any(), any(), any(), anyMap());
+    }
+
+    @Test
+    void runComment_cancelledByAnOperator_postsTheNoteAndRecordsNoFailure() {
+        RecordingWorkflow cancelled = new RecordingWorkflow() {
+            @Override public void onIssueComment(IssueWorkflowContext context) {
+                throw new WorkflowRunCancelledException(9L);
+            }
+        };
+        orchestrator = newOrchestrator(cancelled, new AiIntegrationConcurrencyLimiter(aiUsageService));
+
+        orchestrator.runComment(bot, issuePayload());
+
+        verify(cancellationNotices).postForIssue(bot, "issue-x", "Test", "my-repo", 12L);
+        verify(botService, never()).recordError(any(), any());
+    }
+
+    /** Another cancellation (shutdown, superseded) posts no operator note. */
+    @Test
+    void runAssigned_cancelledOtherwise_postsNoNote() {
+        recording.failOnAssigned = new WorkflowCancelledException("shutting down");
+
+        orchestrator.runAssigned(bot, issuePayload());
+
+        verify(cancellationNotices, never()).postForIssue(any(), any(), any(), any(), any());
+    }
+
     @Test
     void runAssignedAndRunComment_openEachRunThroughTheAuditRecorder() {
         orchestrator.runAssigned(bot, issuePayload());
@@ -277,7 +321,7 @@ class IssueWorkflowOrchestratorTest {
         CommentIgnoringWorkflow ignoring = new CommentIgnoringWorkflow();
         orchestrator = new IssueWorkflowOrchestrator(new IssueWorkflowRegistry(List.of(recording, ignoring)),
                 workflowSelectionService, botService, eventHookPublisher, retryNotices, commentAcknowledgement,
-                new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService);
+                new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService, cancellationNotices);
         when(workflowSelectionService.enabledWorkflowKeys(5L)).thenReturn(List.of("issue-x", "issue-y"));
         WebhookPayload payload = issuePayload();
 

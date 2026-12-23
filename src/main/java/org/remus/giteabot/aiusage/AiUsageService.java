@@ -11,6 +11,7 @@ import org.remus.giteabot.aiusage.entity.AiInteraction;
 import org.remus.giteabot.aiusage.entity.AiToolCall;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.util.TextSupport;
+import org.remus.giteabot.workflowrun.WorkflowRunCancellationService;
 import org.remus.giteabot.workflowrun.WorkflowRunRepository;
 import org.remus.giteabot.workflowrun.entity.WorkflowRun;
 import org.remus.giteabot.workflowrun.model.RunStatus;
@@ -55,6 +56,7 @@ public class AiUsageService implements AuditRun.Sink {
     private final AiInteractionRepository interactionRepository;
     private final AiToolCallRepository toolCallRepository;
     private final WorkflowRunRepository runRepository;
+    private final WorkflowRunCancellationService cancellationService;
     private final AiUsageProperties usageProperties;
 
     // ------------------------------------------------------------------ recording
@@ -225,18 +227,29 @@ public class AiUsageService implements AuditRun.Sink {
     }
 
     /**
-     * Persists the end of a run. The workflow reports its own failure ({@link AuditRun#fail}).
+     * Persists the end of a run. The workflow reports its own failure ({@link AuditRun#fail}); a run
+     * an operator cancelled ends as {@link RunStatus#CANCELLED} without an error, whatever the
+     * workflow reported. A run that already ended (cancelled while queued) keeps its state.
      */
     @Override
     public void runFinished(AuditRun run) {
-        String failure = run.getFailureMessage();
+        String failure = run.isCancelled() ? null : run.getFailureMessage();
+        RunStatus state = run.isCancelled() ? RunStatus.CANCELLED
+                : failure != null ? RunStatus.ERROR : RunStatus.SUCCEEDED;
         try {
-            runRepository.finish(run.getRunId(),
-                    failure != null ? RunStatus.ERROR : RunStatus.SUCCEEDED,
+            runRepository.finish(run.getRunId(), state,
                     Instant.now(), TextSupport.truncate(failure, MAX_ERROR_MESSAGE_LENGTH), run.isRoundLimitReached());
         } catch (Exception e) {
             log.warn("Failed to persist the end of workflow run {}: {}", run.getRunId(), e.getMessage());
+        } finally {
+            cancellationService.runEnded(run.getRunId());
         }
+    }
+
+    /** Whether an operator asked to cancel the run ({@link WorkflowRunCancellationService}). */
+    @Override
+    public boolean cancelRequested(AuditRun run) {
+        return cancellationService.isRequested(run.getRunId());
     }
 
     @Override

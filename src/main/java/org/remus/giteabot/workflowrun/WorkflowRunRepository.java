@@ -38,11 +38,16 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
     long countByState(RunStatus state);
 
 
-    /** Ends a run. */
+    /**
+     * Ends a run that is still queued or running. A run that already ended (one cancelled while it
+     * was queued) keeps its state.
+     */
     @Modifying
     @Transactional
     @Query("update WorkflowRun r set r.state = :state, r.endedAt = :endedAt, r.errorMessage = :errorMessage, "
-            + "r.roundLimitReached = :roundLimitReached where r.id = :id")
+            + "r.roundLimitReached = :roundLimitReached where r.id = :id "
+            + "and r.state in (org.remus.giteabot.workflowrun.model.RunStatus.QUEUED, "
+            + "org.remus.giteabot.workflowrun.model.RunStatus.RUNNING)")
     void finish(@Param("id") Long id, @Param("state") RunStatus state, @Param("endedAt") Instant endedAt,
                 @Param("errorMessage") String errorMessage, @Param("roundLimitReached") boolean roundLimitReached);
 
@@ -61,6 +66,17 @@ public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, Long>,
             + "r.startedAt = :startedAt "
             + "where r.id = :id and r.state = org.remus.giteabot.workflowrun.model.RunStatus.QUEUED")
     void admit(@Param("id") Long id, @Param("startedAt") Instant startedAt);
+
+    /**
+     * Cancels a run that is still waiting for its AI integration's slot: it ends now, as
+     * {@link RunStatus#CANCELLED}. Returns 0 when the run is not queued (any more).
+     */
+    @Modifying
+    @Transactional
+    @Query("update WorkflowRun r set r.state = org.remus.giteabot.workflowrun.model.RunStatus.CANCELLED, "
+            + "r.endedAt = :now, r.errorMessage = null "
+            + "where r.id = :id and r.state = org.remus.giteabot.workflowrun.model.RunStatus.QUEUED")
+    int cancelQueued(@Param("id") Long id, @Param("now") Instant now);
 
     /** Marks every run in one of {@code states} as failed (startup recovery: {@link RunStatus#ACTIVE}). */
     @Modifying

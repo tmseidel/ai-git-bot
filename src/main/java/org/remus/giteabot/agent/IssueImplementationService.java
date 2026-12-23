@@ -42,6 +42,7 @@ import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryTreeEntry;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 
 import java.time.Clock;
 import java.util.List;
@@ -201,6 +202,13 @@ public class IssueImplementationService {
             try (Workspace workspace = wsResult.workspace()) {
                 implementIssue(workspace, session, payload, issueCommentsContext, baseBranch, status);
             }
+        } catch (WorkflowRunCancelledException e) {
+            // An operator cancelled the run (#764) before anything was pushed: the session this run
+            // created goes, so the issue is free for a new run. The orchestrator posts the note.
+            log.info("Implementation of issue #{} in {} was cancelled by an operator", issueNumber, repoFullName);
+            status.finish(AgentStatusComment.Status.CANCELLED);
+            sessionService.deleteUnpublishedSession(session);
+            throw e;
         } catch (Exception e) {
             log.error("Failed to implement issue #{} in {}: {}", issueNumber, repoFullName, e.getMessage());
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.FAILED);
@@ -446,6 +454,9 @@ public class IssueImplementationService {
             }
             return new PullRequestEditResult(result.success(),
                     result.plan() != null ? result.plan().getSummary() : null);
+        } catch (WorkflowRunCancelledException e) {
+            status.finish(AgentStatusComment.Status.CANCELLED);
+            throw e;
         } finally {
             status.finish(AgentStatusComment.Status.FAILED);
         }
@@ -479,6 +490,7 @@ public class IssueImplementationService {
                     agentComment("notice.codingAgent.writerSessionOwnsIssue"));
             return;
         }
+        AgentSession.AgentSessionStatus statusBefore = session.getStatus();
 
         try {
             // The 👀 acknowledgment is owned by the webhook entry points
@@ -508,6 +520,12 @@ public class IssueImplementationService {
             try (Workspace workspace = wsResult.workspace()) {
                 applyFollowUp(workspace, session, payload, defaultBranch, workingBranch);
             }
+        } catch (WorkflowRunCancelledException e) {
+            // An operator cancelled the follow-up (#764): the session goes back to where it was, so
+            // the next comment continues it. The orchestrator posts the note.
+            log.info("Follow-up on issue #{} in {} was cancelled by an operator", issueNumber, repoFullName);
+            sessionService.setStatus(session, statusBefore);
+            throw e;
         } catch (Exception e) {
             log.error("Failed to handle comment on issue #{}: {}", issueNumber, e.getMessage());
             errorNotificationService.postInternalErrorComment(owner, repo, issueNumber,
@@ -555,6 +573,9 @@ public class IssueImplementationService {
         try {
             continueImplementation(workspace, session, ctx, userMessage, systemPrompt, status,
                     defaultBranch);
+        } catch (WorkflowRunCancelledException e) {
+            status.finish(AgentStatusComment.Status.CANCELLED);
+            throw e;
         } finally {
             // Every successful end finishes the comment as completed first; anything else failed.
             status.finish(AgentStatusComment.Status.FAILED);
