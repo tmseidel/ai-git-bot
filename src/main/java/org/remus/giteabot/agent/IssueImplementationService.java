@@ -159,18 +159,31 @@ public class IssueImplementationService {
 
         log.info("Starting implementation for issue #{} '{}' in {}", issueNumber, issueTitle, repoFullName);
 
-        // Check if there's already a session for this issue
+        // An existing session of the other agent, or one that has not failed, skips the
+        // assignment and says so on the issue; a FAILED coding session is restarted, so
+        // re-assigning the issue starts a new implementation run (#764).
         AgentSession existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber).orElse(null);
-        if (existingSession != null) {
+        AgentSession session;
+        if (existingSession == null) {
+            session = sessionService.createSession(owner, repo, issueNumber, issueTitle);
+        } else {
             if (existingSession.getSessionType() != AgentSession.AgentSessionType.CODING) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
                         agentComment("notice.codingAgent.writerSessionExists"));
+                log.info("Session already exists for issue #{}, skipping initial implementation", issueNumber);
+                return;
             }
-            log.info("Session already exists for issue #{}, skipping initial implementation", issueNumber);
-            return;
+            session = sessionService.restartFailedSession(owner, repo, issueNumber,
+                    AgentSession.AgentSessionType.CODING).orElse(null);
+            if (session == null) {
+                log.info("Session for issue #{} is {} and not FAILED, skipping initial implementation",
+                        issueNumber, existingSession.getStatus());
+                repositoryClient.postIssueComment(owner, repo, issueNumber,
+                        agentComment("notice.codingAgent.sessionExists", existingSession.getStatus().name()));
+                return;
+            }
+            log.info("Restarting FAILED session for issue #{}", issueNumber);
         }
-
-        AgentSession session = sessionService.createSession(owner, repo, issueNumber, issueTitle);
         // The run's one status comment, opened by the acknowledgement below.
         AgentStatusComment status = statusComment(owner, repo, issueNumber, false);
 
@@ -662,8 +675,8 @@ public class IssueImplementationService {
     }
 
     /** {@code 🤖 **AI Agent**: <text>} in the bot's language. */
-    private String agentComment(String key) {
-        return "🤖 **" + AGENT_NAME + "**: " + BotLanguages.text(language, key);
+    private String agentComment(String key, Object... args) {
+        return "🤖 **" + AGENT_NAME + "**: " + BotLanguages.text(language, key, args);
     }
 
     /** {@code 🤖 **AI Agent (Critic)**: <text>}; the critic's feedback is the model's own text. */

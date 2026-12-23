@@ -123,6 +123,49 @@ public class AgentSessionService {
     }
 
     /**
+     * Restarts a {@code FAILED} session so the issue can be worked on again: the failed run's
+     * conversation history — and with it the file changes recorded in its tool messages — is
+     * discarded, branch, pull request and plan are cleared, and the status goes back to
+     * {@code IN_PROGRESS}.
+     *
+     * <p>The session row is reused instead of replaced because {@code agent_sessions} is unique
+     * per (owner, repo, issue number). The token totals are kept: they are the cost record of
+     * what the failed run already consumed. Every other status — an active or a finished
+     * session — is left untouched, and the caller keeps skipping the assignment.</p>
+     *
+     * @param sessionType the agent whose assignment asks for the restart; a session of the other
+     *                    type belongs to that other agent and is left alone too
+     * @return the managed, reset session; empty when there is no session, it is of another
+     *         {@code sessionType}, or it is not {@code FAILED}
+     */
+    @Transactional
+    public Optional<AgentSession> restartFailedSession(String owner, String repo, Long issueNumber,
+                                                       AgentSession.AgentSessionType sessionType) {
+        Optional<AgentSession> sessionOpt = repository.findByRepoOwnerAndRepoNameAndIssueNumberForUpdate(
+                owner, repo, issueNumber);
+        if (sessionOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        AgentSession session = sessionOpt.get();
+        if (session.getSessionType() != sessionType
+                || session.getStatus() != AgentSession.AgentSessionStatus.FAILED) {
+            return Optional.empty();
+        }
+        // orphanRemoval = true deletes the rows, so the new run starts with an empty history.
+        session.getMessages().clear();
+        session.setBranchName(null);
+        session.setPrNumber(null);
+        session.setGeneratedIssueNumber(null);
+        session.setLastPlanSummary(null);
+        session.setLastPlanJson(null);
+        session.setLastPlanAt(null);
+        session.setStatus(AgentSession.AgentSessionStatus.IN_PROGRESS);
+        log.info("Restarting FAILED {} agent session {} for issue #{} in {}/{}",
+                sessionType, session.getId(), issueNumber, owner, repo);
+        return Optional.of(session);
+    }
+
+    /**
      * Deletes a session with its messages when an operator cancelled the run that created it (#764),
      * so the issue is free for a new run, as if the cancelled run had never started. A session that
      * already published something (an issue or a pull request, e.g. from the round that was still in

@@ -324,6 +324,95 @@ class WriterAgentServiceTest {
     }
 
     /**
+     * Re-assigning an issue whose session already exists (#764): a FAILED writer session is
+     * restarted so the assignment starts a new run, any other session still skips the assignment —
+     * and says so on the issue instead of only logging it.
+     */
+    @Nested
+    @ExtendWith(MockitoExtension.class)
+    class AssignmentWithExistingSession {
+
+        private static final String OWNER = "Test";
+        private static final String REPO = "my-repo";
+        private static final long ISSUE = 12L;
+        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null, null);
+
+        @Mock private RepositoryApiClient repositoryClient;
+        @Mock private AiClient aiClient;
+        @Mock private PromptService promptService;
+        @Mock private AgentSessionService sessionService;
+        @Mock private ToolExecutionService toolExecutionService;
+        @Mock private WorkspaceService workspaceService;
+
+        @Test
+        void reAssigningAfterAFailedSessionStartsANewWriterRun() {
+            AgentSession failed = new AgentSession(OWNER, REPO, ISSUE, "build system");
+            failed.setId(5L);
+            failed.setSessionType(AgentSession.AgentSessionType.WRITER);
+            failed.setStatus(AgentSession.AgentSessionStatus.FAILED);
+            when(repositoryClient.getAuthenticatedUser(any())).thenReturn(BOT);
+            when(repositoryClient.getDefaultBranch(OWNER, REPO)).thenReturn("main");
+            when(sessionService.getSessionByIssue(OWNER, REPO, ISSUE)).thenReturn(Optional.of(failed));
+            when(sessionService.restartFailedSession(OWNER, REPO, ISSUE,
+                    AgentSession.AgentSessionType.WRITER)).thenReturn(Optional.of(failed));
+            // The run is cut short at the workspace; reaching it proves a run was started.
+            when(workspaceService.prepareWorkspace(any(), eq(OWNER), eq(REPO), eq("main"), any()))
+                    .thenReturn(WorkspaceResult.failure("clone failed"));
+
+            service().handleIssueAssigned(assignmentPayload());
+
+            verify(sessionService, never()).createSession(any(), any(), any(), any(), any(), any());
+            verify(sessionService).setStatus(failed, AgentSession.AgentSessionStatus.UPDATING);
+            verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE),
+                    contains(BotLanguages.text(null, "notice.writerAgent.assigned")));
+        }
+
+        @Test
+        void reAssigningWhileTheSessionIsRunningIsSkippedWithANoticeOnTheIssue() {
+            AgentSession running = new AgentSession(OWNER, REPO, ISSUE, "build system");
+            running.setSessionType(AgentSession.AgentSessionType.WRITER);
+            running.setStatus(AgentSession.AgentSessionStatus.UPDATING);
+            when(repositoryClient.getAuthenticatedUser(any())).thenReturn(BOT);
+            when(sessionService.getSessionByIssue(OWNER, REPO, ISSUE)).thenReturn(Optional.of(running));
+            when(sessionService.restartFailedSession(OWNER, REPO, ISSUE,
+                    AgentSession.AgentSessionType.WRITER)).thenReturn(Optional.empty());
+
+            service().handleIssueAssigned(assignmentPayload());
+
+            verify(sessionService, never()).createSession(any(), any(), any(), any(), any(), any());
+            verify(workspaceService, never()).prepareWorkspace(any(), any(), any(), any(), any());
+            ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+            verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE), comment.capture());
+            assertThat(comment.getValue()).contains("UPDATING");
+        }
+
+        private WriterAgentService service() {
+            return new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient, promptService,
+                    new AgentConfigProperties(), sessionService, toolExecutionService,
+                    new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
+                    null, null, null, null, 200_000, null, null, null);
+        }
+
+        private static WebhookPayload assignmentPayload() {
+            WebhookPayload payload = new WebhookPayload();
+            WebhookPayload.Repository repository = new WebhookPayload.Repository();
+            repository.setName(REPO);
+            repository.setFullName(OWNER + "/" + REPO);
+            WebhookPayload.Owner repoOwner = new WebhookPayload.Owner();
+            repoOwner.setLogin(OWNER);
+            repository.setOwner(repoOwner);
+            payload.setRepository(repository);
+            WebhookPayload.Issue issue = new WebhookPayload.Issue();
+            issue.setNumber(ISSUE);
+            issue.setTitle("build system");
+            issue.setBody("Build it.");
+            issue.setAssignee(WebhookPayload.Owner.of(BOT.id(), BOT.username()));
+            payload.setIssue(issue);
+            return payload;
+        }
+    }
+
+    /**
      * Follow-up comments continue a writer session that waits for answers. Whoever is on the
      * bot's user whitelist may answer, not only the issue author: on an issue the writer created
      * itself, the author is the bot.
