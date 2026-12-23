@@ -97,8 +97,7 @@ RUN set -eux; \
     mkdir -p /etc/apt/apt.conf.d; \
     printf 'Acquire::Retries "3";\nAcquire::http::Timeout "120";\nAcquire::https::Timeout "120";\n' > /etc/apt/apt.conf.d/99-docker; \
     apt-get update; \
-    apt-get install -y --no-install-recommends software-properties-common gnupg; \
-    add-apt-repository -y ppa:dotnet/backports; \
+    apt-get install -y --no-install-recommends gnupg; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
         ca-certificates curl wget git openssh-client bash lsb-release apt-transport-https \
@@ -110,9 +109,38 @@ RUN set -eux; \
         ruby ruby-bundler \
         sudo \
         ubuntu-keyring \
-        dotnet-sdk-10.0 \
-        dotnet-sdk-11.0 \
     && rm -rf /var/lib/apt/lists/*
+
+# ---------------------------------------------------------------------------
+# .NET 10 LTS and .NET 11 STS SDKs
+#
+# Resolve the latest GA SDK patch independently for each supported major
+# channel at image-build time. The workflow supplies a per-run cache key so
+# BuildKit cannot reuse an older SDK-install layer on a later image build.
+# Install .NET 11 first so its shared host files are not downgraded by .NET 10.
+# ---------------------------------------------------------------------------
+ARG DOTNET_INSTALL_REFRESH
+ENV DOTNET_ROOT=/usr/share/dotnet
+ENV PATH="${DOTNET_ROOT}:${PATH}"
+RUN set -eux; \
+    echo "Refreshing .NET SDK channels (cache key: ${DOTNET_INSTALL_REFRESH})"; \
+    curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh; \
+    bash /tmp/dotnet-install.sh \
+        --channel 11.0 \
+        --quality GA \
+        --install-dir "${DOTNET_ROOT}" \
+        --no-path; \
+    bash /tmp/dotnet-install.sh \
+        --channel 10.0 \
+        --quality GA \
+        --install-dir "${DOTNET_ROOT}" \
+        --no-path \
+        --skip-non-versioned-files; \
+    dotnet --list-sdks; \
+    dotnet --list-runtimes; \
+    dotnet --list-sdks | awk \
+        '$1 ~ /^10\\./ { v10=1 } $1 ~ /^11\\./ { v11=1 } END { exit !(v10 && v11) }'; \
+    rm -f /tmp/dotnet-install.sh
 
 # ---------------------------------------------------------------------------
 # Apache Maven (version and checksum: see the ARGs at the top). Ubuntu's package
