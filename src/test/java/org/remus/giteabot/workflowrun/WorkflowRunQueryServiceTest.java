@@ -270,6 +270,23 @@ class WorkflowRunQueryServiceTest {
         assertThat(run.get("interactions").get(1).get("toolCalls").get(0).has("interaction")).isFalse();
     }
 
+    /** Stop agent (#764): a cancelled run is counted, filtered and exported with its own state. */
+    @Test
+    void aCancelledRunHasItsOwnStateInTheCountsAndTheExport() {
+        run("issue-writer", 1L, "Default Bot", "owner", "repo", TriggerKind.ISSUE, 9L,
+                RunStatus.CANCELLED, T0.plusSeconds(60), false);
+        WorkflowRunFilter onlyCancelled = new WorkflowRunFilter(null, null, null, null, null, RunStatus.CANCELLED,
+                false, false, null, null);
+
+        assertThat(service.countByState(WorkflowRunFilter.none())).containsEntry(RunStatus.CANCELLED, 1L);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service.export(onlyCancelled, out);
+
+        JsonNode runs = new ObjectMapper().readTree(out.toByteArray());
+        assertThat(runs).hasSize(1);
+        assertThat(runs.get(0).get("state").asString()).isEqualTo("CANCELLED");
+    }
+
     /**
      * Batches continue after the last run written, not at an offset: a run started while the
      * export is under way does not push an already written run into the next batch again.

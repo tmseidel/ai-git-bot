@@ -20,6 +20,15 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    // Confirmation of a form's action (the run's Cancel button); delegated, as an auto refresh
+    // replaces the rows. Dismissing it sends nothing.
+    page.addEventListener('submit', function (event) {
+        const message = event.target.getAttribute('data-confirm');
+        if (message && !window.confirm(message)) {
+            event.preventDefault();
+        }
+    });
+
     // Run toggles, Expand all / Collapse all; delegated, as an auto refresh replaces the rows.
     function setExpanded(toggle, expanded) {
         const detail = document.getElementById(toggle.getAttribute('aria-controls'));

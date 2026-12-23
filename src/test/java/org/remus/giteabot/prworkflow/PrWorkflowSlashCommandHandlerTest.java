@@ -12,6 +12,7 @@ import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 
 import java.util.List;
 import java.util.Map;
@@ -147,6 +148,20 @@ class PrWorkflowSlashCommandHandlerTest {
                 .contains("IllegalStateException")
                 .doesNotContain("Internal error")
                 .doesNotContain("queue full");
+    }
+
+    @Test
+    void cancelledRun_isNotReportedAsADispatchFailure() {
+        WebhookPayload payload = prComment("@ai-bot demo");
+        for (WorkflowCancelledException cancelled : List.of(
+                new WorkflowCancelledException("interrupted while waiting for the AI slot"),
+                new WorkflowRunCancelledException(7L))) {
+            doThrow(cancelled).when(orchestrator).run(any(), any(), any(), any());
+
+            assertThat(handler.tryHandle(bot, payload)).isTrue();
+
+            verify(client, never()).postPullRequestComment(anyString(), anyString(), anyLong(), anyString());
+        }
     }
 
     @Test

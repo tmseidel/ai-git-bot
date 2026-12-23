@@ -17,6 +17,7 @@ import org.remus.giteabot.ai.model.TriggerKind;
 import org.remus.giteabot.aiusage.entity.AiInteraction;
 import org.remus.giteabot.aiusage.entity.AiToolCall;
 import org.remus.giteabot.config.AiUsageProperties;
+import org.remus.giteabot.workflowrun.WorkflowRunCancellationService;
 import org.remus.giteabot.workflowrun.WorkflowRunRepository;
 import org.remus.giteabot.workflowrun.entity.WorkflowRun;
 import org.remus.giteabot.workflowrun.model.RunStatus;
@@ -62,7 +63,8 @@ class AiUsageServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AiUsageService(interactionRepository, toolCallRepository, runRepository, usageProperties);
+        service = new AiUsageService(interactionRepository, toolCallRepository, runRepository,
+                new WorkflowRunCancellationService(runRepository, event -> { }), usageProperties);
         when(runRepository.save(any())).thenAnswer(inv -> {
             WorkflowRun run = inv.getArgument(0);
             run.setId(ids.incrementAndGet());

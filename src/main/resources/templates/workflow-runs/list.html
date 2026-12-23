@@ -76,7 +76,10 @@
                             </td>
                             <td><code th:text="|#${r.run.id}|">#1</code></td>
                             <td>
-                                <div th:replace="~{workflow-runs/list :: runBadges(${r})}"></div>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <div th:replace="~{workflow-runs/list :: runBadges(${r})}"></div>
+                                    <form th:replace="~{workflow-runs/list :: cancelRun(${r})}"></form>
+                                </div>
                             </td>
                             <td th:text="${#messages.msgOrNull('workflow.' + r.run.workflowType + '.name') ?: r.run.workflowType}">type</td>
                             <td th:text="${r.run.botName != null ? r.run.botName : '—'}">bot</td>
@@ -305,12 +308,28 @@
         </span>
     </div>
 
+    <!-- Cancel button of a queued or running run (#764), after a confirmation (data-confirm, workflow-runs.js).
+         Once a cancellation was requested, the button stays disabled until the run stops. -->
+    <form th:fragment="cancelRun(r)" th:if="${r.cancellable()}" class="d-inline"
+          th:action="@{/workflow-runs/{id}/cancel(id=${r.run.id})}" method="post"
+          th:data-confirm="#{workflowRuns.cancel.confirm(${'#' + r.run.id})}">
+        <input type="hidden" name="returnTo" th:value="|/workflow-runs?${filter.with('page', filter.page)}|"/>
+        <button type="submit" class="btn btn-outline-danger btn-sm py-0"
+                th:with="requested=${cancelRequestedRunIds != null and cancelRequestedRunIds.contains(r.run.id)}"
+                th:disabled="${requested}"
+                th:title="${requested} ? #{workflowRuns.cancel.requestedHint} : #{workflowRuns.cancel.hint}"
+                th:aria-label="#{workflowRuns.cancel.label(${'#' + r.run.id})}">
+            <i class="bi bi-stop-circle" aria-hidden="true"></i> <span th:text="#{workflowRuns.cancel.button}">Cancel</span>
+        </button>
+    </form>
+
     <!-- State badge: icon and text, never colour alone. Fragments sit outside pageContent, so they only render where they are inserted. -->
     <th:block th:fragment="stateBadge(state)">
         <span th:if="${state == 'SUCCEEDED'}" class="badge text-bg-success"><i class="bi bi-check-circle" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.SUCCEEDED}">Succeeded</span></span>
         <span th:if="${state == 'ERROR'}" class="badge text-bg-danger"><i class="bi bi-x-octagon" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.ERROR}">Error</span></span>
         <span th:if="${state == 'RUNNING'}" class="badge text-bg-primary"><i class="bi bi-hourglass-split" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.RUNNING}">Running</span></span>
         <span th:if="${state == 'QUEUED'}" class="badge text-bg-secondary"><i class="bi bi-clock" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.QUEUED}">Queued</span></span>
+        <span th:if="${state == 'CANCELLED'}" class="badge text-bg-dark"><i class="bi bi-slash-circle" aria-hidden="true"></i> <span th:text="#{workflowRuns.state.CANCELLED}">Cancelled</span></span>
     </th:block>
 
     <!-- The output speed (tokens/s, one decimal, localized by data-decimal), with the unit if asked; "—" without a value. -->

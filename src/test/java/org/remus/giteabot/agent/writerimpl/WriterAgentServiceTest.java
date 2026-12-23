@@ -19,6 +19,7 @@ import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.config.AgentConfigProperties;
@@ -31,6 +32,7 @@ import org.remus.giteabot.repository.model.IssueAuthor;
 import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryUser;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -212,6 +214,31 @@ class WriterAgentServiceTest {
             verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE),
                     contains("OpenRouter request failed (HTTP 429)"));
             verify(sessionService).setStatus(any(), eq(AgentSession.AgentSessionStatus.FAILED));
+            verify(repositoryClient, never()).createIssue(any(), any(), any(), any());
+        }
+
+        /**
+         * Stop agent (#764): a run an operator cancelled makes no further AI call, posts no error and
+         * releases the issue (its session goes), so a new assignment starts afresh.
+         */
+        @Test
+        void anOperatorsCancellationReleasesTheIssueWithoutAnErrorComment() {
+            // Re-stubbed leniently: the cancelled run never gets to call the model.
+            lenient().when(aiClient.chat(any(), anyString(), any(), any(), any())).thenReturn(ChatTurn.text(READY_ANSWER));
+            WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
+                    promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
+                    new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
+                    null, null, null, null, 200_000, null, whitelist(""), null);
+
+            try (var run = TestAuditRuns.openCancellable(() -> true)) {
+                assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
+                        .isInstanceOf(WorkflowRunCancelledException.class);
+            }
+
+            verify(aiClient, never()).chat(any(), any(), any(), any(), any());
+            verify(sessionService).deleteUnpublishedSession(any());
+            verify(sessionService, never()).setStatus(any(), eq(AgentSession.AgentSessionStatus.FAILED));
+            verify(repositoryClient, never()).postIssueComment(any(), any(), any(), contains("internal error"));
             verify(repositoryClient, never()).createIssue(any(), any(), any(), any());
         }
 
@@ -486,6 +513,27 @@ class WriterAgentServiceTest {
             verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE),
                     contains("OpenRouter request failed (HTTP 429)"));
             verify(sessionService).setStatus(session, AgentSession.AgentSessionStatus.IN_PROGRESS);
+        }
+
+        /** A follow-up an operator cancelled leaves the session as it was, so the next answer continues it. */
+        @Test
+        void anOperatorsCancellationOfAFollowUpRestoresTheSession() {
+            when(repositoryClient.getAuthenticatedUser(any())).thenReturn(BOT);
+            when(sessionService.claimSessionForUpdate(OWNER, REPO, ISSUE, AgentSession.AgentSessionType.WRITER))
+                    .thenReturn(Optional.of(session));
+            when(sessionService.compactContextWindow(any())).thenReturn(session);
+            when(workspaceService.prepareWorkspace(any(), eq(OWNER), eq(REPO), eq("main"), any()))
+                    .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
+
+            try (var run = TestAuditRuns.openCancellable(() -> true)) {
+                assertThatThrownBy(() -> runFollowUp(whitelist(""), 1, "alice", "We use Maven."))
+                        .isInstanceOf(WorkflowRunCancelledException.class);
+            }
+
+            verify(sessionService).setStatus(session, AgentSession.AgentSessionStatus.IN_PROGRESS);
+            verify(sessionService, never()).deleteUnpublishedSession(any());
+            verify(repositoryClient, never()).postIssueComment(any(), any(), any(), anyString());
+            verify(aiClient, never()).chat(any(), any(), any(), any(), any());
         }
 
         private void stubFollowUpRun() {

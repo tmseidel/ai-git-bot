@@ -3,8 +3,12 @@ package org.remus.giteabot.admin;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.remus.giteabot.admin.entity.AiIntegration;
+import org.remus.giteabot.ai.AuditRun;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
+import org.remus.giteabot.workflowrun.model.WorkflowRunCancelRequested;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -277,6 +282,89 @@ class AiIntegrationConcurrencyLimiterTest {
         release.countDown();
         holder.join(5000);
         assertFalse(holder.isAlive());
+    }
+
+    /**
+     * Stop agent (#764): a queued job whose run an operator cancelled leaves the queue at once, never
+     * runs and takes no slot, so the next job still gets the slot once it frees up.
+     */
+    @Test
+    void aCancelledQueuedJobLeavesTheQueueRightAwayAndNeverRuns() throws Exception {
+        CountDownLatch holding = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AiIntegration integration = integration(1L, 1);
+        Thread holder = new Thread(() -> limiter.runWithPermit(integration, () -> {
+            holding.countDown();
+            await(release);
+        }));
+        holder.start();
+        assertTrue(holding.await(5, TimeUnit.SECONDS), "the first job must hold the only slot");
+
+        AtomicBoolean cancelRequested = new AtomicBoolean();
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        AtomicInteger ran = new AtomicInteger();
+        Thread waiting = new Thread(() -> {
+            try (AuditRun ignored = TestAuditRuns.openCancellable(cancelRequested::get)) {
+                limiter.runWithPermit(integration, ran::incrementAndGet);
+            } catch (Throwable t) {
+                thrown.set(t);
+            }
+        });
+        waiting.start();
+        verify(aiUsageService, timeout(5000)).runQueued();
+
+        cancelRequested.set(true);
+        limiter.onCancelRequested(new WorkflowRunCancelRequested(1L));
+        waiting.join(5000);
+
+        assertFalse(waiting.isAlive(), "the cancelled job must leave the queue while the slot is still taken");
+        assertTrue(thrown.get() instanceof WorkflowRunCancelledException,
+                "the cancelled job must end as cancelled, was: " + thrown.get());
+        assertEquals(0, ran.get(), "a cancelled queued job never runs");
+        verify(aiUsageService, never()).runAdmitted();
+
+        release.countDown();
+        holder.join(5000);
+        assertEquals("next", limiter.withPermit(integration, () -> "next"),
+                "the cancelled job must not have taken the slot");
+    }
+
+    /** A job whose run was cancelled just as it got its slot gives the slot back without running. */
+    @Test
+    void aJobCancelledAsItGetsItsSlotDoesNotRun() throws Exception {
+        CountDownLatch holding = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AiIntegration integration = integration(1L, 1);
+        Thread holder = new Thread(() -> limiter.runWithPermit(integration, () -> {
+            holding.countDown();
+            await(release);
+        }));
+        holder.start();
+        assertTrue(holding.await(5, TimeUnit.SECONDS), "the first job must hold the only slot");
+
+        AtomicBoolean cancelRequested = new AtomicBoolean();
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        AtomicInteger ran = new AtomicInteger();
+        Thread waiting = new Thread(() -> {
+            try (AuditRun ignored = TestAuditRuns.openCancellable(cancelRequested::get)) {
+                limiter.runWithPermit(integration, ran::incrementAndGet);
+            } catch (Throwable t) {
+                thrown.set(t);
+            }
+        });
+        waiting.start();
+        verify(aiUsageService, timeout(5000)).runQueued();
+        // No wake-up: the waiter only sees the cancellation once the slot frees up.
+        cancelRequested.set(true);
+        release.countDown();
+        holder.join(5000);
+        waiting.join(5000);
+
+        assertTrue(thrown.get() instanceof WorkflowRunCancelledException,
+                "the cancelled job must end as cancelled, was: " + thrown.get());
+        assertEquals(0, ran.get());
+        assertEquals("next", limiter.withPermit(integration, () -> "next"),
+                "the cancelled job must have given its slot back");
     }
 
     /** Runs {@code tasks} jobs of one integration concurrently and returns the peak concurrency. */

@@ -4,11 +4,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.ai.AiClient;
 import org.remus.giteabot.ai.JsonReplyScope;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 import tools.jackson.databind.JsonNode;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -79,6 +82,25 @@ class WorkflowAgentRunnerTest {
         assertThat(result.budgetExhausted()).isFalse();
         assertThat(result.successCount(Set.of("doc-write"))).isEqualTo(1);
         assertThat(result.successCount(Set.of("doc-delete"))).isZero();
+    }
+
+    /** Stop agent (#764): the round in progress dispatches its tools, then no further AI round starts. */
+    @Test
+    void aCancellationRequestedDuringARoundStopsTheRunAtTheNextRoundBoundary() {
+        AtomicBoolean cancelRequested = new AtomicBoolean();
+        when(ai.supportsNativeTools()).thenReturn(true);
+        when(ai.chat(anyList(), any(), anyList(), any(), any())).thenAnswer(invocation -> {
+            cancelRequested.set(true);
+            return toolTurn("c1", "{\"path\":\"README.md\",\"content\":\"x\"}");
+        });
+
+        try (var run = TestAuditRuns.openCancellable(cancelRequested::get)) {
+            assertThatThrownBy(() -> runner(5).run("go")).isInstanceOf(WorkflowRunCancelledException.class);
+            assertThat(run.isCancelled()).isTrue();
+        }
+
+        verify(ai, times(1)).chat(anyList(), any(), anyList(), any(), any());
+        assertThat(dispatched).containsExactly("doc-write");
     }
 
     @Test

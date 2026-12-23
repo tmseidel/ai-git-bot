@@ -143,10 +143,16 @@ public final class ConfigExchangeJson {
         abstract boolean hasManagedSshKeyTracking();
     }
 
-    /** Hides the inverse accessor of {@code useLegacyToolCalling}, in both directions. */
+    /**
+     * Hides the inverse accessor of {@code useLegacyToolCalling}, in both directions, and the
+     * preset predicate derived from the provider type and model.
+     */
     abstract static class AiIntegrationMixin {
         @JsonIgnore
         abstract boolean isEnableNativeToolCalling();
+
+        @JsonIgnore
+        abstract boolean isOpenRouterPresetModel();
 
         @JsonIgnore
         abstract void setEnableNativeToolCalling(boolean enableNativeToolCalling);

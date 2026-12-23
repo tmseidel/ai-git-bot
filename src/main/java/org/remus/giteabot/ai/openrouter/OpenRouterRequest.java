@@ -28,7 +28,10 @@ record OpenRouterRequest(String model, @JsonProperty("max_tokens") int maxTokens
         }
         var payloads = tools.isEmpty() ? null : tools.stream().map(tool -> new Tool("function",
                 new Function(ToolNameSanitizer.sanitize(tool.name()), tool.description(), tool.jsonSchema()))).toList();
-        return new OpenRouterRequest(model, maxTokens, messages, payloads, provider);
+        // Request fields take precedence over preset fields (shallow merge), so the provider block
+        // would override the preset's provider routing.
+        return new OpenRouterRequest(model, maxTokens, messages, payloads,
+                OpenRouterPresets.isPresetModel(model) ? null : provider);
     }
 
     private static List<ToolCall> toolCalls(AiMessage message) {

@@ -9,6 +9,7 @@ import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
 import org.remus.giteabot.prworkflow.PrWorkflow;
 import org.remus.giteabot.prworkflow.PrWorkflowRunRepository;
+import org.remus.giteabot.prworkflow.WorkflowCancelledException;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.deployment.DeploymentOrchestrator;
@@ -320,6 +321,8 @@ public class E2ETestWorkflow implements PrWorkflow {
                     previousSuite);
             try {
                 outcome = runner.run(request);
+            } catch (WorkflowCancelledException e) {
+                throw e;
             } catch (RuntimeException e) {
                 log.warn("[Workflow '{}'] Runner '{}' threw: {}",
                         KEY, runner.getClass().getSimpleName(), e.getMessage(), e);
