@@ -137,7 +137,7 @@ RUN set -eux; \
     dotnet --list-sdks; \
     dotnet --list-runtimes; \
     dotnet --list-sdks | awk \
-        '$1 ~ /^10\\./ { v10=1 } $1 ~ /^11\\./ { v11=1 } END { exit !(v10 && v11) }'; \
+        '$1 ~ /^10\./ { v10=1 } $1 ~ /^11\./ { v11=1 } END { exit !(v10 && v11) }'; \
     rm -f /tmp/dotnet-install.sh
 
 # ---------------------------------------------------------------------------
