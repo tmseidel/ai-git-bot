@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.config.PublicUrl;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
@@ -53,6 +54,12 @@ public class BotController {
     private final DeploymentTargetService deploymentTargetService;
     private final RepositoryPlatformFactory repositoryPlatformFactory;
     private final MessageSource messageSource;
+    private final PublicUrl publicUrl;
+
+    @ModelAttribute("webhookBaseUrl")
+    public String webhookBaseUrl() {
+        return publicUrl.orCurrentRequest();
+    }
 
     @GetMapping
     public String list(Model model) {

@@ -179,7 +179,9 @@ public class MCPDeploymentStrategy implements DeploymentStrategy {
         values.put("repoOwner", request.repoOwner());
         values.put("repoName", request.repoName());
         values.put("runId", request.run().getId());
-        values.put("callbackUrl", request.callbackUrl());
+        if (request.callbackUrl() != null) {
+            values.put("callbackUrl", request.callbackUrl());
+        }
         values.put("callbackSecret", request.run().getCallbackSecret());
         return values;
     }

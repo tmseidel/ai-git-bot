@@ -1,7 +1,9 @@
 package org.remus.giteabot.prworkflow.deployment;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.config.PublicUrl;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrWorkflowRunService;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
@@ -12,7 +14,6 @@ import org.remus.giteabot.prworkflow.deployment.model.DeploymentRevisions;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStatus;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
@@ -32,27 +33,15 @@ import org.springframework.stereotype.Service;
  * String previewUrl = deployment.previewUrl();
  * }</pre>
  */
-@Slf4j
 @Service
+@RequiredArgsConstructor
 public class DeploymentOrchestrator {
 
     private final DeploymentStrategyRegistry strategyRegistry;
     private final DeploymentCallbackNotifier callbackNotifier;
     private final PrWorkflowRunService runService;
     private final DeploymentTargetService deploymentTargetService;
-    private final String callbackBaseUrl;
-
-    public DeploymentOrchestrator(DeploymentStrategyRegistry strategyRegistry,
-                                  DeploymentCallbackNotifier callbackNotifier,
-                                  PrWorkflowRunService runService,
-                                  DeploymentTargetService deploymentTargetService,
-                                  @Value("${app.public-url:http://localhost:8080}") String callbackBaseUrl) {
-        this.strategyRegistry = strategyRegistry;
-        this.callbackNotifier = callbackNotifier;
-        this.runService = runService;
-        this.deploymentTargetService = deploymentTargetService;
-        this.callbackBaseUrl = callbackBaseUrl == null ? "" : callbackBaseUrl.replaceAll("/+$", "");
-    }
+    private final PublicUrl publicUrl;
 
     /**
      * Requests a deployment for the PR the workflow context is running on.
@@ -104,6 +93,11 @@ public class DeploymentOrchestrator {
             return DeploymentResult.rejected("No deployment strategy registered for type "
                     + target.getStrategyType());
         }
+        if (publicUrl.configured().isEmpty() && strategy.needsPublicUrl(target)) {
+            return DeploymentResult.rejected("""
+                    The bot's public URL is not configured, so the deployment could not report back. \
+                    Set APP_PUBLIC_URL (app.public-url) to an address the deployment can reach""");
+        }
         PrWorkflowRun run = runService.getById(context.runId());
         WebhookPayload payload = context.payload();
         long prNumber = payload.getPullRequest() == null ? run.getPrNumber()
@@ -117,9 +111,9 @@ public class DeploymentOrchestrator {
                 prNumber,
                 firstNonNull(pinned.headSha(), fromPayload.headSha()),
                 firstNonNull(pinned.headRef(), fromPayload.headRef()),
-                buildCallbackUrl(run),
+                botUrl("/api/workflow-callback/", run),
                 pinned.defaultBranch(),
-                buildReportUploadUrl(run));
+                botUrl("/api/workflow-report/", run));
 
         DeploymentResult triggered = strategy.trigger(request);
 
@@ -166,12 +160,11 @@ public class DeploymentOrchestrator {
         }
     }
 
-    private String buildCallbackUrl(PrWorkflowRun run) {
-        return callbackBaseUrl + "/api/workflow-callback/" + run.getId() + "/" + run.getCallbackSecret();
-    }
-
-    private String buildReportUploadUrl(PrWorkflowRun run) {
-        return callbackBaseUrl + "/api/workflow-report/" + run.getId() + "/" + run.getCallbackSecret();
+    /** URL of a bot endpoint for this run, or {@code null} when no public URL is configured. */
+    private String botUrl(String path, PrWorkflowRun run) {
+        return publicUrl.configured()
+                .map(base -> base + path + run.getId() + "/" + run.getCallbackSecret())
+                .orElse(null);
     }
 
     private static DeploymentRevisions revisionsFromPayload(WebhookPayload payload) {
