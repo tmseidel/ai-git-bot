@@ -57,9 +57,21 @@ For example:
 ```
 
 Verdicts are `useful`, `incorrect`, `irrelevant` and `needs-improvement`. Only the first
-line is the command; everything after it is the reason (up to 4 000 characters), so
-pasting an explanation, a log snippet or a longer argument works. Commands inside quoted
-lines (`> …`) and fenced code blocks are ignored, so quoting an example does not record it.
+line is the command; everything after it, up to the next command, is the reason (up to 4 000
+characters), so pasting an explanation, a log snippet or a longer argument works. Commands
+inside quoted lines (`> …`) and fenced code blocks are ignored, so quoting an example does not
+record it.
+
+One comment can carry several commands, up to 20, each starting on its own line:
+
+```text
+@bot feedback O1234-F1 useful This caught a missing permission check.
+@bot feedback O1234-F2 incorrect Authorization is already enforced in the filter.
+```
+
+The bot carries them out in order and answers all of them in one comment. A command that cannot be
+carried out is explained there and does not stop the others. [Lesson commands](WORKFLOW_LESSONS.md)
+can be in the same comment; they are answered separately.
 
 The command works in a pull-request conversation comment, an inline (diff) comment, and the
 body of a submitted review on GitHub and Gitea. A submitted review is only recorded when the
@@ -142,8 +154,8 @@ switching between `list` and `list repository`, is refused.
 
 - **Only newly created comments are commands.** Editing an old comment does not re-run it,
   and deleting one does not retract it. Post a new comment instead.
-- **One comment is one record.** Webhook redelivery of the same comment resolves to the
-  stored record instead of creating a second one, including when two deliveries arrive at
+- **One command is one record.** Webhook redelivery of the same comment resolves to the
+  stored records instead of creating new ones, including when two deliveries arrive at
   the same moment.
 - **Confirmations are tracked, not guaranteed.** The bot records whether each confirmation
   (`Recorded FB…`, `Retracted FB…`) was posted. A redelivery posts it again only when the

@@ -73,7 +73,7 @@ class ReviewUiUnitTest {
     void anAdminUiSourceIsIdentifiableAndDistinctFromEveryComment() {
         FeedbackSource ui = FeedbackSource.adminUi(1L, 2L, "acme", "web", null, "req-12345678");
         FeedbackSource comment = new FeedbackSource(1L, 2L, "acme", "web", null,
-                FeedbackSource.SubjectKind.PR, 0L, "PR_COMMENT", "req-12345678");
+                FeedbackSource.SubjectKind.PR, 0L, "PR_COMMENT", "req-12345678", 1);
         assertThat(ui.isIdentifiable()).isTrue();
         assertThat(ui.isAdminUi()).isTrue();
         assertThat(comment.isAdminUi()).isFalse();

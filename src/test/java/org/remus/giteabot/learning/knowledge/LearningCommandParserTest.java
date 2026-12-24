@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LearningCommandParserTest {
 
     private static LearningCommand parse(String body) {
-        return LearningCommandParser.parse(body, "@ai_bot").orElseThrow();
+        return LearningCommandParser.parse(body, "@ai_bot").getFirst();
     }
 
     @Test
@@ -139,6 +139,29 @@ class LearningCommandParserTest {
                 "@ai_bot learning from this, could you explain the change?", "@ai_bot")).isFalse();
         assertThat(LearningCommandParser.parse(
                 "@ai_bot learning from this, could you explain the change?", "@ai_bot"))
-                .get().isInstanceOf(LearningCommand.Help.class);
+                .singleElement().isInstanceOf(LearningCommand.Help.class);
+    }
+
+    @Test
+    void proseInsideAFeedbackReasonIsNoLessonCommand() {
+        assertThat(LearningCommandParser.parse("""
+                @ai_bot feedback O42-F1 useful Why.
+                @ai_bot learning from this helps""", "@ai_bot")).isEmpty();
+    }
+
+    @Test
+    void everyCommandOfACommentKeepsItsOwnText() {
+        assertThat(LearningCommandParser.parse("""
+                @ai_bot learning propose FB31
+                paths: src/**
+                First lesson.
+
+                @ai_bot learning propose FB32 Second lesson.
+                @ai_bot feedback O42-F1 useful Not a lesson.
+                @ai_bot learning activate L17@1
+                """, "@ai_bot")).containsExactly(
+                new LearningCommand.Propose("FB31", List.of("src/**"), "First lesson."),
+                new LearningCommand.Propose("FB32", null, "Second lesson."),
+                new LearningCommand.Activate("L17", 1));
     }
 }

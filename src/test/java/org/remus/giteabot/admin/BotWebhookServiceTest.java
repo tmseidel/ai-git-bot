@@ -2114,13 +2114,13 @@ class BotWebhookServiceTest {
         }
 
         @Test
-        void aFeedbackCommandNeverReachesTheLessonHandler() {
+        void aCommentWithAFeedbackCommandAlsoReachesTheLessonHandler() {
             when(feedbackCommandHandler.tryHandle(any(), any(), any(), any())).thenReturn(true);
 
             assertTrue(botWebhookService.tryHandleLearningCommand(createBot("bot", "claude_bot"),
                     feedbackPayload(), PullRequestCommentKind.PR_COMMENT, null));
 
-            verify(learningCommandHandler, never()).tryHandle(any(), any(), any(), any());
+            verify(learningCommandHandler).tryHandle(any(), any(), any(), any());
         }
 
         @Test

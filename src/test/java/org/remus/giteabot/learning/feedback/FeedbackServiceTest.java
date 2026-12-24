@@ -210,7 +210,7 @@ class FeedbackServiceTest {
     @Test
     void aCommentWithoutIdentityIsRejectedRatherThanRecorded() {
         FeedbackSource anonymous = new FeedbackSource(1L, 2L, "acme", "web", null,
-                FeedbackSource.SubjectKind.PR, 9L, "PR_COMMENT", null);
+                FeedbackSource.SubjectKind.PR, 9L, "PR_COMMENT", null, 1);
 
         assertThatThrownBy(() -> service.submit(SCOPE, anonymous, FeedbackTarget.output("O1234"),
                 FeedbackVerdict.USEFUL, "", "alice"))
@@ -534,17 +534,27 @@ class FeedbackServiceTest {
     void theSourceKeyFitsItsColumnWhateverTheRepositoryIsCalled() {
         FeedbackSource longName = new FeedbackSource(1L, 2L, "a-rather-long-organisation-name",
                 "an-even-longer-repository-name-that-goes-on-and-on", null,
-                FeedbackSource.SubjectKind.PR, 12345L, "INLINE_COMMENT", "9876543210");
+                FeedbackSource.SubjectKind.PR, 12345L, "INLINE_COMMENT", "9876543210", 1);
 
         assertThat(longName.sourceKey()).hasSize(64).matches("[0-9a-f]{64}");
         assertThat(longName.sourceKey()).isNotEqualTo(new FeedbackSource(1L, 2L,
                 "a-rather-long-organisation-name", "an-even-longer-repository-name-that-goes-on-and-on",
-                null, FeedbackSource.SubjectKind.PR, 12345L, "INLINE_COMMENT", "9876543211").sourceKey());
+                null, FeedbackSource.SubjectKind.PR, 12345L, "INLINE_COMMENT", "9876543211", 1).sourceKey());
+    }
+
+    @Test
+    void theFirstCommandOfACommentKeepsTheKeyStoredBeforeCommentsCouldHoldSeveral() {
+        assertThat(source().canonicalKey()).isEqualTo("1|2|id:repo-42|pr|9|PR_COMMENT|777");
+        assertThat(source(2).canonicalKey()).isEqualTo("1|2|id:repo-42|pr|9|PR_COMMENT|777|2");
     }
 
     private static FeedbackSource source() {
+        return source(1);
+    }
+
+    private static FeedbackSource source(int commandPosition) {
         return new FeedbackSource(1L, 2L, "acme", "web", "repo-42",
-                FeedbackSource.SubjectKind.PR, 9L, "PR_COMMENT", "777");
+                FeedbackSource.SubjectKind.PR, 9L, "PR_COMMENT", "777", commandPosition);
     }
 
     private static ReviewFinding finding(int ordinal, boolean withdrawn) {

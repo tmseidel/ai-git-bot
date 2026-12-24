@@ -54,7 +54,7 @@ final class LessonFixtures {
 
     static FeedbackSource comment(String repo, String commentId) {
         return new FeedbackSource(INTEGRATION, BOT, OWNER, repo, "repo-1",
-                FeedbackSource.SubjectKind.PR, 1L, "PR_COMMENT", commentId);
+                FeedbackSource.SubjectKind.PR, 1L, "PR_COMMENT", commentId, 1);
     }
 
     /** {@code O…} of a finalized review with one finding on {@code src/Foo.java}. */

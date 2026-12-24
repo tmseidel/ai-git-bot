@@ -47,7 +47,7 @@ import java.util.Optional;
  *
  * <p>Writing is append-only in meaning: a later comment by the same actor supersedes that actor's
  * earlier assessment of the same target, and retraction is a state transition. A webhook redelivery
- * resolves to the existing record through the normalized source key, so one comment is one record.</p>
+ * resolves to the existing record through the normalized source key, so one command is one record.</p>
  *
  * <p>Retracting or superseding a record publishes a {@link FeedbackWithdrawnEvent} inside the same
  * transaction, so whatever rests on that feedback (lessons citing it) is flagged in the same commit.</p>
