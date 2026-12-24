@@ -220,7 +220,7 @@ Assign a PR to the bot or request it as reviewer, and it can generate a Playwrig
 <details>
 <summary>📸 Screenshot: E2E test generation as part of a PR</summary>
 
-**Gitlab:** <img src="doc/screenshots/pr-workflow/gitea-pr-with-e2e-test-run.png" alt="E2E Tests in a Pull-Request" width="600"/>
+**Gitea:** <img src="doc/screenshots/pr-workflow/gitea-pr-with-e2e-test-run.png" alt="E2E Tests in a Pull-Request" width="600"/>
 </details>
 
 ---

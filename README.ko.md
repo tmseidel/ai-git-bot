@@ -214,7 +214,7 @@ PR 을 봇에 할당하거나 봇을 PR 리뷰어로 지정하면 변경 사항�
 <details>
 <summary>📸 스크린샷: PR 의 E2E 테스트 생성</summary>
 
-**GitLab:** <img src="doc/screenshots/pr-workflow/gitea-pr-with-e2e-test-run.png" alt="E2E Tests in a Pull-Request" width="600"/>
+**Gitea:** <img src="doc/screenshots/pr-workflow/gitea-pr-with-e2e-test-run.png" alt="E2E Tests in a Pull-Request" width="600"/>
 </details>
 
 ---

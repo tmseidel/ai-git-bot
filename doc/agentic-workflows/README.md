@@ -21,7 +21,7 @@ together. Operator-facing recipes (one per Git provider / one per
 deployment strategy) live next to it under [`../`](..), and laptop-runnable
 walkthroughs live under [`../../systemtest/`](../../systemtest/README.md).
 
-<img src="../screenshots/pr-workflow/ai-bot-workflow-settings.png" alt="Workflow runs dashboard" width="600"/>
+<img src="../screenshots/pr-workflow/ai-bot-workflow-settings.png" alt="Workflow selection of a PR workflow configuration" width="600"/>
 ---
 
 ## What the feature gives you

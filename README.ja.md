@@ -214,7 +214,7 @@ PR を bot に割り当てるか、bot を PR のレビュアーに指定する�
 <details>
 <summary>📸 スクリーンショット: PR における E2E テスト生成</summary>
 
-**GitLab:** <img src="doc/screenshots/pr-workflow/gitea-pr-with-e2e-test-run.png" alt="E2E Tests in a Pull-Request" width="600"/>
+**Gitea:** <img src="doc/screenshots/pr-workflow/gitea-pr-with-e2e-test-run.png" alt="E2E Tests in a Pull-Request" width="600"/>
 </details>
 
 ---
