@@ -66,6 +66,16 @@ final class BuiltinToolDefinitions {
                     "Delete a file. Returns a warning if the file does not exist.",
                     objectSchema(prop("path", "string", "Repository-relative path to the file to delete."),
                             required("path"))),
+            entry("move-file", ToolKind.FILE, EnumSet.of(ToolRole.CODING),
+                    """
+                    Move or rename a file, or a directory with everything in it. The content is kept \
+                    byte for byte and never passes through you, so use this instead of rewriting a file \
+                    at its new path. Missing parent directories are created, so do not call `mkdir` \
+                    first. The destination must not exist yet. References to the old path are not updated.""",
+                    objectSchema(
+                            prop("source", "string", "Repository-relative path of the file or directory to move."),
+                            prop("destination", "string", "Repository-relative new path, including the file or directory name."),
+                            required("source", "destination"))),
             entry("download-file", ToolKind.FILE, EnumSet.of(ToolRole.CODING),
                     "Download a file from an HTTPS URL into the workspace. The server fetches the bytes and "
                             + "writes them itself, so binary files (images, PDFs, audio, fonts) arrive intact "

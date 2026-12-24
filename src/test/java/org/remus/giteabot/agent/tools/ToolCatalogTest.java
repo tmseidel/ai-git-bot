@@ -131,7 +131,7 @@ class ToolCatalogTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"branch-switcher", "write-file", "patch-file", "mkdir", "delete-file",
+    @ValueSource(strings = {"branch-switcher", "write-file", "patch-file", "mkdir", "delete-file", "move-file",
             "mvn", "npm", "yarn", "python3", "pr-test-write", "pr-test-run", "unit-test-write", "doc-write",
             "doc-delete", "i18n-write", "i18n-delete", "grep", "ripgrep", "does-not-exist"})
     void nonReviewToolsStayUnavailableEvenWhenConfigured(String name) {
@@ -168,7 +168,7 @@ class ToolCatalogTest {
     void nativeDescriptors_coding_exposesFullCodingSurface() {
         List<ToolDescriptor> tools = catalog.nativeDescriptors(ToolRole.CODING, McpToolCatalog.empty(), null);
         Set<String> names = tools.stream().map(ToolDescriptor::name).collect(Collectors.toSet());
-        assertThat(names).contains("write-file", "patch-file", "mkdir", "delete-file");
+        assertThat(names).contains("write-file", "patch-file", "mkdir", "delete-file", "move-file");
         assertThat(names).contains("branch-switcher", "rg", "find", "cat", "git-log", "git-blame", "tree");
         // Validation tools come from AgentConfigProperties defaults.
         for (String t : new AgentConfigProperties().getValidation().getAvailableTools()) {

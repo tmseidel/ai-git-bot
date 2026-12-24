@@ -712,11 +712,12 @@ public class AgentSessionService {
     private static boolean isFileTool(String name) {
         return "write-file".equals(name) || "patch-file".equals(name)
                 || "delete-file".equals(name) || "mkdir".equals(name)
+                || "move-file".equals(name)
                 || "download-file".equals(name);
     }
 
     /**
-     * Path argument of a file tool call. Native calls carry the schema-shaped object
+     * Path argument of a file tool call; for {@code move-file} the destination, where the file is now. Native calls carry the schema-shaped object
      * ({@code {"path": "..."}}); legacy plans carry positional args. Both shapes are
      * read, because the persisted payload is whatever the provider produced.
      */
@@ -728,6 +729,9 @@ public class AgentSessionService {
         var path = args.get("path");
         if (path == null) {
             path = args.get("file");
+        }
+        if (path == null) {
+            path = args.get("destination");
         }
         if (path != null && path.isString()) {
             return path.asString();

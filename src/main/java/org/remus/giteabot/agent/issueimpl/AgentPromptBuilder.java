@@ -303,7 +303,7 @@ public class AgentPromptBuilder {
                 ]
                 ```
                 
-                Available file tools: `write-file`, `patch-file`, `mkdir`, `delete-file`
+                Available file tools: `write-file`, `patch-file`, `mkdir`, `delete-file`, `move-file`
                 Available build tools (configured by admin): see system prompt.""";
     }
 
