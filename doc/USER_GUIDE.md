@@ -774,7 +774,9 @@ After creating a bot, a unique webhook URL is generated and displayed at the top
 
 | Provider | Webhook URL Format |
 |----------|-------------------|
-| All providers | `/api/webhook/{webhook-secret}` |
+| All providers | `{public-url}/api/webhook/{webhook-secret}` |
+
+`{public-url}` is the value of `APP_PUBLIC_URL`, or the address you opened the bot with if it is not set. If the displayed URL starts with the wrong address, for example `http://localhost:8080`, set [`APP_PUBLIC_URL`](#environment-variables) to the address your Git provider can reach.
 
 Configure this URL in your Git provider's webhook settings. See the provider-specific setup guides:
 
@@ -989,7 +991,8 @@ The whitelist is the recommended defence for bots installed on **public reposito
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APP_ENCRYPTION_KEY` | *(none)* | Encryption key for sensitive data. Without it, credentials use plain-text storage and SSH private keys are rejected. |
-| `APP_PUBLIC_URL` | `http://localhost:8080` | Public base URL of the bot instance. Used as callback URL for CI deployment workflows and preview environments. Set to the externally reachable URL when running behind a reverse proxy or in CI. |
+| `APP_PUBLIC_URL` | *(none)*; `http://localhost:8080` in the bundled `docker-compose.yml` | Public base URL of the bot instance. Used for the webhook URLs shown on the bot pages and as callback URL for CI deployment workflows and preview environments. Set to the externally reachable URL when running behind a reverse proxy or in CI. Required for deployment targets that report back to the bot. Must start with `http://` or `https://`, otherwise the bot does not start. |
+| `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY` | *(none)* | Set to `web_server` when the bot runs behind a reverse proxy, so it uses the public address from the proxy's `X-Forwarded-*` headers. Only headers from proxies with a private network address are trusted. Leave it unset without a proxy that sets these headers itself. |
 | `DATABASE_URL` | H2 in-memory | Database JDBC URL |
 | `DATABASE_USERNAME` | `sa` | Database username |
 | `DATABASE_PASSWORD` | *(empty)* | Database password |
@@ -1014,7 +1017,12 @@ OAuth mode is enabled with `GITEABOT_SECURITY_LOGIN_METHOD=oauth`. For OpenID Co
 | `GITEABOT_SECURITY_OAUTH_REDIRECT_URI` | No (`{baseUrl}/login/oauth2/code/giteabot`) | Spring Security callback template or an explicit callback URL. |
 | `GITEABOT_SECURITY_OAUTH_SCOPE` | No (`openid,profile`) | Requested OAuth scopes. |
 
-Register the resolved callback URL with the provider. For a public installation at `https://bot.example.com`, the default callback is `https://bot.example.com/login/oauth2/code/giteabot`. When running behind a reverse proxy, make sure forwarded host/proto headers are passed through so `{baseUrl}` resolves to the public URL.
+Register the resolved callback URL with the provider. For a public installation at `https://bot.example.com`, the default callback is `https://bot.example.com/login/oauth2/code/giteabot`. Behind a reverse proxy, `{baseUrl}` only resolves to the public URL if both of these are true:
+
+- The proxy sends `X-Forwarded-Proto`, and either keeps the original `Host` header or sends `X-Forwarded-Host`.
+- `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web_server` is set on the bot. By default the bot ignores these headers.
+
+Alternatively, set `GITEABOT_SECURITY_OAUTH_REDIRECT_URI` to the full callback URL.
 
 Microsoft Entra ID / Azure AD can use its tenant-specific issuer URI. Its OpenID Connect metadata document supplies the authorization, token, user-info, and JWK Set endpoints automatically. A typical scope is `openid,profile`.
 

@@ -263,7 +263,7 @@ Notes:
   deploys.
 - **The bot's own public callback URL (`APP_PUBLIC_URL` in Docker,
   Spring property `app.public-url`) must also point at a hostname the
-  job container can reach.** The default is `http://localhost:8080`,
+  job container can reach.** `docker-compose.yml` defaults to `http://localhost:8080`,
   which inside a job container resolves to the container itself —
   `curl: (7) Failed to connect to localhost port 8080`. Pick the
   variant that matches your dev host:

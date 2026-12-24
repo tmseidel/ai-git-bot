@@ -180,7 +180,7 @@ volumes:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APP_ENCRYPTION_KEY` | *(none)* | Encryption key for credentials. Without it, API keys/tokens use plain-text storage and SSH private keys are rejected. |
-| `APP_PUBLIC_URL` | `http://localhost:8080` | Public base URL of the bot instance. |
+| `APP_PUBLIC_URL` | *(none)*; `http://localhost:8080` in the bundled `docker-compose.yml` | Public base URL of the bot instance. Required for deployment targets that report back to the bot. Must start with `http://` or `https://`, otherwise the bot does not start. |
 | `DATABASE_URL` | `jdbc:postgresql://db:5432/giteabot` | JDBC connection URL |
 | `DATABASE_USERNAME` | `giteabot` | Database username |
 | `DATABASE_PASSWORD` | | Database password |

@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow.deployment;
 
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentRequest;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
@@ -66,5 +67,14 @@ public interface DeploymentStrategy {
     default boolean awaitsCallback() {
         return false;
     }
-}
 
+    /**
+     * {@code true} if the remote side is told to call the bot back or upload a report, which only
+     * works with a configured public URL. By default that is the case when the target's config
+     * uses one of the bot's URLs as a placeholder.
+     */
+    default boolean needsPublicUrl(DeploymentTarget target) {
+        String config = target.getConfigJson();
+        return config != null && (config.contains("{callbackUrl}") || config.contains("{reportUploadUrl}"));
+    }
+}

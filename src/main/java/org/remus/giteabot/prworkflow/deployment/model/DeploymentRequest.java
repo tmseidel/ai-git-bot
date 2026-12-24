@@ -21,11 +21,12 @@ import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
  * @param branch          head branch name (fully qualified, e.g. {@code feature/x})
  * @param callbackUrl     base URL of the bot's callback endpoint
  *                        (e.g. {@code https://bot.acme.io/api/workflow-callback/123/abcd}).
- *                        The strategy passes this verbatim to the CI side.
+ *                        The strategy passes this verbatim to the CI side. {@code null} when no public URL is
+ *                        configured and the strategy does not need one
  * @param defaultBranch   the repository's default branch; may be {@code null} when unknown
  * @param reportUploadUrl URL of the bot's report upload endpoint for this run
  *                        ({@code /api/workflow-report/{runId}/{secret}}); carries the run's secret
- *                        like {@code callbackUrl}, so it must never be logged
+ *                        like {@code callbackUrl}, so it must never be logged; {@code null} in the same case
  */
 public record DeploymentRequest(
         PrWorkflowRun run,

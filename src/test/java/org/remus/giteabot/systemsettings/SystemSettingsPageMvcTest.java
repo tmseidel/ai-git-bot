@@ -3,6 +3,7 @@ package org.remus.giteabot.systemsettings;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.admin.AdminUserRepository;
 import org.remus.giteabot.admin.SecurityConfig;
+import org.remus.giteabot.config.PublicUrl;
 import org.remus.giteabot.mcpserver.McpServerAccessService;
 import org.remus.giteabot.mcpserver.model.McpServerStatus;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
@@ -37,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@code ??key??} in the page, which the last assertion catches.</p>
  */
 @WebMvcTest(SystemSettingsController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, PublicUrl.class})
 @ImportAutoConfiguration({
         SecurityAutoConfiguration.class,
         ServletWebSecurityAutoConfiguration.class,

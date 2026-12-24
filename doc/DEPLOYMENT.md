@@ -339,7 +339,7 @@ default; requires a Claude 5.x model (`claude-fable-5`, `claude-opus-5`,
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `APP_PUBLIC_URL` | `http://localhost:8080` | Public base URL of the bot, used for example as a callback URL for CI deployment workflows. |
+| `APP_PUBLIC_URL` | *(none)*; `http://localhost:8080` in the bundled `docker-compose.yml` | Public base URL of the bot, used for example as a callback URL for CI deployment workflows. Required for deployment targets that report back to the bot. Must start with `http://` or `https://`, otherwise the bot does not start. |
 
 ### Database and Migrations (Optional)
 

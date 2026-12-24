@@ -1,6 +1,7 @@
 package org.remus.giteabot.prworkflow.deployment;
 
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentRequest;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentResult;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
@@ -83,6 +84,12 @@ public class WebhookTriggerStrategy implements DeploymentStrategy {
 
     @Override
     public boolean awaitsCallback() {
+        return true;
+    }
+
+    /** The webhook payload always carries the callback URL, and only the callback completes the run. */
+    @Override
+    public boolean needsPublicUrl(DeploymentTarget target) {
         return true;
     }
 
