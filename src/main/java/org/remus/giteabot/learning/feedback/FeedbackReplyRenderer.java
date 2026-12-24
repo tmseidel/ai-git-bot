@@ -28,29 +28,28 @@ public final class FeedbackReplyRenderer {
     private FeedbackReplyRenderer() {
     }
 
-    /** Footer explaining the vocabulary; posted with every acknowledgement. */
+    /** Footer explaining the vocabulary; posted once below acknowledgements and explanations. */
     public static String footer(String language) {
         return BotLanguages.text(language, "feedback.reply.footer", FeedbackVerdict.tokens()) + "\n";
     }
 
     public static String acknowledged(FeedbackService.Recorded recorded, String language) {
         return BotLanguages.text(language, "feedback.reply.recorded", recorded.reference(),
-                recorded.targetReference(), recorded.verdict().token(), recorded.actor())
-                + "\n\n" + footer(language);
+                recorded.targetReference(), recorded.verdict().token(), recorded.actor());
     }
 
     public static String retracted(FeedbackService.Recorded recorded, String language) {
         return BotLanguages.text(language, "feedback.reply.retracted", recorded.reference(),
-                recorded.targetReference()) + "\n\n" + footer(language);
+                recorded.targetReference());
     }
 
     /** A recognized command that cannot be carried out: explain and stop. */
     public static String rejected(FeedbackRejectedException rejection, String language) {
-        return "%s\n\n%s".formatted(rejection.getText().in(language), footer(language));
+        return rejection.getText().in(language);
     }
 
     public static String help(LocalizedText message, String language) {
-        return "%s\n\n%s".formatted(message.in(language), footer(language));
+        return message.in(language);
     }
 
     public static String list(boolean repositoryWide, FeedbackService.ListPage page, String botName,
@@ -58,8 +57,7 @@ public final class FeedbackReplyRenderer {
         String header = BotLanguages.text(language, repositoryWide
                 ? "feedback.reply.list.repository" : "feedback.reply.list.pullRequest", botName);
         if (page.rows().isEmpty()) {
-            return "%s\n\n%s".formatted(BotLanguages.text(language, "feedback.reply.list.empty",
-                    header), footer(language));
+            return BotLanguages.text(language, "feedback.reply.list.empty", header);
         }
         StringBuilder sb = new StringBuilder(header).append(":\n\n");
         for (FeedbackService.Summary row : page.rows()) {

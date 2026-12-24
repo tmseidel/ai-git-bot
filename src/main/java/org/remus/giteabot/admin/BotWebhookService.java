@@ -320,8 +320,10 @@ public class BotWebhookService {
                                            PullRequestCommentKind commentKind,
                                            String effectiveAlias) {
         try {
-            return feedbackCommandHandler.tryHandle(bot, payload, commentKind, effectiveAlias)
-                    || learningCommandHandler.tryHandle(bot, payload, commentKind, effectiveAlias);
+            // A comment can carry both kinds of commands, so both handlers always see it.
+            boolean feedback = feedbackCommandHandler.tryHandle(bot, payload, commentKind, effectiveAlias);
+            boolean lesson = learningCommandHandler.tryHandle(bot, payload, commentKind, effectiveAlias);
+            return feedback || lesson;
         } catch (RuntimeException e) {
             // Falling through would forward feedback text into an AI conversation.
             log.error("[Bot '{}'] Learning command handling failed: {}", bot.getName(),

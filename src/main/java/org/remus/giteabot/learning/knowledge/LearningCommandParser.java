@@ -1,23 +1,20 @@
 package org.remus.giteabot.learning.knowledge;
 
 import org.remus.giteabot.config.model.LocalizedText;
-import org.remus.giteabot.learning.feedback.FeedbackCommandParser;
+import org.remus.giteabot.learning.CommentCommands;
 import org.remus.giteabot.learning.feedback.FeedbackReferences;
 import org.remus.giteabot.learning.knowledge.model.LessonReference;
 import org.remus.giteabot.learning.knowledge.model.LessonState;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Parses {@code @bot learning …} commands with an anchored pattern, like feedback commands: quoted
- * lines and fenced blocks are ignored, the first matching line is the command, and everything after
- * the references is the lesson text or reason.
+ * Parses {@code @bot learning …} commands, like feedback commands: a comment can carry several, and
+ * everything after a command's references, up to the next command, is the lesson text or reason.
  *
  * <p>A {@code paths:} line directly before the lesson text restricts its scope:</p>
  * <pre>
@@ -28,11 +25,6 @@ import java.util.regex.Pattern;
  */
 public final class LearningCommandParser {
 
-    static final Set<String> VERBS =
-            Set.of("propose", "revise", "activate", "reject", "disable", "show", "list");
-
-    private static final Pattern MENTION = Pattern.compile("^\\s*@(\\S+)\\s+learning\\b(.*)$",
-            Pattern.CASE_INSENSITIVE);
     private static final Pattern PATHS = Pattern.compile("^\\s*paths\\s*:(.*)$",
             Pattern.CASE_INSENSITIVE);
 
@@ -40,15 +32,14 @@ public final class LearningCommandParser {
     }
 
     /**
-     * @param mentionAliases every mention the command may use (see
-     *                       {@link FeedbackCommandParser#parse(String, String...)})
-     * @return the command, or empty when the comment carries no {@code learning} command for one of
-     *         these mentions — the comment then keeps its ordinary routing
+     * @param mentionAliases every mention the command may use, see {@link CommentCommands#find}
+     * @return the comment's lesson commands in order; empty when it carries none for one of these
+     *         mentions — the comment then keeps its ordinary routing
      */
-    public static Optional<LearningCommand> parse(String body, String... mentionAliases) {
-        Matched matched = findCommand(body, mentionAliases);
-        return matched == null ? Optional.empty()
-                : Optional.of(interpret(matched.tokens(), matched.following()));
+    public static List<LearningCommand> parse(String body, String... mentionAliases) {
+        return CommentCommands.find(body, CommentCommands.Kind.LEARNING, mentionAliases).stream()
+                .map(command -> interpret(command.tokens(), command.following()))
+                .toList();
     }
 
     /**
@@ -57,55 +48,8 @@ public final class LearningCommandParser {
      * lesson management keeps whatever routing it had before these commands existed.
      */
     public static boolean addressesLearning(String body, String... mentionAliases) {
-        Matched matched = findCommand(body, mentionAliases);
-        if (matched == null || matched.tokens().isEmpty()) {
-            return false;
-        }
-        return VERBS.contains(matched.tokens().split("\\s+")[0].toLowerCase(Locale.ROOT));
-    }
-
-    private record Matched(String tokens, String following) {
-    }
-
-    private static Matched findCommand(String body, String... mentionAliases) {
-        if (body == null || body.isBlank()) {
-            return null;
-        }
-        List<String> mentions = mentions(mentionAliases);
-        if (mentions.isEmpty()) {
-            return null;
-        }
-        String[] lines = FeedbackCommandParser.stripQuotedAndFenced(body).split("\\R", -1);
-        for (int i = 0; i < lines.length; i++) {
-            Matcher matcher = MENTION.matcher(lines[i]);
-            if (!matcher.matches() || mentions.stream()
-                    .noneMatch(mention -> mention.equalsIgnoreCase(matcher.group(1)))) {
-                continue;
-            }
-            String rest = matcher.group(2) == null ? "" : matcher.group(2).trim();
-            StringBuilder following = new StringBuilder();
-            for (int j = i + 1; j < lines.length; j++) {
-                if (j > i + 1) {
-                    following.append('\n');
-                }
-                following.append(lines[j]);
-            }
-            return new Matched(rest, following.toString());
-        }
-        return null;
-    }
-
-    private static List<String> mentions(String... mentionAliases) {
-        List<String> mentions = new ArrayList<>();
-        if (mentionAliases == null) {
-            return mentions;
-        }
-        for (String alias : mentionAliases) {
-            if (alias != null && !alias.isBlank()) {
-                mentions.add(alias.startsWith("@") ? alias.substring(1) : alias);
-            }
-        }
-        return mentions;
+        return CommentCommands.find(body, CommentCommands.Kind.LEARNING, mentionAliases).stream()
+                .anyMatch(CommentCommands.Command::unmistakable);
     }
 
     private static LearningCommand interpret(String tokens, String following) {

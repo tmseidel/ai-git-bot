@@ -8,6 +8,7 @@ import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.learning.CommentCommands;
 import org.remus.giteabot.learning.feedback.FeedbackAuthorizationService;
 import org.remus.giteabot.learning.feedback.FeedbackLinks;
 import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
@@ -18,9 +19,12 @@ import org.remus.giteabot.prworkflow.agentreview.AgentReviewLearningSettingsReso
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.repository.DeliveryFailures;
 import org.remus.giteabot.repository.model.PullRequestCommentKind;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 
-import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Consumes {@code @bot learning …} commands from Git comments and submitted reviews.
@@ -51,11 +55,18 @@ public class LearningCommandHandler {
     private record Source(String body, String id, String author) {
     }
 
-    /** A reply to post; {@code acknowledgementEventId} is set when its delivery is tracked. */
-    private record Reply(String body, Long acknowledgementEventId) {
+    /**
+     * A reply to post; {@code acknowledgementEventId} is set when its delivery is tracked, and
+     * {@code withUsage} when the usage footer should follow.
+     */
+    private record Reply(String body, Long acknowledgementEventId, boolean withUsage) {
 
         static Reply untracked(String body) {
-            return new Reply(body, null);
+            return new Reply(body, null, false);
+        }
+
+        static Reply withUsage(String body) {
+            return new Reply(body, null, true);
         }
     }
 
@@ -63,7 +74,7 @@ public class LearningCommandHandler {
      * @param commentKind    which kind of provider comment carried the command (see
      *                       {@link org.remus.giteabot.learning.feedback.FeedbackCommandHandler})
      * @param effectiveAlias the mention the provider left in the comment body, or {@code null}
-     * @return {@code true} when the comment was a lesson command and has been consumed
+     * @return {@code true} when the comment carried lesson commands and has been consumed
      */
     public boolean tryHandle(Bot bot, WebhookPayload payload, PullRequestCommentKind commentKind,
                              String effectiveAlias) {
@@ -73,8 +84,8 @@ public class LearningCommandHandler {
         }
         String configured = aliasOf(bot, payload);
         String alias = effectiveAlias == null || effectiveAlias.isBlank() ? configured : effectiveAlias;
-        Optional<LearningCommand> parsed = LearningCommandParser.parse(source.body(), alias, configured);
-        if (parsed.isEmpty()) {
+        List<LearningCommand> commands = LearningCommandParser.parse(source.body(), alias, configured);
+        if (commands.isEmpty()) {
             return false;
         }
         if (payload.getRepository() == null || payload.getRepository().getOwner() == null) {
@@ -100,65 +111,75 @@ public class LearningCommandHandler {
             return true;
         }
 
-        Reply reply;
-        try {
-            reply = execute(bot, payload, commentKind, source, parsed.get(), alias, settings,
-                    maintainer);
-        } catch (LessonRejectedException rejected) {
-            reply = Reply.untracked(LessonReplyRenderer.rejected(rejected, alias,
-                    bot.getLanguage()));
-        } catch (RuntimeException e) {
-            // Details stay in the log: an exception message can carry SQL or a provider error body,
-            // and this reply is published on the pull request (CWE-209).
-            log.error("[Bot '{}'] Lesson command failed: {}", bot.getName(), e.getMessage(), e);
-            reply = Reply.untracked(BotLanguages.text(bot.getLanguage(), "lesson.reply.failed"));
+        FeedbackScope scope = scopeOf(bot, payload);
+        List<Reply> replies = new ArrayList<>();
+        int accepted = Math.min(commands.size(), CommentCommands.MAX_PER_COMMENT);
+        for (int i = 0; i < accepted; i++) {
+            FeedbackSource commandSource = feedbackSourceOf(payload, commentKind, source, scope, i + 1);
+            replies.add(answer(bot, scope, commandSource, actor, commands.get(i), alias, settings));
         }
-        deliver(bot, payload, reply);
+        if (commands.size() > accepted) {
+            replies.add(Reply.untracked(BotLanguages.text(bot.getLanguage(),
+                    "learning.reply.tooManyCommands", accepted)));
+        }
+        deliver(bot, payload, replies, alias);
         return true;
     }
 
-    private Reply execute(Bot bot, WebhookPayload payload, PullRequestCommentKind commentKind,
-                          Source source, LearningCommand command, String mention,
-                          AgentReviewLearningSettings settings, boolean maintainer) {
+    /** Carries out one command; a refused or failed one does not stop the comment's other commands. */
+    private Reply answer(Bot bot, FeedbackScope scope, FeedbackSource source, String actor,
+                         LearningCommand command, String mention, AgentReviewLearningSettings settings) {
+        try {
+            return execute(bot, scope, source, actor, command, mention, settings);
+        } catch (LessonRejectedException rejected) {
+            return Reply.withUsage(LessonReplyRenderer.rejected(rejected, bot.getLanguage()));
+        } catch (RuntimeException e) {
+            // Details stay in the log. An exception message can carry SQL, entity names or a provider
+            // error body, and this reply is published on the pull request (CWE-209).
+            log.error("[Bot '{}'] Lesson command failed: {}", bot.getName(), e.getMessage(), e);
+            return Reply.untracked(BotLanguages.text(bot.getLanguage(), "lesson.reply.failed"));
+        }
+    }
+
+    private Reply execute(Bot bot, FeedbackScope scope, FeedbackSource source, String actor,
+                          LearningCommand command, String mention, AgentReviewLearningSettings settings) {
         String language = bot.getLanguage();
         if (command instanceof LearningCommand.Help(LocalizedText message)) {
-            return Reply.untracked(LessonReplyRenderer.help(message, mention, language));
+            return Reply.withUsage(LessonReplyRenderer.help(message, language));
         }
-        FeedbackScope scope = scopeOf(bot, payload);
         if (command instanceof LearningCommand.Management management) {
-            LocalizedText refusal = refusal(management, settings, maintainer);
+            LocalizedText refusal = refusal(management, settings,
+                    settings.isLearningMaintainer(actor));
             if (refusal != null) {
                 log.info("[Bot '{}'] Lesson command from '{}' refused: {}", bot.getName(),
-                        source.author(), refusal.english());
-                return Reply.untracked(LessonReplyRenderer.help(refusal, mention, language));
+                        actor, refusal.english());
+                return Reply.withUsage(LessonReplyRenderer.help(refusal, language));
             }
         }
         FeedbackLinks links = linksOf(bot, scope);
-        FeedbackSource commentSource = feedbackSourceOf(payload, commentKind, source, scope);
-        String actor = source.author();
         return switch (command) {
             case LearningCommand.Propose propose -> confirmation(scope,
-                    lessonService.propose(scope, commentSource, propose.feedbackReference(),
+                    lessonService.propose(scope, source, propose.feedbackReference(),
                             propose.paths(), propose.text(), actor),
                     (detail, recorded) -> LessonReplyRenderer.candidate(detail, recorded.revision(),
                             bot.getName(), mention, links, language), language);
             case LearningCommand.Revise revise -> confirmation(scope,
-                    lessonService.revise(scope, commentSource, revise.lessonReference(),
+                    lessonService.revise(scope, source, revise.lessonReference(),
                             revise.paths(), revise.text(), actor),
                     (detail, recorded) -> LessonReplyRenderer.candidate(detail, recorded.revision(),
                             bot.getName(), mention, links, language), language);
             case LearningCommand.Activate activate -> confirmation(scope,
-                    lessonService.activate(scope, commentSource, activate.lessonReference(),
+                    lessonService.activate(scope, source, activate.lessonReference(),
                             activate.revision(), actor),
                     (detail, recorded) -> LessonReplyRenderer.activated(detail, mention, language),
                     language);
             case LearningCommand.Reject reject -> confirmation(scope,
-                    lessonService.reject(scope, commentSource, reject.lessonReference(),
+                    lessonService.reject(scope, source, reject.lessonReference(),
                             reject.revision(), actor),
                     (detail, recorded) -> LessonReplyRenderer.rejectedCandidate(detail,
                             recorded.revision(), mention, language), language);
             case LearningCommand.Disable disable -> confirmation(scope,
-                    lessonService.disable(scope, commentSource, disable.lessonReference(),
+                    lessonService.disable(scope, source, disable.lessonReference(),
                             disable.reason(), actor),
                     (detail, recorded) -> LessonReplyRenderer.disabled(detail, recorded.revision(),
                             mention, language), language);
@@ -168,11 +189,13 @@ public class LearningCommandHandler {
                             language))
                     .orElse(BotLanguages.text(language, "lesson.rejected.unknownLesson",
                             show.lessonReference())));
-            case LearningCommand.ListLessons list -> Reply.untracked(LessonReplyRenderer.list(
-                    list.state(), lessonService.list(scope, list.state(),
-                            KnowledgeLessonService.MAX_PAGE_SIZE, list.cursor()),
-                    bot.getName(), scope.repoOwner() + "/" + scope.repoName(), mention, links,
-                    language));
+            case LearningCommand.ListLessons list -> {
+                KnowledgeLessonService.ListPage page = lessonService.list(scope, list.state(),
+                        KnowledgeLessonService.MAX_PAGE_SIZE, list.cursor());
+                yield new Reply(LessonReplyRenderer.list(list.state(), page, bot.getName(),
+                        scope.repoOwner() + "/" + scope.repoName(), mention, links, language),
+                        null, page.rows().isEmpty());
+            }
             default -> throw new IllegalStateException("Unexpected value: " + command);
         };
     }
@@ -211,19 +234,33 @@ public class LearningCommandHandler {
                 .map(detail -> render.apply(detail, recorded))
                 .orElse(BotLanguages.text(language, "lesson.reply.done",
                         recorded.revisionReference()));
-        return new Reply(body, recorded.acknowledgementEventId());
+        return new Reply(body, recorded.acknowledgementEventId(), false);
     }
 
-    private void deliver(Bot bot, WebhookPayload payload, Reply reply) {
-        if (reply == null || reply.body() == null || reply.body().isBlank()) {
+    /** Posts the answers to a comment's commands as one comment. */
+    private void deliver(Bot bot, WebhookPayload payload, List<Reply> replies, String mention) {
+        List<Reply> posted = replies.stream()
+                .filter(reply -> reply != null && !TextSupport.isBlank(reply.body()))
+                .toList();
+        if (posted.isEmpty()) {
             return;
         }
-        FeedbackAcknowledgement outcome = post(bot, payload, reply.body());
-        if (reply.acknowledgementEventId() == null) {
-            return;
+        String body = posted.stream().map(reply -> reply.body().strip())
+                .collect(Collectors.joining("\n\n---\n\n"));
+        if (posted.stream().anyMatch(Reply::withUsage)) {
+            body += "\n\n" + LessonReplyRenderer.footer(mention, bot.getLanguage());
         }
+        FeedbackAcknowledgement outcome = post(bot, payload, body);
+        for (Reply reply : posted) {
+            if (reply.acknowledgementEventId() != null) {
+                markAcknowledgement(bot, reply.acknowledgementEventId(), outcome);
+            }
+        }
+    }
+
+    private void markAcknowledgement(Bot bot, Long eventId, FeedbackAcknowledgement outcome) {
         try {
-            lessonService.markAcknowledgement(reply.acknowledgementEventId(), outcome);
+            lessonService.markAcknowledgement(eventId, outcome);
         } catch (RuntimeException e) {
             log.warn("[Bot '{}'] Could not record the confirmation outcome {}: {}", bot.getName(),
                     outcome, e.getMessage());
@@ -308,13 +345,14 @@ public class LearningCommandHandler {
                 PrPayloadHydrator.resolvePrNumber(payload));
     }
 
-    /** The identity of the commanding comment; its source key makes redelivery harmless. */
+    /** The identity of one command of the comment; its source key makes redelivery harmless. */
     private static FeedbackSource feedbackSourceOf(WebhookPayload payload,
                                                    PullRequestCommentKind commentKind,
-                                                   Source source, FeedbackScope scope) {
+                                                   Source source, FeedbackScope scope,
+                                                   int position) {
         Long repositoryId = payload.getRepository().getId();
         return new FeedbackSource(scope.gitIntegrationId(), scope.botId(), scope.repoOwner(),
                 scope.repoName(), repositoryId == null ? null : String.valueOf(repositoryId),
-                FeedbackSource.SubjectKind.PR, scope.prNumber(), commentKind.name(), source.id());
+                FeedbackSource.SubjectKind.PR, scope.prNumber(), commentKind.name(), source.id(), position);
     }
 }

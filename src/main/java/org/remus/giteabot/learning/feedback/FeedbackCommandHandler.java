@@ -8,6 +8,7 @@ import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.model.LocalizedText;
 import org.remus.giteabot.event.model.BotIdentity;
 import org.remus.giteabot.event.model.WebhookPayload;
+import org.remus.giteabot.learning.CommentCommands;
 import org.remus.giteabot.learning.feedback.model.FeedbackAcknowledgement;
 import org.remus.giteabot.learning.feedback.model.FeedbackScope;
 import org.remus.giteabot.learning.feedback.model.FeedbackSource;
@@ -17,10 +18,13 @@ import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettin
 import org.remus.giteabot.repository.DeliveryFailures;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.model.PullRequestCommentKind;
+import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Service;
 
-import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Consumes {@code @bot feedback …} commands from Git comments and submitted reviews.
@@ -49,11 +53,18 @@ public class FeedbackCommandHandler {
     private record Source(String body, String id, String author) {
     }
 
-    /** A reply to post; {@code acknowledgementEventId} is set when its delivery is tracked. */
-    private record Reply(String body, Long acknowledgementEventId) {
+    /**
+     * A reply to post; {@code acknowledgementEventId} is set when its delivery is tracked, and
+     * {@code withUsage} when the usage footer should follow.
+     */
+    private record Reply(String body, Long acknowledgementEventId, boolean withUsage) {
 
         static Reply untracked(String body) {
-            return new Reply(body, null);
+            return new Reply(body, null, false);
+        }
+
+        static Reply withUsage(String body) {
+            return new Reply(body, null, true);
         }
     }
 
@@ -63,7 +74,7 @@ public class FeedbackCommandHandler {
      * @param effectiveAlias the mention the provider left in the comment body, or {@code null} when it
      *                       did not rewrite it. Bitbucket replaces {@code @{account_id}} with a
      *                       readable name, so the account's own alias alone would never match
-     * @return {@code true} when the comment was a feedback command and has been consumed
+     * @return {@code true} when the comment carried feedback commands and has been consumed
      */
     public boolean tryHandle(Bot bot, WebhookPayload payload, PullRequestCommentKind commentKind,
                              String effectiveAlias) {
@@ -73,8 +84,8 @@ public class FeedbackCommandHandler {
         }
         String configured = aliasOf(bot, payload);
         String alias = effectiveAlias == null || effectiveAlias.isBlank() ? configured : effectiveAlias;
-        Optional<FeedbackCommand> parsed = FeedbackCommandParser.parse(source.body(), alias, configured);
-        if (parsed.isEmpty()) {
+        List<FeedbackCommand> commands = FeedbackCommandParser.parse(source.body(), alias, configured);
+        if (commands.isEmpty()) {
             return false;
         }
         if (payload.getRepository() == null || payload.getRepository().getOwner() == null) {
@@ -104,38 +115,49 @@ public class FeedbackCommandHandler {
                     bot.getName(), actor);
             return true;
         }
-        Reply reply;
+        FeedbackScope scope = scopeOf(bot, payload);
+        List<Reply> replies = new ArrayList<>();
+        int accepted = Math.min(commands.size(), CommentCommands.MAX_PER_COMMENT);
+        for (int i = 0; i < accepted; i++) {
+            FeedbackSource commandSource = feedbackSourceOf(payload, commentKind, source, scope, i + 1);
+            replies.add(answer(bot, scope, commandSource, actor, commands.get(i), alias, settings));
+        }
+        if (commands.size() > accepted) {
+            replies.add(Reply.untracked(BotLanguages.text(bot.getLanguage(),
+                    "learning.reply.tooManyCommands", accepted)));
+        }
+        deliver(bot, payload, replies);
+        return true;
+    }
+
+    /** Carries out one command; a refused or failed one does not stop the comment's other commands. */
+    private Reply answer(Bot bot, FeedbackScope scope, FeedbackSource source, String actor,
+                         FeedbackCommand command, String mention, AgentReviewLearningSettings settings) {
         try {
-            reply = execute(bot, payload, commentKind, source, parsed.get(), alias, settings);
+            return execute(bot, scope, source, actor, command, mention, settings);
         } catch (FeedbackRejectedException rejected) {
-            reply = Reply.untracked(FeedbackReplyRenderer.rejected(rejected, bot.getLanguage()));
+            return Reply.withUsage(FeedbackReplyRenderer.rejected(rejected, bot.getLanguage()));
         } catch (RuntimeException e) {
             // Details stay in the log. An exception message can carry SQL, entity names or a provider
             // error body, and this reply is published on the pull request (CWE-209).
             log.error("[Bot '{}'] Feedback command failed: {}", bot.getName(), e.getMessage(), e);
-            reply = Reply.untracked(BotLanguages.text(bot.getLanguage(), "feedback.reply.failed"));
+            return Reply.untracked(BotLanguages.text(bot.getLanguage(), "feedback.reply.failed"));
         }
-        deliver(bot, payload, reply);
-        return true;
     }
 
-    private Reply execute(Bot bot, WebhookPayload payload, PullRequestCommentKind commentKind,
-                          Source source,
-                          FeedbackCommand command, String mention,
-                          AgentReviewLearningSettings settings) {
+    private Reply execute(Bot bot, FeedbackScope scope, FeedbackSource source, String actor,
+                          FeedbackCommand command, String mention, AgentReviewLearningSettings settings) {
         String language = bot.getLanguage();
         if (command instanceof FeedbackCommand.Help(LocalizedText message)) {
-            return Reply.untracked(FeedbackReplyRenderer.help(message, language));
+            return Reply.withUsage(FeedbackReplyRenderer.help(message, language));
         }
-        FeedbackScope scope = scopeOf(bot, payload);
         return switch (command) {
             case FeedbackCommand.Submit submit -> confirmation(
-                    feedbackService.submit(scope, feedbackSourceOf(payload, commentKind, source, scope),
-                            submit.target(), submit.verdict(), submit.reason(), source.author()),
+                    feedbackService.submit(scope, source, submit.target(), submit.verdict(), submit.reason(), actor),
                     recorded -> FeedbackReplyRenderer.acknowledged(recorded, language));
             case FeedbackCommand.Retract retract -> confirmation(
-                    feedbackService.retract(scope, retract.reference(), source.author(),
-                            settings.isLearningMaintainer(source.author())),
+                    feedbackService.retract(scope, retract.reference(), actor,
+                            settings.isLearningMaintainer(actor)),
                     recorded -> FeedbackReplyRenderer.retracted(recorded, language));
             case FeedbackCommand.Show show -> Reply.untracked(feedbackService
                     .show(scope, show.reference())
@@ -145,11 +167,12 @@ public class FeedbackCommandHandler {
                             language))
                     .orElse(BotLanguages.text(language, "feedback.rejected.unknownFeedback",
                             show.reference())));
-            case FeedbackCommand.ListRecords list -> Reply.untracked(FeedbackReplyRenderer.list(
-                    list.repositoryWide(),
-                    feedbackService.list(scope, list.repositoryWide(), FeedbackService.MAX_PAGE_SIZE,
-                            list.cursor()),
-                    bot.getName(), mention, linksOf(bot, scope), language));
+            case FeedbackCommand.ListRecords list -> {
+                FeedbackService.ListPage page = feedbackService.list(scope, list.repositoryWide(),
+                        FeedbackService.MAX_PAGE_SIZE, list.cursor());
+                yield new Reply(FeedbackReplyRenderer.list(list.repositoryWide(), page, bot.getName(),
+                        mention, linksOf(bot, scope), language), null, page.rows().isEmpty());
+            }
             default -> throw new IllegalStateException("Unexpected value: " + command);
         };
     }
@@ -162,25 +185,39 @@ public class FeedbackCommandHandler {
     private Reply confirmation(FeedbackService.Recorded recorded,
                                Function<FeedbackService.Recorded, String> render) {
         if (!recorded.duplicate()) {
-            return new Reply(render.apply(recorded), recorded.acknowledgementEventId());
+            return new Reply(render.apply(recorded), recorded.acknowledgementEventId(), true);
         }
         if (recorded.acknowledgement() == FeedbackAcknowledgement.FAILED
                 && feedbackService.claimAcknowledgementRetry(recorded.acknowledgementEventId())) {
-            return new Reply(render.apply(recorded), recorded.acknowledgementEventId());
+            return new Reply(render.apply(recorded), recorded.acknowledgementEventId(), true);
         }
         return null;
     }
 
-    private void deliver(Bot bot, WebhookPayload payload, Reply reply) {
-        if (reply == null || reply.body() == null || reply.body().isBlank()) {
+    /** Posts the answers to a comment's commands as one comment. */
+    private void deliver(Bot bot, WebhookPayload payload, List<Reply> replies) {
+        List<Reply> posted = replies.stream()
+                .filter(reply -> reply != null && !TextSupport.isBlank(reply.body()))
+                .toList();
+        if (posted.isEmpty()) {
             return;
         }
-        FeedbackAcknowledgement outcome = post(bot, payload, reply.body());
-        if (reply.acknowledgementEventId() == null) {
-            return;
+        String body = posted.stream().map(reply -> reply.body().strip())
+                .collect(Collectors.joining("\n\n"));
+        if (posted.stream().anyMatch(Reply::withUsage)) {
+            body += "\n\n" + FeedbackReplyRenderer.footer(bot.getLanguage());
         }
+        FeedbackAcknowledgement outcome = post(bot, payload, body);
+        for (Reply reply : posted) {
+            if (reply.acknowledgementEventId() != null) {
+                markAcknowledgement(bot, reply.acknowledgementEventId(), outcome);
+            }
+        }
+    }
+
+    private void markAcknowledgement(Bot bot, Long eventId, FeedbackAcknowledgement outcome) {
         try {
-            feedbackService.markAcknowledgement(reply.acknowledgementEventId(), outcome);
+            feedbackService.markAcknowledgement(eventId, outcome);
         } catch (RuntimeException e) {
             log.warn("[Bot '{}'] Could not record the confirmation outcome {}: {}", bot.getName(),
                     outcome, e.getMessage());
@@ -274,16 +311,17 @@ public class FeedbackCommandHandler {
     }
 
     /**
-     * The submitting comment's identity. Feedback targets are reviews on pull requests, so the
+     * The identity of one command of the comment. Feedback targets are reviews on pull requests, so the
      * subject kind is always {@code PR} here; issue-thread targets are not supported.
      */
     private static FeedbackSource feedbackSourceOf(WebhookPayload payload,
                                                    PullRequestCommentKind commentKind,
-                                                   Source source, FeedbackScope scope) {
+                                                   Source source, FeedbackScope scope,
+                                                   int position) {
         Long repositoryId = payload.getRepository().getId();
         return new FeedbackSource(scope.gitIntegrationId(), scope.botId(), scope.repoOwner(),
                 scope.repoName(),
                 repositoryId == null ? null : String.valueOf(repositoryId),
-                FeedbackSource.SubjectKind.PR, scope.prNumber(), commentKind.name(), source.id());
+                FeedbackSource.SubjectKind.PR, scope.prNumber(), commentKind.name(), source.id(), position);
     }
 }

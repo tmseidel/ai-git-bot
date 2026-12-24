@@ -1,56 +1,37 @@
 package org.remus.giteabot.learning.feedback;
 
 import org.remus.giteabot.config.model.LocalizedText;
+import org.remus.giteabot.learning.CommentCommands;
 import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Parses {@code @bot feedback …} commands with an anchored pattern, separate from the free-text
- * explanation that follows them.
+ * Parses {@code @bot feedback …} commands, separate from the free-text explanation that follows them.
  *
- * <p>Quoted lines and fenced code blocks are blanked before parsing: people paste reviews and
- * examples, and a documented command inside a quote is not an instruction. The command itself is
- * only the first line; every following line is the reason, kept verbatim (minus surrounding
- * whitespace) and bounded.</p>
+ * <p>A comment can carry several commands. Each command is only its first line; the lines up to the
+ * next command are the reason, kept verbatim (minus surrounding whitespace) and bounded.</p>
  */
 public final class FeedbackCommandParser {
 
     /** Canonical verdict/reason length budget; the column stores exactly this. */
     public static final int MAX_REASON_CHARS = 4_000;
 
-    private static final Pattern MENTION = Pattern.compile("^\\s*@(\\S+)\\s+feedback\\b(.*)$",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern FENCE = Pattern.compile("(?s)^\\s*(```|~~~).*?^\\s*\\1.*$",
-            Pattern.MULTILINE);
-
     private FeedbackCommandParser() {
     }
 
     /**
-     * @param mentionAliases every mention the command may use — a provider can rewrite the mention it
-     *                       received (Bitbucket turns {@code @{account_id}} into a readable name), so
-     *                       the effective alias and the account's username are both acceptable
-     * @return the command, or empty when the comment carries no {@code feedback} command for one of
-     *         these mentions — in that case the comment must keep its ordinary routing.
+     * @param mentionAliases every mention the command may use, see {@link CommentCommands#find}
+     * @return the comment's feedback commands in order; empty when it carries none for one of these
+     *         mentions — in that case the comment must keep its ordinary routing.
      */
-    public static Optional<FeedbackCommand> parse(String body, String... mentionAliases) {
-        if (body == null || body.isBlank() || mentionAliases == null || mentionAliases.length == 0) {
-            return Optional.empty();
-        }
-        List<String> mentions = mentions(mentionAliases);
-        if (mentions.isEmpty()) {
-            return Optional.empty();
-        }
-        Matched matched = findCommand(body, mentions);
-        return matched == null ? Optional.empty()
-                : Optional.of(interpret(matched.tokens(), matched.reason()));
+    public static List<FeedbackCommand> parse(String body, String... mentionAliases) {
+        return CommentCommands.find(body, CommentCommands.Kind.FEEDBACK, mentionAliases).stream()
+                .map(command -> interpret(command.tokens(), command.following().trim()))
+                .toList();
     }
 
     /**
@@ -60,50 +41,8 @@ public final class FeedbackCommandParser {
      * feedback it must keep whatever routing it had before feedback commands existed.
      */
     public static boolean addressesFeedback(String body, String... mentionAliases) {
-        List<String> mentions = mentions(mentionAliases);
-        if (mentions.isEmpty()) {
-            return false;
-        }
-        Matched matched = findCommand(body, mentions);
-        if (matched == null || matched.tokens().isEmpty()) {
-            return false;
-        }
-        String first = matched.tokens().split("\\s+")[0];
-        String verb = first.toLowerCase(Locale.ROOT);
-        return verb.equals("retract") || verb.equals("list") || verb.equals("show")
-                || FeedbackTarget.parse(first).isPresent();
-    }
-
-    /** The command text and its reason, or {@code null} when the body carries no feedback command. */
-    private static Matched findCommand(String body, List<String> mentions) {
-        String[] lines = stripQuotedAndFenced(body).split("\\R", -1);
-
-        for (int i = 0; i < lines.length; i++) {
-            Matcher matcher = MENTION.matcher(lines[i]);
-            if (!matcher.matches() || mentions.stream()
-                    .noneMatch(mention -> mention.equalsIgnoreCase(matcher.group(1)))) {
-                continue;
-            }
-            String rest = matcher.group(2) == null ? "" : matcher.group(2).trim();
-            return new Matched(rest, collectReason(lines, i + 1));
-        }
-        return null;
-    }
-
-    private static List<String> mentions(String... mentionAliases) {
-        List<String> mentions = new ArrayList<>();
-        if (mentionAliases == null) {
-            return mentions;
-        }
-        for (String alias : mentionAliases) {
-            if (alias != null && !alias.isBlank()) {
-                mentions.add(alias.startsWith("@") ? alias.substring(1) : alias);
-            }
-        }
-        return mentions;
-    }
-
-    private record Matched(String tokens, String reason) {
+        return CommentCommands.find(body, CommentCommands.Kind.FEEDBACK, mentionAliases).stream()
+                .anyMatch(CommentCommands.Command::unmistakable);
     }
 
     private static FeedbackCommand interpret(String tokens, String following) {
@@ -177,30 +116,5 @@ public final class FeedbackCommandParser {
             reason = reason.substring(0, MAX_REASON_CHARS);
         }
         return new FeedbackCommand.Submit(target.get(), verdict.get(), reason);
-    }
-
-    private static String collectReason(String[] lines, int from) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = from; i < lines.length; i++) {
-            if (!sb.isEmpty()) {
-                sb.append('\n');
-            }
-            sb.append(lines[i]);
-        }
-        return sb.toString().trim();
-    }
-
-    /**
-     * Blanks fenced blocks and block-quoted lines so documented examples stay examples. Shared by
-     * every learning-command parser, so all of them ignore the same quoted text.
-     */
-    public static String stripQuotedAndFenced(String body) {
-        String withoutFences = FENCE.matcher(body).replaceAll(match -> "\n".repeat(
-                (int) match.group().chars().filter(c -> c == '\n').count() + 1));
-        StringBuilder sb = new StringBuilder(withoutFences.length());
-        for (String line : withoutFences.split("\\R", -1)) {
-            sb.append(line.stripLeading().startsWith(">") ? "" : line).append('\n');
-        }
-        return sb.toString();
     }
 }
