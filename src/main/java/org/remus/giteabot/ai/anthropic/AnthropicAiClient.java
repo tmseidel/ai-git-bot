@@ -3,6 +3,7 @@ package org.remus.giteabot.ai.anthropic;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.shared.AgentJackson;
 import org.remus.giteabot.ai.AbstractAiClient;
+import org.remus.giteabot.ai.ProviderErrorResponse;
 import org.remus.giteabot.ai.ToolNameSanitizer;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
@@ -11,6 +12,7 @@ import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -485,6 +487,38 @@ public class AnthropicAiClient extends AbstractAiClient {
         }
         String normalized = body.toLowerCase(Locale.ROOT);
         return normalized.contains("prompt is too long") || normalized.contains("maximum");
+    }
+
+    /**
+     * Anthropic's answers when the organization cannot spend any more
+     * (https://docs.anthropic.com/en/api/errors, /en/api/rate-limits):
+     * <ul>
+     *   <li>HTTP 400 {@code invalid_request_error} "Your credit balance is too low …" — the prepaid
+     *       credits are used up;</li>
+     *   <li>HTTP 400 {@code invalid_request_error} "You have reached your specified (workspace) API
+     *       usage limits …" — a spend limit set on the organization or workspace;</li>
+     *   <li>HTTP 429 {@code rate_limit_error} with {@code details.error_code}
+     *       {@code enforced_spend_limit_reached} — the usage tier's monthly spend cap.</li>
+     * </ul>
+     * A 400 or 429 without these markers is a malformed request or an ordinary rate limit.
+     * HTTP 402 {@code billing_error} (payment details) is left out on purpose: it needs a human.
+     */
+    @Override
+    public boolean isCreditExhaustedError(Throwable error) {
+        RestClientResponseException http = ProviderErrorResponse.httpError(error);
+        if (http == null) {
+            return false;
+        }
+        JsonNode body = ProviderErrorResponse.errorObject(http);
+        int status = http.getStatusCode().value();
+        if (status == 400 && "invalid_request_error".equals(ProviderErrorResponse.text(body, "type"))) {
+            String message = ProviderErrorResponse.text(body, "message");
+            return message.contains("credit balance is too low")
+                    || message.startsWith("you have reached your specified api usage limits")
+                    || message.startsWith("you have reached your specified workspace api usage limits");
+        }
+        return status == 429
+                && "enforced_spend_limit_reached".equals(ProviderErrorResponse.text(body, "details", "error_code"));
     }
 
     private AnthropicResponse executeRequest(AnthropicRequest request) {

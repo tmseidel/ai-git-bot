@@ -5,8 +5,11 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.ai.openrouter.OpenRouterDataCollection;
 import org.remus.giteabot.ai.openrouter.OpenRouterPresets;
@@ -151,6 +154,20 @@ public class AiIntegration {
     private boolean openRouterZdr;
 
     /**
+     * Integration that repeats a call when this one's provider reports that the account has no
+     * credit left ({@link org.remus.giteabot.ai.AiClient#isCreditExhaustedError}); {@code null} for
+     * none. It may use another provider, but must use the same tool-calling mode, because a switch
+     * can happen in the middle of an agent conversation. Chains (A → B → C) are allowed, cycles
+     * are refused on save.
+     */
+    @ManyToOne
+    @JoinColumn(name = "fallback_integration_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private AiIntegration fallbackIntegration;
+
+    /**
      * UI-facing inverse of {@link #useLegacyToolCalling}. The admin form
      * binds to this property so the checkbox semantics read positively
      * ("enable experimental native tool calling") while the persisted
@@ -164,6 +181,14 @@ public class AiIntegration {
 
     public void setEnableNativeToolCalling(boolean enableNativeToolCalling) {
         this.useLegacyToolCalling = !enableNativeToolCalling;
+    }
+
+    /**
+     * The tool-calling mode the client of this integration really uses: native unless the legacy
+     * protocol is configured, and never for llama.cpp, whose client only speaks the legacy one.
+     */
+    public boolean usesNativeToolCalling() {
+        return !useLegacyToolCalling && providerType != AiProviderType.LLAMACPP;
     }
 
     /**
@@ -209,6 +234,7 @@ public class AiIntegration {
         copy.setOpenRouterRegion(openRouterRegion);
         copy.setOpenRouterDataCollection(openRouterDataCollection);
         copy.setOpenRouterZdr(openRouterZdr);
+        copy.setFallbackIntegration(fallbackIntegration);
         return copy;
     }
 

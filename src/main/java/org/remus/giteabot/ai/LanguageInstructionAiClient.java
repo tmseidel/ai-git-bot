@@ -54,4 +54,9 @@ public class LanguageInstructionAiClient implements AiClient {
     public boolean isProviderUnavailableError(Throwable error) {
         return delegate.isProviderUnavailableError(error);
     }
+
+    @Override
+    public boolean isCreditExhaustedError(Throwable error) {
+        return delegate.isCreditExhaustedError(error);
+    }
 }

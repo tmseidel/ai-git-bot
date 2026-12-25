@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.remus.giteabot.ai.AiProviderRegistry;
 import org.remus.giteabot.ai.ProviderRetryNotifier;
 import org.remus.giteabot.aiusage.AiUsageService;
+import org.remus.giteabot.config.AiFallbackProperties;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,7 +107,7 @@ class OllamaReadTimeoutIT {
                     @Override
                     public void retriesExhausted(Event event) {
                     }
-                });
+                }, new AiCreditCooldown(new AiFallbackProperties()));
 
         long start = System.nanoTime();
         ResourceAccessException ex = assertThrows(ResourceAccessException.class,

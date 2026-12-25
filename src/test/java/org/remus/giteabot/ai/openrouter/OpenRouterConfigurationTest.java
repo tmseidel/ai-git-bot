@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.TestRestClientBuilders;
+import org.remus.giteabot.admin.AiCreditCooldown;
 import org.remus.giteabot.admin.AiIntegrationConcurrencyLimiter;
 import org.remus.giteabot.admin.AiIntegrationRepository;
 import org.remus.giteabot.admin.AiIntegrationService;
@@ -19,6 +20,7 @@ import org.remus.giteabot.admin.EncryptionService;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiProviderRegistry;
 import org.remus.giteabot.ai.AiRestClientBuilders;
+import org.remus.giteabot.config.AiFallbackProperties;
 import org.remus.giteabot.config.ApplicationName;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
@@ -63,7 +65,7 @@ class OpenRouterConfigurationTest {
         service = new AiIntegrationService(repository, encryption,
                 new AiProviderRegistry(List.of(new OpenRouterProviderMetadata(
                         TestRestClientBuilders.aiOf(http), applicationName()))),
-                concurrencyLimiter);
+                concurrencyLimiter, new AiCreditCooldown(new AiFallbackProperties()));
         server = MockRestServiceServer.bindTo(http).build();
     }
 

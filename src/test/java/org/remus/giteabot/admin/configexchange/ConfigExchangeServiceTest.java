@@ -302,6 +302,36 @@ class ConfigExchangeServiceTest {
     }
 
     @Test
+    void aFallbackIntegrationIsExportedFirstAndResolvedByNameOnImport() throws IOException {
+        configExchangeService.importDocument(document());
+        // Created after "Trial AI", so a plain id order would export the reference before its target.
+        AiIntegration reserve = new AiIntegration();
+        reserve.setName("Reserve AI");
+        reserve.setProviderType(AiProviderType.OPENAI);
+        reserve.setApiUrl("https://api.deepseek.com");
+        reserve.setModel("deepseek-chat");
+        reserve = aiIntegrationRepository.save(reserve);
+        AiIntegration main = aiIntegrationRepository.findByName("Trial AI").orElseThrow();
+        main.setFallbackIntegration(reserve);
+        aiIntegrationRepository.save(main);
+
+        ObjectNode exported = (ObjectNode) configExchangeService.export();
+
+        JsonNode integrations = exported.path("aiIntegrations");
+        assertEquals("Reserve AI", integrations.get(0).path("name").asString(), "the fallback comes first");
+        assertEquals("Trial AI", integrations.get(1).path("name").asString());
+        assertEquals("Reserve AI", integrations.get(1).path("fallbackIntegration").path("name").asString(),
+                "the fallback travels as a name reference");
+
+        resetConfigTables();
+        ((ObjectNode) exported.path("adminUsers").get(0)).put("password", "another-password");
+        configExchangeService.importDocument(exported);
+
+        AiIntegration imported = aiIntegrationRepository.findByName("Trial AI").orElseThrow();
+        assertEquals("Reserve AI", imported.getFallbackIntegration().getName());
+    }
+
+    @Test
     void anExportedEndpointKeepsItsBotScope() throws IOException {
         ObjectNode root = (ObjectNode) document();
         root.putArray("eventHookEndpoints").addObject()
