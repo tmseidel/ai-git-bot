@@ -332,6 +332,35 @@ class AgentSessionCompactionIntegrationTest {
     }
 
     @Test
+    void compaction_listsAMovedFileUnderItsNewPath() {
+        Long id = tx.execute(s -> service.createSession(
+                "owner", "repo", 9_000_107L, "Move a file").getId());
+
+        JsonNode moveArgs = AgentJackson.mapper().createObjectNode()
+                .put("source", "src/Old.java").put("destination", "src/New.java");
+        ToolCall move = new ToolCall("call_mv", "move-file", moveArgs, null);
+        String big = "x".repeat(11_000);
+        tx.executeWithoutResult(s -> service.flushMessages(id, List.of(
+                new PendingMessage("user", "move the file"),
+                new PendingMessage("assistant", "moving",
+                        new PendingMessage.ToolPayload(List.of(move), null)),
+                new PendingMessage("tool", "[call_mv] Exit code: 0\nOutput:\n```\nmoved\n```",
+                        new PendingMessage.ToolPayload(null, "call_mv")),
+                new PendingMessage("assistant", big),
+                new PendingMessage("user", big),
+                new PendingMessage("assistant", big),
+                new PendingMessage("user", big),
+                new PendingMessage("assistant", big),
+                new PendingMessage("user", big),
+                new PendingMessage("assistant", big),
+                new PendingMessage("user", big)), 0L, 0L));
+
+        String summary = summaryOf(tx.execute(s -> service.compactContextWindow(id)));
+
+        assertThat(summary).contains("src/New.java").doesNotContain("src/Old.java");
+    }
+
+    @Test
     void compaction_carriesTheFileListOfAPreviousSummaryForward() {
         Long id = tx.execute(s -> service.createSession(
                 "owner", "repo", 9_000_104L, "Patch the feature file").getId());
