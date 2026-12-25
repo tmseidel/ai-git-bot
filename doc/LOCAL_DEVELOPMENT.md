@@ -295,14 +295,14 @@ public class VaultSecretSource implements SecretSource {
 }
 ```
 
-`SecretSourceRegistry` picks the bean up automatically and routes references by `type()`. No consumer of a reference — MCP or otherwise — needs to change: fields already hold a `SecretTemplate`, which resolves whatever source types are registered at the time it is used.
+`SecretSourceRegistry` picks the bean up automatically and routes references by `type()`. No consumer of a reference — MCP or otherwise — needs to change: runtime consumers hold a `SecretTemplate`, the configuration importer parses with the same registry, and both resolve whatever source types are registered at the time it is used.
 
 The contract a source must honour:
 
 | Return | Meaning |
 |---|---|
 | `Optional.of(value)` | Resolved; the value replaces the reference |
-| `Optional.empty()` | Not found, or not permitted — the reference is used as written |
+| `Optional.empty()` | Not found, or not permitted — runtime consumers use the reference as written; the configuration importer rejects it |
 | throw `KeyResolveException` | The key is malformed or refused — the whole operation fails, and the message is shown to the operator |
 
 Document the new source type, its whitelist and anything it refuses to read in [Secret References](SECRET_REFERENCES.md), next to `env` and `file`.

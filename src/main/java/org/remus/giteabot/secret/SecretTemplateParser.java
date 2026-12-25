@@ -56,4 +56,13 @@ public class SecretTemplateParser {
 
         return new SecretTemplate(secretSourceRegistry, segments);
     }
+
+    /**
+     * Escapes every reference in {@code value}, already escaped ones included, so that parsing the
+     * result and exposing it returns {@code value} unchanged, without resolving anything.
+     */
+    public String escape(String value) {
+        return SECRET_REFERENCE_PATTERN.matcher(value)
+                .replaceAll(match -> Matcher.quoteReplacement("$" + match.group()));
+    }
 }
