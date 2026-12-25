@@ -8,7 +8,8 @@ package org.remus.giteabot.ai;
  * restricted alphabet (Anthropic and OpenAI accept {@code [a-zA-Z0-9_-]},
  * Google Gemini explicitly rejects names with more than one colon). The
  * project, however, exposes MCP tools system-wide as
- * {@code mcp:<server>:<tool>}, which fails those validators.</p>
+ * {@code mcp:<server>:<tool>}, which fails those validators. The built-in
+ * validation tool {@code g++} fails them too (Mistral rejects {@code +}).</p>
  *
  * <p>To keep behaviour consistent across providers and avoid surprise 400s
  * whenever a new MCP server is wired up, every native tool-calling client
@@ -24,15 +25,21 @@ package org.remus.giteabot.ai;
  * </ul>
  *
  * <p>The mapping is a reversible substitution of {@code ":"} with
- * {@value #COLON_PLACEHOLDER}. The placeholder is chosen so that it stays
- * inside the {@code [a-zA-Z0-9_-]} character class accepted by every
- * provider and is highly unlikely to collide with characters used in real
- * tool names.</p>
+ * {@value #COLON_PLACEHOLDER} and of {@code "+"} with {@value #PLUS_PLACEHOLDER}.
+ * The placeholders stay inside the {@code [a-zA-Z0-9_-]} character class
+ * accepted by every provider and are highly unlikely to collide with characters
+ * used in real tool names.</p>
  */
 public final class ToolNameSanitizer {
 
     /** Placeholder substituted for {@code ':'} in provider-bound tool names. */
     public static final String COLON_PLACEHOLDER = "__";
+
+    /**
+     * Placeholder substituted for {@code '+'}. It has no underscore, so it cannot
+     * combine with a neighbour into {@link #COLON_PLACEHOLDER}.
+     */
+    public static final String PLUS_PLACEHOLDER = "-u002B-";
 
     private ToolNameSanitizer() {
         // utility
@@ -43,7 +50,7 @@ public final class ToolNameSanitizer {
      * Returns {@code null} when the input is {@code null}.
      */
     public static String sanitize(String name) {
-        return name == null ? null : name.replace(":", COLON_PLACEHOLDER);
+        return name == null ? null : name.replace(":", COLON_PLACEHOLDER).replace("+", PLUS_PLACEHOLDER);
     }
 
     /**
@@ -51,7 +58,7 @@ public final class ToolNameSanitizer {
      * Returns {@code null} when the input is {@code null}.
      */
     public static String desanitize(String name) {
-        return name == null ? null : name.replace(COLON_PLACEHOLDER, ":");
+        return name == null ? null : name.replace(COLON_PLACEHOLDER, ":").replace(PLUS_PLACEHOLDER, "+");
     }
 }
 
