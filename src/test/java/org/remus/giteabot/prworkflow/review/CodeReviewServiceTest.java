@@ -59,6 +59,9 @@ class CodeReviewServiceTest {
     @Mock
     private SessionService sessionService;
 
+    @Mock
+    private TaskSuggestionClient taskSuggestionClient;
+
     private static final String TEST_PROMPT = "test prompt";
     private static final String SESSION_PROMPT_KEY = "system-prompt:1";
     /** The English texts a bot without a response language posts, byte for byte. */
@@ -883,6 +886,121 @@ class CodeReviewServiceTest {
                 .endsWith("\n\n---\n*" + BotLanguages.text("pl", "review.classic.footer") + "*")
                 .doesNotContain("AI Code Review", "Diff chunk", "could not be generated", "token budget",
                         "could not be reviewed", "review is incomplete", "Automated review");
+    }
+
+    @Test
+    void reviewPullRequest_firstReview_appendsTaskSuggestionsBeforeFooter() {
+        codeReviewService = new CodeReviewService(repositoryClient, aiClient,
+                sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
+                120000, 8, 60000, "", null, taskSuggestionClient);
+        WebhookPayload payload = createTestPayload();
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY)).thenReturn(session);
+        when(sessionService.addMessage(any(), anyString(), anyString())).thenReturn(session);
+        when(repositoryClient.getPullRequestDiff("testowner", "testrepo", 1L))
+                .thenReturn("diff --git a/file.txt b/file.txt\n+new line");
+        when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
+                .thenReturn(ChatTurn.text("Looks good!"));
+        when(taskSuggestionClient.fetch("testowner/testrepo", 1L)).thenReturn(List.of(
+                new TaskSuggestion("Task title", "Orders", "Checkout matches",
+                        "https://insightall.example.com/#/task-associations/confirm/tok")));
+
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
+
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postReview(eq("testowner"), eq("testrepo"), eq(1L), comment.capture(),
+                eq(PostReviewAction.NONE));
+        String body = comment.getValue();
+        assertThat(body)
+                .contains("Looks good!")
+                .contains("\n\n---\n\n### Related tasks\n\n")
+                .contains("- **Task title** — Orders: Checkout matches — [Review and confirm]"
+                        + "(https://insightall.example.com/#/task-associations/confirm/tok)")
+                .endsWith("\n\n---\n*Automated review by AI Git Bot*");
+        assertThat(body.indexOf("### Related tasks")).isGreaterThan(body.indexOf("Looks good!"));
+        assertThat(body.indexOf("### Related tasks")).isLessThan(body.indexOf("Automated review by AI Git Bot"));
+        verify(taskSuggestionClient).fetch("testowner/testrepo", 1L);
+    }
+
+    @Test
+    void reviewPullRequest_laterPushReview_doesNotRequestOrAppendTaskSuggestions() {
+        codeReviewService = new CodeReviewService(repositoryClient, aiClient,
+                sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
+                120000, 8, 60000, "", null, taskSuggestionClient);
+        WebhookPayload payload = createTestPayload();
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
+        session.addMessage("user", "Earlier question");
+        session.addMessage("assistant", "Earlier review");
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY)).thenReturn(session);
+        when(sessionService.addMessage(any(), anyString(), anyString())).thenReturn(session);
+        when(sessionService.toAiMessages(session)).thenReturn(List.of(
+                AiMessage.builder().role("user").content("Earlier question").build()));
+        when(repositoryClient.getPullRequestDiff("testowner", "testrepo", 1L))
+                .thenReturn("new diff content");
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
+                .thenReturn(ChatTurn.text("Updated review"));
+
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
+
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postReview(eq("testowner"), eq("testrepo"), eq(1L), comment.capture(),
+                eq(PostReviewAction.NONE));
+        assertThat(comment.getValue())
+                .contains("Updated review")
+                .doesNotContain("Related tasks", "Review and confirm");
+        verify(taskSuggestionClient, never()).fetch(anyString(), anyLong());
+    }
+
+    @Test
+    void reviewPullRequest_taskSuggestionFailure_doesNotFailReview() {
+        codeReviewService = new CodeReviewService(repositoryClient, aiClient,
+                sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
+                120000, 8, 60000, "", null, taskSuggestionClient);
+        WebhookPayload payload = createTestPayload();
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY)).thenReturn(session);
+        when(sessionService.addMessage(any(), anyString(), anyString())).thenReturn(session);
+        when(repositoryClient.getPullRequestDiff("testowner", "testrepo", 1L))
+                .thenReturn("diff --git a/file.txt b/file.txt\n+new line");
+        when(aiClient.chat(eq(List.of()), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
+                .thenReturn(ChatTurn.text("Looks good!"));
+        when(taskSuggestionClient.fetch("testowner/testrepo", 1L))
+                .thenThrow(new IllegalStateException("InsightAll down"));
+
+        codeReviewService.reviewPullRequest(payload, null, PostReviewAction.NONE);
+
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postReview(eq("testowner"), eq("testrepo"), eq(1L), comment.capture(),
+                eq(PostReviewAction.NONE));
+        assertThat(comment.getValue())
+                .contains("Looks good!")
+                .doesNotContain("Related tasks");
+    }
+
+    @Test
+    void handleBotCommand_neverRequestsOrAppendsTaskSuggestions() {
+        codeReviewService = new CodeReviewService(repositoryClient, aiClient,
+                sessionService, BOT_ACCOUNT, new ReviewConfigProperties(), SESSION_PROMPT_KEY, TEST_PROMPT,
+                120000, 8, 60000, "", null, taskSuggestionClient);
+        WebhookPayload payload = createCommentPayload("@ai_bot hello");
+        ReviewSession session = new ReviewSession("testowner", "testrepo", 1L, null);
+        when(sessionService.getOrCreateSession("testowner", "testrepo", 1L, SESSION_PROMPT_KEY)).thenReturn(session);
+        when(sessionService.addMessage(any(), anyString(), anyString())).thenReturn(session);
+        when(sessionService.toAiMessages(session)).thenReturn(List.of(
+                AiMessage.builder().role("user").content("@ai_bot hello").build()));
+        when(repositoryClient.getPullRequestDiff("testowner", "testrepo", 1L))
+                .thenReturn("diff --git a/file.txt b/file.txt\n+new line");
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), eq(TEST_PROMPT), any()))
+                .thenReturn(ChatTurn.text("Answer"));
+
+        codeReviewService.handleBotCommand(payload, null);
+
+        ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postPullRequestComment(eq("testowner"), eq("testrepo"), eq(1L), comment.capture());
+        assertThat(comment.getValue())
+                .contains("Answer")
+                .doesNotContain("Related tasks", "Review and confirm");
+        verify(taskSuggestionClient, never()).fetch(anyString(), anyLong());
     }
 
     @Test

@@ -32,6 +32,7 @@ public class CodeReviewServiceFactory {
     private final RepositoryPlatformFactory repositoryPlatformFactory;
     private final SessionService sessionService;
     private final ReviewConfigProperties reviewConfig;
+    private final TaskSuggestionClient taskSuggestionClient;
 
     /**
      * Builds a fresh {@link CodeReviewService} for the given bot, using the
@@ -55,6 +56,6 @@ public class CodeReviewServiceFactory {
                 owner -> repositoryPlatformFactory.getPlatform(bot.getGitIntegration()).getUser(owner),
                 reviewConfig, sessionPromptKey, bot.getSystemPrompt().getReviewSystemPrompt(),
                 maxDiffCharsPerChunk, maxDiffChunks, retryTruncatedChunkChars, excludedFilePatterns,
-                bot.getLanguage());
+                bot.getLanguage(), taskSuggestionClient);
     }
 }

@@ -53,6 +53,8 @@ public class CodeReviewService {
     private final GlobSet excludedFiles;
     /** The bot's response language (#688): the fixed texts of posted comments; {@code null} = English. */
     private final String language;
+    /** Optional advisory task-suggestion client; {@code null} disables the MR task section. */
+    private final TaskSuggestionClient taskSuggestionClient;
 
     public CodeReviewService(RepositoryApiClient repositoryClient, AiClient aiClient,
                              SessionService sessionService, Function<String, RepositoryUser> botAccount,
@@ -60,6 +62,18 @@ public class CodeReviewService {
                              String sessionPromptKey, String reviewSystemPrompt,
                              int maxDiffCharsPerChunk, int maxDiffChunks, int retryTruncatedChunkChars,
                              String excludedFilePatterns, String language) {
+        this(repositoryClient, aiClient, sessionService, botAccount, reviewConfig, sessionPromptKey,
+                reviewSystemPrompt, maxDiffCharsPerChunk, maxDiffChunks, retryTruncatedChunkChars,
+                excludedFilePatterns, language, null);
+    }
+
+    public CodeReviewService(RepositoryApiClient repositoryClient, AiClient aiClient,
+                             SessionService sessionService, Function<String, RepositoryUser> botAccount,
+                             ReviewConfigProperties reviewConfig,
+                             String sessionPromptKey, String reviewSystemPrompt,
+                             int maxDiffCharsPerChunk, int maxDiffChunks, int retryTruncatedChunkChars,
+                             String excludedFilePatterns, String language,
+                             TaskSuggestionClient taskSuggestionClient) {
         if (sessionPromptKey == null || sessionPromptKey.isBlank()) {
             throw new IllegalArgumentException("Session prompt key is required");
         }
@@ -79,6 +93,7 @@ public class CodeReviewService {
         this.excludedFiles = GlobSet.ofValid(Globs.splitList(excludedFilePatterns),
                 problem -> log.warn("Ignoring excluded file pattern. {}", problem));
         this.language = language;
+        this.taskSuggestionClient = taskSuggestionClient;
     }
 
     /** A fixed text of a posted comment in the bot's response language. */
@@ -135,6 +150,7 @@ public class CodeReviewService {
             ReviewSession session = sessionService.getOrCreateSession(owner, repo, prNumber, sessionPromptKey);
 
             String review;
+            String taskSuggestions = "";
             if (session.getMessages().isEmpty()) {
                 // Initial review: use the chunked diff review with enriched context
                 log.debug("LLM request [reviewDiff] for PR #{}: systemPrompt length={}, prTitle='{}', prBody length={}, diff length={}, additionalContext length={}",
@@ -149,6 +165,10 @@ public class CodeReviewService {
                 if (review == null || review.isBlank()) {
                     review = emptyReview();
                 }
+
+                // Advisory only and only on the first automated review of the MR: later push
+                // reviews and conversational replies never repeat or refresh the suggestions.
+                taskSuggestions = taskSuggestionsSection(owner, repo, prNumber);
 
                 // Store a summary user message and the review in the session
                 String userSummary = buildPrSummaryMessage(prTitle, prBody);
@@ -176,7 +196,7 @@ public class CodeReviewService {
 
 
 
-            String commentBody = formatReviewComment(review);
+            String commentBody = formatReviewComment(review, taskSuggestions);
             repositoryClient.postReview(owner, repo, prNumber, commentBody, action);
 
             // Compact context window to reduce memory/token usage for subsequent calls
@@ -565,8 +585,35 @@ public class CodeReviewService {
     }
 
     String formatReviewComment(String review) {
-        return "## 🤖 " + text("review.classic.title") + "\n\n" + review
-                + "\n\n---\n*" + text("review.classic.footer") + "*";
+        return formatReviewComment(review, "");
+    }
+
+    String formatReviewComment(String review, String taskSuggestions) {
+        StringBuilder comment = new StringBuilder("## 🤖 ").append(text("review.classic.title"))
+                .append("\n\n").append(review);
+        if (taskSuggestions != null && !taskSuggestions.isBlank()) {
+            comment.append("\n\n---\n\n").append(taskSuggestions.strip());
+        }
+        return comment.append("\n\n---\n*").append(text("review.classic.footer")).append("*")
+                .toString();
+    }
+
+    /**
+     * Fetches and renders the advisory InsightAll section for the initial review. Any failure is
+     * swallowed here: suggestions can never fail or change the code review itself.
+     */
+    private String taskSuggestionsSection(String owner, String repo, Long prNumber) {
+        if (taskSuggestionClient == null) {
+            return "";
+        }
+        try {
+            List<TaskSuggestion> suggestions = taskSuggestionClient.fetch(owner + "/" + repo, prNumber);
+            return TaskSuggestionRenderer.render(suggestions, language);
+        } catch (RuntimeException e) {
+            log.warn("Could not load task suggestions for PR #{} in {}/{}: {}",
+                    prNumber, owner, repo, e.getMessage());
+            return "";
+        }
     }
 
     String formatBotResponse(String response) {
