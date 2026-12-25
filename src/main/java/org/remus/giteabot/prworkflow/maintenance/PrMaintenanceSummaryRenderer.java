@@ -5,20 +5,30 @@ import org.remus.giteabot.prworkflow.maintenance.model.RefusedReference;
 import org.remus.giteabot.review.structured.model.PublishedFinding;
 import org.remus.giteabot.util.TextSupport;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Renders the Markdown PR comments of the {@link PrMaintenanceWorkflow}: up to date, merged without
  * conflicts, conflicts resolved, the hand-over to a human, the head-moved notice and the
  * skipped/failed notices, and the replies to {@code @bot fix} (fixed, not fixed, refused). Fixed texts are in the bot's response language ({@code language}, English
- * when {@code null}); branch names and paths are shown as code, the agent's summaries and notes are
- * escaped Markdown text.
+ * when {@code null}); branch names and paths are shown as code, finding titles are escaped text, and
+ * the agent's summaries and notes are quoted with their Markdown kept.
  */
 public final class PrMaintenanceSummaryRenderer {
 
     static final int MAX_NOTE_CHARS = 1_000;
     static final int MAX_TITLE_CHARS = 200;
+
+    /** Zero-width space: invisible, but separates the characters around it. */
+    private static final String ZWSP = "\u200B";
+    private static final String FENCE = "```";
+    private static final Pattern OPENING_FENCE = Pattern.compile("```[^`]*");
+    private static final Pattern CLOSING_FENCE = Pattern.compile("```[ \\t]*");
+    /** Blocks whose content is not Markdown on some platforms: tilde fences, math and containers. */
+    private static final Pattern OTHER_BLOCK = Pattern.compile("~~~|\\$\\$|\\\\\\[|:::");
 
     private PrMaintenanceSummaryRenderer() {
     }
@@ -182,10 +192,52 @@ public final class PrMaintenanceSummaryRenderer {
 
     private static void appendNote(StringBuilder sb, String note, String language) {
         if (!TextSupport.isBlank(note)) {
-            sb.append("**").append(t(language, "prWorkflow.prMaintenance.agentNote")).append(":** ")
-                    .append(escape(TextSupport.abbreviate(TextSupport.collapseWhitespace(note), MAX_NOTE_CHARS)))
+            sb.append("**").append(t(language, "prWorkflow.prMaintenance.agentNote")).append(":**\n\n")
+                    .append(quote(TextSupport.abbreviate(note.strip(), MAX_NOTE_CHARS)))
                     .append("\n\n");
         }
+    }
+
+    /**
+     * Model-written Markdown as a block quote. The quote contains its structure: a heading stays
+     * inside, and a code fence left open (for example by the length limit) ends with the quote.
+     * Mentions, HTML tags and images are defused, except in fenced code, so that code can be copied.
+     */
+    static String quote(String markdown) {
+        List<String> lines = markdown.lines().toList();
+        boolean keepCode = hasOnlyPlainFences(lines);
+        boolean inCode = false;
+        List<String> quoted = new ArrayList<>();
+        for (String line : lines) {
+            String safe = inCode ? line : defuse(line);
+            quoted.add(safe.isBlank() ? ">" : "> " + safe);
+            if (keepCode && line.startsWith(FENCE)) {
+                inCode = !inCode;
+            }
+        }
+        return String.join("\n", quoted);
+    }
+
+    /**
+     * Whether it is certain which lines are code: every fence is three backticks at the start of a
+     * line, and no other block could hide one. Anything else, such as an indented fence, would take
+     * a full Markdown parser to tell code from text.
+     */
+    private static boolean hasOnlyPlainFences(List<String> lines) {
+        boolean inCode = false;
+        for (String line : lines) {
+            if ((inCode ? CLOSING_FENCE : OPENING_FENCE).matcher(line).matches()) {
+                inCode = !inCode;
+            } else if (line.contains(FENCE) || !inCode && OTHER_BLOCK.matcher(line).find()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Keeps mentions, HTML tags and images from becoming active; the zero-width space does not show. */
+    private static String defuse(String line) {
+        return line.replace("@", "@" + ZWSP).replace("<", "<" + ZWSP).replace("![", "!" + ZWSP + "[");
     }
 
     private static String header(String language) {
@@ -209,7 +261,10 @@ public final class PrMaintenanceSummaryRenderer {
         return value.replace("`", "'").replace("|", "\\|").replaceAll("[\\r\\n]+", " ");
     }
 
-    /** Escapes model-written text for Markdown (also inside a table cell); mentions are defused. */
+    /**
+     * Escapes model-written text for Markdown (also inside a table cell). A zero-width space defuses
+     * mentions: Gitea still links a name after an encoded {@code @}.
+     */
     static String escape(String value) {
         if (value == null) {
             return "";
@@ -220,7 +275,7 @@ public final class PrMaintenanceSummaryRenderer {
                 case '<' -> sb.append("&lt;");
                 case '>' -> sb.append("&gt;");
                 case '&' -> sb.append("&amp;");
-                case '@' -> sb.append("&#64;");
+                case '@' -> sb.append('@').append(ZWSP);
                 case '|', '`', '*', '_', '[', ']', '(', ')', '#', '!', '~', '\\' -> sb.append('\\').append(c);
                 default -> sb.append(c);
             }

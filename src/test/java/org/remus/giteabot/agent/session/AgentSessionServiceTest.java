@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -46,6 +47,86 @@ class AgentSessionServiceTest {
         AgentSession session = new AgentSession("o", "r", 1L, "title");
         session.setId(id);
         return session;
+    }
+
+    /**
+     * The gate a re-assignment walks through (#764): only a FAILED session of the assigning agent
+     * is restarted, and restarting means an empty history and no branch, PR or plan — the row
+     * itself stays, because {@code agent_sessions} is unique per issue.
+     */
+    @Nested
+    class RestartFailedSession {
+
+        @Test
+        void restartFailedSession_resetsAFailedSessionOfTheSameAgent() {
+            AgentSession managed = new AgentSession("owner", "repo", 1L, "title");
+            managed.setId(3L);
+            managed.setStatus(AgentSession.AgentSessionStatus.FAILED);
+            managed.setBranchName("ai-agent/issue-1");
+            managed.setPrNumber(17L);
+            managed.setLastPlanSummary("plan");
+            managed.setLastPlanJson("{}");
+            managed.setLastPlanAt(Instant.now());
+            managed.setTotalInputTokens(8_200_000L);
+            managed.addMessage("user", "kickoff");
+            when(repository.findByRepoOwnerAndRepoNameAndIssueNumberForUpdate("owner", "repo", 1L))
+                    .thenReturn(Optional.of(managed));
+
+            Optional<AgentSession> restarted = service().restartFailedSession(
+                    "owner", "repo", 1L, AgentSession.AgentSessionType.CODING);
+
+            assertThat(restarted).isPresent();
+            assertThat(restarted.get()).isSameAs(managed);
+            assertThat(managed.getStatus()).isEqualTo(AgentSession.AgentSessionStatus.IN_PROGRESS);
+            assertThat(managed.getMessages()).isEmpty();
+            assertThat(managed.getBranchName()).isNull();
+            assertThat(managed.getPrNumber()).isNull();
+            assertThat(managed.getLastPlanSummary()).isNull();
+            assertThat(managed.getLastPlanJson()).isNull();
+            assertThat(managed.getLastPlanAt()).isNull();
+            // What the failed run already consumed stays on the session's cost record.
+            assertThat(managed.getTotalInputTokens()).isEqualTo(8_200_000L);
+        }
+
+        @Test
+        void restartFailedSession_leavesARunningSessionAlone() {
+            AgentSession managed = new AgentSession("owner", "repo", 1L, "title");
+            managed.setStatus(AgentSession.AgentSessionStatus.IN_PROGRESS);
+            managed.setBranchName("ai-agent/issue-1");
+            managed.addMessage("user", "kickoff");
+            when(repository.findByRepoOwnerAndRepoNameAndIssueNumberForUpdate("owner", "repo", 1L))
+                    .thenReturn(Optional.of(managed));
+
+            assertThat(service().restartFailedSession("owner", "repo", 1L,
+                    AgentSession.AgentSessionType.CODING)).isEmpty();
+
+            assertThat(managed.getStatus()).isEqualTo(AgentSession.AgentSessionStatus.IN_PROGRESS);
+            assertThat(managed.getBranchName()).isEqualTo("ai-agent/issue-1");
+            assertThat(managed.getMessages()).hasSize(1);
+        }
+
+        @Test
+        void restartFailedSession_leavesAFailedSessionOfTheOtherAgentAlone() {
+            AgentSession managed = new AgentSession("owner", "repo", 1L, "title");
+            managed.setStatus(AgentSession.AgentSessionStatus.FAILED);
+            managed.setSessionType(AgentSession.AgentSessionType.WRITER);
+            when(repository.findByRepoOwnerAndRepoNameAndIssueNumberForUpdate("owner", "repo", 1L))
+                    .thenReturn(Optional.of(managed));
+
+            assertThat(service().restartFailedSession("owner", "repo", 1L,
+                    AgentSession.AgentSessionType.CODING)).isEmpty();
+
+            assertThat(managed.getStatus()).isEqualTo(AgentSession.AgentSessionStatus.FAILED);
+        }
+
+        @Test
+        void restartFailedSession_withoutASession_returnsEmpty() {
+            when(repository.findByRepoOwnerAndRepoNameAndIssueNumberForUpdate("owner", "repo", 1L))
+                    .thenReturn(Optional.empty());
+
+            assertThat(service().restartFailedSession("owner", "repo", 1L,
+                    AgentSession.AgentSessionType.CODING)).isEmpty();
+        }
     }
 
     /**

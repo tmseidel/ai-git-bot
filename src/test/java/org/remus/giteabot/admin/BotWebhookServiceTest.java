@@ -46,6 +46,7 @@ import org.remus.giteabot.mcp.McpOrchestrationService;
 import org.remus.giteabot.mcp.McpToolCatalog;
 import org.remus.giteabot.mcp.McpToolDefinition;
 import org.remus.giteabot.notification.CommentAcknowledgement;
+import org.remus.giteabot.notification.RunCancellationNotices;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
 import org.remus.giteabot.prworkflow.PrWorkflowOrchestrator;
 import org.remus.giteabot.prworkflow.agentreview.AgentReviewSlashCommandHandler;
@@ -155,6 +156,7 @@ class BotWebhookServiceTest {
     @Mock private ReviewChunkingProperties chunkingProperties;
     @Mock private EventHookPublisher eventHookPublisher;
     @Mock private WorkflowRetryNotices retryNotices;
+    @Mock private RunCancellationNotices cancellationNotices;
     @Mock private CommentAcknowledgement commentAcknowledgement;
     @Mock private PrOutcomeService prOutcomeService;
 
@@ -187,7 +189,7 @@ class BotWebhookServiceTest {
                 new IssueWorkflowOrchestrator(
                         issueWorkflowRegistry, workflowSelectionService, botService, eventHookPublisher,
                         retryNotices, commentAcknowledgement, new AiIntegrationConcurrencyLimiter(aiUsageService),
-                        aiUsageService);
+                        aiUsageService, cancellationNotices);
         botWebhookService = new BotWebhookService(repositoryPlatformFactory,
                 agentSessionService, botService,
                 prWorkflowOrchestrator, e2eTestPrCloseHandler,

@@ -282,6 +282,36 @@ class OpenRouterProviderTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"@preset/my-preset", "author/test-model@preset/my-preset"})
+    void presetModelsOmitProviderPreferencesButKeepPluginOptOuts(String model) {
+        RestClient.Builder http = RestClient.builder();
+        try (var context = providerContext(http)) {
+            var server = MockRestServiceServer.bindTo(http).build();
+            server.expect(requestTo("https://openrouter.ai/api/v1/chat/completions"))
+                    .andExpect(jsonPath("$.model").value(model))
+                    .andExpect(jsonPath("$.max_tokens").value(32))
+                    .andExpect(jsonPath("$.provider").doesNotExist())
+                    .andExpect(content().json("""
+                            {"plugins":[{"id":"web","enabled":false},{"id":"file-parser","enabled":false},
+                             {"id":"response-healing","enabled":false},{"id":"context-compression","enabled":false},
+                             {"id":"pareto-router","enabled":false}]}
+                            """))
+                    .andRespond(withSuccess("""
+                            {"choices":[{"finish_reason":"stop","message":{"content":"Answer"}}]}
+                            """, MediaType.APPLICATION_JSON));
+            AiIntegration integration = new AiIntegration();
+            integration.setModel(model);
+            integration.setOpenRouterDataCollection(OpenRouterDataCollection.ALLOW);
+            integration.setOpenRouterZdr(true);
+            var provider = context.getBean(OpenRouterProviderMetadata.class);
+            var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
+
+            assertThat(client.chat(List.of(), "Question", List.of(), "sys", 32).assistantText()).isEqualTo("Answer");
+            server.verify();
+        }
+    }
+
     @Test
     void inferenceRequestsCarryTheAppAttributionHeaders() {
         RestClient.Builder http = RestClient.builder();

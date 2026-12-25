@@ -25,6 +25,7 @@ import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.notification.WorkflowRetryNotices;
+import org.remus.giteabot.notification.RunCancellationNotices;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.config.entity.WorkflowConfiguration;
 import org.remus.giteabot.prworkflow.entity.PrWorkflowRun;
@@ -34,6 +35,7 @@ import org.remus.giteabot.prworkflow.model.PrWorkflowRunStatus;
 import org.remus.giteabot.prworkflow.model.WorkflowResult;
 import org.remus.giteabot.prworkflow.model.WorkflowResultStatus;
 import org.remus.giteabot.prworkflow.review.ReviewWorkflow;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -70,6 +72,7 @@ class PrWorkflowOrchestratorTest {
     @Mock private PrAuditEventService auditService;
     @Mock private EventHookPublisher eventHookPublisher;
     @Mock private WorkflowRetryNotices retryNotices;
+    @Mock private RunCancellationNotices cancellationNotices;
     @Mock private AiUsageService aiUsageService;
 
     private final PrWorkflowRunLockManager lockManager = new PrWorkflowRunLockManager();
@@ -90,7 +93,8 @@ class PrWorkflowOrchestratorTest {
         PrWorkflowRegistry registry = new PrWorkflowRegistry(List.of(workflows));
         return new PrWorkflowOrchestrator(registry, runService, metrics, lockManager,
                 Mockito.mock(WorkflowSelectionService.class), auditService,
-                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService);
+                eventHookPublisher, retryNotices, new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService,
+                cancellationNotices);
     }
 
     /** Makes the mocked notice component install a real notice, as production does. */
@@ -355,6 +359,44 @@ class PrWorkflowOrchestratorTest {
         verify(runService).complete(eq(16L), eq(PrWorkflowRunStatus.CANCELLED),
                 eq("Cancelled: the pull request head moved"));
         assertEquals(PrWorkflowRunStatus.CANCELLED, result.getStatus());
+    }
+
+    /** Stop agent (#764): an operator's cancellation ends the run as CANCELLED_BY_USER with a note. */
+    @Test
+    void aRunCancelledByAnOperatorEndsAsCancelledByUserAndTellsThePullRequest() {
+        when(runService.start(anyLong(), any(), any(), anyLong(), any()))
+                .thenReturn(runWithId(17L));
+        when(runService.getById(17L)).thenReturn(runWithIdAndStatus(17L, PrWorkflowRunStatus.CANCELLED_BY_USER));
+
+        PrWorkflowOrchestrator orchestrator = newOrchestrator(
+                throwingWorkflow(new WorkflowRunCancelledException(5L)));
+        Bot bot = new Bot();
+        withIntegrations(bot);
+        bot.setId(1L);
+        PrWorkflowRun result = orchestrator.run(bot, pullRequestPayload("o", "r", 17), "test-wf");
+
+        verify(runService).complete(eq(17L), eq(PrWorkflowRunStatus.CANCELLED_BY_USER), any());
+        verify(cancellationNotices).postForPullRequest(bot, "test-wf", "o", "r", 17L);
+        verify(metrics).recordRun(eq("test-wf"), eq(PrWorkflowRunStatus.CANCELLED_BY_USER), any());
+        verify(metrics, never()).recordRun(any(), eq(PrWorkflowRunStatus.FAILED), any());
+        assertEquals(PrWorkflowRunStatus.CANCELLED_BY_USER, result.getStatus());
+    }
+
+    @Test
+    void aSupersededRunPostsNoOperatorNote() {
+        when(runService.start(anyLong(), any(), any(), anyLong(), any()))
+                .thenReturn(runWithId(18L));
+        when(runService.getById(18L)).thenReturn(runWithIdAndStatus(18L, PrWorkflowRunStatus.CANCELLED));
+
+        PrWorkflowOrchestrator orchestrator = newOrchestrator(
+                throwingWorkflow(new WorkflowCancelledException("superseded")));
+        Bot bot = new Bot();
+        withIntegrations(bot);
+        bot.setId(1L);
+        orchestrator.run(bot, pullRequestPayload("o", "r", 18), "test-wf");
+
+        verify(runService).complete(eq(18L), eq(PrWorkflowRunStatus.CANCELLED), any());
+        verify(cancellationNotices, never()).postForPullRequest(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -672,7 +714,7 @@ class PrWorkflowOrchestratorTest {
         PrWorkflowOrchestrator orchestrator = new PrWorkflowOrchestrator(
                 new PrWorkflowRegistry(List.of(everyTrigger, assignedOnly)), runService, metrics, lockManager,
                 selection, auditService, eventHookPublisher, retryNotices,
-                new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService);
+                new AiIntegrationConcurrencyLimiter(aiUsageService), aiUsageService, cancellationNotices);
         WorkflowConfiguration configuration = new WorkflowConfiguration();
         configuration.setId(7L);
         Bot bot = new Bot();

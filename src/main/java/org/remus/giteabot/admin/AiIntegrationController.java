@@ -7,6 +7,7 @@ import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.ai.AiProviderRegistry;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.ai.openrouter.OpenRouterDataCollection;
+import org.remus.giteabot.ai.openrouter.OpenRouterPresets;
 import org.remus.giteabot.ai.openrouter.OpenRouterRegion;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -88,6 +89,7 @@ public class AiIntegrationController {
         model.addAttribute("providerFlavors", providerRegistry.getFlavors());
         model.addAttribute("openRouterRegions", OpenRouterRegion.values());
         model.addAttribute("openRouterDataCollections", OpenRouterDataCollection.values());
+        model.addAttribute("openRouterPresetMarker", OpenRouterPresets.MODEL_MARKER);
     }
 
     @PostMapping("/save")

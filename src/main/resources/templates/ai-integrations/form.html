@@ -87,11 +87,17 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="col-12" id="openRouterSettings" th:hidden="${integration.providerType != T(org.remus.giteabot.ai.model.AiProviderType).OPENROUTER}">
+                        <div class="col-12" id="openRouterSettings" th:hidden="${integration.providerType != T(org.remus.giteabot.ai.model.AiProviderType).OPENROUTER}"
+                             th:with="presetModel=${integration.openRouterPresetModel}"
+                             th:data-preset-marker="${openRouterPresetMarker}">
                             <hr/>
                             <h5 class="mb-3">
                                 <i class="bi bi-shield-lock"></i> <span th:text="#{label.ai.openRouter.routing}">Routing and privacy</span>
                             </h5>
+                            <div class="alert alert-info py-2 mb-3" id="openRouterPresetNotice" role="status" th:hidden="${!presetModel}">
+                                <i class="bi bi-info-circle"></i>
+                                <span th:text="#{help.ai.openRouter.preset}">Preset model detected: the data collection and ZDR controls below are disabled because the preset controls them, along with provider routing. The values shown here are not applied.</span>
+                            </div>
                             <div class="row g-3">
                                 <div class="col-md-4">
                                     <label for="openRouterRegion" class="form-label" th:text="#{label.ai.openRouter.region}">Region</label>
@@ -101,12 +107,12 @@
                                                 th:text="${#messages.msg('label.ai.openRouter.region.' + region.name())}"></option>
                                     </select>
                                     <div class="form-text" th:text="#{help.ai.openRouter.routing}">
-                                        EU/US require an eligible Enterprise account. The key and region are checked on save. Requested parameters are required; provider fallbacks are disabled.
+                                        EU/US require an eligible Enterprise account. The key and region are checked on save.
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <label for="openRouterDataCollection" class="form-label" th:text="#{label.ai.openRouter.dataCollection}">Provider data collection</label>
-                                    <select class="form-select" th:field="*{openRouterDataCollection}">
+                                    <select class="form-select" th:field="*{openRouterDataCollection}" th:disabled="${presetModel}">
                                         <option th:each="policy : ${openRouterDataCollections}" th:value="${policy}"
                                                 th:text="${#messages.msg('label.ai.openRouter.dataCollection.' + policy.name())}"></option>
                                     </select>
@@ -116,7 +122,7 @@
                                          checkbox line aligns with the select controls. -->
                                     <label class="form-label invisible" aria-hidden="true">&nbsp;</label>
                                     <div class="form-check">
-                                        <input type="checkbox" class="form-check-input" id="openRouterZdr" th:field="*{openRouterZdr}"/>
+                                        <input type="checkbox" class="form-check-input" id="openRouterZdr" th:field="*{openRouterZdr}" th:disabled="${presetModel}"/>
                                         <label for="openRouterZdr" class="form-check-label" th:text="#{label.ai.openRouter.zdr}">Require zero data retention (ZDR)</label>
                                     </div>
                                     <div class="form-text" th:text="#{help.ai.openRouter.privacy}">
@@ -124,6 +130,11 @@
                                     </div>
                                 </div>
                             </div>
+                            <!-- Disabled controls are not submitted: mirror the stored values while a preset is selected. -->
+                            <input type="hidden" id="openRouterDataCollectionMirror" name="openRouterDataCollection"
+                                   th:value="${integration.openRouterDataCollection}" th:disabled="${!presetModel}"/>
+                            <input type="hidden" id="openRouterZdrMirror" name="openRouterZdr"
+                                   th:value="${integration.openRouterZdr}" th:disabled="${!presetModel}"/>
                         </div>
                         <div class="col-12">
                             <hr/>
@@ -370,6 +381,11 @@
                 const modelFlavorHint = document.getElementById('modelFlavorHint');
                 const openRouterSettings = document.getElementById('openRouterSettings');
                 const openRouterRegion = document.getElementById('openRouterRegion');
+                const openRouterDataCollection = document.getElementById('openRouterDataCollection');
+                const openRouterZdr = document.getElementById('openRouterZdr');
+                const openRouterPresetNotice = document.getElementById('openRouterPresetNotice');
+                const openRouterDataCollectionMirror = document.getElementById('openRouterDataCollectionMirror');
+                const openRouterZdrMirror = document.getElementById('openRouterZdrMirror');
                 const promptCachingSettings = document.getElementById('promptCachingSettings');
                 const structuredOutputSettings = document.getElementById('structuredOutputSettings');
                 const llamaCppDeprecatedNotice = document.getElementById('llamaCppDeprecatedNotice');
@@ -380,6 +396,21 @@
                 const LOCAL_MAX_TOKENS = '4096';
                 const clearApiKeyInput = document.getElementById('clearApiKey');
                 const apiKeyKeepHint = document.getElementById('apiKeyKeepHint');
+
+                function updateOpenRouterPresetState() {
+                    const preset = providerSelect.value === 'OPENROUTER'
+                        && modelInput.value.includes(openRouterSettings.dataset.presetMarker);
+                    openRouterPresetNotice.hidden = !preset;
+                    openRouterDataCollection.disabled = preset;
+                    openRouterZdr.disabled = preset;
+                    // Disabled controls do not submit: enable the hidden mirrors carrying their values.
+                    openRouterDataCollectionMirror.disabled = !preset;
+                    openRouterZdrMirror.disabled = !preset;
+                    if (preset) {
+                        openRouterDataCollectionMirror.value = openRouterDataCollection.value;
+                        openRouterZdrMirror.value = openRouterZdr.checked ? 'true' : 'false';
+                    }
+                }
 
                 function updateProviderDefaults() {
                     const provider = providerSelect.value;
@@ -489,6 +520,7 @@
                             a.addEventListener('click', function(e) {
                                 e.preventDefault();
                                 modelInput.value = modelName;
+                                updateOpenRouterPresetState();
                             });
                             li.appendChild(a);
                             modelDropdownMenu.appendChild(li);
@@ -504,16 +536,20 @@
                         }
                     }
 
+                    updateOpenRouterPresetState();
                     providerSelect.dataset.previousValue = provider;
                 }
 
                 providerSelect.addEventListener('change', updateProviderDefaults);
                 openRouterRegion.addEventListener('change', updateProviderDefaults);
+                modelInput.addEventListener('input', updateOpenRouterPresetState);
 
-                // Initialize on page load
+                // Initialize on page load (updateProviderDefaults also applies the preset state)
                 if (providerSelect.value) {
                     providerSelect.dataset.previousValue = providerSelect.value;
                     updateProviderDefaults();
+                } else {
+                    updateOpenRouterPresetState();
                 }
 
                 // ---- API key: remember that the operator wants it removed on

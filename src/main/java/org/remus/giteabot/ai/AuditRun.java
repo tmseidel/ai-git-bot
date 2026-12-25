@@ -37,6 +37,11 @@ public final class AuditRun implements AutoCloseable {
 
         /** A tool call of the current interaction finished. */
         void toolCallFinished(AuditRun run, ToolCallRecord record);
+
+        /** Whether an operator asked to cancel the stored run. */
+        default boolean cancelRequested(AuditRun run) {
+            return false;
+        }
     }
 
     /** One finished tool call, as reported by {@link ToolCallAudit}. */
@@ -81,6 +86,8 @@ public final class AuditRun implements AutoCloseable {
 
     private boolean roundLimitReached;
     private String failureMessage;
+    /** The run stopped because an operator cancelled it; it ends as cancelled, not as failed. */
+    private boolean cancelled;
 
     AuditRun(String workflowType, AuditTrigger trigger) {
         this.workflowType = workflowType;
@@ -155,6 +162,20 @@ public final class AuditRun implements AutoCloseable {
         if (failureMessage == null) {
             failureMessage = message != null && !message.isBlank() ? message : "Failed";
         }
+    }
+
+    /**
+     * Whether an operator asked to cancel this run. The request is made on another thread (the
+     * Workflow runs page), so the sink is asked each time; a run that is not stored can never be
+     * cancelled.
+     */
+    public boolean isCancelRequested() {
+        return sink != null && sink.cancelRequested(this);
+    }
+
+    /** The run stops because of an operator's cancellation: it ends as cancelled. */
+    public void markCancelled() {
+        this.cancelled = true;
     }
 
     /** Called once the run row exists; from now on the sink receives the run's events. */

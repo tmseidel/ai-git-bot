@@ -63,6 +63,11 @@ public record RunView(WorkflowRun run,
         return attempts.stream().mapToLong(value).sum();
     }
 
+    /** Whether an operator can still cancel the run: it is queued or running (#764). */
+    public boolean cancellable() {
+        return RunStatus.ACTIVE.contains(run.getState());
+    }
+
     public boolean hasWarnings() {
         return run.isRoundLimitReached() || outputTruncated;
     }

@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
+import org.remus.giteabot.workflowrun.model.CancelOutcome;
 import org.remus.giteabot.workflowrun.model.InteractionDetails;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -27,19 +29,27 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * The Workflow runs page: one entry per triggered workflow with its AI interactions (rounds) and
  * tool calls, filterable through the query string ({@link WorkflowRunFilterForm}), plus the
  * tool usage of the filtered runs (its own tab), the interaction details modal's content (an
- * HTML fragment), the raw payloads, the export, and clearing.
+ * HTML fragment), the raw payloads, the export, clearing, and cancelling a single run.
  */
 @Controller
 @RequiredArgsConstructor
 public class WorkflowRunController {
 
+    /**
+     * Where a cancel request may return to: the run list with its query string. Anything else (other
+     * paths, schemes, {@code //}, CR/LF, template braces) falls back to the plain list.
+     */
+    private static final Pattern RETURN_TO = Pattern.compile("/workflow-runs(\\?[A-Za-z0-9._~%&=+\\-]*)?");
+
     private final WorkflowRunQueryService queryService;
     private final AiUsageService aiUsageService;
+    private final WorkflowRunCancellationService cancellationService;
     private final MessageSource messageSource;
 
     /** The run list, filtered, sorted and paged by the query string ({@link WorkflowRunFilterForm}). */
@@ -51,6 +61,7 @@ public class WorkflowRunController {
         addFilterModel(query, model);
         model.addAttribute("rawPayloadsEnabled", queryService.rawPayloadsEnabled());
         model.addAttribute("now", Instant.now());
+        model.addAttribute("cancelRequestedRunIds", cancellationService.requestedRunIds());
         return "workflow-runs/list";
     }
 
@@ -111,6 +122,24 @@ public class WorkflowRunController {
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"workflow-runs.json\"");
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         queryService.export(filter.toFilter(), response.getOutputStream());
+    }
+
+    /**
+     * Cancels one run (#764): a queued run at once, a running one at its next round boundary. A
+     * repeated request, or one for a run that has ended, changes nothing.
+     */
+    @PostMapping("/workflow-runs/{id}/cancel")
+    public String cancel(@PathVariable long id, @RequestParam(required = false) String returnTo,
+                         RedirectAttributes redirectAttributes) {
+        CancelOutcome outcome = cancellationService.cancel(id);
+        String message = messageSource.getMessage("workflowRuns.cancel.outcome." + outcome.name(),
+                new Object[]{String.valueOf(id)}, LocaleContextHolder.getLocale());
+        redirectAttributes.addFlashAttribute(outcome == CancelOutcome.NOT_FOUND ? "error" : "success", message);
+        return "redirect:" + safeReturnTo(returnTo);
+    }
+
+    static String safeReturnTo(String returnTo) {
+        return returnTo != null && RETURN_TO.matcher(returnTo).matches() ? returnTo : "/workflow-runs";
     }
 
     /** Removes every finished run with its interactions and tool calls. */

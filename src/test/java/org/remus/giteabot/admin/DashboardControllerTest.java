@@ -157,6 +157,28 @@ class DashboardControllerTest {
                 Instant.now().minus(Duration.ofDays(7)));
     }
 
+    /** Stop agent (#764): a cancelled run shows its own badge in the recent runs, and no cancel button. */
+    @Test
+    void recentRunsCardShowsACancelledRun() throws Exception {
+        when(botService.findAll()).thenReturn(List.of());
+        Instant started = Instant.parse("2026-11-20T10:00:00Z");
+        WorkflowRun run = new WorkflowRun();
+        run.setId(43L);
+        run.setWorkflowType("issue-writer");
+        run.setState(RunStatus.CANCELLED);
+        run.setStartedAt(started);
+        run.setEndedAt(started.plusSeconds(30));
+        when(workflowRunQueryService.latestRuns(DashboardController.RECENT_RUNS))
+                .thenReturn(List.of(RunView.of(run, List.of(), null, started.plusSeconds(60))));
+
+        String html = mockMvc.perform(get("/dashboard").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("<span class=\"badge text-bg-dark\"><i class=\"bi bi-slash-circle\" aria-hidden=\"true\"></i> <span>Cancelled</span></span>")
+                .doesNotContain("/cancel\"");
+    }
+
     @Test
     void recentRunsCardOpensEachRunExpandedOnTheWorkflowRunsPage() throws Exception {
         when(botService.findAll()).thenReturn(List.of());

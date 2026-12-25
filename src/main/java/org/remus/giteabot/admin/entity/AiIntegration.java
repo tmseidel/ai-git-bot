@@ -12,6 +12,7 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.remus.giteabot.ai.model.AiProviderType;
 import org.remus.giteabot.ai.openrouter.OpenRouterDataCollection;
+import org.remus.giteabot.ai.openrouter.OpenRouterPresets;
 import org.remus.giteabot.ai.openrouter.OpenRouterRegion;
 
 import java.math.BigDecimal;
@@ -188,6 +189,16 @@ public class AiIntegration {
      */
     public boolean usesNativeToolCalling() {
         return !useLegacyToolCalling && providerType != AiProviderType.LLAMACPP;
+    }
+
+    /**
+     * Whether this is an OpenRouter integration whose model references a preset. The preset then
+     * supplies provider routing, data collection and ZDR; the admin form disables those
+     * controls. Not a JPA column.
+     */
+    @Transient
+    public boolean isOpenRouterPresetModel() {
+        return providerType == AiProviderType.OPENROUTER && OpenRouterPresets.isPresetModel(model);
     }
 
     @Column(nullable = false, updatable = false)

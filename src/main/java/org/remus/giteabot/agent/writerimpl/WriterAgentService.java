@@ -32,6 +32,7 @@ import org.remus.giteabot.repository.model.IssueAuthor;
 import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.systemsettings.entity.McpConfiguration;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.ArrayList;
@@ -137,23 +138,40 @@ public class WriterAgentService {
             return;
         }
 
+        // An existing session of the other agent, or one that has not failed, skips the
+        // assignment and says so on the issue; a FAILED writer session is restarted, so
+        // re-assigning the issue starts a new run (#764).
         AgentSession existingSession = sessionService.getSessionByIssue(owner, repo, issueNumber).orElse(null);
+        AgentSession restartedSession = null;
         if (existingSession != null) {
             if (existingSession.getSessionType() != AgentSession.AgentSessionType.WRITER) {
                 repositoryClient.postIssueComment(owner, repo, issueNumber,
                         writerComment("🤖", "notice.writerAgent.codingSessionExists"));
+                log.info("Session already exists for issue #{} in {}/{}", issueNumber, owner, repo);
+                return;
             }
-            log.info("Session already exists for issue #{} in {}/{}", issueNumber, owner, repo);
-            return;
+            restartedSession = sessionService.restartFailedSession(owner, repo, issueNumber,
+                    AgentSession.AgentSessionType.WRITER).orElse(null);
+            if (restartedSession == null) {
+                log.info("Writer session for issue #{} in {}/{} is {} and not FAILED, skipping the assignment",
+                        issueNumber, owner, repo, existingSession.getStatus());
+                repositoryClient.postIssueComment(owner, repo, issueNumber,
+                        writerComment("🤖", "notice.writerAgent.sessionExists",
+                                existingSession.getStatus().name()));
+                return;
+            }
+            log.info("Restarting FAILED writer session for issue #{} in {}/{}", issueNumber, owner, repo);
         }
 
         String issueAuthor = findIssueAuthor(owner, repo, issueNumber);
-        AgentSession session = null;
+        AgentSession session = restartedSession;
         String baseBranch = issueRef != null && !issueRef.isBlank()
                 ? issueRef : repositoryClient.getDefaultBranch(owner, repo);
         try {
-            session = sessionService.createSession(owner, repo, issueNumber, issueTitle,
-                    AgentSession.AgentSessionType.WRITER, issueAuthor);
+            if (session == null) {
+                session = sessionService.createSession(owner, repo, issueNumber, issueTitle,
+                        AgentSession.AgentSessionType.WRITER, issueAuthor);
+            }
             sessionService.setBranchName(session, baseBranch);
             sessionService.setStatus(session, AgentSession.AgentSessionStatus.UPDATING);
             repositoryClient.postIssueComment(owner, repo, issueNumber,
@@ -180,6 +198,12 @@ public class WriterAgentService {
             }
         } catch (DataIntegrityViolationException e) {
             log.info("Writer session was created concurrently for issue #{} in {}/{}", issueNumber, owner, repo);
+        } catch (WorkflowRunCancelledException e) {
+            // An operator cancelled the run (#764): the session this run created goes, so the issue
+            // is free for a new run (also of another bot). The orchestrator posts the note.
+            log.info("Writer run for issue #{} in {}/{} was cancelled by an operator", issueNumber, owner, repo);
+            sessionService.deleteUnpublishedSession(session);
+            throw e;
         } catch (Exception e) {
             log.error("Writer failed while handling assignment for issue #{} in {}/{}: {}",
                     issueNumber, owner, repo, e.getMessage());
@@ -220,6 +244,7 @@ public class WriterAgentService {
         if (commenter == null) {
             return;
         }
+        AgentSession.AgentSessionStatus statusBefore = session.getStatus();
         Optional<AgentSession> claimedSession = sessionService.claimSessionForUpdate(
                 owner, repo, issueNumber, AgentSession.AgentSessionType.WRITER);
         if (claimedSession.isEmpty()) {
@@ -249,6 +274,12 @@ public class WriterAgentService {
                 runWriterLoop(session, owner, repo, issueNumber, workspace, baseBranch,
                         promptBuilder.buildContinuationPrompt(commenter, payload.getComment().getBody()));
             }
+        } catch (WorkflowRunCancelledException e) {
+            // An operator cancelled the follow-up (#764): the session goes back to where it was, so
+            // the next answer continues it. The orchestrator posts the note.
+            log.info("Writer follow-up for issue #{} in {}/{} was cancelled by an operator", issueNumber, owner, repo);
+            sessionService.setStatus(session, statusBefore);
+            throw e;
         } catch (Exception e) {
             log.error("Writer failed while handling follow-up for issue #{} in {}/{}: {}",
                     issueNumber, owner, repo, e.getMessage());

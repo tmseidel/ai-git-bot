@@ -19,6 +19,7 @@ import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.validation.WorkspaceService;
 import org.remus.giteabot.agent.validation.model.WorkspaceResult;
 import org.remus.giteabot.ai.AiClient;
+import org.remus.giteabot.ai.TestAuditRuns;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.config.AgentConfigProperties;
@@ -31,6 +32,7 @@ import org.remus.giteabot.repository.model.IssueAuthor;
 import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.RepositoryUser;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -215,6 +217,31 @@ class WriterAgentServiceTest {
             verify(repositoryClient, never()).createIssue(any(), any(), any(), any());
         }
 
+        /**
+         * Stop agent (#764): a run an operator cancelled makes no further AI call, posts no error and
+         * releases the issue (its session goes), so a new assignment starts afresh.
+         */
+        @Test
+        void anOperatorsCancellationReleasesTheIssueWithoutAnErrorComment() {
+            // Re-stubbed leniently: the cancelled run never gets to call the model.
+            lenient().when(aiClient.chat(any(), anyString(), any(), any(), any())).thenReturn(ChatTurn.text(READY_ANSWER));
+            WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
+                    promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
+                    new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
+                    null, null, null, null, 200_000, null, whitelist(""), null);
+
+            try (var run = TestAuditRuns.openCancellable(() -> true)) {
+                assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
+                        .isInstanceOf(WorkflowRunCancelledException.class);
+            }
+
+            verify(aiClient, never()).chat(any(), any(), any(), any(), any());
+            verify(sessionService).deleteUnpublishedSession(any());
+            verify(sessionService, never()).setStatus(any(), eq(AgentSession.AgentSessionStatus.FAILED));
+            verify(repositoryClient, never()).postIssueComment(any(), any(), any(), contains("internal error"));
+            verify(repositoryClient, never()).createIssue(any(), any(), any(), any());
+        }
+
         @Test
         void theStatusCommentsArePostedInTheBotsResponseLanguage() {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
@@ -290,6 +317,95 @@ class WriterAgentServiceTest {
             issue.setNumber(ISSUE);
             issue.setTitle("build system");
             issue.setBody("Build it.\n\n## Open questions\n\n- Which build tool?");
+            issue.setAssignee(WebhookPayload.Owner.of(BOT.id(), BOT.username()));
+            payload.setIssue(issue);
+            return payload;
+        }
+    }
+
+    /**
+     * Re-assigning an issue whose session already exists (#764): a FAILED writer session is
+     * restarted so the assignment starts a new run, any other session still skips the assignment —
+     * and says so on the issue instead of only logging it.
+     */
+    @Nested
+    @ExtendWith(MockitoExtension.class)
+    class AssignmentWithExistingSession {
+
+        private static final String OWNER = "Test";
+        private static final String REPO = "my-repo";
+        private static final long ISSUE = 12L;
+        private static final RepositoryUser BOT = new RepositoryUser("7", "writer_bot", null, null, null);
+
+        @Mock private RepositoryApiClient repositoryClient;
+        @Mock private AiClient aiClient;
+        @Mock private PromptService promptService;
+        @Mock private AgentSessionService sessionService;
+        @Mock private ToolExecutionService toolExecutionService;
+        @Mock private WorkspaceService workspaceService;
+
+        @Test
+        void reAssigningAfterAFailedSessionStartsANewWriterRun() {
+            AgentSession failed = new AgentSession(OWNER, REPO, ISSUE, "build system");
+            failed.setId(5L);
+            failed.setSessionType(AgentSession.AgentSessionType.WRITER);
+            failed.setStatus(AgentSession.AgentSessionStatus.FAILED);
+            when(repositoryClient.getAuthenticatedUser(any())).thenReturn(BOT);
+            when(repositoryClient.getDefaultBranch(OWNER, REPO)).thenReturn("main");
+            when(sessionService.getSessionByIssue(OWNER, REPO, ISSUE)).thenReturn(Optional.of(failed));
+            when(sessionService.restartFailedSession(OWNER, REPO, ISSUE,
+                    AgentSession.AgentSessionType.WRITER)).thenReturn(Optional.of(failed));
+            // The run is cut short at the workspace; reaching it proves a run was started.
+            when(workspaceService.prepareWorkspace(any(), eq(OWNER), eq(REPO), eq("main"), any()))
+                    .thenReturn(WorkspaceResult.failure("clone failed"));
+
+            service().handleIssueAssigned(assignmentPayload());
+
+            verify(sessionService, never()).createSession(any(), any(), any(), any(), any(), any());
+            verify(sessionService).setStatus(failed, AgentSession.AgentSessionStatus.UPDATING);
+            verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE),
+                    contains(BotLanguages.text(null, "notice.writerAgent.assigned")));
+        }
+
+        @Test
+        void reAssigningWhileTheSessionIsRunningIsSkippedWithANoticeOnTheIssue() {
+            AgentSession running = new AgentSession(OWNER, REPO, ISSUE, "build system");
+            running.setSessionType(AgentSession.AgentSessionType.WRITER);
+            running.setStatus(AgentSession.AgentSessionStatus.UPDATING);
+            when(repositoryClient.getAuthenticatedUser(any())).thenReturn(BOT);
+            when(sessionService.getSessionByIssue(OWNER, REPO, ISSUE)).thenReturn(Optional.of(running));
+            when(sessionService.restartFailedSession(OWNER, REPO, ISSUE,
+                    AgentSession.AgentSessionType.WRITER)).thenReturn(Optional.empty());
+
+            service().handleIssueAssigned(assignmentPayload());
+
+            verify(sessionService, never()).createSession(any(), any(), any(), any(), any(), any());
+            verify(workspaceService, never()).prepareWorkspace(any(), any(), any(), any(), any());
+            ArgumentCaptor<String> comment = ArgumentCaptor.forClass(String.class);
+            verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE), comment.capture());
+            assertThat(comment.getValue()).contains("UPDATING");
+        }
+
+        private WriterAgentService service() {
+            return new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient, promptService,
+                    new AgentConfigProperties(), sessionService, toolExecutionService,
+                    new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
+                    null, null, null, null, 200_000, null, null, null);
+        }
+
+        private static WebhookPayload assignmentPayload() {
+            WebhookPayload payload = new WebhookPayload();
+            WebhookPayload.Repository repository = new WebhookPayload.Repository();
+            repository.setName(REPO);
+            repository.setFullName(OWNER + "/" + REPO);
+            WebhookPayload.Owner repoOwner = new WebhookPayload.Owner();
+            repoOwner.setLogin(OWNER);
+            repository.setOwner(repoOwner);
+            payload.setRepository(repository);
+            WebhookPayload.Issue issue = new WebhookPayload.Issue();
+            issue.setNumber(ISSUE);
+            issue.setTitle("build system");
+            issue.setBody("Build it.");
             issue.setAssignee(WebhookPayload.Owner.of(BOT.id(), BOT.username()));
             payload.setIssue(issue);
             return payload;
@@ -397,6 +513,27 @@ class WriterAgentServiceTest {
             verify(repositoryClient).postIssueComment(eq(OWNER), eq(REPO), eq(ISSUE),
                     contains("OpenRouter request failed (HTTP 429)"));
             verify(sessionService).setStatus(session, AgentSession.AgentSessionStatus.IN_PROGRESS);
+        }
+
+        /** A follow-up an operator cancelled leaves the session as it was, so the next answer continues it. */
+        @Test
+        void anOperatorsCancellationOfAFollowUpRestoresTheSession() {
+            when(repositoryClient.getAuthenticatedUser(any())).thenReturn(BOT);
+            when(sessionService.claimSessionForUpdate(OWNER, REPO, ISSUE, AgentSession.AgentSessionType.WRITER))
+                    .thenReturn(Optional.of(session));
+            when(sessionService.compactContextWindow(any())).thenReturn(session);
+            when(workspaceService.prepareWorkspace(any(), eq(OWNER), eq(REPO), eq("main"), any()))
+                    .thenReturn(WorkspaceResult.success(Workspace.unmanaged(Path.of("/tmp/writer-test-workspace"))));
+
+            try (var run = TestAuditRuns.openCancellable(() -> true)) {
+                assertThatThrownBy(() -> runFollowUp(whitelist(""), 1, "alice", "We use Maven."))
+                        .isInstanceOf(WorkflowRunCancelledException.class);
+            }
+
+            verify(sessionService).setStatus(session, AgentSession.AgentSessionStatus.IN_PROGRESS);
+            verify(sessionService, never()).deleteUnpublishedSession(any());
+            verify(repositoryClient, never()).postIssueComment(any(), any(), any(), anyString());
+            verify(aiClient, never()).chat(any(), any(), any(), any(), any());
         }
 
         private void stubFollowUpRun() {

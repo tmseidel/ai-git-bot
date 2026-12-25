@@ -11,6 +11,7 @@ import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.util.Throwables;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
@@ -71,8 +72,21 @@ public final class AgentLoop {
     /**
      * Runs the loop until the strategy returns {@link StepDecision.Finish} or
      * the {@link AgentBudget#maxRounds()} cap is reached.
+     *
+     * <p>An operator can cancel the run on the Workflow runs page (#764). The request is checked at
+     * every round boundary: before each round's AI call and once more when the loop ends, so the
+     * round in progress (its AI call and tool calls) completes, but no further round starts and the
+     * caller publishes nothing of the cancelled run.</p>
+     *
+     * @throws WorkflowRunCancelledException when an operator cancelled the run
      */
     public LoopOutcome run(AgentRunContext ctx, String initialUserMessage, AgentStrategy strategy) {
+        LoopOutcome outcome = runRounds(ctx, initialUserMessage, strategy);
+        WorkflowRunCancelledException.throwIfRequested();
+        return outcome;
+    }
+
+    private LoopOutcome runRounds(AgentRunContext ctx, String initialUserMessage, AgentStrategy strategy) {
         String systemPrompt = strategy.systemPrompt();
         List<AiMessage> history = new ArrayList<>(sessionService.toAiMessages(ctx.session()));
         // Messages produced during a round are accumulated here and persisted in a
@@ -94,6 +108,7 @@ public final class AgentLoop {
                 ctx.issueNumber(), providerTag, resolvedMode, tools.size());
 
         for (int round = 1; round <= budget.maxRounds(); round++) {
+            WorkflowRunCancelledException.throwIfRequested();
             if (ctx.progressConsumer() != null) {
                 ctx.progressConsumer().accept(new AgentRunContext.ProgressUpdate(
                         round, WAITING_FOR_MODEL, 0));

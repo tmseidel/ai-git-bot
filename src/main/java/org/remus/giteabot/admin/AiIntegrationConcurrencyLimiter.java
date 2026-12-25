@@ -5,6 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.prworkflow.WorkflowCancelledException;
+import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
+import org.remus.giteabot.workflowrun.model.WorkflowRunCancelRequested;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,6 +30,10 @@ import java.util.function.Supplier;
  * {@code QUEUED} while it waits and becomes {@code RUNNING} once it gets its slot, so the backlog
  * behind the limit is visible on the workflow runs page. A job that gets a slot right away is not
  * reported. Both reports are made outside the gate's lock.</p>
+ *
+ * <p>A waiting job whose run an operator cancelled (#764) leaves the queue without taking a slot and
+ * without running: the cancellation wakes every waiter ({@link #onCancelRequested}), and each
+ * re-checks its own run's stored state before it waits again.</p>
  *
  * <p>Because the affected work runs on virtual threads by default (the
  * {@code @Async} webhook entrypoints in {@code BotWebhookService}), waiting on a
@@ -68,18 +75,25 @@ public class AiIntegrationConcurrencyLimiter {
      * @throws WorkflowCancelledException when the wait is interrupted: a job
      *         whose application is shutting down must neither run without a
      *         permit nor be recorded as a failed run
+     * @throws WorkflowRunCancelledException when an operator cancelled the
+     *         run while it waited: it never runs
      */
     public <T> T withPermit(AiIntegration integration, Supplier<T> action) {
         Gate gate = gateFor(integration);
         if (gate == null) {
             return action.get();
         }
-        if (!gate.tryAcquire()) {
+        boolean waited = !gate.tryAcquire();
+        if (waited) {
             aiUsageService.runQueued();
-            gate.acquire();
+            gate.acquire(WorkflowRunCancelledException::throwIfRequested);
             aiUsageService.runAdmitted();
         }
         try {
+            if (waited) {
+                // Cancelled between getting the slot and being marked as running.
+                WorkflowRunCancelledException.throwIfRequested();
+            }
             return action.get();
         } finally {
             gate.release();
@@ -92,6 +106,15 @@ public class AiIntegrationConcurrencyLimiter {
             action.run();
             return null;
         });
+    }
+
+    /**
+     * An operator cancelled a run: wakes every waiting job so a cancelled one leaves the queue now
+     * instead of when a slot frees up.
+     */
+    @EventListener
+    public void onCancelRequested(WorkflowRunCancelRequested event) {
+        gates.values().forEach(Gate::wakeAll);
     }
 
     /** Drops the permit pool of an integration that no longer exists. */
@@ -157,10 +180,20 @@ public class AiIntegrationConcurrencyLimiter {
             }
         }
 
-        void acquire() {
+        /**
+         * Waits for a slot. {@code cancellationCheck} runs before every wait and throws to leave
+         * the queue; the wake-up that reached this waiter is then passed on.
+         */
+        void acquire(Runnable cancellationCheck) {
             lock.lock();
             try {
                 while (limit > 0 && inFlight >= limit) {
+                    try {
+                        cancellationCheck.run();
+                    } catch (RuntimeException cancelled) {
+                        slotReleased.signal();
+                        throw cancelled;
+                    }
                     slotReleased.await();
                 }
                 inFlight++;
@@ -168,6 +201,16 @@ public class AiIntegrationConcurrencyLimiter {
                 Thread.currentThread().interrupt();
                 throw new WorkflowCancelledException(
                         "Interrupted while waiting for a free AI integration concurrency slot");
+            } finally {
+                lock.unlock();
+            }
+        }
+
+        /** Wakes every waiter, so each re-checks whether its run was cancelled. */
+        void wakeAll() {
+            lock.lock();
+            try {
+                slotReleased.signalAll();
             } finally {
                 lock.unlock();
             }

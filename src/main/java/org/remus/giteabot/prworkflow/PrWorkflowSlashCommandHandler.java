@@ -22,7 +22,8 @@ import java.util.regex.Matcher;
  * comment with a 👀 reaction, hydrates the PR details when the webhook payload only carries an
  * issue block (GitHub {@code issue_comment} events lack the {@code pull_request} object), then
  * runs the workflow through the {@link PrWorkflowOrchestrator} with the command's hints. A dispatch
- * failure is logged and reported on the PR as an "Internal error" comment. A command for a workflow
+ * failure is logged and reported on the PR as an "Internal error" comment; a cancelled run is not a
+ * failure and leaves no comment from here. A command for a workflow
  * the bot does not have enabled is ignored ({@code false}), so the regular comment handling still
  * runs.</p>
  */
@@ -114,6 +115,12 @@ public abstract class PrWorkflowSlashCommandHandler {
             // provider API while we are still on the synchronous webhook thread.
             PrPayloadHydrator.hydrate(payload, () -> repositoryPlatformFactory.getApiClient(bot.getGitIntegration()));
             orchestrator.run(bot, payload, workflowKey, command.hints());
+        } catch (WorkflowCancelledException cancelled) {
+            // A cancelled run — an operator stopped it on the Workflow runs page (#764), or the
+            // application is shutting down — is not a dispatch failure; the orchestrator notes the
+            // cancellation on the pull request itself.
+            log.info("[Bot '{}'] slash command '{}' stopped: {}",
+                    bot.getName(), command.verb(), cancelled.getMessage());
         } catch (RuntimeException e) {
             log.warn("[Bot '{}'] slash command '{}' dispatch failed: {}",
                     bot.getName(), command.verb(), e.getMessage(), e);

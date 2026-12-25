@@ -45,6 +45,8 @@ class ConfigExchangeJsonTest {
         assertFalse(node.path("gitIntegration").has("managedSshKeyTracking"));
         assertFalse(node.path("aiIntegration").has("enableNativeToolCalling"),
                 "the inverse of useLegacyToolCalling must never be written");
+        assertFalse(node.path("aiIntegration").has("openRouterPresetModel"),
+                "the preset predicate is derived from the provider type and model");
     }
 
     @Test
