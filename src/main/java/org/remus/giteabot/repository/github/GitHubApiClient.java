@@ -1,5 +1,7 @@
 package org.remus.giteabot.repository.github;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.repository.PullRequestHeads;
 import org.remus.giteabot.repository.DeliveryFailures;
@@ -14,6 +16,7 @@ import org.remus.giteabot.repository.github.model.GitHubReview;
 import org.remus.giteabot.repository.github.model.GitHubReviewComment;
 import org.remus.giteabot.repository.github.model.GitHubTree;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.InlineComment;
 import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PostReviewAction;
@@ -32,6 +35,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +43,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * GitHub-specific implementation of {@link RepositoryApiClient}.
@@ -49,6 +55,22 @@ public class GitHubApiClient implements RepositoryApiClient {
 
     /** The {@code noreply} domain of github.com, the only instance whose format is documented. */
     static final String GITHUB_COM_NOREPLY_DOMAIN = "users.noreply.github.com";
+
+    private static final String REVIEW_THREADS_QUERY = """
+            query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
+              repository(owner: $owner, name: $repo) {
+                pullRequest(number: $number) {
+                  reviewThreads(first: 100, after: $cursor) {
+                    pageInfo { hasNextPage endCursor }
+                    nodes { id isResolved comments(first: 1) { nodes { body } } }
+                  }
+                }
+              }
+            }""";
+    private static final String RESOLVE_THREAD_MUTATION = """
+            mutation($threadId: ID!) {
+              resolveReviewThread(input: {threadId: $threadId}) { thread { id } }
+            }""";
 
     private final RestClient restClient;
     private final boolean githubCom;
@@ -342,6 +364,101 @@ public class GitHubApiClient implements RepositoryApiClient {
                 .retrieve()
                 .toBodilessEntity();
         log.info("Inline review comment posted successfully");
+    }
+
+    @Override
+    public boolean supportsInlineSuggestions() {
+        return true;
+    }
+
+    @Override
+    public List<InlineComment> postInlineComments(String owner, String repo, Long pullNumber, String headSha,
+                                                  List<InlineComment> comments) {
+        log.info("Posting {} inline comment(s) on PR #{} in {}/{}", comments.size(), pullNumber, owner, repo);
+        List<InlineComment> posted = new ArrayList<>(comments.stream()
+                .filter(comment -> !comment.wholeFile()).toList());
+        if (!posted.isEmpty()) {
+            postLineComments(owner, repo, pullNumber, headSha, posted);
+        }
+        comments.stream()
+                .filter(comment -> comment.wholeFile() && postFileComment(owner, repo, pullNumber, headSha, comment))
+                .forEach(posted::add);
+        return posted;
+    }
+
+    private void postLineComments(String owner, String repo, Long pullNumber, String headSha,
+                                  List<InlineComment> comments) {
+        List<LineComment> lineComments = comments.stream()
+                .map(comment -> new LineComment(comment.body("suggestion"), comment.path(),
+                        comment.startLine() == comment.endLine() ? null : comment.startLine(),
+                        comment.endLine(), "RIGHT"))
+                .toList();
+        restClient.post()
+                .uri("/repos/{owner}/{repo}/pulls/{pull_number}/reviews", owner, repo, pullNumber)
+                .body(new LineReviewRequest(headSha, "", "COMMENT", lineComments))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    /** GitHub takes no comments on whole files in a review. Returns whether the comment was posted. */
+    private boolean postFileComment(String owner, String repo, Long pullNumber, String headSha,
+                                    InlineComment comment) {
+        try {
+            restClient.post()
+                    .uri("/repos/{owner}/{repo}/pulls/{pull_number}/comments", owner, repo, pullNumber)
+                    .body(new FileComment(headSha, comment.text(), comment.path(), "file"))
+                    .retrieve()
+                    .toBodilessEntity();
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Could not comment on file {} of PR #{} in {}/{}: {}", comment.path(), pullNumber,
+                    owner, repo, e.getMessage());
+            return false;
+        }
+    }
+
+    @Override
+    public List<String> findOpenInlineThreads(String owner, String repo, Long pullNumber,
+                                              Predicate<String> firstComment) {
+        List<String> threads = new ArrayList<>();
+        String cursor = null;
+        do {
+            Map<String, Object> variables = new HashMap<>();
+            variables.put("owner", owner);
+            variables.put("repo", repo);
+            variables.put("number", pullNumber);
+            variables.put("cursor", cursor);
+            JsonNode page = graphQl(REVIEW_THREADS_QUERY, variables)
+                    .at("/data/repository/pullRequest/reviewThreads");
+            for (JsonNode thread : page.path("nodes")) {
+                if (!thread.path("isResolved").asBoolean()
+                        && firstComment.test(thread.at("/comments/nodes/0/body").asString(""))) {
+                    threads.add(thread.path("id").asString());
+                }
+            }
+            cursor = page.at("/pageInfo/hasNextPage").asBoolean()
+                    ? page.at("/pageInfo/endCursor").asString() : null;
+        } while (cursor != null);
+        return threads;
+    }
+
+    @Override
+    public void resolveInlineThread(String owner, String repo, Long pullNumber, String threadId) {
+        graphQl(RESOLVE_THREAD_MUTATION, Map.of("threadId", threadId));
+    }
+
+    /** GitHub has review threads in its GraphQL API only, which reports errors with status 200. */
+    private JsonNode graphQl(String query, Map<String, Object> variables) {
+        JsonNode response = restClient.post()
+                .uri(builder -> builder.replacePath(githubCom ? "/graphql" : "/api/graphql").build())
+                .body(Map.of("query", query, "variables", variables))
+                .retrieve()
+                .body(JsonNode.class);
+        if (response == null || !response.path("errors").isEmpty()) {
+            throw new IllegalStateException("GitHub GraphQL request failed: "
+                    + (response == null ? "empty response" : response.at("/errors/0/message").asString("")));
+        }
+        return response;
     }
 
     @Override
@@ -735,6 +852,15 @@ public class GitHubApiClient implements RepositoryApiClient {
     record ReactionRequest(String content) {}
     record InlineReviewRequest(String body, String event, List<InlineReviewComment> comments) {}
     record InlineReviewComment(String body, String path, int line) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record LineReviewRequest(@JsonProperty("commit_id") String commitId, String body, String event,
+                                   List<LineComment> comments) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record LineComment(String body, String path, @JsonProperty("start_line") Integer startLine, int line,
+                             String side) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record FileComment(@JsonProperty("commit_id") String commitId, String body, String path,
+                       @JsonProperty("subject_type") String subjectType) {}
     record CreatePullRequest(String title, String body, String head, String base) {}
     record AssigneesRequest(List<String> assignees) {}
     record CreateIssue(String title, String body) {}

@@ -28,7 +28,8 @@ This section only says what each field is for. Length, depth, tone and which pro
 - **Assessment `summary`**: your overall judgement of the change.
 - **`explanation`**: why the finding is a problem.
 - **`impact`**: what can go wrong because of it.
-- **`recommendation`**: the concrete fix. Code goes in a fenced block with a language tag — the changed lines, not the whole file.
+- **`recommendation`**: the concrete fix. With a `suggestion`, say it in words: the suggestion shows the code. Otherwise code goes in a fenced block with a language tag — the changed lines, not the whole file.
+- **`suggestion`**: the exact edit. Send it with every finding that a small change to adjacent lines shown in the diff fixes completely, such as a wrong operator, bound or missing check. The author can apply it unchanged, so copy the old lines exactly and leave it out when the fix needs changes elsewhere or you are not sure. A receipt that says the suggestion was not recorded gives the reason; the finding itself is recorded.
 - **`reviewedAreas`** and **`limitations`**: what you inspected and what you could not verify. Both are optional, except that an `INCONCLUSIVE` assessment requires `limitations`.
 
 Headings, block quotes, tables and horizontal rules inside a field are shown as plain text: the application owns the comment's structure.

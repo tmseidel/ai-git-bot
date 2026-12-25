@@ -42,6 +42,7 @@ import org.remus.giteabot.review.structured.ReviewLookupToolExecutor;
 import org.remus.giteabot.review.structured.ReviewSnapshotService;
 import org.remus.giteabot.review.structured.ReviewSubmissionToolExecutor;
 import org.remus.giteabot.review.structured.StructuredReviewService;
+import org.remus.giteabot.review.structured.DiffLineLocator;
 import org.remus.giteabot.review.structured.model.FollowUpScope;
 import org.remus.giteabot.review.structured.model.PreviousReview;
 import org.remus.giteabot.review.structured.model.ReviewDraftHandle;
@@ -234,7 +235,7 @@ public class AgentReviewExecution {
                 FollowUpContext followUp = followUp(draft, workspace, prNumber);
                 outcome = runReviewLoop(session, workspace, owner, repo, prNumber, headBranch,
                         diffSummary, prTitle, prBody, systemPrompt, draft, options, progress,
-                        guidance, followUp);
+                        guidance, followUp, DiffLineLocator.of(diff));
             }
             cancelIfRevoked(guidance, "Agentic review", prNumber);
             if (!outcome.success() || !(outcome.payload() instanceof String reference)
@@ -462,7 +463,7 @@ public class AgentReviewExecution {
                                       DiffSummary diffSummary, String prTitle, String prBody,
                                       String systemPrompt, ReviewDraftHandle draft, Options options,
                                       ReviewProgress progress, LearnedGuidance guidance,
-                                      FollowUpContext followUp) {
+                                      FollowUpContext followUp, DiffLineLocator suggestions) {
         String kickoff = buildKickoffMessage(prTitle, prBody, diffSummary);
         if (followUp != null) {
             kickoff += FollowUpReviews.kickoffSection(followUp);
@@ -475,7 +476,7 @@ public class AgentReviewExecution {
         // assessment, and completion is charged separately (never) on top.
         int submissionRounds = Math.max(8, explorationRounds);
         ReviewInvocation invocation = invocation(draft, owner, repo, prNumber, options.runId(),
-                followUp == null ? null : followUp.scope());
+                followUp == null ? null : followUp.scope(), suggestions);
         ReviewAgentStrategy strategy = new ReviewAgentStrategy(systemPrompt, toolRouter, toolCatalog,
                 context.mcpToolCatalog(), context.allowedBuiltinTools(), responseParser,
                 branchSwitcher, this::fetchFiles, agentConfig.getBudget().getMaxContextRounds(),
@@ -516,11 +517,12 @@ public class AgentReviewExecution {
     }
 
     private ReviewInvocation invocation(ReviewDraftHandle draft, String owner, String repo,
-                                        Long prNumber, Long runId, FollowUpScope followUpScope) {
+                                        Long prNumber, Long runId, FollowUpScope followUpScope,
+                                        DiffLineLocator suggestions) {
         return new ReviewInvocation(draft.reviewId(), bot.getId(),
                 bot.getGitIntegration() != null ? bot.getGitIntegration().getId() : null,
                 owner, repo, prNumber, runId,
-                () -> Thread.currentThread().isInterrupted(), followUpScope);
+                () -> Thread.currentThread().isInterrupted(), followUpScope, suggestions);
     }
 
     // ------------------------------------------------------------------ learned guidance

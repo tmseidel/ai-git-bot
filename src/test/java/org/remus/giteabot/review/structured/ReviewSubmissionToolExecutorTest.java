@@ -31,6 +31,7 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -97,6 +98,42 @@ class ReviewSubmissionToolExecutorTest {
         assertEquals(ReviewSide.HEAD, stored.getLocations().getFirst().getSide());
         assertEquals(42, stored.getLocations().getFirst().getStartLine());
         assertEquals(49, stored.getLocations().getFirst().getEndLine());
+    }
+
+    @Test
+    void aSuggestionIsLocatedInTheDiffAndKeepsItsIndentation() {
+        JsonNode receipt = json(executor.execute(suggestionInvocation(), call(
+                ReviewSubmissionToolExecutor.UPSERT_FINDING, suggestionArgs("    old();", "    fixed();"))));
+
+        assertEquals("recorded for lines 7-7 of src/A.java", receipt.get("suggestion").asString());
+        assertEquals("    fixed();", review.getFindings().getFirst().getSuggestion().getReplacement());
+    }
+
+    @Test
+    void anUnusableSuggestionCostsTheReviewNeitherTheFindingNorTheReason() {
+        ToolResult result = executor.execute(suggestionInvocation(), call(
+                ReviewSubmissionToolExecutor.UPSERT_FINDING, suggestionArgs("missing();", "fixed();")));
+
+        assertTrue(result.success());
+        assertTrue(json(result).get("suggestion").asString().startsWith("NOT recorded: `oldText` was not found"));
+        assertEquals(1, review.getFindings().size());
+        assertNull(review.getFindings().getFirst().getSuggestion());
+    }
+
+    private static ReviewInvocation suggestionInvocation() {
+        return new ReviewInvocation(1L, 3L, 7L, "acme", "web", 9L, 55L, () -> false, null, DiffLineLocator.of("""
+                diff --git a/src/A.java b/src/A.java
+                --- a/src/A.java
+                +++ b/src/A.java
+                @@ -7 +7 @@
+                -    older();
+                +    old();
+                """));
+    }
+
+    private static ObjectNode suggestionArgs(String oldText, String newText) {
+        return upsertArgs(arguments -> arguments.putObject("suggestion").put("path", "src/A.java")
+                .put("oldText", oldText).put("newText", newText));
     }
 
     @Test

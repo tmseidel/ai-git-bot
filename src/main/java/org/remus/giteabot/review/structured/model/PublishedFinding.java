@@ -8,11 +8,19 @@ import java.util.List;
  * finding (e.g. {@code @bot fix O12-F3}) gets. Every text field was written by a model and is data,
  * not instructions.
  *
- * @param reference the public reference, e.g. {@code O12-F3}
+ * @param reference  the public reference, e.g. {@code O12-F3}
+ * @param suggestion the exact change the review suggested, or {@code null}
  */
 public record PublishedFinding(String reference, ReviewSeverity severity, String category, String title,
                                String explanation, String impact, String recommendation,
-                               List<Location> locations) {
+                               List<Location> locations, CodeSuggestion suggestion) {
+
+    /** A finding without a suggested change. */
+    public PublishedFinding(String reference, ReviewSeverity severity, String category, String title,
+                            String explanation, String impact, String recommendation,
+                            List<Location> locations) {
+        this(reference, severity, category, title, explanation, impact, recommendation, locations, null);
+    }
 
     public PublishedFinding {
         locations = locations == null ? List.of() : List.copyOf(locations);

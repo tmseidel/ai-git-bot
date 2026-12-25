@@ -20,21 +20,27 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.prworkflow.PrPayloadHydrator;
+import org.remus.giteabot.prworkflow.agentreview.model.InlineCommentMode;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.gitlab.GitLabApiClient;
+import org.remus.giteabot.repository.model.InlineComment;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.review.structured.ReviewCommentRenderer;
 import org.remus.giteabot.review.structured.ReviewLinkStyle;
 import org.remus.giteabot.review.structured.ReviewPublicationService;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.remus.giteabot.review.structured.entity.ReviewPublication;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
+import org.remus.giteabot.review.structured.model.InlineContent;
+import org.remus.giteabot.review.structured.model.PostedInline;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
 import org.remus.giteabot.review.structured.model.ReviewPublicationState;
 import org.remus.giteabot.review.structured.model.ReviewSeverity;
@@ -48,6 +54,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -227,7 +235,7 @@ class ReviewPublisherTest {
         var request = new ReviewPublisher.PublicationRequest(repositoryClient, bot, "acme", "web", 9L, "O1234",
                 true, new AgentReviewService.SeverityThresholds(0, null, null), ReviewLinkStyle.NONE,
                 "GITLAB", "pull_request_review", reviewedSha,
-                () -> PrPayloadHydrator.resolveHeadSha(gitLab, "acme", "web", 9L), () -> false, null);
+                () -> PrPayloadHydrator.resolveHeadSha(gitLab, "acme", "web", 9L), () -> false, null, InlineCommentMode.OFF);
         var result = publisher.publish(request);
 
         if (headMoved) {
@@ -477,25 +485,277 @@ class ReviewPublisherTest {
         assertThat(bodies.getAllValues().get(1)).doesNotContain("HINT-TEXT");
     }
 
+    @Test
+    void suggestionsGoOutBeforeTheReviewSoItsDecisionStaysTheLatest() {
+        providerTakes(true);
+        stored(suggested("O1234-F1", null, "fixed"), finding("O1234-F2", ReviewSeverity.LOW));
+
+        publisher.publish(inlineRequest(InlineCommentMode.SUGGESTIONS));
+
+        InOrder order = Mockito.inOrder(repositoryClient);
+        order.verify(repositoryClient).postInlineComments(eq("acme"), eq("web"), eq(9L), eq("head"), any());
+        order.verify(repositoryClient).postReview(eq("acme"), eq("web"), eq(9L), anyString(), any());
+        assertThat(postedComments()).containsExactly(new InlineComment("src/Foo.java", "src/Foo.java", 10, 11,
+                null, 6, "🟠 **MEDIUM · `O1234-F1` · Title O1234-F1**", "fixed"));
+        assertThat(postedReview()).contains("### 🟠 MEDIUM · `O1234-F1`", "+fixed", "### 🟡 LOW · `O1234-F2`");
+        verify(reviewService).markPostedInline("O1234", List.of("O1234-F1"), InlineContent.SUGGESTION);
+    }
+
+    @Test
+    void nothingIsPostedOnTheLinesWhenSwitchedOffOrNoSuggestionCanBeApplied() {
+        stored(suggested("O1234-F1", null, "fixed"));
+
+        publisher.publish(inlineRequest(InlineCommentMode.OFF));
+        assertThat(postedReview()).contains("+fixed");
+        publisher.publish(inlineRequest(InlineCommentMode.SUGGESTIONS));
+
+        verify(repositoryClient, never()).postInlineComments(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void theReviewOnlyListsFindingsPostedOnTheirLines() {
+        providerTakes(true);
+        when(repositoryClient.getPullRequestDiff("acme", "web", 9L)).thenReturn(DIFF);
+        stored(suggested("O1234-F1", null, "fixed"), finding("O1234-F2", ReviewSeverity.LOW),
+                findingAt("O1234-F3", "src/Unchanged.java", ReviewSide.HEAD),
+                findingAt("O1234-F4", "src/Foo.java", ReviewSide.BASE));
+
+        publisher.publish(inlineRequest(InlineCommentMode.FINDINGS));
+
+        List<InlineComment> comments = postedComments();
+        assertThat(comments).hasSize(2);
+        assertThat(comments.get(0).replacement()).isEqualTo("fixed");
+        assertThat(comments.get(0).text()).startsWith("🟠 **MEDIUM · `O1234-F1` · Title O1234-F1**\n\n")
+                .contains("Explanation.", "Impact.", "Recommendation.").doesNotContain("```diff");
+        // Lines 10-20 are the finding's; the diff ends at line 12, which is not a new line.
+        assertThat(comments.get(1)).satisfies(comment -> {
+            assertThat(comment.startLine()).isEqualTo(12);
+            assertThat(comment.endLine()).isEqualTo(12);
+            assertThat(comment.oldEndLine()).isEqualTo(11);
+            assertThat(comment.replacement()).isNull();
+            assertThat(comment.text()).contains("`src/Foo.java:10–20`", "Evidence.");
+        });
+        String review = postedReview();
+        assertThat(review).contains("- 🟠 **MEDIUM · `O1234-F1` · Title O1234-F1**\n",
+                "- 🟡 **LOW · `O1234-F2` · Title O1234-F2** · `src/Foo.java:10–20`\n",
+                "### 🟡 LOW · `O1234-F3`", "### 🟡 LOW · `O1234-F4`")
+                .doesNotContain("### 🟠 MEDIUM · `O1234-F1`", "### 🟡 LOW · `O1234-F2`");
+        verify(reviewService).markPostedInline("O1234", List.of("O1234-F1", "O1234-F2"), InlineContent.FINDING);
+        verify(publicationService).updateBody(anyLong(), eq(review));
+    }
+
+    @Test
+    void aFindingWithoutLinesGoesOnTheFirstChangedFileItNames() {
+        providerTakes(true);
+        when(repositoryClient.getPullRequestDiff("acme", "web", 9L)).thenReturn(DIFF);
+        stored(findingOnFiles("O1234-F1", "README.md", "src/Foo.java"), findingOnFiles("O1234-F2", "README.md"));
+
+        publisher.publish(inlineRequest(InlineCommentMode.FINDINGS));
+
+        assertThat(postedComments()).singleElement().satisfies(comment -> {
+            assertThat(comment.wholeFile()).isTrue();
+            assertThat(comment.path()).isEqualTo("src/Foo.java");
+            assertThat(comment.startLine()).isEqualTo(10);
+            assertThat(comment.text()).contains("O1234-F1", "Explanation.");
+        });
+        assertThat(postedReview()).contains("- 🟡 **LOW · `O1234-F1`", "### 🟡 LOW · `O1234-F2`");
+    }
+
+    @Test
+    void aFindingOnLinesTheDiffDoesNotShowGoesOnTheFile() {
+        providerTakes(true);
+        when(repositoryClient.getPullRequestDiff("acme", "web", 9L)).thenReturn("""
+                diff --git a/price.js b/weather.js
+                similarity index 100%
+                rename from price.js
+                rename to weather.js
+                """);
+        stored(findingAt("O1234-F1", "weather.js", ReviewSide.HEAD));
+
+        publisher.publish(inlineRequest(InlineCommentMode.FINDINGS));
+
+        assertThat(postedComments()).singleElement().satisfies(comment -> {
+            assertThat(comment.wholeFile()).isTrue();
+            assertThat(comment.oldPath()).isEqualTo("price.js");
+            assertThat(comment.text()).contains("`weather.js:10`");
+        });
+    }
+
+    @Test
+    void aFindingShowsItsSuggestionAsADiffWhereItCannotBeApplied() {
+        providerTakes(false);
+        stored(suggested("O1234-F1", null, "fixed"));
+
+        publisher.publish(inlineRequest(InlineCommentMode.FINDINGS));
+
+        assertThat(postedComments()).singleElement().satisfies(comment -> {
+            assertThat(comment.replacement()).isNull();
+            assertThat(comment.text()).contains("```diff\n-broken\n-lines;\n+fixed\n```");
+        });
+    }
+
+    @Test
+    void findingsThatDoNotArriveOnTheirLinesStayInTheReviewInFull() {
+        stored(suggested("O1234-F1", null, "fixed"), suggested("O1234-F2", null, "better"));
+        when(repositoryClient.postInlineComments(any(), any(), any(), any(), any())).thenAnswer(call ->
+                List.of(call.<List<InlineComment>>getArgument(4).getFirst()));
+
+        publisher.publish(inlineRequest(InlineCommentMode.FINDINGS));
+
+        assertThat(postedReview()).contains("- 🟠 **MEDIUM · `O1234-F1`", "### 🟠 MEDIUM · `O1234-F2`")
+                .doesNotContain("### 🟠 MEDIUM · `O1234-F1`");
+        verify(reviewService).markPostedInline("O1234", List.of("O1234-F1"), InlineContent.FINDING);
+    }
+
+    @Test
+    void aFailureOnTheLinesDoesNotStopTheReview() {
+        doThrow(new IllegalStateException("refused")).when(repositoryClient)
+                .postInlineComments(any(), any(), any(), any(), any());
+        stored(suggested("O1234-F1", null, "fixed"));
+
+        assertThat(publisher.publish(inlineRequest(InlineCommentMode.FINDINGS)).isPublished()).isTrue();
+
+        assertThat(postedReview()).contains("### 🟠 MEDIUM · `O1234-F1`");
+        verify(reviewService, never()).markPostedInline(any(), any(), any());
+    }
+
+    @Test
+    void aReReviewOnlyPostsWhatThePullRequestDoesNotHaveYet() {
+        providerTakes(true);
+        stored(suggested("O1234-F1", "O1200-F1", "same"), suggested("O1234-F2", "O1200-F2", "better"),
+                suggested("O1234-F3", "O1200-F3", "same"));
+        when(reviewService.findPostedInline("O1234")).thenReturn(Map.of(
+                "O1234-F1", postedInline("O1100-F1", InlineContent.FINDING, "same"),
+                "O1234-F2", postedInline("O1200-F2", InlineContent.FINDING, "first attempt"),
+                "O1234-F3", postedInline("O1200-F3", InlineContent.SUGGESTION, "same")));
+
+        publisher.publish(inlineRequest(InlineCommentMode.FINDINGS));
+
+        assertThat(postedComments()).extracting(InlineComment::text).satisfiesExactly(
+                text -> assertThat(text).contains("`O1234-F2`"), text -> assertThat(text).contains("`O1234-F3`"));
+        assertThat(postedReview()).contains(
+                "- 🟠 **MEDIUM · `O1234-F1` · Title O1234-F1** · _Still open from `O1100-F1`_\n");
+    }
+
+    @Test
+    void aReReviewResolvesTheThreadsOfFixedFindings() {
+        storedFollowUp();
+        when(reviewService.findInlineOfResolved("O1234")).thenReturn(List.of("O1200-F1", "O1100-F3"));
+        when(repositoryClient.findOpenInlineThreads(any(), any(), any(), any())).thenReturn(List.of("1", "2"));
+        doThrow(new IllegalStateException("refused")).when(repositoryClient)
+                .resolveInlineThread(any(), any(), any(), eq("1"));
+
+        assertThat(publisher.publish(inlineRequest(InlineCommentMode.OFF)).isPublished()).isTrue();
+
+        ArgumentCaptor<Predicate<String>> firstComment = ArgumentCaptor.captor();
+        verify(repositoryClient).findOpenInlineThreads(eq("acme"), eq("web"), eq(9L), firstComment.capture());
+        assertThat(List.of("🟠 **MEDIUM · `O1200-F1` · Title**", "🔴 **BLOCKER · `O1100-F3` · Title**\n\nText"))
+                .allMatch(firstComment.getValue());
+        assertThat(List.of("🟠 **MEDIUM · `O1200-F10` · Title**", "🟠 **MEDIUM · `O1200-F2` · Like `O1200-F1` · x**",
+                "Is `O1200-F1` right?", "")).noneMatch(firstComment.getValue());
+        verify(repositoryClient).resolveInlineThread("acme", "web", 9L, "2");
+    }
+
+    @Test
+    void aReReviewDoesNotLookForThreadsWhenFixedFindingsHaveNone() {
+        storedFollowUp();
+
+        publisher.publish(inlineRequest(InlineCommentMode.FINDINGS));
+
+        verify(repositoryClient, never()).findOpenInlineThreads(any(), any(), any(), any());
+    }
+
+    /** A re-review that found O1200-F1 fixed and nothing else. */
+    private void storedFollowUp() {
+        FinalizedReview review = review(ReviewConclusion.NO_FINDINGS);
+        when(reviewService.findFinalizedByReference("O1234")).thenReturn(Optional.of(new FinalizedReview(
+                review.reference(), review.assessmentReference(), review.conclusion(), review.summary(),
+                null, null, null, review.counts(), List.of(), "hash",
+                new FinalizedReview.FollowUp("O1200", List.of(new FinalizedReview.Resolved("O1200-F1",
+                        ReviewSeverity.MEDIUM, "Title", "Fixed."))))));
+    }
+
+    @Test
+    void aReReviewDoesNotRepeatASuggestionThePullRequestHas() {
+        providerTakes(true);
+        stored(suggested("O1234-F1", "O1200-F1", "same"));
+        when(reviewService.findPostedInline("O1234")).thenReturn(Map.of(
+                "O1234-F1", postedInline("O1200-F1", InlineContent.SUGGESTION, "same")));
+
+        publisher.publish(inlineRequest(InlineCommentMode.SUGGESTIONS));
+
+        verify(repositoryClient, never()).postInlineComments(any(), any(), any(), any(), any());
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** Line 11 is new; lines 10 and 12 are unchanged. */
+    private static final String DIFF = """
+            diff --git a/src/Foo.java b/src/Foo.java
+            --- a/src/Foo.java
+            +++ b/src/Foo.java
+            @@ -10,2 +10,3 @@
+             ten
+            +eleven
+             twelve
+            """;
+
+    private void providerTakes(boolean suggestions) {
+        when(repositoryClient.supportsInlineSuggestions()).thenReturn(suggestions);
+        lenient().when(repositoryClient.postInlineComments(any(), any(), any(), any(), any()))
+                .thenAnswer(call -> call.getArgument(4));
+    }
+
+    private void stored(FinalizedReview.Finding... findings) {
+        when(reviewService.findFinalizedByReference("O1234"))
+                .thenReturn(Optional.of(review(ReviewConclusion.FINDINGS_PRESENT, findings)));
+    }
+
+    private List<InlineComment> postedComments() {
+        ArgumentCaptor<List<InlineComment>> posted = ArgumentCaptor.captor();
+        verify(repositoryClient).postInlineComments(any(), any(), any(), any(), posted.capture());
+        return posted.getValue();
+    }
+
+    private String postedReview() {
+        ArgumentCaptor<String> body = ArgumentCaptor.captor();
+        verify(repositoryClient).postReview(any(), any(), any(), body.capture(), any());
+        return body.getValue();
+    }
+
+    private static PostedInline postedInline(String reference, InlineContent content, String replacement) {
+        return new PostedInline(reference, content, suggested(reference, null, replacement).suggestion());
+    }
+
+    private ReviewPublisher.PublicationRequest inlineRequest(InlineCommentMode inlineComments) {
+        return new ReviewPublisher.PublicationRequest(repositoryClient, bot, "acme", "web", 9L, "O1234",
+                true, new AgentReviewService.SeverityThresholds(0, null, null), ReviewLinkStyle.NONE,
+                "GITHUB", "pull_request_review", "head", () -> "head", () -> false, null, inlineComments);
+    }
+
+    private static FinalizedReview.Finding suggested(String reference, String continues, String replacement) {
+        return new FinalizedReview.Finding(reference, ReviewSeverity.MEDIUM, "correctness", "Title " + reference,
+                "Explanation.", "Impact.", "Recommendation.", List.of(), continues,
+                new CodeSuggestion("src/Foo.java", "src/Foo.java", 10, 11, null, "broken\nlines;", replacement));
+    }
 
     private ReviewPublisher.PublicationRequest plainRequest(String expectedHead, String currentHead,
                                                             BooleanSupplier cancelled) {
         return new ReviewPublisher.PublicationRequest(repositoryClient, bot, "acme", "web", 9L, "O1234",
                 false, null, ReviewLinkStyle.NONE, "GITEA", "pull_request_review", expectedHead,
-                currentHead == null ? null : () -> currentHead, cancelled, null);
+                currentHead == null ? null : () -> currentHead, cancelled, null, InlineCommentMode.OFF);
     }
 
     private ReviewPublisher.PublicationRequest requestWithHint(String hint) {
         return new ReviewPublisher.PublicationRequest(repositoryClient, bot, "acme", "web", 9L, "O1234",
                 false, null, ReviewLinkStyle.NONE, "GITEA", "pull_request_review", "head",
-                () -> "head", () -> false, hint);
+                () -> "head", () -> false, hint, InlineCommentMode.OFF);
     }
 
     private ReviewPublisher.PublicationRequest formalRequest() {
         return new ReviewPublisher.PublicationRequest(repositoryClient, bot, "acme", "web", 9L, "O1234",
                 true, new AgentReviewService.SeverityThresholds(0, null, null), ReviewLinkStyle.NONE,
-                "GITEA", "pull_request_review", "head", () -> "head", () -> false, null);
+                "GITEA", "pull_request_review", "head", () -> "head", () -> false, null, InlineCommentMode.OFF);
     }
 
     private static String reference(Map<String, Object> data) {
@@ -507,6 +767,19 @@ class ReviewPublisherTest {
         return new FinalizedReview("O1234", "O1234-A", conclusion, "Summary.", "reviewed",
                 conclusion == ReviewConclusion.INCONCLUSIVE ? "not verified" : null, null,
                 FinalizedReview.SeverityCounts.of(List.of(findings)), List.of(findings), "hash");
+    }
+
+    private static FinalizedReview.Finding findingAt(String reference, String path, ReviewSide side) {
+        return new FinalizedReview.Finding(reference, ReviewSeverity.LOW, "correctness", "Title " + reference,
+                "Explanation.", "Impact.", "Recommendation.",
+                List.of(new FinalizedReview.Location(path, side, 10, 10, "Evidence.")));
+    }
+
+    private static FinalizedReview.Finding findingOnFiles(String reference, String... paths) {
+        return new FinalizedReview.Finding(reference, ReviewSeverity.LOW, "maintainability", "Title " + reference,
+                "Explanation.", "Impact.", "Recommendation.", Stream.of(paths)
+                .map(path -> new FinalizedReview.Location(path, ReviewSide.HEAD, null, null, "Evidence."))
+                .toList());
     }
 
     private static FinalizedReview.Finding finding(String reference, ReviewSeverity severity) {

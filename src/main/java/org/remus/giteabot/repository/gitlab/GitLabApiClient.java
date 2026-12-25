@@ -13,6 +13,7 @@ import org.remus.giteabot.repository.gitlab.model.GitLabReviewComment;
 import org.remus.giteabot.repository.gitlab.model.GitLabTreeEntry;
 import org.remus.giteabot.repository.gitlab.model.GitLabUserPublic;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.InlineComment;
 import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PostReviewAction;
@@ -39,11 +40,14 @@ import org.springframework.web.client.RestClient;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
  * GitLab-specific implementation of {@link RepositoryApiClient}.
@@ -54,6 +58,7 @@ public class GitLabApiClient implements RepositoryApiClient {
 
     private static final String MERGE_PATH = "/api/v4/projects/{projectPath}/merge_requests/{iid}";
     private static final String SOURCE_BRANCH = "source_branch";
+    private static final int PAGE_SIZE = 100;
     private static final String DISCUSSION_PATH = "/api/v4/projects/{projectPath}/merge_requests/{iid}/discussions";
     private final RestClient gitlabRestClient;
 
@@ -460,6 +465,43 @@ public class GitLabApiClient implements RepositoryApiClient {
             return;
         }
 
+        postDiscussion(projectPath, pullNumber, mr, filePath, filePath, null, line, body);
+        log.info("Inline note posted successfully");
+    }
+
+    @Override
+    public boolean supportsInlineSuggestions() {
+        return true;
+    }
+
+    @Override
+    public void postInlineComment(String owner, String repo, Long pullNumber, InlineComment comment) {
+        log.info("Posting inline comment on MR !{} in {}/{} at {}:{}", pullNumber, owner, repo,
+                comment.path(), comment.endLine());
+        String projectPath = encodeProjectPath(owner, repo);
+        Map<String, Object> mr = gitlabRestClient.get()
+                .uri(MERGE_PATH, projectPath, pullNumber)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        if (mr == null) {
+            throw new IllegalStateException("Could not fetch MR !" + pullNumber + " to comment on its lines");
+        }
+        // The offsets count from the commented line, which is the last one of the range.
+        String infoString = "suggestion:-" + (comment.endLine() - comment.startLine()) + "+0";
+        postDiscussion(projectPath, pullNumber, mr, comment.oldPath(), comment.path(),
+                comment.oldEndLine(), comment.wholeFile() ? null : comment.endLine(), comment.body(infoString));
+    }
+
+    /**
+     * Opens a discussion on a line of the new version, or on the whole file.
+     *
+     * @param mr      the merge request, for the diff refs the position needs
+     * @param oldLine the same line in the old version; GitLab requires it for an unchanged line and
+     *                refuses it for an added one, so {@code null} says the line was added
+     * @param newLine the line, or {@code null} for the whole file
+     */
+    private void postDiscussion(String projectPath, Long pullNumber, Map<String, Object> mr, String oldPath,
+                                String newPath, Integer oldLine, Integer newLine, String body) {
         @SuppressWarnings("unchecked")
         Map<String, Object> diffRefs = (Map<String, Object>) mr.get("diff_refs");
         String baseSha = diffRefs != null ? (String) diffRefs.get("base_sha") : null;
@@ -467,13 +509,18 @@ public class GitLabApiClient implements RepositoryApiClient {
         String startSha = diffRefs != null ? (String) diffRefs.get("start_sha") : null;
 
         Map<String, Object> position = new LinkedHashMap<>();
-        position.put("position_type", "text");
+        position.put("position_type", newLine == null ? "file" : "text");
         position.put("base_sha", baseSha);
         position.put("head_sha", headSha);
         position.put("start_sha", startSha);
-        position.put("new_path", filePath);
-        position.put("old_path", filePath);
-        position.put("new_line", line);
+        position.put("new_path", newPath);
+        position.put("old_path", oldPath);
+        if (newLine != null) {
+            position.put("new_line", newLine);
+            if (oldLine != null) {
+                position.put("old_line", oldLine);
+            }
+        }
 
         Map<String, Object> discussion = new LinkedHashMap<>();
         discussion.put("body", body);
@@ -485,7 +532,38 @@ public class GitLabApiClient implements RepositoryApiClient {
                 .body(discussion)
                 .retrieve()
                 .toBodilessEntity();
-        log.info("Inline note posted successfully");
+    }
+
+    @Override
+    public List<String> findOpenInlineThreads(String owner, String repo, Long pullNumber,
+                                              Predicate<String> firstComment) {
+        String projectPath = encodeProjectPath(owner, repo);
+        List<String> threads = new ArrayList<>();
+        List<Discussion> discussions;
+        int page = 1;
+        do {
+            discussions = gitlabRestClient.get()
+                    .uri(DISCUSSION_PATH + "?per_page={size}&page={page}", projectPath, pullNumber, PAGE_SIZE, page++)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            if (discussions == null) {
+                break;
+            }
+            discussions.stream()
+                    .filter(discussion -> discussion.isOpen() && firstComment.test(discussion.notes().getFirst().body()))
+                    .map(Discussion::id)
+                    .forEach(threads::add);
+        } while (discussions.size() == PAGE_SIZE);
+        return threads;
+    }
+
+    @Override
+    public void resolveInlineThread(String owner, String repo, Long pullNumber, String threadId) {
+        gitlabRestClient.put()
+                .uri(DISCUSSION_PATH + "/{discussionId}", encodeProjectPath(owner, repo), pullNumber, threadId)
+                .body(Map.of("resolved", true))
+                .retrieve()
+                .toBodilessEntity();
     }
 
     @Override
@@ -844,4 +922,18 @@ public class GitLabApiClient implements RepositoryApiClient {
             default -> WorkflowRunStatus.IN_PROGRESS;
         };
     }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Discussion(String id, List<DiscussionNote> notes) {
+
+        boolean isOpen() {
+            return notes != null && !notes.isEmpty() && notes.getFirst().body() != null
+                    && Boolean.TRUE.equals(notes.getFirst().resolvable())
+                    && !Boolean.TRUE.equals(notes.getFirst().resolved());
+        }
+    }
+
+    /** GitLab leaves {@code resolved} out of a note that cannot be resolved. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record DiscussionNote(String body, Boolean resolvable, Boolean resolved) {}
 }

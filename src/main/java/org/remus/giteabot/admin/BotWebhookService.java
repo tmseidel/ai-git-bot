@@ -495,6 +495,10 @@ public class BotWebhookService {
         if (!isCallerAllowed(bot, payload)) {
             return;
         }
+        // @bot fix <finding-ref> is most natural in the thread of the finding.
+        if (prMaintenanceSlashCommandHandler.tryHandle(bot, payload)) {
+            return;
+        }
         boolean agenticEnabled = PrWorkflowOrchestrator.isWorkflowEnabled(
                 bot, AgentReviewWorkflow.KEY, workflowSelectionService);
         boolean reviewEnabled  = PrWorkflowOrchestrator.isWorkflowEnabled(

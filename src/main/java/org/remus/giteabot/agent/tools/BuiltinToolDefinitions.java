@@ -559,8 +559,25 @@ final class BuiltinToolDefinitions {
         putString(props, "explanation", "What is wrong and why. Markdown is allowed; length and "
                 + "detail follow the review instructions.");
         putString(props, "impact", "What can go wrong because of it.");
-        putString(props, "recommendation", "The concrete change you recommend. Code goes in a fenced "
-                + "block with a language tag (e.g. ```java) holding the changed lines, not the whole file.");
+        putString(props, "recommendation", """
+                The concrete change you recommend. With a `suggestion`, say it in words and leave the code to \
+                the suggestion. Otherwise code goes in a fenced block with a language tag (e.g. ```java) \
+                holding the changed lines, not the whole file.""");
+        ObjectNode suggestion = props.putObject("suggestion");
+        suggestion.put("type", "object");
+        suggestion.put("description", """
+                The exact change that fixes the finding, which the author can apply as it is. Send it whenever \
+                a small edit of adjacent lines shown in the pull request's diff fixes the finding completely; \
+                leave it out when the fix needs changes elsewhere or you are not sure of it. When correcting a \
+                finding, send it again to keep it.""");
+        ObjectNode suggestionProps = suggestion.putObject("properties");
+        putString(suggestionProps, "path", "Repository-relative path of the changed file.");
+        putString(suggestionProps, "oldText", "The complete lines to replace, copied exactly from the pull "
+                + "request's version including indentation, without diff markers or line numbers. They must be "
+                + "adjacent, shown in the diff and occur there only once.");
+        putString(suggestionProps, "newText", "The complete lines to put in their place, with indentation. Empty "
+                + "to delete the lines.");
+        suggestion.putArray("required").add("path").add("oldText").add("newText");
         ObjectNode evidence = props.putObject("evidence");
         evidence.put("type", "array");
         evidence.put("description",

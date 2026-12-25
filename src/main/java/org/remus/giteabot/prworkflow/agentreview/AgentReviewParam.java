@@ -2,6 +2,7 @@ package org.remus.giteabot.prworkflow.agentreview;
 
 import org.remus.giteabot.prworkflow.WorkflowParamName;
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
+import org.remus.giteabot.prworkflow.agentreview.model.InlineCommentMode;
 
 /**
  * Compile-time-safe parameter keys for {@link AgentReviewWorkflow}.
@@ -16,6 +17,9 @@ public enum AgentReviewParam implements WorkflowParamName {
      * from the persisted findings and the thresholds below — it is never asked of the model.
      */
     ENABLE_FORMAL_REVIEW_DECISION("enableFormalReviewDecision"),
+
+    /** What is posted on the changed lines; see {@link InlineCommentMode}. */
+    INLINE_COMMENTS("inlineComments"),
 
     /** Maximum allowed number of BLOCKER findings for a formal APPROVE decision. */
     BLOCKER_THRESHOLD("blockerThreshold"),

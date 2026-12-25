@@ -297,6 +297,10 @@ public final class LegacyToolProtocolRenderer {
                 + "reporting follow the review instructions at the top of this prompt; where they say "
                 + "nothing, keep the review concise. A code fix in `recommendation` goes in a fenced "
                 + "block with a language tag.\n");
+        sb.append("- When a small edit of lines shown in the diff fixes a finding completely, add "
+                + "`\"suggestion\":{\"path\":\"…\",\"oldText\":\"…\",\"newText\":\"…\"}` to its arguments: complete "
+                + "lines copied exactly from the pull request's version, and the lines that replace them "
+                + "(empty to delete). Then `recommendation` does not repeat the code.\n");
         sb.append("- `reviewedAreas` and `limitations` are optional, except that an `INCONCLUSIVE` "
                 + "assessment requires `limitations`.\n");
         return sb.toString();

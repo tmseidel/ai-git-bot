@@ -14,6 +14,7 @@ import org.remus.giteabot.repository.bitbucket.model.BitbucketPullRequest;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketReviewComment;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketTreeEntry;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.InlineComment;
 import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommit;
@@ -45,7 +46,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Bitbucket Cloud implementation of {@link RepositoryApiClient}.
@@ -452,6 +455,66 @@ public class BitbucketApiClient implements RepositoryApiClient {
                 .retrieve()
                 .toBodilessEntity();
         log.info("Inline review comment posted successfully");
+    }
+
+    @Override
+    public boolean supportsInlineSuggestions() {
+        return true;
+    }
+
+    @Override
+    public void postInlineComment(String owner, String repo, Long pullNumber, InlineComment comment) {
+        log.info("Posting inline comment on PR #{} in {}/{} at {}:{}", pullNumber, owner, repo,
+                comment.path(), comment.endLine());
+        Map<String, Object> inline = new LinkedHashMap<>();
+        inline.put("path", comment.path());
+        if (!comment.wholeFile()) {
+            inline.put("to", comment.endLine());
+        }
+        if (comment.startLine() != comment.endLine()) {
+            inline.put("start_to", comment.startLine());
+        }
+        restClient.post()
+                .uri("/repositories/{workspace}/{repo}/pullrequests/{pr_id}/comments",
+                        owner, repo, pullNumber)
+                .body(Map.of("content", Map.of("raw", comment.body("suggestion")), "inline", inline))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    @Override
+    public List<String> findOpenInlineThreads(String owner, String repo, Long pullNumber,
+                                              Predicate<String> firstComment) {
+        List<String> threads = new ArrayList<>();
+        JsonNode comments;
+        int page = 1;
+        do {
+            comments = restClient.get()
+                    .uri("/repositories/{workspace}/{repo}/pullrequests/{pr_id}/comments?pagelen=100&page={page}",
+                            owner, repo, pullNumber, page++)
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (comments == null) {
+                break;
+            }
+            for (JsonNode comment : comments.path("values")) {
+                boolean open = comment.hasNonNull("inline") && !comment.hasNonNull("parent")
+                        && !comment.hasNonNull("resolution") && !comment.path("deleted").asBoolean();
+                if (open && firstComment.test(comment.at("/content/raw").asString(""))) {
+                    threads.add(comment.path("id").asString());
+                }
+            }
+        } while (comments.hasNonNull("next"));
+        return threads;
+    }
+
+    @Override
+    public void resolveInlineThread(String owner, String repo, Long pullNumber, String threadId) {
+        restClient.post()
+                .uri("/repositories/{workspace}/{repo}/pullrequests/{pr_id}/comments/{comment_id}/resolve",
+                        owner, repo, pullNumber, threadId)
+                .retrieve()
+                .toBodilessEntity();
     }
 
     @Override
