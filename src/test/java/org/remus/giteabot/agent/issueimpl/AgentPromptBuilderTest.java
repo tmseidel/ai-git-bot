@@ -107,6 +107,15 @@ class AgentPromptBuilderTest {
         assertThat(prompt).contains("requestTools");
     }
 
+    /** Many models otherwise validate in a reply of its own, which doubles the rounds of a task. */
+    @Test
+    void buildImplementationPromptWithContext_asksForChangesAndValidationInOneMessage() {
+        String prompt = builder.buildImplementationPromptWithContext("Add feature", "", "", "");
+
+        assertThat(prompt).containsSubsequence(
+                "all file changes of the step", "the validation call", "Send them together");
+    }
+
     @Test
     void buildImplementationPromptWithContext_withIssueComments_includesComments() {
         String prompt = builder.buildImplementationPromptWithContext(

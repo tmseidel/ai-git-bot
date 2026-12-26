@@ -113,8 +113,13 @@ public class AgentPromptBuilder {
                 %s
                 
                 If you still need more repository context, you may request additional `requestFiles` or `requestTools`.
-                Otherwise implement the issue via `runTools`. Use `write-file` / `patch-file` to apply changes,
-                then include a validation tool (e.g. `mvn compile`). Output JSON per system prompt format.
+                Otherwise implement the issue. Every message that changes files contains several tool calls:
+                
+                1. all file changes of the step (`write-file`, `patch-file`, `delete-file`)
+                2. the validation call (e.g. `mvn compile`)
+                
+                Send them together, as parallel tool calls. The bot executes them in the listed order, so the validation \
+                already sees the changes.
                 """, issueTitle, issueBody != null ? issueBody : "(none)",
                 normalizeIssueCommentsContext(issueCommentsContext), treeContext, fileContext);
     }
