@@ -19,6 +19,7 @@ import org.remus.giteabot.repository.azuredevops.model.IdentityRef;
 import org.remus.giteabot.repository.azuredevops.model.ListResponse;
 import org.remus.giteabot.repository.azuredevops.model.ThreadCommentId;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.InlineComment;
 import org.remus.giteabot.repository.model.PostReviewAction;
 import org.remus.giteabot.repository.model.PullRequestCommit;
 import org.remus.giteabot.repository.model.PullRequestDetails;
@@ -42,6 +43,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -327,7 +329,71 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
     @Override
     public void postInlineReviewComment(String owner, String repo, Long pullNumber,
                                         String filePath, int line, String body) {
+        GitPullRequestCommentThread thread = inlineThread(filePath, new CommentPosition(line, 1),
+                new CommentPosition(line, 1), body);
+        run(() -> postThread(owner, repo, pullNumber, thread),
+                "post inline comment on PR #{} in {} at {}:{}", pullNumber, repo, filePath, line);
+    }
 
+    @Override
+    public boolean supportsInlineSuggestions() {
+        return true;
+    }
+
+    @Override
+    public void postInlineComment(String owner, String repo, Long pullNumber, InlineComment comment) {
+        // A thread without positions is about the whole file.
+        CommentPosition start = comment.wholeFile() ? null : new CommentPosition(comment.startLine(), 1);
+        CommentPosition end = comment.wholeFile() ? null
+                : new CommentPosition(comment.endLine(), comment.endLineLength() + 1);
+        postThread(owner, repo, pullNumber,
+                inlineThread(comment.path(), start, end, comment.body("suggestion")));
+    }
+
+    @Override
+    public List<String> findOpenInlineThreads(String owner, String repo, Long pullNumber,
+                                              Predicate<String> firstComment) {
+        Scope scope = repositoryScope(AzureDevopsAddress.parse(owner, repo));
+        ListResponse<GitPullRequestCommentThread> threads = restClient.get()
+                .uri(builder -> builder
+                        .path(scope.path() + "/pullRequests/{prId}/threads")
+                        .queryParam("api-version", API_VERSION)
+                        .build(vars(scope, pullNumber)))
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        if (threads == null || threads.getValue() == null) {
+            return List.of();
+        }
+        return threads.getValue().stream()
+                .filter(thread -> isOpenInline(thread) && firstComment.test(thread.getComments().getFirst().getContent()))
+                .map(thread -> String.valueOf(thread.getId()))
+                .toList();
+    }
+
+    private static boolean isOpenInline(GitPullRequestCommentThread thread) {
+        boolean open = thread.getStatus() == GitPullRequestCommentThread.CommentThreadStatus.ACTIVE
+                || thread.getStatus() == GitPullRequestCommentThread.CommentThreadStatus.PENDING;
+        return open && thread.getThreadContext() != null && thread.getComments() != null
+                && !thread.getComments().isEmpty() && thread.getComments().getFirst().getContent() != null;
+    }
+
+    @Override
+    public void resolveInlineThread(String owner, String repo, Long pullNumber, String threadId) {
+        Scope scope = repositoryScope(AzureDevopsAddress.parse(owner, repo));
+        GitPullRequestCommentThread thread = new GitPullRequestCommentThread();
+        thread.setStatus(GitPullRequestCommentThread.CommentThreadStatus.FIXED);
+        restClient.patch()
+                .uri(builder -> builder
+                        .path(scope.path() + "/pullRequests/{prId}/threads/{threadId}")
+                        .queryParam("api-version", API_VERSION)
+                        .build(vars(scope, pullNumber, threadId)))
+                .body(thread)
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    private static GitPullRequestCommentThread inlineThread(String filePath, CommentPosition start,
+                                                            CommentPosition end, String body) {
         Comment comment = new Comment();
         comment.setParentCommentId(0L);
         comment.setContent(body);
@@ -335,25 +401,27 @@ public class AzureDevopsApiClient implements RepositoryApiClient {
 
         CommentThreadContext context = new CommentThreadContext();
         context.setFilePath(itemPath(filePath));
-        context.setRightFileStart(new CommentPosition(line, 1));
-        context.setRightFileEnd(new CommentPosition(line, 1));
+        context.setRightFileStart(start);
+        context.setRightFileEnd(end);
 
         GitPullRequestCommentThread thread = new GitPullRequestCommentThread();
         thread.setComments(List.of(comment));
         thread.setStatus(GitPullRequestCommentThread.CommentThreadStatus.ACTIVE);
         thread.setThreadContext(context);
+        return thread;
+    }
 
+    private void postThread(String owner, String repo, Long pullNumber, GitPullRequestCommentThread thread) {
         AzureDevopsAddress addr = AzureDevopsAddress.parse(owner, repo);
         Scope scope = repositoryScope(addr);
-        run(() -> restClient.post()
+        restClient.post()
                 .uri(builder -> builder
                         .path(scope.path() + "/pullRequests/{prId}/threads")
                         .queryParam("api-version", API_VERSION)
                         .build(vars(scope, pullNumber)))
                 .body(thread)
                 .retrieve()
-                .toBodilessEntity(),
-                "post inline comment on PR #{} in {} at {}:{}", pullNumber, repo, filePath, line);
+                .toBodilessEntity();
     }
 
     @Override

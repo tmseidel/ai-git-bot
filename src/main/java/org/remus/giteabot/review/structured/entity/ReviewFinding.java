@@ -2,6 +2,7 @@ package org.remus.giteabot.review.structured.entity;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -22,6 +23,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.remus.giteabot.review.structured.FindingMatcher;
+import org.remus.giteabot.review.structured.model.InlineContent;
 import org.remus.giteabot.review.structured.model.ReviewSeverity;
 
 import java.time.Instant;
@@ -86,6 +88,10 @@ public class ReviewFinding {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String recommendation;
 
+    /** An exact replacement for lines of the pull request head; {@code null} when there is none. */
+    @Embedded
+    private ReviewFindingSuggestion suggestion;
+
     @Column(nullable = false)
     private boolean withdrawn;
 
@@ -110,6 +116,11 @@ public class ReviewFinding {
     /** The first finding of the chain this one continues (itself when it is new). */
     @Column(name = "origin_finding_id")
     private Long originFindingId;
+
+    /** What this review posted on the finding's lines, {@code null} for nothing; delivery metadata. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "inline_content", length = 16)
+    private InlineContent inlineContent;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

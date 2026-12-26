@@ -44,7 +44,7 @@ The project's build or tests are **not** run before the push; the checks above a
 
 ## Fixing review findings (`@bot fix`)
 
-Agentic reviews publish every finding with a reference such as `O12-F3`. Comment **`@bot fix O12-F3`** (several references separated by spaces or commas) and the bot fixes them on the pull request's branch:
+Agentic reviews publish every finding with a reference such as `O12-F3`. Comment **`@bot fix O12-F3`** (several references separated by spaces or commas), in the conversation or as a reply in a thread on the changed lines, and the bot fixes them on the pull request's branch:
 
 1. **Only a strict reference list is the command.** `@bot fix O12-F3 O12-F5` is; `@bot fix the typo` or `@bot fix O12-F3 please` is not and keeps its ordinary routing (on an agent's pull request it goes to the coding agent as before).
 2. **References are resolved on this pull request** — published agentic reviews of this repository and pull request, by any bot whose Git integration points to the same Git host (same provider and URL), so a review bot can review and a coding bot can fix. A reference that is not a finding (`O12`, `O12-A`), unknown, withdrawn before publication, still a draft, or from another pull request, repository or Git host is refused and listed in the reply. When no reference is left, the bot replies and makes no AI request. More references than `maxFindingsPerFix`: a reply, no AI request.

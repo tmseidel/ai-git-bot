@@ -30,7 +30,7 @@ context-aware feedback and are willing to spend more time and tokens per review.
 
 The bot is **read-only**: this workflow never commits, pushes, creates branches,
 or changes your code. Its outputs are the review comment and, when enabled, the
-progress comment and formal review decision.
+progress comment, comments on the changed lines and formal review decision.
 
 ## Settings
 
@@ -44,6 +44,7 @@ PR Review**.
 | `blockerThreshold` | integer | *(empty)* | Maximum allowed `BLOCKER` findings for an approval, otherwise changes are requested. `0` requests changes on any `BLOCKER` finding. Empty means `BLOCKER` findings are not counted. |
 | `mediumThreshold` | integer | *(empty)* | Maximum allowed `MEDIUM` findings for an approval, otherwise changes are requested. `0` requests changes on any `MEDIUM` finding. Empty means `MEDIUM` findings are not counted. |
 | `lowThreshold` | integer | *(empty)* | Maximum allowed `LOW` findings for an approval, otherwise changes are requested. `0` requests changes on any `LOW` finding. Empty means `LOW` findings are not counted. |
+| `inlineComments` | `OFF`, `SUGGESTIONS` or `FINDINGS` | `OFF` | What the review posts on the changed lines, next to the code; see [Comments on changed lines](#comments-on-changed-lines). |
 | `feedbackEnabled` | boolean | `false` | Accept `@bot feedback …` commands on this bot's reviews, and keep the evidence a review was produced from (task, diff, prompt, revisions) so that feedback can later be analysed against what the bot actually saw. With this off, feedback commands are consumed silently when they name a target and left to their ordinary routing otherwise, and no snapshot is kept; reviews are created identically. Snapshot size and retention are instance-wide settings ([Deployment](DEPLOYMENT.md#agentic-review-feedback-and-lessons-optional)). |
 | `learningMode` | enum | `OFF` | `OFF` or `CURATED`. With `CURATED`, learning maintainers write lessons from feedback and activate them through `@bot learning …` comments, and active lessons that apply to the change are added to each review's opening message; see [Lessons](WORKFLOW_LESSONS.md). Stored lessons are kept when the mode is switched off. |
 | `learningMaintainers` | text | *(empty)* | Git accounts allowed to manage lessons, one per line. Empty means nobody; permission to give feedback does not include it. |
@@ -89,6 +90,47 @@ read-only answer rather than a review.
 The model submits findings individually and sets the assessment once; the
 comment is built from those records, not from a prose reply. A reply written as
 text is not published.
+
+### Suggested changes
+
+When a small edit fixes a finding completely, the finding carries a **suggested
+change**: the exact lines to replace and their replacement. The review comment
+shows it as a diff below the recommendation, on every provider.
+
+- A suggestion can only replace lines that are part of the pull request's diff,
+  at most 50 of them. The bot looks the lines up in the diff and leaves out a
+  suggestion it cannot find there exactly once; the finding is kept.
+- Files with Windows (CRLF) line endings get no suggested changes.
+- `@bot fix O1234-F1` receives the suggested change too.
+
+### Comments on changed lines
+
+`inlineComments` chooses what the review also posts next to the code:
+
+| Value | On the changed lines | In the review comment |
+|---|---|---|
+| `OFF` | Nothing | Everything |
+| `SUGGESTIONS` | The suggested changes, to be applied with one click | Everything |
+| `FINDINGS` | Every finding on its line or file, with its suggested change | These findings as a list, all others in full |
+
+Findings can be posted on every provider. Applying a suggested change with one
+click works on GitHub, GitLab, Bitbucket Cloud and Azure DevOps. On Gitea,
+`SUGGESTIONS` has no effect, and `FINDINGS` shows the suggested change as a diff.
+
+- A finding about a changed file as a whole, such as a wrong file name, or about
+  lines the pull request's diff does not show is posted on the file. Gitea has no
+  comments on files: there it goes on the first line of the file that the diff shows.
+- A finding stays in the review comment in full when it names no changed file, when
+  it is about removed lines, or when the comment cannot be posted.
+- A re-review does not post a finding again that already has a comment; the
+  review comment lists it with the reference of that comment. It is posted again
+  when it has a new suggested change.
+- When a re-review finds a finding fixed, the bot resolves its threads. This needs
+  Gitea 1.26 or later; on older versions they stay open. The review comment lists
+  the fixed findings either way.
+- `@bot fix O1234-F1` and questions to the bot also work as a reply in a thread.
+- Applying a suggestion adds a commit to the pull request. Check it like any
+  other change first: the bot does not build or test suggested changes.
 
 ### Reviewing a pull request again
 

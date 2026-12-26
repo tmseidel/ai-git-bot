@@ -6,6 +6,7 @@ import org.remus.giteabot.review.structured.entity.ReviewFinding;
 import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
 import org.remus.giteabot.review.structured.entity.ReviewRecord;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
 import org.remus.giteabot.review.structured.model.PublishedFinding;
 import org.remus.giteabot.review.structured.model.ReviewSeverity;
 import org.remus.giteabot.review.structured.model.ReviewState;
@@ -213,7 +214,8 @@ public class PublishedReviewLookup {
                 .toList();
         return new PublishedFinding(findingReference(review, finding), finding.getSeverity(),
                 finding.getCategory(), finding.getTitle(), finding.getExplanation(), finding.getImpact(),
-                finding.getRecommendation(), locations);
+                finding.getRecommendation(), locations,
+                finding.getSuggestion() == null ? null : finding.getSuggestion().toModel());
     }
 
     private List<Published> published(Long gitIntegrationId, Long botId, String repoOwner,
@@ -291,6 +293,12 @@ public class PublishedReviewLookup {
             for (ReviewFindingLocation location : finding.getLocations()) {
                 out.append("At: ").append(describeLocation(location)).append(" · ")
                         .append(field(location.getDescription())).append('\n');
+            }
+            if (finding.getSuggestion() != null) {
+                CodeSuggestion suggestion = finding.getSuggestion().toModel();
+                out.append("Suggested change: ").append(suggestion.path()).append(':')
+                        .append(suggestion.startLine()).append('-').append(suggestion.endLine()).append('\n')
+                        .append(TextSupport.abbreviate(suggestion.toDiff(), MAX_FIELD_CHARS)).append('\n');
             }
         } else {
             out.append("  ").append(field(finding.getExplanation())).append('\n');

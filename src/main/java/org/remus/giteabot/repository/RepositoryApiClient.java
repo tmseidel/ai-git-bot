@@ -1,6 +1,7 @@
 package org.remus.giteabot.repository;
 
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.InlineComment;
 import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PostReviewAction;
@@ -16,9 +17,11 @@ import org.remus.giteabot.repository.model.WorkflowDispatchRequest;
 import org.remus.giteabot.repository.model.WorkflowRunStatus;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Provider-agnostic interface for the REST API of a repository provider (pull requests,
@@ -342,6 +345,75 @@ public interface RepositoryApiClient {
      */
     void postInlineReviewComment(String owner, String repo, Long pullNumber,
                                  String filePath, int line, String body);
+
+    /**
+     * Whether the provider lets a reader apply a suggested change from a pull request comment.
+     * GitHub, GitLab, Bitbucket Cloud and Azure DevOps do; Gitea does not.
+     */
+    default boolean supportsInlineSuggestions() {
+        return false;
+    }
+
+    /**
+     * Posts a comment on lines of the pull request's diff, with the replacement it offers, if any,
+     * in the provider's form for applying it with one click. A comment on a whole file goes on the file
+     * itself; on Gitea, which has no such comments, on the comment's line.
+     *
+     * @param owner      repository owner
+     * @param repo       repository name
+     * @param pullNumber pull/merge request number
+     * @param comment    the comment; it may only offer a replacement when
+     *                   {@link #supportsInlineSuggestions()} is {@code true}
+     */
+    default void postInlineComment(String owner, String repo, Long pullNumber, InlineComment comment) {
+        throw new UnsupportedOperationException(
+                "Comments on a range of lines are not supported by this repository provider");
+    }
+
+    /**
+     * Posts several comments as {@link #postInlineComment} does and returns those that were posted; a
+     * failure is logged and does not stop the others. GitHub and Gitea post the comments on lines in
+     * one review instead, so either all or none arrive, and a failure is thrown.
+     *
+     * @param headSha  head commit the line numbers refer to, or {@code null} for the current head;
+     *                 only GitHub and Gitea use it
+     * @param comments the comments to post; not empty
+     */
+    default List<InlineComment> postInlineComments(String owner, String repo, Long pullNumber, String headSha,
+                                                   List<InlineComment> comments) {
+        List<InlineComment> posted = new ArrayList<>();
+        for (InlineComment comment : comments) {
+            try {
+                postInlineComment(owner, repo, pullNumber, comment);
+                posted.add(comment);
+            } catch (RuntimeException e) {
+                LoggerFactory.getLogger(RepositoryApiClient.class).warn(
+                        "Could not comment on {}:{} of PR #{} in {}/{}: {}", comment.path(),
+                        comment.endLine(), pullNumber, owner, repo, e.getMessage());
+            }
+        }
+        return posted;
+    }
+
+    /**
+     * Finds the unresolved threads on the pull request's lines whose first comment matches.
+     *
+     * @param firstComment tests the Markdown of the comment that opened a thread
+     * @return the ids of the threads, for {@link #resolveInlineThread}
+     */
+    default List<String> findOpenInlineThreads(String owner, String repo, Long pullNumber,
+                                               Predicate<String> firstComment) {
+        throw new UnsupportedOperationException("Threads cannot be resolved on this repository provider");
+    }
+
+    /**
+     * Marks a thread as resolved. Gitea supports it from version 1.26 on.
+     *
+     * @param threadId an id returned by {@link #findOpenInlineThreads}
+     */
+    default void resolveInlineThread(String owner, String repo, Long pullNumber, String threadId) {
+        throw new UnsupportedOperationException("Threads cannot be resolved on this repository provider");
+    }
 
     /**
      * Returns the reviews of a pull request in the order the provider reports them.

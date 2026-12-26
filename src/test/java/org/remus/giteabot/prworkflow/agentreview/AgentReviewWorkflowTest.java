@@ -61,7 +61,7 @@ class AgentReviewWorkflowTest {
         AgentReviewWorkflow wf = workflow();
         assertEquals("agentic-review", wf.key());
         assertEquals(PrWorkflowCategory.REVIEW, wf.category());
-        assertEquals(8, wf.paramsSchema().fields().size());
+        assertEquals(9, wf.paramsSchema().fields().size());
         assertFalse(wf.paramsSchema().isEmpty());
         var progress = wf.paramsSchema().fields().stream()
                 .filter(field -> field.name().equals("enableProgressComments")).findFirst().orElseThrow();
@@ -122,7 +122,7 @@ class AgentReviewWorkflowTest {
         when(selectionService.resolveParams(7L, "agentic-review")).thenReturn(Map.of());
         AgentReviewService service = mock(AgentReviewService.class);
         when(serviceFactory.create(bot)).thenReturn(service);
-        when(service.reviewPullRequest(any(), anyBoolean(), any(),
+        when(service.reviewPullRequest(any(), anyBoolean(), any(), any(),
                 anyLong(), any(), anyBoolean(), any()))
                 .thenReturn(AgentReviewService.ReviewResult.SUPPRESSED);
 
@@ -145,7 +145,7 @@ class AgentReviewWorkflowTest {
                 .thenReturn(Map.of("enableProgressComments", true));
         AgentReviewService service = mock(AgentReviewService.class);
         when(serviceFactory.create(bot)).thenReturn(service);
-        when(service.reviewPullRequest(any(), anyBoolean(), any(),
+        when(service.reviewPullRequest(any(), anyBoolean(), any(), any(),
                 anyLong(), any(), anyBoolean(), any())).thenReturn(AgentReviewService.ReviewResult.POSTED);
         when(service.answerClarification(any(), anyString(), anyBoolean(), any()))
                 .thenReturn(AgentReviewService.ReviewResult.POSTED);
@@ -156,7 +156,7 @@ class AgentReviewWorkflowTest {
                 Map.of(PrWorkflowContext.HINT_AGENTIC_REVIEW_CLARIFICATION, "Why was this changed?"), null);
         assertEquals(WorkflowResultStatus.SUCCESS, workflow().run(clarification).status());
 
-        verify(service).reviewPullRequest(any(), anyBoolean(), any(),
+        verify(service).reviewPullRequest(any(), anyBoolean(), any(), any(),
                 eq(1L), isNull(), eq(true), any());
         verify(service).answerClarification(any(), anyString(), eq(true), any());
     }
@@ -165,7 +165,7 @@ class AgentReviewWorkflowTest {
     void run_usesDefaults_whenNoConfiguration_andReportsSuccess() {
         AgentReviewService service = mock(AgentReviewService.class);
         when(serviceFactory.create(any())).thenReturn(service);
-        when(service.reviewPullRequest(any(), anyBoolean(),
+        when(service.reviewPullRequest(any(), anyBoolean(), any(),
                 any(AgentReviewService.SeverityThresholds.class), anyLong(), any(), anyBoolean(), any()))
                 .thenReturn(AgentReviewService.ReviewResult.POSTED);
 
@@ -174,7 +174,7 @@ class AgentReviewWorkflowTest {
         WorkflowResult result = workflow().run(context(bot));
 
         assertEquals(WorkflowResultStatus.SUCCESS, result.status());
-        verify(service).reviewPullRequest(any(), eq(false),
+        verify(service).reviewPullRequest(any(), eq(false), any(),
                 eq(new AgentReviewService.SeverityThresholds(null, null, null)), eq(1L), isNull(), eq(false), any());
     }
 
@@ -190,14 +190,14 @@ class AgentReviewWorkflowTest {
         when(selectionService.resolveParams(7L, "agentic-review")).thenReturn(Map.of("maxToolRounds", 5));
         AgentReviewService service = mock(AgentReviewService.class);
         when(serviceFactory.create(any())).thenReturn(service);
-        lenient().when(service.reviewPullRequest(any(), anyBoolean(),
+        lenient().when(service.reviewPullRequest(any(), anyBoolean(), any(),
                         any(AgentReviewService.SeverityThresholds.class), anyLong(), any(), anyBoolean(), any()))
                 .thenReturn(AgentReviewService.ReviewResult.NO_DIFF);
 
         WorkflowResult result = workflow().run(context(bot));
 
         assertEquals(WorkflowResultStatus.SKIPPED, result.status());
-        verify(service).reviewPullRequest(any(), eq(false),
+        verify(service).reviewPullRequest(any(), eq(false), any(),
                 eq(new AgentReviewService.SeverityThresholds(null, null, null)), eq(1L), isNull(), eq(false), any());
     }
 
@@ -205,7 +205,7 @@ class AgentReviewWorkflowTest {
     void run_reportsFailure_whenReviewCannotComplete() {
         AgentReviewService service = mock(AgentReviewService.class);
         when(serviceFactory.create(any())).thenReturn(service);
-        when(service.reviewPullRequest(any(), anyBoolean(),
+        when(service.reviewPullRequest(any(), anyBoolean(), any(),
                 any(AgentReviewService.SeverityThresholds.class), anyLong(), any(), anyBoolean(), any()))
                 .thenReturn(AgentReviewService.ReviewResult.FAILED);
 
@@ -244,14 +244,14 @@ class AgentReviewWorkflowTest {
 
         AgentReviewService service = mock(AgentReviewService.class);
         when(serviceFactory.create(any())).thenReturn(service);
-        when(service.reviewPullRequest(any(), anyBoolean(),
+        when(service.reviewPullRequest(any(), anyBoolean(), any(),
                 any(AgentReviewService.SeverityThresholds.class), anyLong(), any(), anyBoolean(), any()))
                 .thenReturn(AgentReviewService.ReviewResult.POSTED);
 
         WorkflowResult result = workflow().run(context(bot));
 
         assertEquals(WorkflowResultStatus.SUCCESS, result.status());
-        verify(service).reviewPullRequest(any(), eq(true),
+        verify(service).reviewPullRequest(any(), eq(true), any(),
                 eq(new AgentReviewService.SeverityThresholds(0, 2, 5)), eq(1L), isNull(), eq(false), any());
     }
 
@@ -267,13 +267,13 @@ class AgentReviewWorkflowTest {
 
         AgentReviewService service = mock(AgentReviewService.class);
         when(serviceFactory.create(any())).thenReturn(service);
-        when(service.reviewPullRequest(any(), anyBoolean(),
+        when(service.reviewPullRequest(any(), anyBoolean(), any(),
                 any(AgentReviewService.SeverityThresholds.class), anyLong(), any(), anyBoolean(), any()))
                 .thenReturn(AgentReviewService.ReviewResult.POSTED);
 
         workflow().run(context(bot));
 
-        verify(service).reviewPullRequest(any(), eq(false),
+        verify(service).reviewPullRequest(any(), eq(false), any(),
                 eq(new AgentReviewService.SeverityThresholds(null, null, null)), eq(1L), isNull(), eq(false), any());
     }
 
@@ -289,13 +289,13 @@ class AgentReviewWorkflowTest {
 
         AgentReviewService service = mock(AgentReviewService.class);
         when(serviceFactory.create(any())).thenReturn(service);
-        when(service.reviewPullRequest(any(), anyBoolean(),
+        when(service.reviewPullRequest(any(), anyBoolean(), any(),
                 any(AgentReviewService.SeverityThresholds.class), anyLong(), any(), anyBoolean(), any()))
                 .thenReturn(AgentReviewService.ReviewResult.POSTED);
 
         workflow().run(context(bot));
 
-        verify(service).reviewPullRequest(any(), eq(false),
+        verify(service).reviewPullRequest(any(), eq(false), any(),
                 eq(new AgentReviewService.SeverityThresholds(null, null, null)), eq(1L), isNull(), eq(false),
                 eq(new AgentReviewLearningSettings(true)));
         // the configuration is read once per run, not once per consumer of its params

@@ -28,6 +28,7 @@ import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningSettings;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.remus.giteabot.review.structured.model.AssessmentDraft;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
 import org.remus.giteabot.review.structured.model.FindingDraft;
 import org.remus.giteabot.review.structured.model.LocationDraft;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
@@ -126,6 +127,8 @@ class ReviewUiIntegrationTest {
         mockMvc.perform(get("/reviews/" + review).with(user("alice")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Missing permission check")))
+                .andExpect(content().string(containsString("Suggested change")))
+                .andExpect(content().string(containsString("-a &lt; b;\n-c();\n+a &gt; b;")))
                 .andExpect(content().string(containsString("class=\"md text-pre mb-2 mt-2 small\">The `check` is **missing**.<")))
                 .andExpect(content().string(containsString("purify.min.js")))
                 .andExpect(content().string(containsString(feedback)))
@@ -484,7 +487,8 @@ class ReviewUiIntegrationTest {
         reviewService.upsertFinding(handle.reviewId(), null, new FindingDraft("auth",
                 severity, category, "Missing permission check", "The `check` is **missing**.",
                 "Impact.", "Recommendation.", List.of(new LocationDraft("src/Foo.java",
-                        ReviewSide.HEAD, 1, 2, "Evidence."))));
+                        ReviewSide.HEAD, 1, 2, "Evidence.")),
+                new CodeSuggestion("src/Foo.java", "src/Foo.java", 1, 2, null, "a < b;\nc();", "a > b;")));
         reviewService.setAssessment(handle.reviewId(), 1, new AssessmentDraft("Summary.",
                 ReviewConclusion.FINDINGS_PRESENT, "Correctness.", null));
         reviewService.finalizeReview(handle.reviewId(), 2, 1);

@@ -71,6 +71,7 @@ public record FinalizedReview(
     /**
      * @param continues the previous review's finding this one carries over (e.g. {@code O41-F2}),
      *                  {@code null} for a new finding
+     * @param suggestion an exact change that fixes the finding, or {@code null}
      */
     public record Finding(
             String reference,
@@ -81,12 +82,13 @@ public record FinalizedReview(
             String impact,
             String recommendation,
             List<Location> locations,
-            String continues) {
+            String continues,
+            CodeSuggestion suggestion) {
 
-        /** A new finding (it carries over nothing). */
+        /** A new finding (it carries over nothing) without a suggested change. */
         public Finding(String reference, ReviewSeverity severity, String category, String title,
                        String explanation, String impact, String recommendation, List<Location> locations) {
-            this(reference, severity, category, title, explanation, impact, recommendation, locations, null);
+            this(reference, severity, category, title, explanation, impact, recommendation, locations, null, null);
         }
     }
 

@@ -1,5 +1,7 @@
 package org.remus.giteabot.review.structured.model;
 
+import org.remus.giteabot.review.structured.DiffLineLocator;
+
 import java.util.function.BooleanSupplier;
 
 /**
@@ -12,6 +14,7 @@ import java.util.function.BooleanSupplier;
  * @param followUpScope for a follow-up review, the code changed since the previous review that new
  *                      findings below blocker must point into; {@code null} when unrestricted (a
  *                      first review, or the previously reviewed head is not available)
+ * @param suggestions   locates suggested changes in the pull request's diff
  */
 public record ReviewInvocation(
         long reviewId,
@@ -22,12 +25,14 @@ public record ReviewInvocation(
         Long prNumber,
         Long prWorkflowRunId,
         BooleanSupplier cancelled,
-        FollowUpScope followUpScope) {
+        FollowUpScope followUpScope,
+        DiffLineLocator suggestions) {
 
-    /** An invocation without a follow-up scope restriction. */
+    /** An invocation without a follow-up scope restriction, for a pull request without a diff. */
     public ReviewInvocation(long reviewId, Long botId, Long gitIntegrationId, String repoOwner, String repoName,
                             Long prNumber, Long prWorkflowRunId, BooleanSupplier cancelled) {
-        this(reviewId, botId, gitIntegrationId, repoOwner, repoName, prNumber, prWorkflowRunId, cancelled, null);
+        this(reviewId, botId, gitIntegrationId, repoOwner, repoName, prNumber, prWorkflowRunId, cancelled, null,
+                DiffLineLocator.of(null));
     }
 
     /** Whether the run was cancelled; a cancelled run applies no further mutations. */

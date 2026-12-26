@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.tools.model.ToolResult;
 import org.remus.giteabot.ai.ToolCallAudit;
 import org.remus.giteabot.review.structured.model.AssessmentDraft;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
 import org.remus.giteabot.review.structured.model.DraftSnapshot;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.FindingDraft;
@@ -66,6 +67,7 @@ public class ReviewSubmissionToolExecutor {
             Set.of(UPSERT_FINDING, REMOVE_FINDING, GET_DRAFT, SET_ASSESSMENT, COMPLETE, RESOLVE_FINDING);
 
     static final int MAX_OPERATION_ID_CHARS = 128;
+    static final int MAX_SUGGESTION_CHARS = 8_000;
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String REVISIT_HINT =
@@ -197,7 +199,18 @@ public class ReviewSubmissionToolExecutor {
         };
     }
 
+    /**
+     * A suggested change that cannot be used is left out and the receipt says why: it is an extra,
+     * so it never costs the review the finding itself.
+     */
     private String applyUpsertFinding(ReviewInvocation invocation, JsonNode arguments) {
+        CodeSuggestion suggestion = null;
+        String suggestionProblem = null;
+        try {
+            suggestion = suggestion(invocation, arguments);
+        } catch (InvalidReviewContentException e) {
+            suggestionProblem = e.getMessage();
+        }
         FindingDraft draft = new FindingDraft(
                 requireText(arguments, "clientKey", 128),
                 requireSeverity(arguments),
@@ -206,7 +219,8 @@ public class ReviewSubmissionToolExecutor {
                 requireText(arguments, "explanation", 20_000),
                 requireText(arguments, "impact", 4_000),
                 requireText(arguments, "recommendation", 4_000),
-                evidence(arguments));
+                evidence(arguments),
+                suggestion);
         Integer expectedRevision = optionalInt(arguments, "expectedRevision");
         FindingHandle handle = reviewService.upsertFinding(invocation.reviewId(), expectedRevision, draft,
                 optionalText(arguments, "continues"), invocation.followUpScope());
@@ -216,6 +230,15 @@ public class ReviewSubmissionToolExecutor {
         receipt.put("findingId", handle.ordinal());
         receipt.put("reference", handle.reference());
         receipt.put("revision", handle.revision());
+        if (suggestion != null) {
+            receipt.put("suggestion", "recorded for lines " + suggestion.startLine() + "-" + suggestion.endLine()
+                    + " of " + suggestion.path());
+        }
+        if (suggestionProblem != null) {
+            receipt.put("suggestion", "NOT recorded: " + suggestionProblem + ". The finding itself is recorded; "
+                    + "correct it with a usable suggestion, or leave it as it is if its recommendation is "
+                    + "clear without one.");
+        }
         appendDraftState(receipt, invocation.reviewId());
         return receipt.toString();
     }
@@ -472,6 +495,33 @@ public class ReviewSubmissionToolExecutor {
                     requireText(entry, "description", 4_000)));
         }
         return locations;
+    }
+
+    private static CodeSuggestion suggestion(ReviewInvocation invocation, JsonNode arguments) {
+        JsonNode node = arguments.get("suggestion");
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (!node.isObject()) {
+            throw new InvalidReviewContentException("suggestion",
+                    "'suggestion' must be an object with path, oldText and newText");
+        }
+        return invocation.suggestions().locate(requireText(node, "path", 1024),
+                requireCode(node, "oldText"), requireCode(node, "newText"));
+    }
+
+    /** Source code: unlike {@link #requireText}, it may be empty and keeps its indentation. */
+    private static String requireCode(JsonNode arguments, String field) {
+        JsonNode node = arguments.get(field);
+        if (node == null || !node.isString()) {
+            throw new InvalidReviewContentException(field, "'" + field + "' is required and must be text");
+        }
+        String value = node.asString();
+        if (value.length() > MAX_SUGGESTION_CHARS) {
+            throw new InvalidReviewContentException(field,
+                    "'" + field + "' allows at most " + MAX_SUGGESTION_CHARS + " characters");
+        }
+        return value;
     }
 
     // ---------------------------------------------------------------- receipts

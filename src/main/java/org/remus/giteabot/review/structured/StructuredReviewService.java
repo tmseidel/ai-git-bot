@@ -6,16 +6,20 @@ import org.remus.giteabot.review.structured.entity.ReviewAssessment;
 import org.remus.giteabot.review.structured.entity.ReviewFinding;
 import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
 import org.remus.giteabot.review.structured.entity.ReviewFindingResolution;
+import org.remus.giteabot.review.structured.entity.ReviewFindingSuggestion;
 import org.remus.giteabot.review.structured.entity.ReviewRecord;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
 import org.remus.giteabot.review.structured.model.AssessmentDraft;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
 import org.remus.giteabot.review.structured.model.DraftSnapshot;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.FindingDraft;
 import org.remus.giteabot.review.structured.model.FindingHandle;
 import org.remus.giteabot.review.structured.model.FollowUpProgress;
 import org.remus.giteabot.review.structured.model.FollowUpScope;
+import org.remus.giteabot.review.structured.model.InlineContent;
 import org.remus.giteabot.review.structured.model.LocationDraft;
+import org.remus.giteabot.review.structured.model.PostedInline;
 import org.remus.giteabot.review.structured.model.PreviousReview;
 import org.remus.giteabot.review.structured.model.ReferenceNamespace;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
@@ -32,7 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.PageRequest;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -204,6 +210,7 @@ public class StructuredReviewService {
         finding.setImpact(requireText(draft.impact(), MAX_IMPACT_CHARS, "impact"));
         finding.setRecommendation(
                 requireText(draft.recommendation(), MAX_RECOMMENDATION_CHARS, "recommendation"));
+        finding.setSuggestion(ReviewFindingSuggestion.of(draft.suggestion()));
         finding.setContinuesFindingId(continuesId);
         finding.setRevision(finding.getRevision() + 1);
         replaceLocations(finding, locationDrafts);
@@ -638,6 +645,77 @@ public class StructuredReviewService {
                 .map(this::toFinalized);
     }
 
+    /** Records what was posted on the lines of the given findings of the review. */
+    @Transactional
+    public void markPostedInline(String outputReference, Collection<String> findingReferences,
+                                 InlineContent content) {
+        findRecord(outputReference).map(StructuredReviewService::activeFindings).orElse(List.of()).stream()
+                .filter(finding -> findingReferences.contains(
+                        ReviewReferences.finding(outputReference, finding.getOrdinal())))
+                .forEach(finding -> finding.setInlineContent(content));
+    }
+
+    /**
+     * The comments the review's findings already have on the pull request's lines, by finding
+     * reference: their own, or the latest one of the earlier findings they carry over.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, PostedInline> findPostedInline(String outputReference) {
+        Map<String, PostedInline> posted = new HashMap<>();
+        findRecord(outputReference).ifPresent(review -> activeFindings(review).forEach(finding ->
+                postedInline(review, finding).ifPresent(comment ->
+                        posted.put(ReviewReferences.finding(outputReference, finding.getOrdinal()), comment))));
+        return posted;
+    }
+
+    private Optional<PostedInline> postedInline(ReviewRecord review, ReviewFinding finding) {
+        if (finding.getInlineContent() != null) {
+            return Optional.of(new PostedInline(
+                    ReviewReferences.finding(review.getOutput().getReference(), finding.getOrdinal()),
+                    finding.getInlineContent(),
+                    finding.getSuggestion() == null ? null : finding.getSuggestion().toModel()));
+        }
+        ReviewRecord previous = previousReview(review);
+        return continuedFinding(previous, finding).flatMap(earlier -> postedInline(previous, earlier));
+    }
+
+    private static Optional<ReviewFinding> continuedFinding(ReviewRecord previous, ReviewFinding finding) {
+        if (previous == null || finding.getContinuesFindingId() == null) {
+            return Optional.empty();
+        }
+        return previous.getFindings().stream()
+                .filter(earlier -> earlier.getId().equals(finding.getContinuesFindingId()))
+                .findFirst();
+    }
+
+    /**
+     * The findings with a comment on the pull request's lines that the follow-up review found fixed:
+     * the previous review's findings it resolved, and the earlier ones those carried over.
+     */
+    @Transactional(readOnly = true)
+    public List<String> findInlineOfResolved(String outputReference) {
+        List<String> posted = new ArrayList<>();
+        findRecord(outputReference).ifPresent(review -> {
+            ReviewRecord previous = previousReview(review);
+            review.getResolutions().forEach(resolution -> previous.getFindings().stream()
+                    .filter(finding -> finding.getId().equals(resolution.getPreviousFindingId()))
+                    .forEach(finding -> collectInline(previous, finding, posted)));
+        });
+        return posted;
+    }
+
+    private void collectInline(ReviewRecord review, ReviewFinding finding, List<String> posted) {
+        if (finding.getInlineContent() != null) {
+            posted.add(ReviewReferences.finding(review.getOutput().getReference(), finding.getOrdinal()));
+        }
+        ReviewRecord previous = previousReview(review);
+        continuedFinding(previous, finding).ifPresent(earlier -> collectInline(previous, earlier, posted));
+    }
+
+    private Optional<ReviewRecord> findRecord(String outputReference) {
+        return outputRepository.findByReference(outputReference)
+                .flatMap(output -> reviewRepository.findByOutputId(output.getId()));
+    }
 
     /** Draft snapshot for a later re-read, e.g. after a conflict or a context compaction. */
     @Transactional(readOnly = true)
@@ -694,7 +772,8 @@ public class StructuredReviewService {
                         locations(finding),
                         Optional.ofNullable(previousById.get(finding.getContinuesFindingId()))
                                 .map(continued -> ReviewReferences.finding(previousReference, continued.getOrdinal()))
-                                .orElse(null)))
+                                .orElse(null),
+                        finding.getSuggestion() == null ? null : finding.getSuggestion().toModel()))
                 .toList();
         FinalizedReview.FollowUp followUp = null;
         if (previous != null) {
@@ -756,9 +835,15 @@ public class StructuredReviewService {
                         .append(location.endLine() == null ? "" : location.endLine()).append('|')
                         .append(location.description()).append('\n');
             }
-            // Only follow-ups add these lines, so the hash of every other review is unchanged.
+            // Written only when present, so the hash of a review without them is unchanged.
             if (finding.continues() != null) {
                 canonical.append("continues|").append(finding.continues()).append('\n');
+            }
+            if (finding.suggestion() != null) {
+                CodeSuggestion suggestion = finding.suggestion();
+                canonical.append("suggestion|").append(suggestion.path()).append('|')
+                        .append(suggestion.startLine()).append('|').append(suggestion.endLine()).append('\n')
+                        .append(suggestion.toDiff());
             }
         }
         if (review.followUp() != null) {

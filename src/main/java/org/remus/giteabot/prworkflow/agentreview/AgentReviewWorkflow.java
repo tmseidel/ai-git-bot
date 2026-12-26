@@ -5,6 +5,7 @@ import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrWorkflow;
 import org.remus.giteabot.prworkflow.agentreview.model.AgentReviewLearningMode;
+import org.remus.giteabot.prworkflow.agentreview.model.InlineCommentMode;
 import org.remus.giteabot.prworkflow.config.WorkflowSelectionService;
 import org.remus.giteabot.prworkflow.model.PrWorkflowCategory;
 import org.remus.giteabot.prworkflow.model.PrWorkflowContext;
@@ -79,6 +80,26 @@ public class AgentReviewWorkflow implements PrWorkflow {
                         "Changes are requested when the review has more LOW findings than "
                                 + "this; 0 means any LOW finding requests changes. Leave empty to "
                                 + "ignore LOW findings."),
+                new WorkflowParamField(AgentReviewParam.INLINE_COMMENTS,
+                        "Comments on changed lines",
+                        false,
+                        InlineCommentMode.OFF.name(),
+                        "What the review posts on the changed lines, next to the code.",
+                        List.of(new WorkflowParamField.EnumOption(InlineCommentMode.OFF.name(),
+                                        "Off",
+                                        "The review comment contains everything."),
+                                new WorkflowParamField.EnumOption(InlineCommentMode.SUGGESTIONS.name(),
+                                        "Suggested changes",
+                                        """
+                                        Suggested changes can be applied with one click. The review comment \
+                                        still contains everything. No effect on Gitea, which cannot apply \
+                                        suggested changes."""),
+                                new WorkflowParamField.EnumOption(InlineCommentMode.FINDINGS.name(),
+                                        "Findings",
+                                        """
+                                        Every finding is posted on its line or file, with its suggested change. The \
+                                        review comment only lists these findings and contains in full those \
+                                        that are not about a changed line."""))),
                 new WorkflowParamField(AgentReviewParam.FEEDBACK_ENABLED,
                         "Collect review feedback",
                         WorkflowParamField.ParamType.BOOLEAN, false,
@@ -133,6 +154,8 @@ public class AgentReviewWorkflow implements PrWorkflow {
         Map<String, Object> params = resolveParams(bot);
         boolean enableProgressComments = boolParam(params, AgentReviewParam.ENABLE_PROGRESS_COMMENTS, false);
         boolean enableFormalDecision = boolParam(params, AgentReviewParam.ENABLE_FORMAL_REVIEW_DECISION, false);
+        InlineCommentMode inlineComments = InlineCommentMode
+                .parse(params.get(AgentReviewParam.INLINE_COMMENTS.key())).orElse(InlineCommentMode.OFF);
         AgentReviewService.SeverityThresholds thresholds = new AgentReviewService.SeverityThresholds(
                 integerParam(params, AgentReviewParam.BLOCKER_THRESHOLD),
                 integerParam(params, AgentReviewParam.MEDIUM_THRESHOLD),
@@ -141,7 +164,7 @@ public class AgentReviewWorkflow implements PrWorkflow {
         context.requireActive("before running agentic review");
 
         AgentReviewService.ReviewResult reviewed = serviceFactory.create(bot)
-                .reviewPullRequest(payload, enableFormalDecision, thresholds,
+                .reviewPullRequest(payload, enableFormalDecision, inlineComments, thresholds,
                         context.runId(), context.auditToolCallConsumer(), enableProgressComments,
                         AgentReviewLearningSettingsResolver.from(params));
 
