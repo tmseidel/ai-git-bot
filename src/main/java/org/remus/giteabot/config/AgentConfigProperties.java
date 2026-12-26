@@ -352,10 +352,12 @@ public class AgentConfigProperties {
         private boolean enabled = true;
 
         /**
-         * Maximum number of tool executions per validation cycle.
-         * Prevents infinite loops if AI keeps requesting tools.
+         * Maximum number of rounds per run in which the coding agent changes files or runs
+         * validation; several tool calls in one reply count as one round. With native tool
+         * calling a passing validation does not end the run, so all steps of a task share this
+         * limit. Prevents infinite loops if AI keeps requesting tools.
          */
-        private int maxToolExecutions = 10;
+        private int maxToolExecutions = 30;
 
         /**
          * Timeout in seconds for tool commands.

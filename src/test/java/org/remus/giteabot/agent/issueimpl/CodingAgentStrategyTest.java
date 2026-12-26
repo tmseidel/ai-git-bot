@@ -31,6 +31,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -258,6 +260,7 @@ class CodingAgentStrategyTest {
         // that carries no tool_calls and is NOT a JSON plan. When the agent has
         // already produced workspace changes, such a turn means "I'm done" and
         // must finish successfully — not be fed to the JSON parser and hard-fail.
+        agentConfig.getValidation().setEnabled(false);
         when(workspace.hasUncommittedChanges()).thenReturn(true);
         ctx.setToolingMode(ToolingMode.NATIVE);
         ChatTurn textOnly = new ChatTurn(
@@ -272,6 +275,7 @@ class CodingAgentStrategyTest {
 
     @Test
     void step_nativeBlankTurnAfterWorkspaceChanges_usesTheFallbackSummaryInTheBotLanguage() {
+        agentConfig.getValidation().setEnabled(false);
         when(workspace.hasUncommittedChanges()).thenReturn(true);
         ctx.setToolingMode(ToolingMode.NATIVE);
         ChatTurn blank = new ChatTurn("", List.of(), StopReason.END_TURN, 0L, 0L);
@@ -289,8 +293,7 @@ class CodingAgentStrategyTest {
     }
 
     private static String summaryOf(StepDecision decision) {
-        assertThat(decision).isInstanceOf(StepDecision.Finish.class);
-        return ((ImplementationPlan) ((StepDecision.Finish) decision).outcome().payload()).getSummary();
+        return ((ImplementationPlan) outcomeOf(decision).payload()).getSummary();
     }
 
     @Test
@@ -432,7 +435,7 @@ class CodingAgentStrategyTest {
         StepDecision tools = strategy.step(ctx, nativeWriteAndValidateTurn(), 2);
 
         verify(toolRouter, times(2)).execute(eq(AgentToolRouter.Mode.CODING), any(ToolCallContext.class));
-        assertThat(((StepDecision.Finish) tools).outcome().success()).isTrue();
+        assertThat(tools).isInstanceOf(StepDecision.ContinueWithToolResults.class);
     }
 
     @Test
@@ -506,7 +509,7 @@ class CodingAgentStrategyTest {
 
     @Test
     void step_mutationRoundThatFinishes_handsTheExecutedResultsToTheLoop() {
-        // The coding agent stops as soon as a mutation leaves a diff. Those results have
+        // Without validation, the agent stops as soon as a mutation leaves a diff. Those results have
         // to travel on the decision: the loop writes the session, and an assistant turn
         // whose ids nothing answers is replayed as prose — which is why the follow-up run
         // re-applied a patch whose outcome the previous run never recorded.
@@ -589,6 +592,209 @@ class CodingAgentStrategyTest {
         assertThat(((StepDecision.Finish) d).outcome().success()).isTrue();
         verify(workspace).hasUncommittedChanges();
     }
+
+    // ---- completion after a passing validation (#779) ----
+
+    private static final ChatTurn DONE = textTurn("Moved the routes and models.", StopReason.END_TURN);
+
+    /** Native mode with a changed workspace whose successive fingerprints are {@code fingerprints}. */
+    private void nativeRunWithChanges(String first, String... next) {
+        ctx.setToolingMode(ToolingMode.NATIVE);
+        when(workspace.hasUncommittedChanges()).thenReturn(true);
+        var stubbing = lenient().when(workspace.contentFingerprint()).thenReturn(Optional.of(first));
+        for (String fingerprint : next) {
+            stubbing = stubbing.thenReturn(Optional.of(fingerprint));
+        }
+    }
+
+    private void toolsSucceed() {
+        when(toolRouter.execute(eq(AgentToolRouter.Mode.CODING), any(ToolCallContext.class)))
+                .thenReturn(new ToolResult(true, 0, "ok", ""));
+    }
+
+    private static LoopOutcome outcomeOf(StepDecision decision) {
+        assertThat(decision).isInstanceOf(StepDecision.Finish.class);
+        return ((StepDecision.Finish) decision).outcome();
+    }
+
+    @Test
+    void step_passingValidationBetweenSteps_continuesUntilTheModelReplies() {
+        agentConfig.getBudget().setMaxValidationRetries(1);
+        nativeRunWithChanges("tree");
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+
+        // More green rounds than attempts: a passing validation costs none.
+        for (int round = 1; round <= 3; round++) {
+            StepDecision decision = strategy.step(ctx, nativeWriteAndValidateTurn(), round);
+            assertThat(decision).isInstanceOf(StepDecision.ContinueWithToolResults.class);
+            var next = (StepDecision.ContinueWithToolResults) decision;
+            assertThat(next.results()).hasSize(2);
+            assertThat(next.nextUserMessage()).contains("does not end the run", "reply without tool calls");
+        }
+
+        LoopOutcome outcome = outcomeOf(strategy.step(ctx, DONE, 4));
+        assertThat(outcome.success()).isTrue();
+        ImplementationPlan plan = (ImplementationPlan) outcome.payload();
+        assertThat(plan.getSummary()).isEqualTo("Moved the routes and models.");
+        assertThat(plan.isCompletionUnconfirmed()).isFalse();
+    }
+
+    @Test
+    void step_replyWithoutAnyValidation_asksForValidationAndNeverSucceeds() {
+        nativeRunWithChanges("tree");
+        CodingAgentStrategy strategy = newStrategy();
+
+        for (int round = 1; round <= 3; round++) {
+            StepDecision decision = strategy.step(ctx, DONE, round);
+            assertThat(((StepDecision.Continue) decision).nextUserMessage()).contains("Validation is mandatory");
+        }
+
+        assertThat(outcomeOf(strategy.step(ctx, DONE, 4)).success()).isFalse();
+    }
+
+    @Test
+    void step_workspaceChangedAfterThePassingValidation_requiresAnotherOne() {
+        // validated; validated state after the round; changed behind the bot's back; re-validated
+        nativeRunWithChanges("tree", "tree", "changed");
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+        strategy.step(ctx, nativeWriteAndValidateTurn(), 1);
+
+        assertThat(((StepDecision.Continue) strategy.step(ctx, DONE, 2)).nextUserMessage())
+                .contains("Validation is mandatory");
+        strategy.step(ctx, nativeValidationOnlyTurn(), 3);
+
+        assertThat(outcomeOf(strategy.step(ctx, DONE, 4)).success()).isTrue();
+    }
+
+    @Test
+    void step_fileWrittenAfterTheValidationOfTheSameRound_isNotValidated() {
+        nativeRunWithChanges("before the write", "after the write");
+        toolsSucceed();
+        ChatTurn validateThenWrite = new ChatTurn("",
+                nativeWriteAndValidateTurn().toolCalls().reversed(), StopReason.TOOL_USE, 0L, 0L);
+
+        CodingAgentStrategy strategy = newStrategy();
+        StepDecision decision = strategy.step(ctx, validateThenWrite, 1);
+
+        assertThat(((StepDecision.ContinueWithToolResults) decision).nextUserMessage()).isNull();
+        assertThat(((StepDecision.Continue) strategy.step(ctx, DONE, 2)).nextUserMessage())
+                .contains("Validation is mandatory");
+    }
+
+    @Test
+    void step_changesAndValidationInSeparateRounds_costNoAttemptAndGetNoReminder() {
+        agentConfig.getBudget().setMaxValidationRetries(1);
+        nativeRunWithChanges("tree");
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+
+        for (int step = 0; step < 3; step++) {
+            StepDecision write = strategy.step(ctx, nativeWriteOnlyTurn(), 2 * step + 1);
+            assertThat(((StepDecision.ContinueWithToolResults) write).nextUserMessage()).isNull();
+            StepDecision validate = strategy.step(ctx, nativeValidationOnlyTurn(), 2 * step + 2);
+            assertThat(((StepDecision.ContinueWithToolResults) validate).nextUserMessage())
+                    .contains("does not end the run");
+        }
+
+        assertThat(outcomeOf(strategy.step(ctx, DONE, 7)).success()).isTrue();
+    }
+
+    @Test
+    void step_failedValidationAfterAPassingOne_withdrawsTheApproval() {
+        nativeRunWithChanges("tree");
+        when(toolRouter.execute(eq(AgentToolRouter.Mode.CODING), any(ToolCallContext.class)))
+                .thenReturn(new ToolResult(true, 0, "BUILD SUCCESS", ""))
+                .thenReturn(new ToolResult(false, 1, "", "tests failed"));
+        CodingAgentStrategy strategy = newStrategy();
+        strategy.step(ctx, nativeValidationOnlyTurn(), 1);
+        strategy.step(ctx, nativeValidationOnlyTurn(), 2);
+
+        assertThat(strategy.step(ctx, DONE, 3)).isInstanceOf(StepDecision.Continue.class);
+        assertThat(strategy.onBudgetExhausted(ctx).success()).isFalse();
+    }
+
+    @Test
+    void step_truncatedReplyAfterAPassingValidation_continuesInsteadOfFinishing() {
+        nativeRunWithChanges("tree");
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+        strategy.step(ctx, nativeWriteAndValidateTurn(), 1);
+
+        StepDecision decision = strategy.step(ctx, textTurn("Next I will move", StopReason.MAX_TOKENS), 2);
+
+        assertThat(((StepDecision.Continue) decision).nextUserMessage()).contains("Reply cut off");
+    }
+
+    @Test
+    void step_closingReplyAsJsonEnvelope_finishesWithItsSummary() {
+        nativeRunWithChanges("tree");
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+        strategy.step(ctx, nativeWriteAndValidateTurn(), 1);
+
+        StepDecision decision = strategy.step(ctx,
+                textTurn("{\"summary\": \"All three steps done\"}", StopReason.END_TURN), 2);
+
+        assertThat(summaryOf(decision)).isEqualTo("All three steps done");
+    }
+
+    @Test
+    void step_toolCallsAsJsonEnvelopeInNativeMode_doNotEndTheRun() {
+        nativeRunWithChanges("tree");
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+
+        StepDecision unvalidated = strategy.step(ctx, textTurn("""
+                {"summary":"step 1","runTools":[{"id":"a","tool":"write-file","args":["F.java","x"]}]}""",
+                StopReason.END_TURN), 1);
+        StepDecision validated = strategy.step(ctx, textTurn("""
+                {"summary":"step 1","runTools":[{"id":"b","tool":"mvn","args":["test"]}]}""",
+                StopReason.END_TURN), 2);
+
+        assertThat(((StepDecision.Continue) unvalidated).nextUserMessage())
+                .contains("Tool Execution Results").doesNotContain("Validation");
+        assertThat(((StepDecision.Continue) validated).nextUserMessage()).contains("does not end the run");
+        assertThat(outcomeOf(strategy.step(ctx, DONE, 3)).success()).isTrue();
+    }
+
+    @Test
+    void step_botWithoutValidationTools_finishesOnTheReply() {
+        nativeRunWithChanges("tree");
+        CodingAgentStrategy strategy = new CodingAgentStrategy("sys", promptBuilder, responseParser,
+                notificationService, statusComment, sessionService, branchSwitcher, toolRouter, toolCatalog,
+                agentConfig, null, McpToolCatalog.empty(), Set.of("write-file"),
+                (owner, repo, branch, files, tools, ws) -> "fetched-context", null);
+
+        assertThat(outcomeOf(strategy.step(ctx, DONE, 1)).success()).isTrue();
+    }
+
+    @Test
+    void budgetExhaustedAfterAPassingValidation_keepsTheChangesAsUnconfirmed() {
+        agentConfig.getValidation().setMaxToolExecutions(1);
+        nativeRunWithChanges("tree");
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+        strategy.step(ctx, nativeWriteAndValidateTurn(), 1);
+
+        StepDecision toolRoundsExhausted = strategy.step(ctx, nativeWriteOnlyTurn(), 2);
+
+        assertThat(((StepDecision.Finish) toolRoundsExhausted).executedCalls().getFirst().resultText())
+                .startsWith("not executed");
+        for (LoopOutcome outcome : List.of(outcomeOf(toolRoundsExhausted), strategy.onBudgetExhausted(ctx))) {
+            assertThat(outcome.success()).isTrue();
+            assertThat(((ImplementationPlan) outcome.payload()).isCompletionUnconfirmed()).isTrue();
+        }
+    }
+
+    @Test
+    void budgetExhaustedWithChangesSinceTheValidation_fails() {
+        nativeRunWithChanges("tree", "tree", "changed");
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+        strategy.step(ctx, nativeWriteAndValidateTurn(), 1);
+
+        assertThat(strategy.onBudgetExhausted(ctx).success()).isFalse();
+    }
 }
-
-

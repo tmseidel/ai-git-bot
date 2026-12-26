@@ -43,6 +43,12 @@ public class ImplementationPlan {
     private List<ToolRequest> toolRequests;
 
     /**
+     * Set when the run hit its budget before the model said it was done. The changes passed
+     * validation, but steps may be missing, so publishing them must not close the issue.
+     */
+    private boolean completionUnconfirmed;
+
+    /**
      * Returns true if the AI is requesting additional files.
      */
     public boolean hasFileRequests() {

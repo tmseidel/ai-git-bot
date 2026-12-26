@@ -339,18 +339,18 @@ public class AgentPromptBuilder {
     }
 
     /**
-     * Feedback message used by the native-tooling strategy when the model
-     * mutated files but did not call a build/test tool in the same round.
-     * Validation is mandatory: the agent must run the project's own build to
-     * prove the change compiles and tests still pass before we open the PR.
+     * Feedback message used by the native-tooling strategy when the workspace holds
+     * changes that no passing validation covers: the build never ran, failed, or ran
+     * before the last change. Validation is mandatory: the agent must run the project's
+     * own build to prove the change compiles and tests still pass before we open the PR.
      */
     public String buildMissingValidationFeedback() {
         return """
                 ## Validation is mandatory
                 
-                You modified files but did not call any build / test tool in this round, \
-                so the change is unverified. Before we can open the pull request you must \
-                run the project's own build through a validation tool call (for example \
+                The current state of the workspace has not passed validation: no build / test tool \
+                ran since the last file change, or the last run failed. Before we can open the pull \
+                request you must run the project's own build through a validation tool call (for example \
                 `mvn test -q -B`, `gradle build -q`, `npm test`, `yarn test`, `cargo build`, `go build ./...`, \
                 `dotnet test`, etc.), with arguments appropriate for this repository.
                 
@@ -363,13 +363,45 @@ public class AgentPromptBuilder {
     }
 
     /**
+     * Follow-up to a passing validation in native mode. The green build does not end the run (#779):
+     * only the model knows whether the task has further steps, and it ends the run by replying
+     * without tool calls.
+     */
+    public String buildValidationPassedFeedback() {
+        return """
+                ## Validation passed
+
+                This does not end the run. Compare your changes with the task: if any step is still \
+                missing, continue with it now and validate again afterwards.
+
+                If all work is done, reply without tool calls and summarize the changes you made. \
+                That reply ends the run and is used as the summary of the change.""";
+    }
+
+    /** Asks the model to go on after a reply without tool calls that hit the output token limit. */
+    public String buildTruncatedReplyFeedback() {
+        return """
+                ## Reply cut off
+
+                Your last reply hit the output token limit before it contained a tool call, so nothing \
+                was executed. Continue with the remaining work in smaller steps. If all work is done, \
+                reply without tool calls and with a short summary of the changes.""";
+    }
+
+    /**
      * Builds the pull request body text. The heading and the footer follow {@code language}
      * (#689); the {@code Fixes #n} line stays English because the Git platforms only close the
-     * issue on their English keywords.
+     * issue on their English keywords. An {@linkplain ImplementationPlan#isCompletionUnconfirmed()
+     * unconfirmed} plan only references the issue, so that merging does not close it, and says why.
      */
     public String buildPrBody(Long issueNumber, ImplementationPlan plan, String language) {
         StringBuilder sb = new StringBuilder();
-        sb.append(String.format("Fixes #%d%n%n", issueNumber));
+        if (plan.isCompletionUnconfirmed()) {
+            sb.append(String.format("Refs #%d%n%n", issueNumber));
+            sb.append("> ⚠️ ").append(BotLanguages.text(language, "notice.codingAgent.unconfirmedNote")).append("\n\n");
+        } else {
+            sb.append(String.format("Fixes #%d%n%n", issueNumber));
+        }
         sb.append("## ").append(BotLanguages.text(language, "notice.codingAgent.summary")).append("\n\n");
         if (plan.getSummary() != null && !plan.getSummary().isBlank()) {
             sb.append(plan.getSummary()).append("\n\n");

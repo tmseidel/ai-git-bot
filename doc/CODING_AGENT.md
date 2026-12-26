@@ -20,7 +20,9 @@ project's own toolchain, and opens a PR for human review.
 4. Implements the change by editing files, creating new ones, and deleting
    obsolete code as needed.
 5. Runs your project's build and test toolchain to validate the change, retrying
-   on failure within the configured budget.
+   on failure within the configured budget. A passing validation does not end the
+   run: the agent continues with any remaining steps and decides itself when the
+   work is done. Changes made after the last passing validation are validated again.
 6. Pushes a feature branch and opens a pull request.
 7. Posts progress, validation output, and completion status as issue comments.
 
@@ -52,6 +54,7 @@ specific knobs are listed below.
 | `agent.max-files` | `AGENT_MAX_FILES` | `20` | Maximum files the agent may modify |
 | `agent.validation.enabled` | `AGENT_VALIDATION_ENABLED` | `true` | Require build/test validation before finishing |
 | `agent.validation.tool-timeout-seconds` | `AGENT_VALIDATION_TOOL_TIMEOUT_SECONDS` | `300` | Timeout for each build/test/validation command, including `execute` scripts |
+| `agent.validation.max-tool-executions` | `AGENT_VALIDATION_MAX_TOOL_EXECUTIONS` | `30` | Maximum rounds per run in which the agent changes files or runs validation; all steps of a task share this limit |
 | `agent.validation.allow-yarn-install` | `AGENT_VALIDATION_ALLOW_YARN_INSTALL` | `false` | Let the `yarn` tool install Yarn Classic through npm when the image has no Corepack or Yarn |
 | `agent.budget.max-rounds` | `AGENT_BUDGET_MAX_ROUNDS` | `20` | Maximum agent loop rounds |
 | `agent.budget.max-validation-retries` | `AGENT_BUDGET_MAX_VALIDATION_RETRIES` | `10` | AI correction attempts after validation failure |
@@ -228,6 +231,12 @@ The bot begins work the next time someone assigns it to an issue.
   window; the bot sends bounded context.
 - Validation can retry only within configured budgets. If retries are exhausted,
   the bot reports the failure instead of silently continuing.
+- If the budget runs out after a passing validation and nothing changed since, the
+  bot still opens the pull request, but with `Refs #…` instead of `Fixes #…` and a
+  note that steps may be missing. Merging it does not close the issue. Comment
+  `@bot continue` to have the agent carry on.
+- With **Enable native tool calling** off, or with validation disabled, the run
+  still ends at the first round that leaves valid changes.
 - The agent can edit dependency files, but cannot guarantee external package
   availability or credentials.
 - Small or heavily quantized local/ollama models may produce malformed plans,

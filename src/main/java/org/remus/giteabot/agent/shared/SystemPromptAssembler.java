@@ -193,11 +193,13 @@ public class SystemPromptAssembler {
         if (kind.role() == ToolRole.CODING) {
             List<String> validators = toolCatalog.validationToolNames(allowedBuiltinTools);
             if (!validators.isEmpty()) {
-                out.append("- **After a change, validation is mandatory**: run one of ")
+                out.append("- **Validate after your changes**: run one of ")
                         .append(validators.stream().map(name -> "`" + name + "`")
                                 .collect(Collectors.joining(", ")))
-                        .append('.')
-                        .append('\n');
+                        .append("""
+                                . A passing validation does not end the run: when all work is done, \
+                                reply without tool calls.
+                                """);
             }
         }
         return out.toString();
