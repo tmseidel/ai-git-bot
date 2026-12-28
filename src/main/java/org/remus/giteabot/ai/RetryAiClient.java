@@ -39,7 +39,8 @@ import java.util.function.Supplier;
  * <p>The wait happens in place on the calling thread. Workflow webhooks run on
  * virtual threads by default, so a bounded backoff does not occupy an OS thread; the
  * affected run simply takes longer. Every other failure — authentication,
- * prompt-too-long, malformed payloads — is rethrown immediately, because those
+ * prompt-too-long, malformed payloads, exhausted credit ({@link AiClient#isCreditExhaustedError},
+ * even with a {@code Retry-After} header) — is rethrown immediately, because those
  * are handled (or not retried) elsewhere.</p>
  */
 @Slf4j
@@ -104,6 +105,11 @@ public class RetryAiClient implements AiClient {
         return delegate.isProviderUnavailableError(error);
     }
 
+    @Override
+    public boolean isCreditExhaustedError(Throwable error) {
+        return delegate.isCreditExhaustedError(error);
+    }
+
     /**
      * One logical call: starts the next audit round, then sends the request, repeating it while
      * the provider is unavailable. Every request is reported as an attempt, a successful one with
@@ -123,6 +129,10 @@ public class RetryAiClient implements AiClient {
                 return result;
             } catch (RuntimeException e) {
                 recorder.attemptFailed(e);
+                if (delegate.isCreditExhaustedError(e)) {
+                    // Same key, same empty balance: only a fallback integration can help.
+                    throw e;
+                }
                 Optional<Duration> retryAfter = retryAfter(e);
                 if (!properties.isEnabled() || !(retryAfter.isPresent() || delegate.isProviderUnavailableError(e))) {
                     throw e;

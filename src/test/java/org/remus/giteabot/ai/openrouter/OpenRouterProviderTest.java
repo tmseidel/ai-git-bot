@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.remus.giteabot.TestRestClientBuilders;
 import org.remus.giteabot.admin.AiClientFactory;
+import org.remus.giteabot.admin.AiCreditCooldown;
 import org.remus.giteabot.admin.AiIntegrationService;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.agent.issueimpl.AiResponseParser;
@@ -40,6 +41,7 @@ import org.remus.giteabot.ai.openai.OpenAiClient;
 import org.remus.giteabot.ai.openai.OpenAiFlavor;
 import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.config.AgentConfigProperties;
+import org.remus.giteabot.config.AiFallbackProperties;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.ApplicationName;
@@ -266,7 +268,8 @@ class OpenRouterProviderTest {
             AiIntegrationService integrations = mock(AiIntegrationService.class);
             when(integrations.decryptApiKey(integration)).thenReturn("test-key");
             var factory = new AiClientFactory(integrations, registry, mock(AiUsageService.class), new AiUsageProperties(),
-                    new AiRetryProperties(), mock(ProviderRetryNotifier.class));
+                    new AiRetryProperties(), mock(ProviderRetryNotifier.class),
+                    new AiCreditCooldown(new AiFallbackProperties()));
 
             var turn = factory.getClient(integration).chat(List.of(), "Look up the fixture",
                     List.of(new ToolDescriptor("lookup", "Read a fixture", null)), "sys", 32);

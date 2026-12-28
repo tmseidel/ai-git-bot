@@ -33,6 +33,20 @@ class SecretTemplateParserTest {
         assertThat(template.raw()).isEqualTo("${env:WORLD}");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "",
+            "no reference",
+            "${env:WORLD}",
+            "$${env:WORLD}",
+            "$$${env:WORLD}",
+            "Bearer ${ env : WORLD } and $${vault:a/b}",
+            "${unclosed and $ {env:WORLD}"
+    })
+    void testEscapeIsUndoneByParse(String value) {
+        assertThat(parser.parse(parser.escape(value)).exposeOrThrow()).isEqualTo(value);
+    }
+
     @Test
     void testParseNoMatch() {
         SecretTemplate template = parser.parse("Hello World!");

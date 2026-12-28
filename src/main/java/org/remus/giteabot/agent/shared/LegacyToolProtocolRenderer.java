@@ -59,7 +59,7 @@ public final class LegacyToolProtocolRenderer {
         // ---- File tools ---------------------------------------------------
         if (!fileTools.isEmpty()) {
             sb.append("## File Tools (silent — results go back to you only, not posted publicly)\n")
-              .append("Use these tools in `runTools` to create, modify, or delete files in the workspace:\n");
+              .append("Use these tools in `runTools` to create, modify, move, or delete files in the workspace:\n");
             appendBullets(sb, catalog, ToolRole.CODING, fileTools);
             if (fileTools.contains("patch-file")) {
                 sb.append("\n### patch-file rules — read carefully\n")

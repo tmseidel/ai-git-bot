@@ -65,7 +65,7 @@ class AiConnectionTestServiceTest {
         // The key rules are the real ones; only the lookup and decryption are stubbed.
         when(integrationService.findRetainedKeyOwner(any(), anyBoolean())).thenCallRealMethod();
         service = new AiConnectionTestService(integrationService, registry,
-                new AiClientFactory(integrationService, registry, null, null, null, null));
+                new AiClientFactory(integrationService, registry, null, null, null, null, null));
     }
 
     @Test

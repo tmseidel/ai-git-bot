@@ -1,6 +1,7 @@
 package org.remus.giteabot.ai.openrouter;
 
 import org.remus.giteabot.ai.AbstractAiClient;
+import org.remus.giteabot.ai.ProviderErrorResponse;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolDescriptor;
@@ -26,6 +27,8 @@ public final class OpenRouterClient extends AbstractAiClient {
     // OpenRouter's request logs, rankings and the /apps directory, so only inference requests carry these fixed values.
     static final String APP_ATTRIBUTION_REFERER = "https://gitbot.eu/";
     static final String APP_ATTRIBUTION_CATEGORIES = "programming-app";
+    /** Sanitized category of a 402 that only more credit fixes (see {@link #isCreditExhaustedError}). */
+    static final String INSUFFICIENT_CREDITS = "insufficient credits";
     private final RestClient restClient;
     private final boolean nativeToolsEnabled;
     private final OpenRouterRequest.ProviderPreferences providerPreferences;
@@ -49,6 +52,18 @@ public final class OpenRouterClient extends AbstractAiClient {
     }
 
     @Override public boolean supportsNativeTools() { return nativeToolsEnabled; }
+
+    /**
+     * True for the sanitized 402 whose category says the balance, the key limit or a budget is used
+     * up. The original body is gone by then, so {@link #sanitizeError} classifies while it still has
+     * the error metadata.
+     */
+    @Override
+    public boolean isCreditExhaustedError(Throwable error) {
+        RestClientResponseException http = ProviderErrorResponse.httpError(error);
+        return http != null && http.getStatusCode().value() == 402
+                && INSUFFICIENT_CREDITS.equals(http.getResponseBodyAsString());
+    }
 
     @Override
     public ChatTurn chat(List<AiMessage> history, String userMessage, List<ToolDescriptor> tools,
@@ -115,7 +130,11 @@ public final class OpenRouterClient extends AbstractAiClient {
         if (error instanceof RestClientResponseException http) {
             // Only fixed categories reach retries, logs and audit storage; original bodies/causes stay private.
             String category = "request failed";
-            if (error instanceof HttpClientErrorException clientError
+            boolean hasRetryAfter = http.getResponseHeaders() != null
+                    && http.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER) != null;
+            if (details.isCreditExhausted(http.getStatusCode(), hasRetryAfter)) {
+                category = INSUFFICIENT_CREDITS;
+            } else if (error instanceof HttpClientErrorException clientError
                     && (details.isContextLengthExceeded() || isPromptTooLongError(clientError))) {
                 category = "maximum context length";
             } else if (details.isProviderCapacityError(http.getStatusCode()) || isProviderUnavailableError(error)) {

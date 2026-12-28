@@ -101,6 +101,10 @@ services:
                   "toolKind": "FILE"
                 },
                 {
+                  "toolName": "move-file",
+                  "toolKind": "FILE"
+                },
+                {
                   "toolName": "mvn",
                   "toolKind": "VALIDATION"
                 }

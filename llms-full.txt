@@ -175,6 +175,7 @@ Supported AI/provider styles include:
 - `doc/MIGRATION_1.33_TO_1.34.md`
 - `doc/MIGRATION_1.34_TO_1.35.md`
 - `doc/MIGRATION_1.35_TO_1.36.md`
+- `doc/MIGRATION_1.36_TO_1.37.md`
 
 ### Prompt templates
 

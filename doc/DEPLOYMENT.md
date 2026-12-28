@@ -130,17 +130,22 @@ With a document, these rules apply:
   tool configuration of its own. A bot gets it only from a configuration that selects it.
   Instances upgraded from an older image gain the other new tools on the next start;
   `execute-code` is never among them.
-- At least one `adminUsers` entry needs both a `username` and a plaintext `password` (hashed
-  on import). A document without such an entry is refused before the first row is written:
+- At least one `adminUsers` entry needs both a `username` and a `password` — a literal or a
+  [secret reference](SECRET_REFERENCES.md) that resolves to one. The password is hashed after
+  resolution. A document without such an entry is refused before the first row is written:
   nothing is imported and the instance starts unconfigured, ready for `/setup`. The alternative
   would be worse — the importer only runs while no admin user exists, so a document that creates
   none would be applied again on every start, merged over its own previous import, and `/setup`
   would stay claimable on a persistent instance. Exported documents carry no password by
   design, so an export needs one added before it can serve as a document. Any further
   passwordless entry is skipped with a warning.
-- Credentials are plaintext in the document and encrypted on import
-  (`APP_ENCRYPTION_KEY`); the document itself is a secret file. Remove the variable after
-  the first start.
+- Credentials may be literal plaintext or a [secret reference](SECRET_REFERENCES.md#bootstrap-configuration-resolved-on-import).
+  References are resolved once on import, and an unresolved, empty or invalid one fails the
+  whole import. The linked section describes how each credential is stored and how an MCP
+  credential keeps resolving at request time.
+  Remove `APP_CONFIG_JSON` / `APP_CONFIG_FILE` after the first start when the document
+  contains literal credentials; a document whose credentials are all references still needs
+  its whitelisted secret values whenever it is imported again.
 - `workflowConfigurations[*].selectedWorkflows[*].workflowKey` is validated against the
   registered workflows of that kind; an unknown key fails the import instead of silently
   disabling a workflow.
@@ -152,6 +157,8 @@ With a document, these rules apply:
 - `GET /config/export` (authenticated, admin UI session) returns the running instance in
   the same shape. The same download is a button in the admin UI under **System settings →
   General application settings**, so it is always reachable — not only through the banner.
+  A secret reference stored in a credential, such as an MCP token that resolves at request
+  time, is exported escaped (`$${env:NAME}`), so an import stores the same reference again.
   The response carries every decrypted credential, so it is sent with `Cache-Control:
   no-store` and every fetch is logged with the account that asked for it.
 
@@ -166,7 +173,7 @@ the job).
 
 ### Secret References (Optional)
 
-Configuration fields that support [secret references](SECRET_REFERENCES.md) can pull values from the environment with `${env:NAME}`, or from a file with `${file:/path}`, instead of holding the credential itself. Only explicitly whitelisted variables and directories are readable:
+Configuration fields that support [secret references](SECRET_REFERENCES.md) can pull values from the environment with `${env:NAME}`, or from a file with `${file:/path}`, instead of holding the credential itself. MCP configuration resolves them at request time; the bootstrap configuration resolves them once on import. Only explicitly whitelisted variables and directories are readable:
 
 | Variable | Default | Description |
 |----------|---------|-------------|

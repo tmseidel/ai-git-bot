@@ -20,6 +20,7 @@ import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.BotLanguages;
 import org.springframework.stereotype.Service;
 
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -40,6 +41,7 @@ public class AiClientFactory {
     private final AiUsageProperties usageProperties;
     private final AiRetryProperties retryProperties;
     private final ProviderRetryNotifier retryNotifier;
+    private final AiCreditCooldown creditCooldown;
 
     /** Cache key = integrationId, value = (updatedAt-millis, client). */
     private final ConcurrentMap<Long, CachedClient> cache = new ConcurrentHashMap<>();
@@ -90,9 +92,22 @@ public class AiClientFactory {
         String decryptedApiKey = provider.requiresApiKey() || hasStoredKey
                 ? aiIntegrationService.decryptApiKey(integration) : null;
         AiClient client = createUnwrappedClient(provider, integration, decryptedApiKey);
-        return decorate(client, integration.getName(), TokenPrices.ofNullable(integration.getPriceInputPerMtok(),
-                integration.getPriceOutputPerMtok(), integration.getPriceCacheWritePerMtok(),
-                integration.getPriceCacheReadPerMtok()));
+        AiClient decorated = decorate(client, integration.getName(), TokenPrices.ofNullable(
+                integration.getPriceInputPerMtok(), integration.getPriceOutputPerMtok(),
+                integration.getPriceCacheWritePerMtok(), integration.getPriceCacheReadPerMtok()));
+        AiIntegration fallback = integration.getFallbackIntegration();
+        if (fallback == null || fallback.getId() == null) {
+            return decorated;
+        }
+        // Changing the fallback setting saves this integration, which rebuilds this client.
+        return new FallbackAiClient(decorated, integration.getId(), integration.getUpdatedAt().toEpochMilli(),
+                integration.getName(), fallback.getId(), this::resolveFallback, creditCooldown);
+    }
+
+    /** The current row and client of a fallback integration; empty once it was deleted. */
+    private Optional<FallbackAiClient.Target> resolveFallback(long id) {
+        return aiIntegrationService.findById(id)
+                .map(integration -> new FallbackAiClient.Target(integration.getName(), getClient(integration)));
     }
 
     /**

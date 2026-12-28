@@ -23,6 +23,7 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -303,6 +304,28 @@ class RetryAiClientTest {
         assertEquals(3, delegate.calls);
         assertEquals(List.of(Duration.ofSeconds(2), Duration.ofSeconds(4)),
                 notifier.exhausted.getFirst().plannedDelays());
+    }
+
+    @Test
+    void chat_doesNotRetryExhaustedCredit_evenWithRetryAfter() {
+        HttpClientErrorException noCredit = clientError(HttpStatus.TOO_MANY_REQUESTS, retryAfter("5"));
+        ScriptedAiClient delegate = new ScriptedAiClient("never", noCredit) {
+            @Override
+            public boolean isCreditExhaustedError(Throwable error) {
+                return error == noCredit;
+            }
+        };
+        RecordingNotifier notifier = new RecordingNotifier();
+        RetryAiClient client = clientFor(delegate, properties(), notifier);
+
+        HttpClientErrorException thrown = assertThrows(HttpClientErrorException.class,
+                () -> client.chat(List.of(), "hi", List.of(), null, null));
+
+        assertSame(noCredit, thrown);
+        assertEquals(1, delegate.calls);
+        assertTrue(sleeps.isEmpty());
+        assertTrue(notifier.scheduled.isEmpty());
+        assertTrue(client.isCreditExhaustedError(noCredit), "the decorator forwards the classification");
     }
 
     @Test

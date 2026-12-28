@@ -72,6 +72,18 @@ record OpenRouterErrorDetails(String errorType, String providerName, String prov
                 && ("provider_unavailable".equals(errorType) || "provider_overloaded".equals(errorType));
     }
 
+    /**
+     * HTTP 402: the account balance ({@code limit_source} {@code openrouter_credits}), the key's credit
+     * limit ({@code openrouter_key_limit}) or a workspace or guardrail budget cannot cover the request
+     * (https://openrouter.ai/docs/api-reference/errors). These hold until someone tops up or the
+     * budget resets. The one exception is the in-flight spending budget
+     * ({@code openrouter_in_flight_budget}), which frees up once running requests finish and comes
+     * with {@code Retry-After}: that one is a wait, not an empty balance.
+     */
+    boolean isCreditExhausted(HttpStatusCode status, boolean hasRetryAfter) {
+        return status.value() == 402 && !hasRetryAfter && !"openrouter_in_flight_budget".equals(limitSource);
+    }
+
     /** OpenRouter's own verdict that the prompt does not fit the model's context window. */
     boolean isContextLengthExceeded() {
         return "context_length_exceeded".equals(errorType);

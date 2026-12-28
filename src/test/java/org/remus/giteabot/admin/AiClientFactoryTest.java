@@ -28,6 +28,7 @@ import org.remus.giteabot.ai.ollama.OllamaProviderMetadata;
 import org.remus.giteabot.ai.openai.OpenAiClient;
 import org.remus.giteabot.ai.openai.OpenAiProviderMetadata;
 import org.remus.giteabot.aiusage.AiUsageService;
+import org.remus.giteabot.config.AiFallbackProperties;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.config.AiUsageProperties;
 import org.remus.giteabot.config.AnthropicExtendedThinkingProperties;
@@ -52,6 +53,8 @@ class AiClientFactoryTest {
 
     private AiClientFactory aiClientFactory;
 
+    private final AiCreditCooldown creditCooldown = new AiCreditCooldown(new AiFallbackProperties());
+
     @BeforeEach
     void setUp() {
         // Create real provider registry with all providers
@@ -63,7 +66,7 @@ class AiClientFactoryTest {
                 new LlamaCppProviderMetadata(TestRestClientBuilders.aiFresh())
         ));
         aiClientFactory = new AiClientFactory(aiIntegrationService, providerRegistry, aiUsageService,
-                new AiUsageProperties(), new AiRetryProperties(), noRetryNotifier());
+                new AiUsageProperties(), new AiRetryProperties(), noRetryNotifier(), creditCooldown);
     }
 
     private static ProviderRetryNotifier noRetryNotifier() {
@@ -154,6 +157,20 @@ class AiClientFactoryTest {
         integration.setUpdatedAt(Instant.now().plusSeconds(60));
         AiClient second = aiClientFactory.getClient(integration);
         assertNotSame(first, second);
+    }
+
+    @Test
+    void getClient_withFallback_wrapsTheClientAndLooksTheFallbackUpOnlyWhenNeeded() {
+        AiIntegration fallback = createIntegration(AiProviderType.OLLAMA, null);
+        fallback.setId(2L);
+        AiIntegration integration = createIntegration(AiProviderType.OLLAMA, null);
+        integration.setFallbackIntegration(fallback);
+
+        AiClient client = aiClientFactory.getClient(integration);
+
+        assertInstanceOf(FallbackAiClient.class, client);
+        // Resolved on a switch, so an edited or deleted fallback is never served from a stale row.
+        verify(aiIntegrationService, never()).findById(any());
     }
 
     @Test

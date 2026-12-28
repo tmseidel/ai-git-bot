@@ -47,6 +47,7 @@ public class AiIntegrationController {
     public String newForm(Model model) {
         model.addAttribute("integration", new AiIntegration());
         addProviderMetadataToModel(model, null);
+        model.addAttribute("fallbackCandidates", fallbackCandidates(null));
         model.addAttribute("activeNav", "ai-integrations");
         return "ai-integrations/form";
     }
@@ -57,6 +58,7 @@ public class AiIntegrationController {
                 .map(integration -> {
                     model.addAttribute("integration", integration);
                     addProviderMetadataToModel(model, integration.getProviderType());
+                    model.addAttribute("fallbackCandidates", fallbackCandidates(id));
                     model.addAttribute("activeNav", "ai-integrations");
                     return "ai-integrations/form";
                 })
@@ -64,6 +66,13 @@ public class AiIntegrationController {
                     redirectAttributes.addFlashAttribute("error", messageSource.getMessage("flash.aiNotFound", null, LocaleContextHolder.getLocale()));
                     return "redirect:/ai-integrations";
                 });
+    }
+
+    /** Every other integration: the choices for the fallback of the integration {@code id}. */
+    private List<AiIntegration> fallbackCandidates(Long id) {
+        return aiIntegrationService.findAll().stream()
+                .filter(candidate -> !candidate.getId().equals(id))
+                .toList();
     }
 
     /**
@@ -88,6 +97,7 @@ public class AiIntegrationController {
                        BindingResult bindingResult,
                        @RequestParam(required = false) String apiKey,
                        @RequestParam(required = false, defaultValue = "false") boolean clearApiKey,
+                       @RequestParam(required = false) Long fallbackIntegrationId,
                        RedirectAttributes redirectAttributes) {
         // Numeric form mistakes get a safe flash message; malformed non-numeric settings stay HTTP 400.
         int numericErrors = bindingResult.getFieldErrorCount("maxTokens")
@@ -115,6 +125,13 @@ public class AiIntegrationController {
             if (apiKey != null && !apiKey.isBlank()) {
                 integration.setApiKey(apiKey);
             }
+            // Only the id comes from the form; the service checks it and loads the stored row.
+            AiIntegration fallback = null;
+            if (fallbackIntegrationId != null) {
+                fallback = new AiIntegration();
+                fallback.setId(fallbackIntegrationId);
+            }
+            integration.setFallbackIntegration(fallback);
             aiIntegrationService.save(integration, clearApiKey);
             redirectAttributes.addFlashAttribute("success", messageSource.getMessage("flash.aiSaved", null, LocaleContextHolder.getLocale()));
         } catch (Exception e) {

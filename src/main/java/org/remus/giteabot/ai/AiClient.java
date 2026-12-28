@@ -121,6 +121,20 @@ public interface AiClient {
         return containsOverloadMarker(compact(httpError.getResponseBodyAsString()));
     }
 
+    /**
+     * Whether a failure means the account behind the API key has no usable credit left: a used-up
+     * prepaid balance, or a spend limit that stops every request until it is lifted or resets. A
+     * retry with the same key cannot help, so {@link RetryAiClient} rethrows it at once, and an
+     * integration with a fallback integration repeats the call there.
+     *
+     * <p>Defaults to {@code false}. Providers that report exhausted credit distinctly override it
+     * with their exact markers — never a status alone: the same status also means malformed
+     * requests (HTTP 400) or ordinary rate limits (HTTP 429), and neither may switch keys.</p>
+     */
+    default boolean isCreditExhaustedError(Throwable error) {
+        return false;
+    }
+
     /** Statuses providers use for a temporary capacity spike; Anthropic uses 529. */
     private static boolean isOverloadStatus(int status) {
         return status == 503 || status == 529;
