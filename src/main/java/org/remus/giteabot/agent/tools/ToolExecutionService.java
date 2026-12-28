@@ -74,8 +74,8 @@ public class ToolExecutionService {
     }
 
     /**
-     * Executes a file tool (write-file, patch-file, mkdir, delete-file, download-file, upload-file)
-     * in the given workspace.  Results are passed back to the AI but never posted as
+     * Executes a file tool (write-file, patch-file, mkdir, delete-file, move-file, download-file,
+     * upload-file) in the given workspace.  Results are passed back to the AI but never posted as
      * public issue comments.
      *
      * @param workspace The workspace (cloned repo root)

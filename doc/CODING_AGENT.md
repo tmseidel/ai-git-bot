@@ -24,8 +24,8 @@ project's own toolchain, and opens a PR for human review.
 6. Pushes a feature branch and opens a pull request.
 7. Posts progress, validation output, and completion status as issue comments.
 
-The agent is **read-write within its own workspace**: it can create, edit, and
-delete files, run build commands, and push branches. It never auto-merges — a
+The agent is **read-write within its own workspace**: it can create, edit, move,
+and delete files, run build commands, and push branches. It never auto-merges — a
 human must still review and merge the resulting PR.
 
 ## Choosing the coding agent

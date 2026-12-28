@@ -15,7 +15,7 @@ public enum ToolKind {
     CONTEXT,
 
     /**
-     * Workspace-mutating file tools (write-file, patch-file, mkdir, delete-file).
+     * Workspace-mutating file tools (write-file, patch-file, mkdir, delete-file, move-file).
      * Silent.
      */
     FILE,
