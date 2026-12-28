@@ -8,18 +8,27 @@ import org.remus.giteabot.util.JsonMappers;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class McpConfigurationParser {
+
+    /** Aliases of each credential field; the first one with a value wins. */
+    private static final List<String> TOKEN_FIELDS = List.of("authorization_token", "authorizationToken", "token");
+    private static final List<String> CLIENT_ID_FIELDS = List.of("client_id", "clientId");
+    private static final List<String> CLIENT_SECRET_FIELDS = List.of("client_secret", "clientSecret");
 
     private final ObjectMapper objectMapper = JsonMappers.lenient();
 
@@ -40,6 +49,75 @@ public class McpConfigurationParser {
         } catch (Exception e) {
             log.warn("Unable to parse MCP configuration: {}", e.getMessage());
             return List.of();
+        }
+    }
+
+    /**
+     * Rewrites every credential value of an MCP JSON document through {@code replace} and
+     * returns the document. The credentials are the fields {@link #parse} reads as secret
+     * templates: the authorization token and its aliases, every string {@code headers} value,
+     * and the {@code oauth} client id and secret. Every other field, the server URL in
+     * particular, is kept as written.
+     *
+     * @param path    prefix of the location handed to {@code replace}, such as {@code jsonContent}
+     * @param replace receives the location of a credential (e.g.
+     *                {@code jsonContent.mcpServers.github.authorization_token}) and its value,
+     *                and returns the value to store
+     * @throws tools.jackson.core.JacksonException when {@code jsonContent} is not valid JSON
+     */
+    public String replaceCredentials(String jsonContent, String path,
+                                     BiFunction<String, String, String> replace) {
+        JsonNode root = objectMapper.readTree(jsonContent);
+        replaceInServers(root, path, replace);
+        return objectMapper.writeValueAsString(root);
+    }
+
+    /** Walks the same layouts as {@link #collectServers}. */
+    private static void replaceInServers(JsonNode node, String path,
+                                         BiFunction<String, String, String> replace) {
+        if (node instanceof ArrayNode array) {
+            for (int index = 0; index < array.size(); index++) {
+                replaceInServers(array.get(index), path + "[" + index + "]", replace);
+            }
+            return;
+        }
+        if (!(node instanceof ObjectNode object)) {
+            return;
+        }
+        if (object.get("mcpServers") instanceof ObjectNode servers) {
+            for (Map.Entry<String, JsonNode> entry : servers.properties()) {
+                if (entry.getValue() instanceof ObjectNode server) {
+                    replaceInServer(server, path + ".mcpServers." + entry.getKey(), replace);
+                }
+            }
+            return;
+        }
+        if (object.has("servers")) {
+            replaceInServers(object.get("servers"), path + ".servers", replace);
+            return;
+        }
+        replaceInServer(object, path, replace);
+    }
+
+    private static void replaceInServer(ObjectNode server, String path,
+                                        BiFunction<String, String, String> replace) {
+        replaceStrings(server, TOKEN_FIELDS, path, replace);
+        if (server.get("headers") instanceof ObjectNode headers) {
+            replaceStrings(headers, List.copyOf(headers.propertyNames()), path + ".headers", replace);
+        }
+        if (server.get("oauth") instanceof ObjectNode oauth) {
+            replaceStrings(oauth, CLIENT_ID_FIELDS, path + ".oauth", replace);
+            replaceStrings(oauth, CLIENT_SECRET_FIELDS, path + ".oauth", replace);
+        }
+    }
+
+    private static void replaceStrings(ObjectNode object, Collection<String> fields, String path,
+                                       BiFunction<String, String, String> replace) {
+        for (String field : fields) {
+            JsonNode value = object.get(field);
+            if (value != null && value.isString()) {
+                object.put(field, replace.apply(path + "." + field, value.asString()));
+            }
         }
     }
 
@@ -71,7 +149,7 @@ public class McpConfigurationParser {
         String name = text(node, "name", fallbackName != null ? fallbackName : "mcp");
         String type = text(node, "type", text(node, "transport", "url"));
         String url = text(node, "url", text(node, "endpoint", text(node, "serverUrl", null)));
-        String token = text(node, "authorization_token", text(node, "authorizationToken", text(node, "token", null)));
+        String token = firstText(node, TOKEN_FIELDS);
         Map<String, SecretTemplate> headers = new LinkedHashMap<>();
         JsonNode headersNode = node.get("headers");
         if (headersNode != null && headersNode.isObject()) {
@@ -99,8 +177,8 @@ public class McpConfigurationParser {
             return null;
         }
         String tokenUrl = text(node, "token_url", text(node, "tokenUrl", null));
-        String clientId = text(node, "client_id", text(node, "clientId", null));
-        String clientSecret = text(node, "client_secret", text(node, "clientSecret", null));
+        String clientId = firstText(node, CLIENT_ID_FIELDS);
+        String clientSecret = firstText(node, CLIENT_SECRET_FIELDS);
         if (tokenUrl == null || clientId == null || clientSecret == null) {
             warnOnce("MCP server '%s' has an 'oauth' block without token_url, client_id and client_secret; ignoring it"
                     .formatted(serverName));
@@ -129,6 +207,16 @@ public class McpConfigurationParser {
     /** Credentials stay as templates, so a {@code ${env:NAME}} reference is resolved at call time only. */
     private SecretTemplate secretTemplate(String value) {
         return value == null ? null : secretTemplateParser.parse(value);
+    }
+
+    private String firstText(JsonNode node, List<String> fields) {
+        for (String field : fields) {
+            String value = text(node, field, null);
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
     }
 
     private String text(JsonNode node, String field, String defaultValue) {

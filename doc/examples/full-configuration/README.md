@@ -17,6 +17,11 @@ the entities name them, `@ManyToOne` references as `{"name": …}`. A row the do
 overrides the seeded row with that name field by field; anything left out keeps its stored
 value.
 
+Credential fields can also use a `${env:NAME}` [secret reference](../../SECRET_REFERENCES.md)
+instead of a literal; the importer resolves it once. The sample keeps literals so it runs
+without extra setup. To keep an MCP credential in `mcpConfigurations[].jsonContent` resolving
+at request time, write it as `$${env:NAME}`.
+
 ## What each section covers
 
 | Section | Rows | Fields |

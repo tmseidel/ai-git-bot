@@ -152,6 +152,51 @@ class McpConfigurationParserTest {
     }
 
     @Test
+    void replaceCredentials_rewritesOnlyTheFieldsParseReadsAsSecrets() {
+        String replaced = parser.replaceCredentials("""
+                {"mcpServers": {
+                  "github": {"url": "https://mcp.example.test/${env:A}", "name": "${env:B}",
+                             "authorization_token": "t1", "authorizationToken": "t2", "token": "t3",
+                             "headers": {"X-One": "h1", "X-Two": 2},
+                             "oauth": {"token_url": "https://idp.test/${env:C}", "client_id": "c1",
+                                       "clientId": "c2", "client_secret": "c3", "clientSecret": "c4",
+                                       "scope": "${env:D}"}}
+                }}
+                """, "jsonContent", (path, value) -> "[" + path + "=" + value + "]");
+
+        McpServerDefinition server = parser.parse(replaced).getFirst();
+        assertEquals("https://mcp.example.test/${env:A}", server.url(), "the URL is never a credential");
+        assertEquals("${env:B}", server.name());
+        assertEquals("[jsonContent.mcpServers.github.authorization_token=t1]",
+                server.authorizationToken().raw());
+        assertEquals("[jsonContent.mcpServers.github.headers.X-One=h1]",
+                server.headers().get("X-One").raw());
+        assertNull(server.headers().get("X-Two"), "a non-string header stays untouched");
+        assertEquals("https://idp.test/${env:C}", server.oauth().tokenUrl());
+        assertEquals("[jsonContent.mcpServers.github.oauth.client_id=c1]", server.oauth().clientId().raw());
+        assertEquals("[jsonContent.mcpServers.github.oauth.client_secret=c3]",
+                server.oauth().clientSecret().raw());
+        assertEquals("${env:D}", server.oauth().scope());
+        assertTrue(replaced.contains("[jsonContent.mcpServers.github.token=t3]"), replaced);
+        assertTrue(replaced.contains("[jsonContent.mcpServers.github.authorizationToken=t2]"), replaced);
+        assertTrue(replaced.contains("[jsonContent.mcpServers.github.oauth.clientId=c2]"), replaced);
+        assertTrue(replaced.contains("[jsonContent.mcpServers.github.oauth.clientSecret=c4]"), replaced);
+    }
+
+    @Test
+    void replaceCredentials_walksTheArrayAndServersLayouts() {
+        String array = parser.replaceCredentials("""
+                [{"name": "a", "url": "https://a.test/mcp", "token": "t"}]
+                """, "json", (path, value) -> path);
+        String servers = parser.replaceCredentials("""
+                {"servers": [{"name": "b", "url": "https://b.test/mcp", "token": "t"}]}
+                """, "json", (path, value) -> path);
+
+        assertEquals("json[0].token", parser.parse(array).getFirst().authorizationToken().raw());
+        assertEquals("json.servers[0].token", parser.parse(servers).getFirst().authorizationToken().raw());
+    }
+
+    @Test
     void serverDiscovery_filtersDefinitionsWithoutRemoteUrl() {
         McpConfiguration configuration = new McpConfiguration();
         configuration.setJsonContent("""
