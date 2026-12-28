@@ -214,7 +214,7 @@ Bot 直接在线程中回答，并保持对话上下文。
 <details>
 <summary>📸 截图：PR 中的 E2E 测试生成</summary>
 
-**GitLab：** <img src="doc/screenshots/pr-workflow/gitea-pr-with-e2e-test-run.png" alt="E2E Tests in a Pull-Request" width="600"/>
+**Gitea：** <img src="doc/screenshots/pr-workflow/gitea-pr-with-e2e-test-run.png" alt="E2E Tests in a Pull-Request" width="600"/>
 </details>
 
 ---
