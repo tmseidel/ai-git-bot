@@ -33,4 +33,13 @@ class ToolNameSanitizerTest {
         }
         assertThat(ToolNameSanitizer.sanitize("mcp:github:issue_read")).isEqualTo("mcp__github__issue_read");
     }
+
+    @Test
+    void everyCharacterOutsideTheProviderAlphabetIsEncodedAndMapsBack() {
+        for (String name : List.of("mcp:docs:search.pages", "mcp:my server:a/b(c)", "mcp:x:caf\u00e9", "a.\ud83d\ude00", "g++")) {
+            String sent = ToolNameSanitizer.sanitize(name);
+            assertThat(sent).matches("[a-zA-Z0-9_-]+");
+            assertThat(ToolNameSanitizer.desanitize(sent)).isEqualTo(name);
+        }
+    }
 }
