@@ -120,6 +120,7 @@ class WorkflowRunControllerTest {
                 .andExpect(content().string(containsString("529 overloaded")))
                 .andExpect(content().string(containsString("/workflow-runs/interactions/101")))
                 .andExpect(content().string(containsString("id=\"interactionModal\"")))
+                .andExpect(content().string(containsString("<tbody data-rounds>")))
                 .andExpect(content().string(containsString("Only runs with failed AI calls")));
     }
 
@@ -350,7 +351,9 @@ class WorkflowRunControllerTest {
                 .andExpect(content().string(containsString("get_file_contents")))
                 .andExpect(content().string(containsString("https://git/owner/repo/pulls/7")))
                 .andExpect(content().string(containsString("&lt;script&gt;404&lt;/script&gt;")))
-                .andExpect(content().string(Matchers.not(containsString("<script>404"))));
+                .andExpect(content().string(Matchers.not(containsString("<script>404"))))
+                .andExpect(content().string(containsString("title=\"Previous round (W)\"")))
+                .andExpect(content().string(containsString("title=\"Next round (S)\"")));
     }
 
     @Test
