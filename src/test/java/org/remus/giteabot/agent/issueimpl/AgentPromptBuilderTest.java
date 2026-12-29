@@ -137,6 +137,15 @@ class AgentPromptBuilderTest {
     }
 
     @Test
+    void buildContinuationPrompt_asksForChangesAndValidationInOneMessage() {
+        String prompt = builder.buildContinuationPrompt("Add pagination", "Page size 20", "Please continue", "");
+
+        assertThat(prompt).containsSubsequence("## Current Issue Comments", "## Next Step",
+                "If the new user comment needs repository changes",
+                "all file changes of the step", "the validation call", "Send them together");
+    }
+
+    @Test
     void buildContinuationPrompt_withIssue_statesTheTaskBeforeTheDiscussion() {
         String result = builder.buildContinuationPrompt(
                 "Add pagination", "Acceptance: page size 20, offset 0-based",
@@ -228,6 +237,8 @@ class AgentPromptBuilderTest {
         // Exit 1: do the work through the function-calling API.
         assertThat(result).contains("call the tools");
         assertThat(result).contains("build or test tool");
+        // Changes and validation belong in one reply, as in the issue prompt.
+        assertThat(result).containsSubsequence("in one message", "first the file changes", "build or test tool");
         // Exit 2: a task that needs no change ends with a plain-text answer.
         assertThat(result).contains("no repository change");
         assertThat(result).contains("plain text");
