@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.config.PublicUrl;
 import org.remus.giteabot.event.model.WebhookPayload;
 import org.remus.giteabot.prworkflow.PrWorkflowRunService;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
@@ -44,7 +45,7 @@ class DeploymentOrchestratorTest {
         targetService = mock(DeploymentTargetService.class);
         strategy = mock(DeploymentStrategy.class);
         orchestrator = new DeploymentOrchestrator(
-                registry, notifier, runService, targetService, "https://bot.acme.io");
+                registry, notifier, runService, targetService, new PublicUrl("https://bot.acme.io"));
     }
 
     private PrWorkflowContext ctx(Bot bot) {
@@ -212,5 +213,37 @@ class DeploymentOrchestratorTest {
         verify(runService).markWaitingDeploy(eq(99L), eq("{}"));
         verify(notifier, never()).awaitResult(anyLong(), anyLong());
     }
-}
 
+    @Test
+    void rejectsBeforeTriggeringWhenTheNeededPublicUrlIsMissing() {
+        orchestrator = orchestratorWithoutPublicUrl();
+        Bot bot = botWithTarget();
+        when(strategy.needsPublicUrl(any())).thenReturn(true);
+
+        DeploymentResult result = orchestrator.requestDeployment(ctx(bot));
+
+        assertThat(result.status()).isEqualTo(DeploymentStatus.REJECTED);
+        assertThat(result.errorMessage()).contains("APP_PUBLIC_URL");
+        verify(strategy, never()).trigger(any());
+        verify(runService, never()).markWaitingDeploy(anyLong(), any());
+    }
+
+    @Test
+    void deploysWithoutPublicUrlWhenTheStrategyDoesNotNeedIt() {
+        orchestrator = orchestratorWithoutPublicUrl();
+        Bot bot = botWithTarget();
+        when(strategy.trigger(any())).thenReturn(DeploymentResult.ready("https://prev", "{}"));
+
+        DeploymentResult result = orchestrator.requestDeployment(ctx(bot));
+
+        assertThat(result.status()).isEqualTo(DeploymentStatus.READY);
+        ArgumentCaptor<DeploymentRequest> captor = ArgumentCaptor.forClass(DeploymentRequest.class);
+        verify(strategy).trigger(captor.capture());
+        assertThat(captor.getValue().callbackUrl()).isNull();
+        assertThat(captor.getValue().reportUploadUrl()).isNull();
+    }
+
+    private DeploymentOrchestrator orchestratorWithoutPublicUrl() {
+        return new DeploymentOrchestrator(registry, notifier, runService, targetService, new PublicUrl(""));
+    }
+}

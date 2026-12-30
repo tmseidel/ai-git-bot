@@ -209,7 +209,8 @@ are configured per deployment target (see
 
 Argument payload available to `deployTool` (placeholders are substituted in
 the operator-defined `argsTemplate`; if `argsTemplate` is omitted, the bot
-sends a flat envelope with all of these keys):
+sends a flat envelope with all of these keys, without `callbackUrl` if
+`APP_PUBLIC_URL` is not set):
 
 | Placeholder         | Example value                                                  |
 |---------------------|----------------------------------------------------------------|

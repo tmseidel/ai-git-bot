@@ -87,8 +87,8 @@ Create a new Bot in the admin UI and link it to:
 - Your AI Integration (e.g. Anthropic)
 
 Save the bot, then copy the **Webhook URL** shown at the top of its edit form (e.g.
-`/api/webhook/abc123-def456-...`). It already contains the bot's generated path secret —
-you paste this whole path into every subscription in the next step. This is not the
+`https://your-bot-server.com/api/webhook/abc123-def456-...`). It already contains the bot's generated path secret —
+you paste this whole URL into every subscription in the next step. This is not the
 optional signing secret of Step 5; that one you choose yourself.
 
 ## Step 4: Create Service Hook Subscriptions
@@ -102,8 +102,8 @@ is its own **Service Hook subscription**. Create **one subscription per event**:
    - **Pull request created**
    - **Pull request updated**
    - **Pull request commented on**
-4. For each subscription, in the **Action** step, set the **URL** to your server's base URL
-   followed by the webhook path from Step 3:
+4. For each subscription, in the **Action** step, set the **URL** to the webhook URL
+   from Step 3:
 
    ```
    https://your-bot-server.com/api/webhook/abc123-def456-...

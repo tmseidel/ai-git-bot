@@ -1,9 +1,10 @@
 package org.remus.giteabot.prworkflow.config;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.remus.giteabot.config.PublicUrl;
 import org.remus.giteabot.prworkflow.config.entity.DeploymentTarget;
 import org.remus.giteabot.prworkflow.deployment.model.DeploymentStrategyType;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,21 +33,14 @@ import java.util.List;
 @Slf4j
 @Controller
 @RequestMapping("/system-settings/deployment-targets")
+@RequiredArgsConstructor
 public class DeploymentTargetController {
 
     private static final String VIEW_FORM = "system-settings/deployment-targets/form";
 
     private final DeploymentTargetService service;
-    private final String publicBaseUrl;
+    private final PublicUrl publicUrl;
     private final MessageSource messageSource;
-
-    public DeploymentTargetController(DeploymentTargetService service,
-                                      @Value("${ai-git-bot.public-base-url:}") String publicBaseUrl,
-                                  MessageSource messageSource) {
-        this.service = service;
-        this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
-        this.messageSource = messageSource;
-    }
 
     @GetMapping
     public String list() {
@@ -119,11 +113,7 @@ public class DeploymentTargetController {
     }
 
     private String callbackUrlPattern() {
-        String base = publicBaseUrl.isBlank() ? "{publicBaseUrl}" : publicBaseUrl;
-        if (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        return base + "/api/workflow-callback/{runId}/{secret}";
+        return publicUrl.configured().orElse("{publicBaseUrl}") + "/api/workflow-callback/{runId}/{secret}";
     }
 
 }

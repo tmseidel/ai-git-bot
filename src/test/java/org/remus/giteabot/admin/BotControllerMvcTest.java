@@ -5,6 +5,7 @@ import org.mockito.ArgumentCaptor;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.config.PublicUrl;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
 import org.remus.giteabot.systemsettings.BotToolConfigurationService;
@@ -22,9 +23,11 @@ import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSec
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,13 +53,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 404 for an issue configuration (and for ids that do not exist over there).</p>
  */
 @WebMvcTest(BotController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, PublicUrl.class})
 @ImportAutoConfiguration({
         SecurityAutoConfiguration.class,
         ServletWebSecurityAutoConfiguration.class,
         SecurityFilterAutoConfiguration.class
 })
 @ActiveProfiles("test")
+@TestPropertySource(properties = "app.public-url=https://bot.example.com/")
 class BotControllerMvcTest {
 
     @Autowired
@@ -150,5 +154,31 @@ class BotControllerMvcTest {
         ArgumentCaptor<Bot> saved = ArgumentCaptor.forClass(Bot.class);
         verify(botService).save(saved.capture(), eq(false));
         assertThat(saved.getValue().getLanguage()).isEqualTo("pl");
+    }
+
+    @Test
+    void botPages_showTheFullWebhookUrl() throws Exception {
+        AiIntegration ai = new AiIntegration();
+        ai.setName("ai");
+        GitIntegration git = new GitIntegration();
+        git.setId(2L);
+        git.setName("git");
+        Bot bot = new Bot();
+        bot.setId(1L);
+        bot.setName("reviewer");
+        bot.setWebhookSecret("s3cret");
+        bot.setAiIntegration(ai);
+        bot.setGitIntegration(git);
+        when(botService.findAll()).thenReturn(List.of(bot));
+        when(botService.findById(1L)).thenReturn(Optional.of(bot));
+
+        String webhookUrl = "https://bot.example.com/api/webhook/s3cret";
+        mockMvc.perform(get("/bots").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<code>" + webhookUrl + "</code>")))
+                .andExpect(content().string(containsString("data-copy=\"" + webhookUrl + "\"")));
+        mockMvc.perform(get("/bots/1/edit").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<code>" + webhookUrl + "</code>")));
     }
 }

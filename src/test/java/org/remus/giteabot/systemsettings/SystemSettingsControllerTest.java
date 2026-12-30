@@ -2,6 +2,7 @@ package org.remus.giteabot.systemsettings;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.remus.giteabot.config.PublicUrl;
 import org.remus.giteabot.config.TestMessageSources;
 import org.remus.giteabot.mcpserver.McpServerAccessService;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
@@ -44,7 +45,7 @@ class SystemSettingsControllerTest {
                 mock(DeploymentTargetService.class),
                 mock(McpServerAccessService.class),
                 TestMessageSources.messages(),
-                publicBaseUrl);
+                new PublicUrl(publicBaseUrl));
     }
 
     @Test

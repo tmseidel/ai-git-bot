@@ -6,6 +6,7 @@ import org.mockito.Mockito;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.config.PublicUrl;
 import org.remus.giteabot.config.TestMessageSources;
 import org.remus.giteabot.prworkflow.config.DeploymentTargetService;
 import org.remus.giteabot.prworkflow.config.WorkflowConfigurationService;
@@ -53,7 +54,7 @@ class BotControllerTest {
                 botToolSelectionService,
                 mock(WorkflowConfigurationService.class),
                 mock(DeploymentTargetService.class),
-                mock(RepositoryPlatformFactory.class), TestMessageSources.messages());
+                mock(RepositoryPlatformFactory.class), TestMessageSources.messages(), new PublicUrl(""));
     }
 
     @Test
@@ -92,7 +93,7 @@ class BotControllerTest {
                 mock(BotToolSelectionService.class),
                 mock(WorkflowConfigurationService.class),
                 mock(DeploymentTargetService.class),
-                platformFactory, TestMessageSources.messages());
+                platformFactory, TestMessageSources.messages(), new PublicUrl(""));
 
         Model model = new ExtendedModelMap();
         String view = controller.newForm(model);
@@ -126,7 +127,7 @@ class BotControllerTest {
                 mock(BotToolSelectionService.class),
                 workflowConfigurationService,
                 mock(DeploymentTargetService.class),
-                mock(RepositoryPlatformFactory.class), TestMessageSources.messages());
+                mock(RepositoryPlatformFactory.class), TestMessageSources.messages(), new PublicUrl(""));
 
         Model model = new ExtendedModelMap();
         String view = controller.newForm(model);
@@ -167,7 +168,7 @@ class BotControllerTest {
                 botToolConfigurationService, mock(BotToolSelectionService.class),
                 workflowConfigurationService,
                 mock(DeploymentTargetService.class),
-                mock(RepositoryPlatformFactory.class), TestMessageSources.messages());
+                mock(RepositoryPlatformFactory.class), TestMessageSources.messages(), new PublicUrl(""));
 
         Bot bot = new Bot();
         String view = controller.save(bot, 1L, 2L, 3L, null, 4L, null, 9L, null, false,

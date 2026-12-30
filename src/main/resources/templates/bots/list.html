@@ -51,9 +51,9 @@
                                  </td>
                                  <td>
                                      <span th:if="${bot.webhookPath != null}" class="font-monospace small">
-                                        <code th:text="${bot.webhookPath}"></code>
+                                        <code th:text="${webhookBaseUrl + bot.webhookPath}"></code>
                                         <button type="button" class="btn btn-sm btn-link p-0 ms-1 copy-btn"
-                                                th:data-copy="${bot.webhookPath}" th:title="#{button.copy}">
+                                                th:data-copy="${webhookBaseUrl + bot.webhookPath}" th:title="#{button.copy}">
                                             <i class="bi bi-clipboard"></i>
                                         </button>
                                     </span>
@@ -91,8 +91,8 @@
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('.copy-btn').forEach(function (btn) {
             btn.addEventListener('click', function () {
-                var webhookPath = this.getAttribute('data-copy');
-                navigator.clipboard.writeText(webhookPath).then(function () {
+                var webhookUrl = this.getAttribute('data-copy');
+                navigator.clipboard.writeText(webhookUrl).then(function () {
                     btn.innerHTML = '<i class="bi bi-check"></i>';
                     setTimeout(function () { btn.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 2000);
                 });

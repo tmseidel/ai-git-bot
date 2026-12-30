@@ -26,7 +26,7 @@
                 </p>
                 <code th:text="${callbackUrlPattern}"></code>
                 <div class="form-text" th:if="${#strings.contains(callbackUrlPattern, '{publicBaseUrl}')}" th:utext="#{help.deploymentTarget.publicBaseUrl}">
-                    Set the <code>ai-git-bot.public-base-url</code> property (e.g.
+                    Set the <code>app.public-url</code> property (e.g.
                     <code>https://bot.acme.io</code>) so the bot can hand out a fully-qualified URL.
                 </div>
             </div>

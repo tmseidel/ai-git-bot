@@ -16,7 +16,7 @@
         <div th:if="${bot.id != null and bot.webhookPath != null}" class="alert alert-info">
             <i class="bi bi-link-45deg"></i>
             <strong><span th:text="#{label.webhookUrl}">Webhook URL</span>:</strong>
-            <code th:text="${bot.webhookPath}"></code>
+            <code th:text="${webhookBaseUrl + bot.webhookPath}"></code>
         </div>
 
         <div class="card">
