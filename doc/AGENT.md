@@ -146,6 +146,7 @@ Common issue-agent settings can be set as environment variables or Spring proper
 | `AGENT_CONTEXT_MAX_SINGLE_ISSUE_COMMENT_CHARS` | `agent.context.max-single-issue-comment-chars` | `4000` | Coding | Per-comment context budget |
 | `AGENT_VALIDATION_ENABLED` | `agent.validation.enabled` | `true` | Coding | Require build/test validation before finishing |
 | `AGENT_VALIDATION_TOOL_TIMEOUT_SECONDS` | `agent.validation.tool-timeout-seconds` | `300` | Coding | Timeout for each build/test/validation command, including `execute` scripts |
+| `AGENT_VALIDATION_MAX_TOOL_EXECUTIONS` | `agent.validation.max-tool-executions` | `30` | Coding | Maximum rounds per run in which the agent changes files or runs validation; all steps of a task share this limit |
 | `AGENT_VALIDATION_ALLOW_YARN_INSTALL` | `agent.validation.allow-yarn-install` | `false` | Coding | Let the `yarn` tool install Yarn Classic through npm when the image has no Corepack or Yarn |
 | `AGENT_BUDGET_MAX_ROUNDS` | `agent.budget.max-rounds` | `20` | Both | Maximum agent loop rounds |
 | `AGENT_BUDGET_MAX_CONTENT_ROUNDS` | `agent.budget.max-context-rounds` | `10` | Both | Maximum context-only rounds |
@@ -162,7 +163,7 @@ Common issue-agent settings can be set as environment variables or Spring proper
 
 `agent.budget.max-rounds`, `agent.budget.max-tokens-per-call` and `agent.budget.max-history-chars` also apply to every AI PR workflow: agentic review, Full-Stack QA (E2E planner, author and runner), AI unit tests, README sync, i18n coverage and CVE impact. These workflows have no round settings of their own: an agent gets `agent.budget.max-rounds` rounds (agentic review: that many exploration rounds, plus its submission rounds). The one exception is the E2E author, which gets one round per planned journey plus two when the plan has more journeys than `agent.budget.max-rounds`. Every AI call of these workflows passes `agent.budget.max-tokens-per-call`, and their conversation history is compacted once it exceeds `agent.budget.max-history-chars`.
 
-Additional advanced properties include `agent.validation.max-tool-executions`, `agent.validation.tool-timeout-seconds`, `agent.validation.available-tools`, `agent.schema.enforce`, and the opt-in `agent.critic.*` settings. Keep defaults unless you are tuning cost, reliability, or the installed toolchain.
+Additional advanced properties include `agent.validation.tool-timeout-seconds`, `agent.validation.available-tools`, `agent.schema.enforce`, and the opt-in `agent.critic.*` settings. Keep defaults unless you are tuning cost, reliability, or the installed toolchain.
 
 Example Docker Compose environment:
 
@@ -244,7 +245,7 @@ For Anthropic **AI Integrations**, **Enable prompt caching** is on by default. A
 
 - Large repositories or long issue discussions may exceed the model context window; the bot sends bounded context.
 - Coding works best for focused issues. Broad refactors and multi-system changes may be incomplete.
-- Validation can retry only within configured budgets. If retries are exhausted, the bot reports the failure instead of silently continuing.
+- Validation can retry only within configured budgets. If retries are exhausted, the bot reports the failure instead of silently continuing. If the last validation passed and nothing changed since, the coding agent still opens the pull request, but with `Refs #…` instead of `Fixes #…` and a note that steps may be missing.
 - The coding agent can edit dependency files, but it cannot guarantee external package availability or credentials.
 - Writer sessions that need missing business context wait for an answer. Any user on the bot's **User Whitelist** may answer — not only the issue author, which matters on an issue the writer created itself, whose author is the bot. Without a whitelist, every user may answer; the bot's own comments never count.
 

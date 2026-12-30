@@ -43,6 +43,9 @@ import java.util.stream.IntStream;
  *     <li>Validation-policy handling
  *         (including {@code IGNORE_MCP_AFTER_VALIDATION_SUCCESS}).</li>
  *     <li>Workspace-change detection with retry feedback.</li>
+ *     <li>Completion in native mode (#779): a passing validation goes back to the model, and the
+ *         run ends when the model replies without tool calls while the workspace is still in the
+ *         state that passed.</li>
  *     <li>Branch-switcher integration during context fetches.</li>
  * </ul>
  *
@@ -105,6 +108,12 @@ public final class CodingAgentStrategy implements AgentStrategy {
      * an attempt that produced nothing can never be reported as "no change needed".</p>
      */
     private boolean implementationAttempted = false;
+
+    /**
+     * {@link Workspace#contentFingerprint() Fingerprint} of the workspace right after the last
+     * validation, or {@code null} when that validation failed or none ran. Only kept in native mode.
+     */
+    private String validatedFingerprint;
 
     /** Functional hook so the strategy stays decoupled from the surrounding service's helpers. */
     @FunctionalInterface
@@ -189,6 +198,11 @@ public final class CodingAgentStrategy implements AgentStrategy {
             // reuse the legacy decision logic for both modes.
             ImplementationPlan parsed = responseParser.parseAiResponse(turn.assistantText());
             if (parsed != null) {
+                if (ctx.toolingMode() == ToolingMode.NATIVE && !parsed.hasToolRequest()
+                        && !parsed.hasContextRequests() && ctx.workspace().hasUncommittedChanges()) {
+                    // A closing message that happens to be a JSON envelope requests nothing.
+                    return nativeReplyWithChanges(ctx, turn, parsed.getSummary());
+                }
                 return step(ctx, turn.assistantText(), round);
             }
             // Non-JSON text. In NATIVE mode this is how the model signals it is
@@ -207,7 +221,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
             log.warn("Tool implementation loop exhausted {} attempts without full success", maxRetries);
             // The calls this round announced were never run, but the round is still the
             // last one in the session: answering them keeps the turn replayable.
-            return new StepDecision.Finish(LoopOutcome.fail(ctx.baseBranch()),
+            return new StepDecision.Finish(budgetOutcome(ctx),
                     notExecuted(turn, "the implementation attempt budget for this run is exhausted"));
         }
         log.info("Tool implementation loop for issue #{}, attempt {}/{} (native, {} calls)",
@@ -251,12 +265,12 @@ public final class CodingAgentStrategy implements AgentStrategy {
         // 3) Tool-execution round: respect the retry cap.
         if (toolRounds >= maxToolRounds) {
             log.warn("Reached max tool rounds ({}) — returning current result", maxToolRounds);
-            return new StepDecision.Finish(LoopOutcome.fail(ctx.baseBranch()),
+            return new StepDecision.Finish(budgetOutcome(ctx),
                     notExecuted(turn, "the tool-round budget for this run is exhausted"));
         }
         toolRounds++;
 
-        List<ToolResult> rawResults = executeAllTools(ctx.workspace(), remaining);
+        List<ToolResult> rawResults = executeAllTools(ctx, remaining);
         boolean hasValidationTools = hasValidationTools(remaining);
         boolean validationPassed = !hasValidationTools || allValidationToolsPassed(remaining, rawResults);
 
@@ -279,22 +293,15 @@ public final class CodingAgentStrategy implements AgentStrategy {
                 log.info("All validation tools passed on attempt {} (native)", attempt);
             }
             if (ctx.workspace().hasUncommittedChanges()) {
-                // Validation is mandatory: if validation is enabled but the model
-                // never called a build/test tool, do NOT finish silently. Hand the
-                // tool results back together with an explicit instruction to run
-                // the project's build (mvn / gradle / npm / ...). This counts as
-                // an attempt so we don't loop forever.
-                if (agentConfig.getValidation().isEnabled() && !hasValidationTools) {
-                    log.info("Workspace changed but no validation tool was called on attempt {}; "
-                                    + "asking AI to run the project build (native)", attempt);
-                    attempt++;
+                if (agentConfig.getValidation().isEnabled()) {
+                    // Only the model knows whether steps remain, and nativeReplyWithChanges() stops
+                    // it from finishing unvalidated. The tool-round cap bounds these rounds.
                     return new StepDecision.ContinueWithToolResults(packaged,
-                            promptBuilder.buildMissingValidationFeedback());
+                            hasValidationTools && isWorkspaceValidated(ctx)
+                                    ? promptBuilder.buildValidationPassedFeedback() : null);
                 }
                 ImplementationPlan plan = ImplementationPlan.builder()
-                        .summary(turn.assistantText() == null || turn.assistantText().isBlank()
-                                ? BotLanguages.text(language, "notice.codingAgent.workspaceChangedSummary")
-                                : turn.assistantText())
+                        .summary(summaryOrDefault(turn.assistantText()))
                         .toolRequests(remaining)
                         .build();
                 sessionService.recordPlan(ctx.session(), plan.getSummary(), turn.assistantText());
@@ -318,7 +325,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
      *
      * <p>Policy (see {@code doc/development-archive/answer-only-completion-architecture.md}):</p>
      * <ol>
-     *     <li>workspace changed — the run is done; finish on the unchanged PR path;</li>
+     *     <li>workspace changed — see {@link #nativeReplyWithChanges};</li>
      *     <li>clean workspace, no nudge spent — nudge once, naming both exits
      *         (call tools, or answer without tools) and demanding a full restatement;
      *         the turn itself is only remembered as the fallback for step 3;</li>
@@ -326,23 +333,17 @@ public final class CodingAgentStrategy implements AgentStrategy {
      *         <em>post-nudge</em> turn, or with the complete turn recorded before the
      *         nudge when the post-nudge turn is empty or truncated; the caller posts
      *         that text as an issue comment and opens no pull request;</li>
-     *     <li>otherwise — fail. This is also the branch's budget guard: it can
-     *         return {@code Continue} at most once, so a model that neither works
+     *     <li>otherwise — fail. This is also the budget guard for a clean workspace: it
+     *         gets {@code Continue} at most once, so a model that neither works
      *         nor answers can no longer run the loop to its round cap.</li>
      * </ol>
      *
-     * <p>Prose turns never touch {@link #attempt}: a chatty model must not be able
+     * <p>While the workspace is clean, prose turns never touch {@link #attempt}: a chatty model must not be able
      * to exhaust the validation budget of a later, genuine tool round.</p>
      */
     private StepDecision nativeTextOnlyStep(AgentRunContext ctx, ChatTurn turn) {
         if (ctx.workspace().hasUncommittedChanges()) {
-            ImplementationPlan plan = ImplementationPlan.builder()
-                    .summary(turn.assistantText() == null || turn.assistantText().isBlank()
-                            ? BotLanguages.text(language, "notice.codingAgent.workspaceChangedSummary")
-                            : turn.assistantText())
-                    .build();
-            sessionService.recordPlan(ctx.session(), plan.getSummary(), turn.assistantText());
-            return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
+            return nativeReplyWithChanges(ctx, turn, turn.assistantText());
         }
 
         if (answerNudges == 0) {
@@ -368,6 +369,69 @@ public final class CodingAgentStrategy implements AgentStrategy {
                         + "(nudges={}, implementationAttempted={}, stopReason={}); failing the run",
                 ctx.issueNumber(), answerNudges, implementationAttempted, turn.stopReason());
         return new StepDecision.Finish(LoopOutcome.fail(ctx.baseBranch()));
+    }
+
+    /**
+     * Native-mode reply that requests nothing while the workspace holds changes: the model says it
+     * is done. The run finishes if the current workspace state passed validation. Otherwise the
+     * model is asked to validate, or to go on when its reply was cut off; either costs an attempt,
+     * so a model that never complies still ends the run.
+     */
+    private StepDecision nativeReplyWithChanges(AgentRunContext ctx, ChatTurn turn, String summary) {
+        boolean truncated = turn.stopReason() == StopReason.MAX_TOKENS;
+        if (!truncated && (!validationRequired() || isWorkspaceValidated(ctx))) {
+            ImplementationPlan plan = ImplementationPlan.builder()
+                    .summary(summaryOrDefault(summary))
+                    .build();
+            sessionService.recordPlan(ctx.session(), plan.getSummary(), turn.assistantText());
+            return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
+        }
+        if (attempt > maxRetries) {
+            log.warn("Agent for issue #{} kept replying without tool calls; {} attempts are exhausted",
+                    ctx.issueNumber(), maxRetries);
+            return new StepDecision.Finish(budgetOutcome(ctx));
+        }
+        log.info("Reply without tool calls for issue #{} cannot end the run (truncated={}), attempt {}/{}",
+                ctx.issueNumber(), truncated, attempt, maxRetries);
+        attempt++;
+        return new StepDecision.Continue(truncated
+                ? promptBuilder.buildTruncatedReplyFeedback()
+                : promptBuilder.buildMissingValidationFeedback());
+    }
+
+    private String summaryOrDefault(String summary) {
+        return summary == null || summary.isBlank()
+                ? BotLanguages.text(language, "notice.codingAgent.workspaceChangedSummary") : summary;
+    }
+
+    /** Whether changes need a passing validation: it is enabled and the bot has a tool for it. */
+    private boolean validationRequired() {
+        return agentConfig.getValidation().isEnabled()
+                && !catalog.validationToolNames(allowedBuiltinTools).isEmpty();
+    }
+
+    /** Whether the last validation passed and nothing changed in the workspace since. */
+    private boolean isWorkspaceValidated(AgentRunContext ctx) {
+        return validatedFingerprint != null
+                && ctx.workspace().contentFingerprint().filter(validatedFingerprint::equals).isPresent();
+    }
+
+    /**
+     * Outcome of a run that hit one of its budgets before the model ended it. Validated changes are
+     * kept, but marked so that publishing them does not close the issue; anything else fails.
+     */
+    private LoopOutcome budgetOutcome(AgentRunContext ctx) {
+        if (!isWorkspaceValidated(ctx) || !ctx.workspace().hasUncommittedChanges()) {
+            return LoopOutcome.fail(ctx.baseBranch());
+        }
+        log.info("Keeping the validated changes for issue #{} although the agent did not confirm completion",
+                ctx.issueNumber());
+        ImplementationPlan plan = ImplementationPlan.builder()
+                .summary(BotLanguages.text(language, "notice.codingAgent.workspaceChangedSummary"))
+                .completionUnconfirmed(true)
+                .build();
+        sessionService.recordPlan(ctx.session(), plan.getSummary(), null);
+        return LoopOutcome.success(ctx.baseBranch(), plan);
     }
 
     /**
@@ -462,7 +526,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
     private List<StepDecision.ToolCallResult> executeAndPackage(AgentRunContext ctx,
                                                                 List<ImplementationPlan.ToolRequest> requests,
                                                                 List<ToolCall> originalCalls) {
-        List<ToolResult> raw = executeAllTools(ctx.workspace(), requests);
+        List<ToolResult> raw = executeAllTools(ctx, requests);
         return packageResults(requests, raw, originalCalls);
     }
 
@@ -489,7 +553,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
         // Sub-budget exhausted? -> fail.
         if (attempt > maxRetries) {
             log.warn("Tool implementation loop exhausted {} attempts without full success", maxRetries);
-            return new StepDecision.Finish(LoopOutcome.fail(ctx.baseBranch()));
+            return new StepDecision.Finish(budgetOutcome(ctx));
         }
         log.info("Tool implementation loop for issue #{}, attempt {}/{}",
                 ctx.issueNumber(), attempt, maxRetries);
@@ -532,7 +596,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
         // 3) Guard against runaway tool rounds.
         if (toolRounds >= maxToolRounds) {
             log.warn("Reached max tool rounds ({}) — returning current result", maxToolRounds);
-            return new StepDecision.Finish(LoopOutcome.fail(ctx.baseBranch()));
+            return new StepDecision.Finish(budgetOutcome(ctx));
         }
         toolRounds++;
 
@@ -541,7 +605,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
         if (requests.stream().anyMatch(this::isMutation)) {
             implementationAttempted = true;
         }
-        List<ToolResult> results = executeAllTools(ctx.workspace(), requests);
+        List<ToolResult> results = executeAllTools(ctx, requests);
         boolean hasValidationTools = hasValidationTools(requests);
         boolean validationPassed = !hasValidationTools || allValidationToolsPassed(requests, results);
 
@@ -574,7 +638,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
     @Override
     public LoopOutcome onBudgetExhausted(AgentRunContext ctx) {
         log.warn("AgentLoop budget exhausted for issue #{}", ctx.issueNumber());
-        return LoopOutcome.fail(ctx.baseBranch());
+        return budgetOutcome(ctx);
     }
 
     private StepDecision finalizeOrRetry(AgentRunContext ctx,
@@ -582,11 +646,25 @@ public final class CodingAgentStrategy implements AgentStrategy {
                                          List<ImplementationPlan.ToolRequest> requests,
                                          List<ToolResult> results) {
         if (ctx.workspace().hasUncommittedChanges()) {
+            if (ctx.toolingMode() == ToolingMode.NATIVE && validationRequired()) {
+                // A native model that wrote its calls as a JSON envelope still ends the run itself.
+                return continueNativeEnvelope(ctx, requests, results);
+            }
             return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
         }
         log.info("Tool execution produced no Git-detectable workspace changes; asking AI to correct");
         attempt++;
         return new StepDecision.Continue(buildNoWorkspaceChangesFeedback(requests, results));
+    }
+
+    private StepDecision continueNativeEnvelope(AgentRunContext ctx,
+                                                List<ImplementationPlan.ToolRequest> requests,
+                                                List<ToolResult> results) {
+        String feedback = promptBuilder.buildMultiToolFeedback(requests, results);
+        if (hasValidationTools(requests) && isWorkspaceValidated(ctx)) {
+            feedback += "\n\n" + promptBuilder.buildValidationPassedFeedback();
+        }
+        return new StepDecision.Continue(feedback);
     }
 
     private String buildNoWorkspaceChangesFeedback(List<ImplementationPlan.ToolRequest> requests,
@@ -597,12 +675,21 @@ public final class CodingAgentStrategy implements AgentStrategy {
                 + "Inspect the files with context tools if needed, then use write-file or patch-file so Git has actual changes to commit.";
     }
 
-    private List<ToolResult> executeAllTools(Workspace workspace,
+    private List<ToolResult> executeAllTools(AgentRunContext ctx,
                                              List<ImplementationPlan.ToolRequest> requests) {
         List<ToolResult> results = new ArrayList<>();
+        boolean validationPassed = true;
         for (ImplementationPlan.ToolRequest req : requests) {
-            results.add(toolRouter.execute(AgentToolRouter.Mode.CODING,
-                    new ToolCallContext(null, null, null, workspace, req)));
+            ToolResult result = toolRouter.execute(AgentToolRouter.Mode.CODING,
+                    new ToolCallContext(null, null, null, ctx.workspace(), req));
+            results.add(result);
+            if (ctx.toolingMode() == ToolingMode.NATIVE && catalog.isValidation(req.getTool())) {
+                // Taken right here rather than after the round: a later call of the same round may
+                // change files again, and those changes are not validated.
+                validationPassed &= result.success();
+                validatedFingerprint = validationPassed
+                        ? ctx.workspace().contentFingerprint().orElse(null) : null;
+            }
         }
         return results;
     }

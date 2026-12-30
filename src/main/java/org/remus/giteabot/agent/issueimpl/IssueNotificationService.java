@@ -155,8 +155,11 @@ public class IssueNotificationService {
     public void postSuccessComment(String owner, String repo, Long issueNumber,
                                     ImplementationPlan plan, Long prNumber) {
         String prRef = repositoryPlatform.formatPullRequestReference(prNumber);
+        String introKey = isUnconfirmed(plan)
+                ? "notice.codingAgent.implementationUnconfirmed" : "notice.codingAgent.implementationComplete";
         String successComment = agentPrefix()
-                + text("notice.codingAgent.implementationComplete", prRef) + "\n\n"
+                + text(introKey, prRef) + "\n\n"
+                + unconfirmedNote(plan)
                 + summaryLine(plan) + "\n\n"
                 + text("notice.codingAgent.reviewChanges");
 
@@ -200,6 +203,7 @@ public class IssueNotificationService {
         String prRef = repositoryPlatform.formatPullRequestReference(prNumber);
         String updateComment = agentPrefix()
                 + text("notice.codingAgent.followUpPushed", prRef) + "\n\n"
+                + unconfirmedNote(plan)
                 + summaryLine(plan);
 
         repositoryClient.postIssueComment(owner, repo, issueNumber, updateComment);
@@ -245,6 +249,15 @@ public class IssueNotificationService {
             end++;
         }
         return end >= 3 ? line.substring(0, end) : null;
+    }
+
+    private static boolean isUnconfirmed(ImplementationPlan plan) {
+        return plan != null && plan.isCompletionUnconfirmed();
+    }
+
+    /** Warns that steps may be missing; empty for a run the agent itself ended. */
+    private String unconfirmedNote(ImplementationPlan plan) {
+        return isUnconfirmed(plan) ? "⚠️ " + text("notice.codingAgent.unconfirmedNote") + "\n\n" : "";
     }
 
     /** {@code **Summary**: <plan summary>}, with a placeholder when the plan has none. */

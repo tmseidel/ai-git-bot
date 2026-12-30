@@ -324,7 +324,10 @@ public class IssueImplementationService {
             return;
         }
 
-        String commitMessage = String.format("agent: implement #%d - %s", issueNumber, issueTitle);
+        // GitLab closes an issue on "implement #n" too, so an unconfirmed run avoids that wording.
+        String commitMessage = String.format(implementationResult.completionUnconfirmed()
+                        ? "agent: partial work, refs #%d - %s" : "agent: implement #%d - %s",
+                issueNumber, issueTitle);
         boolean pushed = workspace.commitAndPush(branchName, commitMessage, true);
 
         if (!pushed) {
@@ -337,7 +340,8 @@ public class IssueImplementationService {
 
         // Create pull request
         ImplementationPlan lastPlan = implementationResult.plan();
-        String prTitle = String.format("AI Agent: %s (fixes #%d)", issueTitle, issueNumber);
+        String prTitle = pullRequestTitle(issueTitle, issueNumber,
+                implementationResult.completionUnconfirmed());
         String prBody  = promptBuilder.buildPrBody(issueNumber, lastPlan != null ? lastPlan
                 : ImplementationPlan.builder().summary(automatedImplementationSummary()).build(), language);
         Long prNumber = repositoryClient.createPullRequest(owner, repo, prTitle, prBody,
@@ -462,10 +466,13 @@ public class IssueImplementationService {
                 // The agent answered without finishing the change: nothing to commit.
                 return new PullRequestEditResult(false, result.answer().text());
             }
-            if (result.success()) {
+            // The callers report the edit as done and have no way to mark it as possibly incomplete,
+            // so it only counts when the agent itself ended the run.
+            boolean success = result.success() && !result.completionUnconfirmed();
+            if (success) {
                 status.finish(AgentStatusComment.Status.COMPLETED);
             }
-            return new PullRequestEditResult(result.success(),
+            return new PullRequestEditResult(success,
                     result.plan() != null ? result.plan().getSummary() : null);
         } catch (WorkflowRunCancelledException e) {
             status.finish(AgentStatusComment.Status.CANCELLED);
@@ -631,7 +638,9 @@ public class IssueImplementationService {
             return;
         }
 
-        // Commit and push
+        // Commit and push. Unlike editPullRequest(), a run that hit its budget is pushed as well:
+        // the follow-up comment warns that steps may be missing, and the next follow-up can build
+        // on the validated work instead of starting over.
         boolean createNew = (branchName == null);
         if (createNew) {
             branchName = agentConfig.getBranchPrefix() + "issue-" + issueNumber;
@@ -652,7 +661,8 @@ public class IssueImplementationService {
         ImplementationPlan latestPlan = implementationResult.plan();
         Long prNumber = session.getPrNumber();
         if (prNumber == null) {
-            String prTitle = String.format("AI Agent: %s (fixes #%d)", session.getIssueTitle(), issueNumber);
+            String prTitle = pullRequestTitle(session.getIssueTitle(), issueNumber,
+                    implementationResult.completionUnconfirmed());
             String prBody = promptBuilder.buildPrBody(issueNumber, latestPlan != null ? latestPlan
                     : ImplementationPlan.builder().summary(automatedImplementationSummary()).build(), language);
             prNumber = repositoryClient.createPullRequest(owner, repo, prTitle, prBody,
@@ -683,6 +693,12 @@ public class IssueImplementationService {
     private String criticComment(String key, String feedback) {
         return "🤖 **" + AGENT_NAME + " (Critic)**: "
                 + BotLanguages.text(language, key, String.valueOf(feedback));
+    }
+
+    /** The title carries a closing keyword as well, because a squash merge commits it. */
+    private static String pullRequestTitle(String issueTitle, Long issueNumber, boolean unconfirmed) {
+        String keyword = unconfirmed ? "refs" : "fixes";
+        return String.format("AI Agent: %s (%s #%d)", issueTitle, keyword, issueNumber);
     }
 
     private String automatedImplementationSummary() {
@@ -898,6 +914,11 @@ public class IssueImplementationService {
     private record ToolImplementationLoopResult(boolean success, String selectedBranch,
                                                 ImplementationPlan plan,
                                                 LoopOutcome.AgentAnswer answer) {
+
+        /** Whether the run ended on its budget, so steps may be missing. */
+        boolean completionUnconfirmed() {
+            return plan != null && plan.isCompletionUnconfirmed();
+        }
     }
 
 }

@@ -431,6 +431,77 @@ class WorkspaceTest {
     }
 
     @Test
+    void contentFingerprint_changesWithEveryKindOfFileChangeAndReturnsWithTheContent() throws Exception {
+        initGitRepository(tempDir);
+        Workspace workspace = Workspace.unmanaged(tempDir);
+        Path readme = tempDir.resolve("README.md");
+        String original = workspace.contentFingerprint().orElseThrow();
+
+        Files.writeString(readme, "INITIAL"); // same size as before
+        String modified = workspace.contentFingerprint().orElseThrow();
+        Files.writeString(tempDir.resolve("helper.sh"), "echo hi");
+        String untracked = workspace.contentFingerprint().orElseThrow();
+        Files.delete(readme);
+        String deleted = workspace.contentFingerprint().orElseThrow();
+
+        assertThat(List.of(original, modified, untracked, deleted)).doesNotHaveDuplicates();
+        Files.delete(tempDir.resolve("helper.sh"));
+        Files.writeString(readme, "initial");
+        assertThat(workspace.contentFingerprint()).contains(original);
+    }
+
+    @Test
+    void contentFingerprint_ignoresIgnoredFilesAndLeavesTheStagingAreaAlone() throws Exception {
+        initGitRepository(tempDir);
+        Files.writeString(tempDir.resolve(".gitignore"), "target/\n");
+        Workspace workspace = Workspace.unmanaged(tempDir);
+        String before = workspace.contentFingerprint().orElseThrow();
+
+        Files.createDirectories(tempDir.resolve("target"));
+        Files.writeString(tempDir.resolve("target/app.jar"), "binary");
+
+        assertThat(workspace.contentFingerprint()).contains(before);
+        assertThat(workspace.git(10, "diff", "--cached", "--name-only").output()).isBlank();
+        assertThat(tempDir.resolve(".git")).isDirectoryNotContaining("glob:**fingerprint-index*");
+    }
+
+    @Test
+    void contentFingerprint_doesNotStageAFileThatIsIgnoredLater() throws Exception {
+        initGitRepository(tempDir);
+        Workspace workspace = Workspace.unmanaged(tempDir);
+        Files.writeString(tempDir.resolve("build.log"), "output of the validation");
+
+        workspace.contentFingerprint();
+        Files.writeString(tempDir.resolve(".gitignore"), "build.log\n");
+
+        TestGit.run(tempDir, "add", "-A");
+        assertThat(workspace.git(10, "ls-files").output()).contains(".gitignore").doesNotContain("build.log");
+    }
+
+    @Test
+    void contentFingerprint_keepsTheUnmergedEntriesOfAMerge() throws Exception {
+        initGitRepository(tempDir);
+        Path readme = tempDir.resolve("README.md");
+        TestGit.run(tempDir, "checkout", "-b", "other");
+        Files.writeString(readme, "other");
+        TestGit.run(tempDir, "commit", "-am", "other");
+        TestGit.run(tempDir, "checkout", "-");
+        Files.writeString(readme, "ours");
+        TestGit.run(tempDir, "commit", "-am", "ours");
+        Workspace workspace = Workspace.unmanaged(tempDir);
+        assertThat(workspace.git(10, "merge", "other").success()).isFalse();
+
+        assertThat(workspace.contentFingerprint()).isPresent();
+
+        assertThat(workspace.git(10, "ls-files", "--unmerged").output()).contains("README.md");
+    }
+
+    @Test
+    void contentFingerprint_isEmptyWhenGitFails() {
+        assertThat(Workspace.unmanaged(tempDir).contentFingerprint()).isEmpty();
+    }
+
+    @Test
     void commitAndPush_carriesYarnLockfileChanges() throws Exception {
         Workspace workspace = workspaceWithRemote();
         Path directory = workspace.path();

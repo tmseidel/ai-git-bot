@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.AclEntryType;
@@ -29,7 +30,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
@@ -244,6 +247,61 @@ public class Workspace implements AutoCloseable {
             return true;
         }
         return !statusResult.output().isBlank();
+    }
+
+    /**
+     * Identifies the content {@link #commitAndPush} would commit right now: the ID of the Git tree
+     * holding every tracked and untracked file that is not ignored. Two equal fingerprints mean
+     * nothing changed in between, whichever tool or script touched the files.
+     *
+     * <p>The tree is built in a temporary copy of the index, which lies next to the original in the
+     * Git directory. The staging area therefore stays as it is: a merge in progress keeps its unmerged
+     * entries, and a file that is ignored later on is not already staged for the commit.</p>
+     *
+     * @return the tree ID, or empty when Git could not determine it
+     */
+    public Optional<String> contentFingerprint() {
+        CommandResult indexPath = git(10, "rev-parse", "--git-path", "index");
+        if (!indexPath.success()) {
+            log.warn("Could not locate the Git index of the workspace: {}", indexPath.output());
+            return Optional.empty();
+        }
+        Path index = directory.resolve(indexPath.output().strip()).toAbsolutePath();
+        Path temporaryIndex = index.resolveSibling("fingerprint-index-" + UUID.randomUUID());
+        try {
+            if (Files.exists(index)) {
+                // Git compares file times with the time of the index to notice an edit that kept
+                // a file's size, so the copy needs the original time.
+                Files.copy(index, temporaryIndex, StandardCopyOption.COPY_ATTRIBUTES);
+            }
+            Map<String, String> environment = Map.of("GIT_INDEX_FILE", temporaryIndex.toString());
+            CommandResult add = GitCommandRunner.run(directory.toFile(),
+                    new String[]{"git", "add", "-A"}, 60, environment);
+            if (!add.success()) {
+                log.warn("Could not index the workspace for its fingerprint: {}", add.output());
+                return Optional.empty();
+            }
+            CommandResult tree = GitCommandRunner.run(directory.toFile(),
+                    new String[]{"git", "write-tree"}, 60, environment);
+            if (!tree.success()) {
+                log.warn("Could not compute the workspace fingerprint: {}", tree.output());
+                return Optional.empty();
+            }
+            return Optional.of(tree.output().strip());
+        } catch (IOException e) {
+            log.warn("Could not compute the workspace fingerprint: {}", e.getMessage());
+            return Optional.empty();
+        } finally {
+            deleteTemporaryIndex(temporaryIndex);
+        }
+    }
+
+    private void deleteTemporaryIndex(Path temporaryIndex) {
+        try {
+            Files.deleteIfExists(temporaryIndex);
+        } catch (IOException e) {
+            log.warn("Could not delete the temporary Git index {}: {}", temporaryIndex, e.getMessage());
+        }
     }
 
     /**

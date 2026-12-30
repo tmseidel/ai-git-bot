@@ -257,9 +257,21 @@ class SystemPromptAssemblerTest {
                 Set.of("cat", "mvn"), McpToolCatalog.empty(), ToolingMode.NATIVE,
                 PromptKind.ISSUE_AGENT);
 
-        assertTrue(out.contains("**After a change, validation is mandatory**"));
+        assertTrue(out.contains("**Validate after your changes**"));
+        assertTrue(out.contains("""
+                `mvn`. A passing validation does not end the run: when all work is done, reply without tool calls."""));
         assertTrue(out.contains("`mvn`"));
         assertFalse(out.contains("`gradle`"));
+    }
+
+    @Test
+    void theIssueAgentProtocolNamesTheReplyThatEndsAFinishedRun() {
+        String out = new SystemPromptAssembler().assemble(CLEAN_BASE, toolCatalog, null,
+                McpToolCatalog.empty(), ToolingMode.NATIVE, PromptKind.ISSUE_AGENT);
+
+        assertTrue(out.contains("## When the work is done"));
+        // The failure rule must not cover the closing reply of a finished implementation.
+        assertTrue(out.contains("While nothing has been changed, a reply that neither calls tools"));
     }
 
     @Test
@@ -268,7 +280,7 @@ class SystemPromptAssemblerTest {
                 Set.of("cat", "mvn"), McpToolCatalog.empty(), ToolingMode.NATIVE,
                 PromptKind.WRITER_AGENT);
 
-        assertFalse(out.contains("validation is mandatory"));
+        assertFalse(out.contains("Validate after your changes"));
     }
 
     /**

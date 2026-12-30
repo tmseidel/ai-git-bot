@@ -1165,11 +1165,7 @@ class IssueImplementationServiceTest {
 
     /** A legacy-mode run that writes a file, passes the build and opens a pull request. */
     private void stubLegacyRunThatOpensAPullRequest() {
-        when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
-        when(repositoryClient.getRepositoryTree("testowner", "testrepo", "main")).thenReturn(List.of());
-        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
-        when(workspaceService.prepareWorkspace(eq(repositoryPlatform), any(), any(), any(), any()))
-                .thenReturn(WorkspaceResult.success(workspace));
+        stubPreparedWorkspace();
         when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("""
                         ```json
@@ -1199,6 +1195,113 @@ class IssueImplementationServiceTest {
         IssueImplementationContext context = new IssueImplementationContext(
                 repositoryPlatform, aiClient, null, null, null, McpToolCatalog.empty(), null, 200_000, language);
         return new IssueImplementationService(context, collaborators(agentConfig));
+    }
+
+    // ---- completion after a passing validation (#779) ----
+
+    @Test
+    void handleIssueAssigned_validationAfterEachStep_opensThePullRequestAfterTheLastStep() {
+        stubNativeRunWithPassingBuild();
+        doReturn(writeAndValidateTurn("one"), writeAndValidateTurn("two"), writeAndValidateTurn("three"),
+                new ChatTurn("All three steps are done.", List.of(), StopReason.END_TURN, 100L, 20L))
+                .when(aiClient).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
+
+        service.handleIssueAssigned(createIssuePayload());
+
+        verify(toolExecutionService, times(3)).executeFileTool(eq(workspace), eq("write-file"), anyList());
+        verify(aiClient, times(4)).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
+        verify(repositoryClient).createPullRequest(eq("testowner"), eq("testrepo"), contains("(fixes #42)"),
+                startsWith("Fixes #42"), eq("ai-agent/issue-42"), eq("main"));
+        verify(workspace).commitAndPush(eq("ai-agent/issue-42"), startsWith("agent: implement #42"), eq(true));
+    }
+
+    @Test
+    void handleIssueAssigned_budgetExhaustedAfterAPassingBuild_opensAPullRequestThatDoesNotCloseTheIssue() {
+        stubNativeRunWithPassingBuild();
+        // Never stops calling tools, so the run ends at its tool-round cap.
+        doReturn(writeAndValidateTurn("again"))
+                .when(aiClient).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
+
+        service.handleIssueAssigned(createIssuePayload());
+
+        String note = BotLanguages.text(null, "notice.codingAgent.unconfirmedNote");
+        ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> commit = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).createPullRequest(eq("testowner"), eq("testrepo"), title.capture(),
+                body.capture(), eq("ai-agent/issue-42"), eq("main"));
+        verify(workspace).commitAndPush(eq("ai-agent/issue-42"), commit.capture(), eq(true));
+        assertThat(body.getValue()).startsWith("Refs #42").contains(note);
+        assertThat(title.getValue()).endsWith("(refs #42)");
+        // Every platform's closing keywords, GitLab's "implement" included.
+        assertThat(List.of(title.getValue(), body.getValue(), commit.getValue())).allSatisfy(text ->
+                assertThat(text).doesNotContainPattern("(?i)(fix|clos|resolv|implement)\\w*:? +#42"));
+        assertThat(postedComments()).anySatisfy(comment -> assertThat(comment).contains(note))
+                .noneSatisfy(comment -> assertThat(comment).contains("Implementation complete"));
+    }
+
+    @Test
+    void resolveMergeConflicts_budgetExhaustedAfterAPassingBuild_isNotASuccess() {
+        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
+        stubNativePassingTools();
+        doReturn(writeAndValidateTurn("again"))
+                .when(aiClient).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
+
+        assertThat(service.resolveMergeConflicts(workspace, "testowner", "testrepo", 7L, "Add feature",
+                "feature", "Resolve the merge conflicts.").success()).isFalse();
+    }
+
+    @Test
+    void handleIssueComment_budgetExhaustedAfterAPassingBuild_pushesToTheExistingPrWithAWarning() {
+        AgentSession session = new AgentSession("testowner", "testrepo", 42L, "Add new feature X");
+        session.setPrNumber(1L);
+        session.setStatus(AgentSession.AgentSessionStatus.PR_CREATED);
+        when(sessionService.getSessionByIssue("testowner", "testrepo", 42L)).thenReturn(Optional.of(session));
+        when(sessionService.compactContextWindow(any())).thenReturn(session);
+        when(sessionService.toAiMessages(any())).thenReturn(new ArrayList<>());
+        when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
+        when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
+        when(workspaceService.prepareWorkspace(eq(repositoryPlatform), any(), any(), any(), any()))
+                .thenReturn(WorkspaceResult.success(workspace));
+        when(workspace.commitAndPush(any(), any(), anyBoolean())).thenReturn(true);
+        stubNativePassingTools();
+        // Never stops calling tools, so the run ends at its tool-round cap.
+        doReturn(writeAndValidateTurn("again"))
+                .when(aiClient).chat(anyList(), anyString(), anyList(), anyString(), anyInt());
+
+        service.handleIssueComment(createCommentPayload("Please continue", 42L));
+
+        verify(workspace).commitAndPush(eq("ai-agent/issue-42"), contains("follow-up for #42"), eq(true));
+        verify(repositoryClient, never()).createPullRequest(any(), any(), any(), any(), any(), any());
+        assertThat(postedComments()).anySatisfy(comment -> assertThat(comment)
+                .contains("additional changes")
+                .contains(BotLanguages.text(null, "notice.codingAgent.unconfirmedNote")));
+    }
+
+    private void stubNativeRunWithPassingBuild() {
+        stubPreparedWorkspace();
+        when(workspace.commitAndPush(any(), any(), anyBoolean())).thenReturn(true);
+        when(repositoryClient.createPullRequest(any(), any(), any(), any(), any(), any())).thenReturn(1L);
+        stubNativePassingTools();
+    }
+
+    private void stubNativePassingTools() {
+        when(aiClient.supportsNativeTools()).thenReturn(true);
+        when(workspace.contentFingerprint()).thenReturn(Optional.of("tree"));
+        when(toolExecutionService.executeFileTool(eq(workspace), eq("write-file"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "File written", ""));
+        when(toolExecutionService.executeTool(eq(workspace), eq("mvn"), anyList()))
+                .thenReturn(new ToolResult(true, 0, "BUILD SUCCESS", ""));
+    }
+
+    private static ChatTurn writeAndValidateTurn(String step) {
+        var write = JsonNodeFactory.instance.objectNode();
+        write.put("path", step + ".txt");
+        write.put("content", step);
+        var validate = JsonNodeFactory.instance.objectNode();
+        validate.set("args", JsonNodeFactory.instance.arrayNode().add("test"));
+        return new ChatTurn("", List.of(new ToolCall("w-" + step, "write-file", write),
+                new ToolCall("v-" + step, "mvn", validate)), StopReason.TOOL_USE, 100L, 10L);
     }
 
     // ---- answer-only completion (issue #418) ----
@@ -1515,13 +1618,17 @@ class IssueImplementationServiceTest {
         verify(repositoryClient, never()).createPullRequest(any(), any(), any(), any(), any(), any());
     }
 
-    /** Wiring common to the read-only runs above: clean workspace, native client, real cat. */
-    private void stubReadOnlyRun() {
+    private void stubPreparedWorkspace() {
         when(repositoryClient.getDefaultBranch("testowner", "testrepo")).thenReturn("main");
         when(repositoryClient.getRepositoryTree("testowner", "testrepo", "main")).thenReturn(List.of());
         when(promptService.getSystemPrompt("agent")).thenReturn("You are an agent");
         when(workspaceService.prepareWorkspace(eq(repositoryPlatform), any(), any(), any(), any()))
                 .thenReturn(WorkspaceResult.success(workspace));
+    }
+
+    /** Wiring common to the read-only runs above: clean workspace, native client, real cat. */
+    private void stubReadOnlyRun() {
+        stubPreparedWorkspace();
         when(workspace.hasUncommittedChanges()).thenReturn(false);
         when(aiClient.supportsNativeTools()).thenReturn(true);
         lenient().when(toolExecutionService.executeContextTool(eq(workspace), eq("cat"), anyList()))
