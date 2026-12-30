@@ -168,8 +168,8 @@ public final class ReviewAgentStrategy implements AgentStrategy {
     }
 
     /**
-     * @param guidance learned guidance delivered in the initial user message, or {@code null}. It is
-     *                 pinned against compaction and rechecked before each round's tools run; once
+     * @param guidance learned guidance delivered in the initial user message, which compaction
+     *                 never drops, or {@code null}. Rechecked before each round's tools run; once
      *                 revoked the run ends without executing anything further.
      */
     public ReviewAgentStrategy(String systemPrompt,
@@ -230,12 +230,6 @@ public final class ReviewAgentStrategy implements AgentStrategy {
     @Override
     public String systemPrompt() {
         return systemPrompt;
-    }
-
-    /** The learned guidance block, kept in the conversation even when compaction drops the kickoff. */
-    @Override
-    public String pinnedContext() {
-        return guidance == null ? null : guidance.text();
     }
 
     /** {@code true} when this run publishes a stored review rather than an answer. */

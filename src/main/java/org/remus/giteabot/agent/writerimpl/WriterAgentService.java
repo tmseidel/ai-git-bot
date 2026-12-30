@@ -75,7 +75,6 @@ public class WriterAgentService {
     private final WriterPromptBuilder promptBuilder = new WriterPromptBuilder();
     private final WriterResponseParser responseParser = new WriterResponseParser();
     private final SystemPromptAssembler systemPromptAssembler = new SystemPromptAssembler();
-    private final int contextWindowTokens;
     /**
      * The bot's user whitelist: whose issue comments the writer takes into account, both in the
      * discussion of an assignment run and as follow-up answers. Accepts everyone when the
@@ -98,7 +97,6 @@ public class WriterAgentService {
                               McpConfiguration mcpConfiguration,
                               McpToolCatalog mcpToolCatalog,
                               Set<String> allowedBuiltinTools,
-                              int contextWindowTokens,
                               PythonExecutionService pythonExecution,
                               Predicate<String> commenterAllowed,
                               String language) {
@@ -119,7 +117,6 @@ public class WriterAgentService {
         this.toolRouter = new AgentToolRouter(toolExecutionService, toolCatalog, mcpOrchestrationService,
                 mcpConfiguration, this.mcpToolCatalog, this.repositoryClient, allowedBuiltinTools,
                 pythonExecution);
-        this.contextWindowTokens = contextWindowTokens;
         this.commenterAllowed = commenterAllowed != null ? commenterAllowed : username -> true;
     }
 
@@ -313,7 +310,7 @@ public class WriterAgentService {
         AgentBudget budget = new AgentBudget(
                 loopMaxRounds(maxToolRounds()), maxToolRounds(), 0, agentConfig.getBudget().getMaxTokensPerCall(),
                 agentConfig.getBudget().getMaxToolResultChars(), agentConfig.getBudget().getMaxHistoryChars(),
-                contextWindowTokens, agentConfig.getBudget().getProactiveCompactionThreshold());
+                agentConfig.getBudget().getProactiveCompactionThreshold());
         AgentLoop loop = new AgentLoop(aiClient, sessionService, budget);
         AgentRunContext ctx = AgentRunContext.forIssue(
                 session, owner, repo, issueNumber, workspace, baseBranch);

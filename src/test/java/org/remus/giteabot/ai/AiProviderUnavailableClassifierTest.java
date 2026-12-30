@@ -28,6 +28,11 @@ class AiProviderUnavailableClassifierTest {
     /** Leans on the interface defaults for the error classification, like the provider clients do. */
     private static class NoopAiClient implements AiClient {
         @Override
+        public int contextWindowTokens() {
+            return 0;
+        }
+
+        @Override
         public ChatTurn chat(List<AiMessage> h, String u, List<ToolDescriptor> t, String s, Integer max) {
             return ChatTurn.text("");
         }

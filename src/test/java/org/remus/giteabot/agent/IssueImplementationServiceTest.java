@@ -93,7 +93,7 @@ class IssueImplementationServiceTest {
         // TES is mocked only for execution methods.
         toolCatalog = new ToolCatalog(agentConfig);
         IssueImplementationContext context = new IssueImplementationContext(
-                repositoryPlatform, aiClient, null, null, null, McpToolCatalog.empty(), null, 200_000, null);
+                repositoryPlatform, aiClient, null, null, null, McpToolCatalog.empty(), null, null);
         service = new IssueImplementationService(context, collaborators(agentConfig));
 
         lenient().when(workspace.hasUncommittedChanges()).thenReturn(true);
@@ -342,7 +342,7 @@ class IssueImplementationServiceTest {
         agentConfig.setEnabled(true);
         IssueImplementationService configured = new IssueImplementationService(new IssueImplementationContext(
                 repositoryPlatform, aiClient, "Always add Javadoc to public methods.", null, null,
-                McpToolCatalog.empty(), null, 200_000, null), collaborators(agentConfig));
+                McpToolCatalog.empty(), null, null), collaborators(agentConfig));
         when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("""
                         ```json
@@ -1197,7 +1197,7 @@ class IssueImplementationServiceTest {
         agentConfig.setMaxFiles(10);
         agentConfig.setBranchPrefix("ai-agent/");
         IssueImplementationContext context = new IssueImplementationContext(
-                repositoryPlatform, aiClient, null, null, null, McpToolCatalog.empty(), null, 200_000, language);
+                repositoryPlatform, aiClient, null, null, null, McpToolCatalog.empty(), null, language);
         return new IssueImplementationService(context, collaborators(agentConfig));
     }
 
@@ -1665,7 +1665,7 @@ class IssueImplementationServiceTest {
                 "mcp:github:list_issues"
         )));
         IssueImplementationContext context = new IssueImplementationContext(
-                repositoryPlatform, aiClient, null, mcpOrchestrationService, null, catalog, null, 200_000, null);
+                repositoryPlatform, aiClient, null, mcpOrchestrationService, null, catalog, null, null);
         return new IssueImplementationService(context, collaborators(agentConfig));
     }
 

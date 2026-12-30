@@ -194,6 +194,20 @@ function compact(history, max_history_chars, min_keep_units):
     return chars_freed
 ```
 
+**Budget.** `max_history_chars` is only the upper limit. The agent loop and
+the PR workflow runner pass what the model's context window has room for: 70% of
+the trigger threshold, minus the system prompt, the tool descriptions, the
+pending message and the task. The remaining 30% is room for the next rounds, so
+that the history is not compacted again in every single one.
+
+Compaction cannot shrink the system prompt, the tool descriptions and the task.
+When they leave less room for the history than they take up themselves, the bot
+logs a warning at the start of the run.
+
+**The task survives.** The first user message of a run states its task (the
+issue, the follow-up comment, the review kickoff). When a compaction drops it,
+the loop puts it back at the start of the history, before the summary.
+
 ### 4.3 Logical Unit Grouping (from the end)
 
 This is the heart of the algorithm. Walking from the end ensures we
@@ -306,6 +320,7 @@ function is_prompt_too_long_error(exception):
             "too large",
             "context length",
             "maximum context",
+            "available context size",   // llama.cpp
             "token limit",
             "input too long",
             "prompt too long"
@@ -403,7 +418,7 @@ smaller prompt. If it still fails, the loop terminates with an error.
 | Parameter                  | Default  | Purpose                                       |
 |----------------------------|----------|-----------------------------------------------|
 | `max_tool_result_chars`    | 8,000    | Cap per tool output (Layer 1)                 |
-| `max_history_chars`        | 120,000  | Soft limit for total history (Layer 2)        |
+| `max_history_chars`        | 180,000  | Upper limit for the kept history (Layer 2)    |
 | `proactive_threshold`      | 0.7      | Fraction of context window that triggers      |
 |                            |          | proactive compaction                          |
 | `min_keep_units`           | 4        | Minimum logical units to preserve during      |

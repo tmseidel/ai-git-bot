@@ -64,6 +64,11 @@ public final class StubAiClient implements AiClient {
 
     // ----------------------------------------------------------------- AiClient impl
 
+    @Override
+    public int contextWindowTokens() {
+        return 0;
+    }
+
     @Override public boolean supportsNativeTools() { return nativeTools; }
 
     @Override

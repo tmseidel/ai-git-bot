@@ -27,7 +27,6 @@ public record IssueImplementationContext(
         McpConfiguration mcpConfiguration,
         McpToolCatalog mcpToolCatalog,
         Set<String> allowedBuiltinTools,
-        int contextWindowTokens,
         String language
 ) {
 

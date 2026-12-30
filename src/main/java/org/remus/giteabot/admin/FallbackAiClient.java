@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.LongFunction;
 
 /**
@@ -60,6 +61,52 @@ final class FallbackAiClient implements AiClient {
     @Override
     public ChatTurn chat(List<AiMessage> conversationHistory, String newUserMessage,
                          List<ToolDescriptor> tools, String systemPrompt, Integer maxTokensOverride) {
+        return withTriedIntegrations(tried -> chat(tried, conversationHistory, newUserMessage, tools,
+                systemPrompt, maxTokensOverride));
+    }
+
+    private ChatTurn chat(Set<Long> tried, List<AiMessage> conversationHistory, String newUserMessage,
+                          List<ToolDescriptor> tools, String systemPrompt, Integer maxTokensOverride) {
+        if (cooldown.isCoolingDown(primaryId, primaryVersion)) {
+            Optional<Target> target = usableFallback(tried);
+            if (target.isPresent()) {
+                return target.get().client().chat(conversationHistory, newUserMessage, tools,
+                        systemPrompt, maxTokensOverride);
+            }
+        }
+        try {
+            return primary.chat(conversationHistory, newUserMessage, tools, systemPrompt, maxTokensOverride);
+        } catch (RuntimeException e) {
+            if (!primary.isCreditExhaustedError(e)) {
+                throw e;
+            }
+            cooldown.markExhausted(primaryId, primaryVersion);
+            Optional<Target> target = usableFallback(tried);
+            if (target.isEmpty()) {
+                throw e;
+            }
+            log.warn("AI integration '{}' has no credit left, repeating the call with fallback integration '{}';"
+                            + " '{}' is tried again in {}: {}",
+                    primaryName, target.get().name(), primaryName, cooldown.cooldown(), e.getMessage());
+            // The repeated call is the same logical call: it keeps the audit round.
+            AiAuditContext.markRetry();
+            return target.get().client().chat(conversationHistory, newUserMessage, tools,
+                    systemPrompt, maxTokensOverride);
+        }
+    }
+
+    /** The window of the integration at the end of the fallback chain that serves the calls now. */
+    @Override
+    public int contextWindowTokens() {
+        return withTriedIntegrations(tried -> {
+            Optional<Target> target = cooldown.isCoolingDown(primaryId, primaryVersion)
+                    ? usableFallback(tried) : Optional.empty();
+            return target.map(Target::client).orElse(primary).contextWindowTokens();
+        });
+    }
+
+    /** Runs {@code action} with the integrations already tried on this thread, including this one. */
+    private <T> T withTriedIntegrations(Function<Set<Long>, T> action) {
         Set<Long> tried = TRIED.get();
         boolean outermost = tried == null;
         if (outermost) {
@@ -68,32 +115,7 @@ final class FallbackAiClient implements AiClient {
         }
         try {
             tried.add(primaryId);
-            if (cooldown.isCoolingDown(primaryId, primaryVersion)) {
-                Optional<Target> target = usableFallback(tried);
-                if (target.isPresent()) {
-                    return target.get().client().chat(conversationHistory, newUserMessage, tools,
-                            systemPrompt, maxTokensOverride);
-                }
-            }
-            try {
-                return primary.chat(conversationHistory, newUserMessage, tools, systemPrompt, maxTokensOverride);
-            } catch (RuntimeException e) {
-                if (!primary.isCreditExhaustedError(e)) {
-                    throw e;
-                }
-                cooldown.markExhausted(primaryId, primaryVersion);
-                Optional<Target> target = usableFallback(tried);
-                if (target.isEmpty()) {
-                    throw e;
-                }
-                log.warn("AI integration '{}' has no credit left, repeating the call with fallback integration '{}';"
-                                + " '{}' is tried again in {}: {}",
-                        primaryName, target.get().name(), primaryName, cooldown.cooldown(), e.getMessage());
-                // The repeated call is the same logical call: it keeps the audit round.
-                AiAuditContext.markRetry();
-                return target.get().client().chat(conversationHistory, newUserMessage, tools,
-                        systemPrompt, maxTokensOverride);
-            }
+            return action.apply(tried);
         } finally {
             if (outermost) {
                 TRIED.remove();

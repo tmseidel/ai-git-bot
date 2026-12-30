@@ -124,7 +124,9 @@ public class OpenAiClient extends AbstractAiClient {
         String normalized = body.toLowerCase(Locale.ROOT);
         return normalized.contains("maximum context length")
                 || normalized.contains("too many tokens")
-                || normalized.contains("max_completion_tokens");
+                || normalized.contains("max_completion_tokens")
+                // llama.cpp, also behind a proxy such as LiteLLM
+                || normalized.contains("available context size");
     }
 
     /**

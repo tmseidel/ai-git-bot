@@ -107,7 +107,6 @@ public class IssueImplementationService {
     private final BranchSwitcher branchSwitcher;
     private final AgentToolRouter toolRouter;
     private final CriticAgent criticAgent;
-    private final int contextWindowTokens;
     /** Times the entries of the runs' status comments. */
     private final Clock clock = Clock.systemUTC();
 
@@ -131,7 +130,6 @@ public class IssueImplementationService {
         this.mcpToolCatalog = context.mcpToolCatalog();
         this.systemPromptAssembler = new SystemPromptAssembler();
         this.allowedBuiltinTools = context.allowedBuiltinTools();
-        this.contextWindowTokens = context.contextWindowTokens();
 
         this.responseParser = new AiResponseParser();
         this.promptBuilder = new AgentPromptBuilder(agentConfig != null ? agentConfig.getContext() : null);
@@ -395,7 +393,7 @@ public class IssueImplementationService {
         AgentBudget budget = new AgentBudget(hardCap, budgetCfg.getMaxContextRounds(),
                 maxRetries, budgetCfg.getMaxTokensPerCall(),
                 budgetCfg.getMaxToolResultChars(), budgetCfg.getMaxHistoryChars(),
-                contextWindowTokens, budgetCfg.getProactiveCompactionThreshold());
+                budgetCfg.getProactiveCompactionThreshold());
         AgentLoop loop = new AgentLoop(aiClient, sessionService, budget);
         LoopOutcome outcome = loop.run(ctx, userMessage, strategy);
         // The strategy returns the final ImplementationPlan as the outcome payload.

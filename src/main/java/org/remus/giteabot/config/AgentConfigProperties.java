@@ -289,17 +289,17 @@ public class AgentConfigProperties {
 
         /**
          * Maximum characters retained from a single tool result in the
-         * in-memory history. This field is currently unused — individual
-         * tool results are kept at full size; all tool messages are truncated
-         * together when the context window budget is exceeded.
+         * in-memory history once the context window budget is exceeded. Until
+         * then, tool results are kept at full size. Without native tool
+         * calling, the results of one round are one message and share this limit.
          * Default: 8_000.
          */
         private int maxToolResultChars = 8_000;
 
         /**
-         * Character budget for the in-memory history list during a single
-         * AgentLoop run. When exceeded, the HistoryCompactor prunes older
-         * tool-pair groups and replaces them with a summary. Default: 120_000.
+         * Upper limit for the characters of the in-memory history that a compaction
+         * keeps; the HistoryCompactor replaces older tool-pair groups with a summary.
+         * The agents keep less when the model's context window is small. Default: 120_000.
          */
         private int maxHistoryChars = 120_000;
 
