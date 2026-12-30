@@ -18,6 +18,15 @@ import java.util.Objects;
 public class AgentPromptBuilder {
 
     private static final String COMMENT_TRUNCATED_MARKER = "\n...(comment truncated)";
+    /** Many models otherwise validate in a reply of its own, which doubles the rounds of a task. */
+    private static final String VALIDATE_IN_SAME_REPLY = """
+            Every message that changes files contains several tool calls:
+
+            1. all file changes of the step (`write-file`, `patch-file`, `delete-file`)
+            2. the validation call (e.g. `mvn compile`)
+
+            Send them together, as parallel tool calls. The bot executes them in the listed order, so the validation \
+            already sees the changes.""";
 
     private final int maxTreeFilesForContext;
     private final int maxIssueCommentsForContext;
@@ -113,10 +122,10 @@ public class AgentPromptBuilder {
                 %s
                 
                 If you still need more repository context, you may request additional `requestFiles` or `requestTools`.
-                Otherwise implement the issue via `runTools`. Use `write-file` / `patch-file` to apply changes,
-                then include a validation tool (e.g. `mvn compile`). Output JSON per system prompt format.
+                Otherwise implement the issue. %s
                 """, issueTitle, issueBody != null ? issueBody : "(none)",
-                normalizeIssueCommentsContext(issueCommentsContext), treeContext, fileContext);
+                normalizeIssueCommentsContext(issueCommentsContext), treeContext, fileContext,
+                VALIDATE_IN_SAME_REPLY);
     }
 
     /**
@@ -142,7 +151,10 @@ public class AgentPromptBuilder {
         prompt.append("## New User Comment\n")
                 .append(userComment != null ? userComment : "")
                 .append("\n\n## Current Issue Comments\n")
-                .append(normalizeIssueCommentsContext(issueCommentsContext));
+                .append(normalizeIssueCommentsContext(issueCommentsContext))
+                .append("\n\n## Next Step\nIf the new user comment needs repository changes, implement them. ")
+                .append(VALIDATE_IN_SAME_REPLY)
+                .append('\n');
         return prompt.toString();
     }
 
@@ -326,8 +338,9 @@ public class AgentPromptBuilder {
 
                 Your last reply contained no tool calls, so nothing was executed.
 
-                If this issue requires repository changes, call the tools for them now: write or \
-                patch the files, then run the project's build or test tool to validate the change.
+                If this issue requires repository changes, call the tools for them now in one message: \
+                first the file changes, then the project's build or test tool to validate them, as \
+                parallel tool calls of the same reply.
 
                 If this issue requires no repository change (a question, an analysis, or an \
                 explicitly read-only request), do not call any tool — reply with your complete \

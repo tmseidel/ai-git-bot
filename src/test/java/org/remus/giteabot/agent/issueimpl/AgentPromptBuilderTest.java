@@ -107,6 +107,15 @@ class AgentPromptBuilderTest {
         assertThat(prompt).contains("requestTools");
     }
 
+    /** Many models otherwise validate in a reply of its own, which doubles the rounds of a task. */
+    @Test
+    void buildImplementationPromptWithContext_asksForChangesAndValidationInOneMessage() {
+        String prompt = builder.buildImplementationPromptWithContext("Add feature", "", "", "");
+
+        assertThat(prompt).containsSubsequence(
+                "all file changes of the step", "the validation call", "Send them together");
+    }
+
     @Test
     void buildImplementationPromptWithContext_withIssueComments_includesComments() {
         String prompt = builder.buildImplementationPromptWithContext(
@@ -125,6 +134,15 @@ class AgentPromptBuilderTest {
         assertThat(result).contains("Please continue");
         assertThat(result).contains("## Current Issue Comments");
         assertThat(result).contains("original clarification");
+    }
+
+    @Test
+    void buildContinuationPrompt_asksForChangesAndValidationInOneMessage() {
+        String prompt = builder.buildContinuationPrompt("Add pagination", "Page size 20", "Please continue", "");
+
+        assertThat(prompt).containsSubsequence("## Current Issue Comments", "## Next Step",
+                "If the new user comment needs repository changes",
+                "all file changes of the step", "the validation call", "Send them together");
     }
 
     @Test
@@ -219,6 +237,8 @@ class AgentPromptBuilderTest {
         // Exit 1: do the work through the function-calling API.
         assertThat(result).contains("call the tools");
         assertThat(result).contains("build or test tool");
+        // Changes and validation belong in one reply, as in the issue prompt.
+        assertThat(result).containsSubsequence("in one message", "first the file changes", "build or test tool");
         // Exit 2: a task that needs no change ends with a plain-text answer.
         assertThat(result).contains("no repository change");
         assertThat(result).contains("plain text");
