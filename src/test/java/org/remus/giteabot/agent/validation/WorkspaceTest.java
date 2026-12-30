@@ -131,9 +131,11 @@ class WorkspaceTest {
     void sshAgent_dropsTheKeyOnceItsLifetimeIsOver() throws Exception {
         assumeSshAgentAvailable();
 
-        try (SshAgent agent = SshAgent.start(generateSshKey(), "host ssh-ed25519 key\n", 1)) {
+        // ssh-agent computes the expiry in whole seconds, so a lifetime of N seconds keeps the
+        // key for more than N - 1 seconds only; 3 leaves enough room for the first listing.
+        try (SshAgent agent = SshAgent.start(generateSshKey(), "host ssh-ed25519 key\n", 3)) {
             assertThat(listAgentKeys(agent.socket())).contains("ED25519");
-            Thread.sleep(2_500);
+            Thread.sleep(3_500);
             assertThat(listAgentKeys(agent.socket())).contains("no identities");
         }
     }
