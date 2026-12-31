@@ -106,7 +106,6 @@ class WorkflowRunQueryServiceTest {
         assertThat(view.failedToolCalls()).isEqualTo(1);
         assertThat(view.toolTimeMs()).isEqualTo(400);
         assertThat(view.outputTruncated()).isTrue();
-        assertThat(view.hasWarnings()).isTrue();
 
         List<AttemptView> attempts = view.attempts();
         assertThat(attempts).extracting(a -> a.row().roundNumber()).containsExactly(1, 1, 2);
@@ -136,7 +135,7 @@ class WorkflowRunQueryServiceTest {
         assertThat(service.latestRuns(2)).extracting(r -> r.run().getId())
                 .containsExactly(running.getId(), writer.getId());
         assertThat(service.latestRuns(5)).hasSize(3).last()
-                .satisfies(r -> assertThat(r.hasWarnings()).isTrue());
+                .satisfies(r -> assertThat(r.outputTruncated()).isTrue());
     }
 
     @Test

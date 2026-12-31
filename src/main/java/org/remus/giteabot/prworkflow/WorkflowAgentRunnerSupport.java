@@ -30,7 +30,7 @@ public final class WorkflowAgentRunnerSupport {
     public static ToolingMode resolveMode(AiClient aiClient, List<ToolDescriptor> toolDescriptors) {
         return ToolingMode.resolve(
                 ToolingMode.NATIVE,
-                aiClient != null && aiClient.supportsNativeTools(),
+                aiClient.supportsNativeTools(),
                 !toolDescriptors.isEmpty());
     }
 

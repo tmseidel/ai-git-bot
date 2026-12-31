@@ -554,16 +554,6 @@ class AgentToolRouterTest {
         }
 
         @Test
-        void aDeploymentWithoutASandboxSaysSo() throws IOException {
-            ToolResult result = router(mock(ToolExecutionService.class), botWithExecuteCode(), null)
-                    .execute(AgentToolRouter.Mode.CODING,
-                            context(Files.createTempDirectory("router-nosandbox"), "print(1)"));
-
-            assertThat(result.success()).isFalse();
-            assertThat(result.error()).contains("not available in this deployment");
-        }
-
-        @Test
         void theProgramIsTheFirstArgument() throws IOException {
             ToolResult result = router(mock(ToolExecutionService.class), botWithExecuteCode(),
                     new Program("cat", "{\"path\": \"Main.java\"}"))

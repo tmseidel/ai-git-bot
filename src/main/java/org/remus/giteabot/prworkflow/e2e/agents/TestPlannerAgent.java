@@ -51,10 +51,6 @@ public class TestPlannerAgent {
                                    E2eTestFramework framework,
                                    PlannerInput input,
                                    SystemPrompt systemPrompt) {
-        if (aiClient == null) {
-            log.warn("TestPlannerAgent.plan called with null AiClient — skipping");
-            return Optional.empty();
-        }
         WorkflowAgentSetup setup = new WorkflowAgentSetup(
                 /* descriptors = */ List.of(),
                 E2ePromptLibrary.plannerSystemPromptOrDefault(systemPrompt, framework));
@@ -89,11 +85,6 @@ public class TestPlannerAgent {
             if (prBody  == null) prBody  = "";
             if (diff    == null) diff    = "";
             if (feedback == null) feedback = "";
-        }
-
-        /** Convenience constructor for the no-feedback case (back-compat). */
-        public PlannerInput(String prTitle, String prBody, String diff) {
-            this(prTitle, prBody, diff, "");
         }
     }
 

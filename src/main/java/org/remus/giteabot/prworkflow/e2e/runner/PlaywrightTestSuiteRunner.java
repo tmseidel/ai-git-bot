@@ -89,10 +89,6 @@ public class PlaywrightTestSuiteRunner implements TestSuiteRunner {
     @Override
     public TestSuiteOutcome run(TestSuiteRequest request) {
         Bot bot = request.bot();
-        if (bot == null || bot.getAiIntegration() == null) {
-            return TestSuiteOutcome.skipped(
-                    "PlaywrightTestSuiteRunner: bot has no AI integration configured");
-        }
         AiClient aiClient;
         RepositoryApiClient apiClient;
         try {

@@ -238,7 +238,7 @@ public class AgentReviewService {
      */
     private ReviewLinkStyle linkStyle(String owner, String repo, String reviewedHeadSha) {
         return ReviewLinkStyles.forProvider(
-                bot.getGitIntegration() != null ? bot.getGitIntegration().getProviderType() : null,
+                bot.getGitIntegration().getProviderType(),
                 repositoryPlatform, owner, repo, reviewedHeadSha);
     }
 
@@ -256,8 +256,7 @@ public class AgentReviewService {
     }
 
     private String providerName() {
-        return bot.getGitIntegration() != null
-                ? bot.getGitIntegration().getProviderType().name() : "UNKNOWN";
+        return bot.getGitIntegration().getProviderType().name();
     }
 
     /**

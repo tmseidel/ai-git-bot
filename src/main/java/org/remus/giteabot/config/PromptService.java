@@ -33,17 +33,6 @@ public class PromptService {
     }
 
     /**
-     * Resolves a prompt configuration by name.
-     * Returns null if the name is not configured.
-     */
-    public PromptConfig getPromptConfig(String name) {
-        if (name == null || name.isBlank()) {
-            return null;
-        }
-        return properties.getDefinitions().get(name);
-    }
-
-    /**
      * Loads the system prompt for the given prompt name.
      * If the name is null or not configured, returns the default system prompt.
      * If the configured markdown file cannot be read, falls back to the default system prompt.
@@ -60,20 +49,6 @@ public class PromptService {
         }
 
         return loadPromptFile(config.getFile());
-    }
-
-    /**
-     * Resolves the model to use, checking the prompt config override first.
-     */
-    public String resolveModel(String promptName, String defaultModel) {
-        if (promptName == null || promptName.isBlank()) {
-            return defaultModel;
-        }
-        PromptConfig config = properties.getDefinitions().get(promptName);
-        if (config != null && config.getModel() != null && !config.getModel().isBlank()) {
-            return config.getModel();
-        }
-        return defaultModel;
     }
 
     private String loadDefaultPromptFile() {

@@ -66,9 +66,6 @@ public class I18nCoverageAgent {
                            SystemPrompt systemPrompt,
                            List<String> includePatterns,
                            String baselineLocale) {
-        if (aiClient == null) {
-            return new Result(0, "AI client unavailable", true);
-        }
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 I18nCoveragePromptLibrary.systemPrompt(systemPrompt, includePatterns, baselineLocale),
                 SystemPromptAssembler.PromptKind.I18N_COVERAGE_AGENT);

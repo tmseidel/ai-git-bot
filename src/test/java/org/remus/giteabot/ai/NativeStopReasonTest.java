@@ -124,7 +124,7 @@ class NativeStopReasonTest {
     private static Stream<Provider> providers() {
         return Stream.of(
                 new Provider("OpenAI-compatible", "/v1/chat/completions",
-                        http -> new OpenAiClient(http, "test-model", 32, true, OpenAiFlavor.STANDARD, null),
+                        http -> new OpenAiClient(http, "test-model", 32, true, OpenAiFlavor.STANDARD, null, false),
                         "length", "stop", """
                         {"choices":[{"finish_reason":%s,"message":{"role":"assistant","content":"",
                           "tool_calls":[{"id":"call-1","type":"function",

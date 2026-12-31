@@ -17,9 +17,14 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.remus.giteabot.agent.codeexecution.PythonExecutionOutcome;
+import org.remus.giteabot.agent.codeexecution.PythonExecutionService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The surface a PR-workflow run offers. Before it existed, a workflow agent advertised only its
@@ -43,6 +48,7 @@ class WorkflowToolSurfaceTest {
             "execute-code", "branch-switcher", "write-file", "mvn");
 
     private final ToolCatalog catalog = new ToolCatalog(new AgentConfigProperties());
+    private final PythonExecutionService pythonExecution = mock(PythonExecutionService.class);
 
     private WorkflowToolSurface surface(Set<String> botTools, AgentToolRouter router) {
         return new WorkflowToolSurface(OWN, catalog, McpToolCatalog.empty(),
@@ -54,12 +60,12 @@ class WorkflowToolSurfaceTest {
         return new AgentToolRouter(
                 mock(ToolExecutionService.class), catalog, mock(McpOrchestrationService.class),
                 mock(McpConfiguration.class), McpToolCatalog.empty(), mock(RepositoryApiClient.class),
-                whitelist, null);
+                whitelist, pythonExecution);
     }
 
     @Test
     void advertisesTheWorkflowsOwnToolsAndTheSelectedCatalogueTools() {
-        List<String> names = surface(BOT_TOOLS, null).advertised().stream()
+        List<String> names = surface(BOT_TOOLS, router(BOT_TOOLS)).advertised().stream()
                 .map(ToolDescriptor::name).toList();
 
         assertThat(names).contains("doc-write", "doc-delete", "execute-code", "cat", "rg", "find",
@@ -104,21 +110,13 @@ class WorkflowToolSurfaceTest {
 
     @Test
     void aWorkflowToolIsHandledLocallyAndACatalogueToolIsNot() {
-        WorkflowToolSurface surface = surface(BOT_TOOLS, null);
+        WorkflowToolSurface surface = surface(BOT_TOOLS, router(BOT_TOOLS));
 
         assertThat(surface.handles("doc-write")).isTrue();
         assertThat(surface.handles("DOC-WRITE")).isTrue();
         assertThat(surface.handles("rg")).isFalse();
         assertThat(surface.handles("execute-code")).isFalse();
         assertThat(surface.handles(null)).isFalse();
-    }
-
-    @Test
-    void withoutARouterACatalogueCallIsRefusedWithAnExplanation() {
-        String result = surface(BOT_TOOLS, null)
-                .executeRouted("cat", JSON.createObjectNode().put("path", "README.md"));
-
-        assertThat(result).contains("not available in this run");
     }
 
     @Test
@@ -131,15 +129,15 @@ class WorkflowToolSurfaceTest {
     }
 
     @Test
-    void executeCodeIsDispatchedToTheRouterAndReportsAnUnavailableSandbox() {
-        // Whitelisted, but this deployment wires no sandbox: the call must come back in
-        // execute-code's own words rather than being swallowed by the workflow's executor.
+    void executeCodeIsDispatchedToTheRouterAndReturnsTheProgramsOutput() {
+        when(pythonExecution.execute(eq("print(1)"), any()))
+                .thenReturn(PythonExecutionOutcome.success("program output"));
         WorkflowToolSurface surface = surface(BOT_TOOLS,
                 router(WorkflowToolSurface.callableTools(OWN, BOT_TOOLS)));
 
         String result = surface.executeRouted("execute-code",
                 JSON.createObjectNode().put("code", "print(1)"));
 
-        assertThat(result).contains("execute-code is not available in this deployment");
+        assertThat(result).contains("program output");
     }
 }

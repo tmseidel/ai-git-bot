@@ -78,7 +78,7 @@ class SecurityLinks {
 
             private RepositoryPlatform platform(Long botId) {
                 Bot bot = botId == null ? null : bots.get(botId);
-                if (bot == null || bot.getGitIntegration() == null) {
+                if (bot == null) {
                     return null;
                 }
                 if (!platforms.containsKey(botId)) {

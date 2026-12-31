@@ -211,9 +211,6 @@ public class FeedbackCommandHandler {
     }
 
     private FeedbackLinks linksOf(Bot bot, FeedbackScope scope) {
-        if (bot.getGitIntegration() == null) {
-            return FeedbackLinks.NONE;
-        }
         try {
             return FeedbackLinks.of(repositoryPlatformFactory.getPlatform(bot.getGitIntegration()),
                     scope.repoOwner(), scope.repoName());
@@ -228,9 +225,6 @@ public class FeedbackCommandHandler {
      * cannot be resolved; the effective alias from the event then has to match on its own.
      */
     private String aliasOf(Bot bot, WebhookPayload payload) {
-        if (bot.getGitIntegration() == null) {
-            return null;
-        }
         String owner = payload.ownerLogin();
         try {
             return new BotIdentity(repositoryPlatformFactory.getPlatform(bot.getGitIntegration()).getUser(owner))
@@ -265,8 +259,7 @@ public class FeedbackCommandHandler {
     }
 
     private FeedbackScope scopeOf(Bot bot, WebhookPayload payload) {
-        Long integrationId = bot.getGitIntegration() == null
-                ? null : bot.getGitIntegration().getId();
+        Long integrationId = bot.getGitIntegration().getId();
         return new FeedbackScope(integrationId, bot.getId(),
                 payload.getRepository().getOwner().getLogin(),
                 payload.getRepository().getName(),

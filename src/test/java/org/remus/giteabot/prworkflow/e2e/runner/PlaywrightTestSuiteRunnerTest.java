@@ -210,16 +210,6 @@ class PlaywrightTestSuiteRunnerTest {
     }
 
     @Test
-    void returnsSkippedWhenBotHasNoAiIntegration() {
-        bot.setAiIntegration(null);
-
-        TestSuiteOutcome outcome = suiteRunner.run(buildRequest(20));
-
-        assertThat(outcome.status()).isEqualTo(TestSuiteOutcomeStatus.SKIPPED);
-        assertThat(outcome.summary()).contains("no AI integration");
-    }
-
-    @Test
     void returnsErrorWhenAuthorWritesNothing() {
         StubAiClient ai = new StubAiClient(true)
                 .withTextTurn("""

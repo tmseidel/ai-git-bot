@@ -149,49 +149,10 @@ public final class ReviewAgentStrategy implements AgentStrategy {
     /** The bot's response language for progress activities (#680), {@code null} for English. */
     private final String language;
 
-    public ReviewAgentStrategy(String systemPrompt,
-                               AgentToolRouter toolRouter,
-                               ToolCatalog catalog,
-                               McpToolCatalog mcpToolCatalog,
-                               Set<String> allowedBuiltinTools,
-                               AiResponseParser responseParser,
-                               BranchSwitcher branchSwitcher,
-                               FileFetcher fileFetcher,
-                               int maxContextRounds,
-                               int maxToolRounds,
-                               int maxSubmissionRounds,
-                               Lookup lookup,
-                               Submission submission) {
-        this(systemPrompt, toolRouter, catalog, mcpToolCatalog, allowedBuiltinTools, responseParser,
-                branchSwitcher, fileFetcher, maxContextRounds, maxToolRounds, maxSubmissionRounds,
-                lookup, submission, null);
-    }
-
     /**
      * @param guidance learned guidance delivered in the initial user message, or {@code null}. It is
      *                 pinned against compaction and rechecked before each round's tools run; once
      *                 revoked the run ends without executing anything further.
-     */
-    public ReviewAgentStrategy(String systemPrompt,
-                               AgentToolRouter toolRouter,
-                               ToolCatalog catalog,
-                               McpToolCatalog mcpToolCatalog,
-                               Set<String> allowedBuiltinTools,
-                               AiResponseParser responseParser,
-                               BranchSwitcher branchSwitcher,
-                               FileFetcher fileFetcher,
-                               int maxContextRounds,
-                               int maxToolRounds,
-                               int maxSubmissionRounds,
-                               Lookup lookup,
-                               Submission submission,
-                               LearnedGuidance guidance) {
-        this(systemPrompt, toolRouter, catalog, mcpToolCatalog, allowedBuiltinTools, responseParser,
-                branchSwitcher, fileFetcher, maxContextRounds, maxToolRounds, maxSubmissionRounds,
-                lookup, submission, guidance, null);
-    }
-
-    /**
      * @param language the bot's response language code for the progress activities, {@code null}
      *                 for English
      */
@@ -871,9 +832,5 @@ public final class ReviewAgentStrategy implements AgentStrategy {
         log.warn("Agentic review stopped before completion for PR #{}: {}", ctx.issueNumber(), reason);
         return new StepDecision.Finish(LoopOutcome.fail(ctx.baseBranch(),
                 "Agentic review stopped before completion: " + reason));
-    }
-
-    int submissionRoundsUsed() {
-        return submissionRounds;
     }
 }

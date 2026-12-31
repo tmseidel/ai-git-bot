@@ -62,11 +62,6 @@ public record ChatTurn(String assistantText,
                 hasInput, hasOutput, reasoningDetails);
     }
 
-    /** Whether both counters are available; presence alone does not establish billing completeness. */
-    public boolean hasReportedUsage() {
-        return inputTokensReported && outputTokensReported;
-    }
-
     /** Normalizes unavailable counters and invalid negative values to zero with a false reported flag. */
     public ChatTurn {
         if (!inputTokensReported || inputTokens < 0) {
@@ -99,11 +94,6 @@ public record ChatTurn(String assistantText,
     /** True when the model wants the caller to dispatch one or more tools. */
     public boolean hasToolCalls() {
         return !toolCalls.isEmpty();
-    }
-
-    /** Sum of reported input/output tokens; only a lower bound when either counter is unavailable, not an estimate. */
-    public long totalTokens() {
-        return inputTokens + outputTokens;
     }
 
     /** Preserves the complete assistant turn for the next in-memory provider request. */

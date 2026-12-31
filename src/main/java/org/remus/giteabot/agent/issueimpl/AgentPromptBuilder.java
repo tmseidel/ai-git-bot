@@ -37,10 +37,7 @@ public class AgentPromptBuilder {
         this(new AgentConfigProperties.ContextConfig());
     }
 
-    public AgentPromptBuilder(AgentConfigProperties.ContextConfig contextConfig) {
-        AgentConfigProperties.ContextConfig config = contextConfig != null
-                ? contextConfig
-                : new AgentConfigProperties.ContextConfig();
+    public AgentPromptBuilder(AgentConfigProperties.ContextConfig config) {
         this.maxTreeFilesForContext = positiveOrDefault(config.getMaxTreeFiles(), 500);
         this.maxIssueCommentsForContext = positiveOrDefault(config.getMaxIssueComments(), 50);
         this.maxIssueCommentsChars = positiveOrDefault(config.getMaxIssueCommentsChars(), 20_000);
@@ -236,14 +233,6 @@ public class AgentPromptBuilder {
 
     private static boolean hasText(String text) {
         return text != null && !text.isBlank();
-    }
-
-    /**
-     * Builds the feedback message sent to the AI after a single tool execution.
-     * Delegates to {@link #buildMultiToolFeedback(List, List)} for consistency.
-     */
-    public String buildToolFeedback(ImplementationPlan.ToolRequest toolRequest, ToolResult result) {
-        return buildMultiToolFeedback(List.of(toolRequest), List.of(result));
     }
 
     /**

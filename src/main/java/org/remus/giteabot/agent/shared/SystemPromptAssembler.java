@@ -112,7 +112,7 @@ public class SystemPromptAssembler {
      *
      * @param basePrompt           the operator-edited role description (may be {@code null})
      * @param toolCatalog          the catalog used to render the legacy tool protocol;
-     *                             must be non-null in LEGACY mode
+     *                             never {@code null}
      * @param allowedBuiltinTools  whitelist of built-in tool names the bot may invoke;
      *                             a {@code null} set means "no whitelist configured —
      *                             render every catalog tool" (test paths only)
@@ -241,11 +241,6 @@ public class SystemPromptAssembler {
     private String renderLegacyProtocol(ToolCatalog toolCatalog,
                                         Set<String> allowedBuiltinTools,
                                         PromptKind kind) {
-        if (toolCatalog == null) {
-            log.warn("LEGACY mode requested without a ToolCatalog — emitting empty protocol; "
-                    + "tool usage hints will be missing from the system prompt");
-            return "";
-        }
         return switch (kind) {
             case ISSUE_AGENT -> legacyRenderer.renderIssueAgent(toolCatalog, allowedBuiltinTools);
             case AGENT_REVIEW_AGENT -> legacyRenderer.renderReviewAgent(toolCatalog, allowedBuiltinTools);

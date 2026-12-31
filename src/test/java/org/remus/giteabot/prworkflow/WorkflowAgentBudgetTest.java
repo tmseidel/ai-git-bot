@@ -99,7 +99,7 @@ class WorkflowAgentBudgetTest {
         return Stream.of(
                 new Case("e2e planner", "noop", false, (config, ai) ->
                         new TestPlannerAgent(e2eExecutor(), config).plan(ai, E2eTestFramework.PLAYWRIGHT,
-                                new TestPlannerAgent.PlannerInput("title", "body", "diff"), null)),
+                                new TestPlannerAgent.PlannerInput("title", "body", "diff", ""), null)),
                 new Case("e2e author", "pr-test-write", true, (config, ai) ->
                         new TestAuthorAgent(CATALOG, e2eExecutor(), config).write(ai, null, E2E_CONTEXT, plan, null)),
                 new Case("e2e runner", "pr-test-run", true, (config, ai) ->

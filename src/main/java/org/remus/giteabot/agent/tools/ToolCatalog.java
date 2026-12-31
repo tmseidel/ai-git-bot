@@ -201,7 +201,6 @@ public class ToolCatalog {
     public boolean isContext(String tool)    { return kindOf(tool) == ToolKind.CONTEXT; }
     public boolean isFile(String tool)       { return kindOf(tool) == ToolKind.FILE; }
     public boolean isValidation(String tool) { return kindOf(tool) == ToolKind.VALIDATION; }
-    public boolean isMcp(String tool)        { return kindOf(tool) == ToolKind.MCP; }
 
     /** Every {@link ToolKind#FILE} tool except {@code upload-file}, which only reads. */
     public boolean mutatesWorkspace(String tool) {

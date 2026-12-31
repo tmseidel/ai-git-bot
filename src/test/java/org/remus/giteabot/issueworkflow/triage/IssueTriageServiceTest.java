@@ -9,8 +9,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.AiClientFactory;
 import org.remus.giteabot.admin.RepositoryPlatformFactory;
+import org.remus.giteabot.admin.TestBots;
 import org.remus.giteabot.admin.entity.Bot;
-import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.agent.session.AgentSessionService;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.ToolExecutionService;
@@ -125,10 +125,8 @@ class IssueTriageServiceTest {
         // to an empty set, which blocks every tool.
         lenient().when(botToolSelectionService.allowedBuiltinTools(any())).thenReturn(null);
 
-        bot = new Bot();
+        bot = TestBots.withIntegrations(new Bot());
         bot.setName("Triage Bot");
-        GitIntegration gitIntegration = new GitIntegration();
-        bot.setGitIntegration(gitIntegration);
 
         WebhookPayload.Owner owner = new WebhookPayload.Owner();
         owner.setLogin("owner");

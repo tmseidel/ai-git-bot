@@ -10,12 +10,9 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.List;
 
 @Repository
 public interface PrAuditEventRepository extends JpaRepository<PrAuditEvent, Long> {
-
-    List<PrAuditEvent> findByRunIdOrderByIdAsc(Long runId);
 
     /** Returns the most recent event for a run (for previous-hash lookup). */
     PrAuditEvent findTopByRunIdOrderByIdDesc(Long runId);

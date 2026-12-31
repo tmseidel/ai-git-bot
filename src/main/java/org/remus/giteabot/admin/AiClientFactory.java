@@ -71,7 +71,7 @@ public class AiClientFactory {
      */
     public static AiClient inBotLanguage(AiClient client, Bot bot) {
         String instruction = bot == null ? null : BotLanguages.promptInstruction(bot.getLanguage());
-        if (client == null || instruction == null) {
+        if (instruction == null) {
             return client;
         }
         return new LanguageInstructionAiClient(client, instruction);

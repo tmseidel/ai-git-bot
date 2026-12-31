@@ -59,7 +59,7 @@ class ReviewLookupDispatchTest {
                 McpToolCatalog.empty(), repositoryClient, allowed, mock(PythonExecutionService.class));
         strategy = new ReviewAgentStrategy("sys", router, catalog, McpToolCatalog.empty(), allowed,
                 null, null, null, 5, 5, 5,
-                new ReviewAgentStrategy.Lookup(executor, invocation), null);
+                new ReviewAgentStrategy.Lookup(executor, invocation), null, null, null);
     }
 
     @Test

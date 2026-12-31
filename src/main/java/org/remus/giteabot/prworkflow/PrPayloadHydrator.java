@@ -126,7 +126,7 @@ public final class PrPayloadHydrator {
      */
     public static String resolveHeadSha(RepositoryApiClient client, String owner, String repo,
                                         long prNumber) {
-        if (client == null || owner == null || repo == null || prNumber <= 0) {
+        if (owner == null || repo == null || prNumber <= 0) {
             return null;
         }
         try {

@@ -291,16 +291,4 @@ class AgentPromptBuilderTest {
         assertThat(builder.buildMultiToolFeedback(null, List.of())).isEmpty();
         assertThat(builder.buildMultiToolFeedback(List.of(), List.of())).isEmpty();
     }
-
-    @Test
-    void buildToolFeedback_delegatesToMultiTool() {
-        ImplementationPlan.ToolRequest req = ImplementationPlan.ToolRequest.builder()
-                .id("b").tool("gradle").args(List.of("build")).build();
-        ToolResult result = new ToolResult(false, 1, "error output", "");
-
-        String single = builder.buildToolFeedback(req, result);
-        String multi = builder.buildMultiToolFeedback(List.of(req), List.of(result));
-
-        assertThat(single).isEqualTo(multi);
-    }
 }

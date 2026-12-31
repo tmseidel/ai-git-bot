@@ -180,32 +180,6 @@ public class WorkflowSelectionService {
     }
 
     /**
-     * Adds (or replaces) a single workflow selection on the configuration.
-     * Used by the admin UI and by callers that want to programmatically
-     * enable an additional workflow on an existing configuration. {@code
-     * params} may be {@code null} for workflows without parameters.
-     */
-    public void enableWorkflow(Long configurationId, String workflowKey, Map<String, String> params) {
-        WorkflowConfiguration configuration = requireConfiguration(configurationId);
-        WorkflowDescriptor workflow = findWorkflow(configuration.getKind(), workflowKey)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "No workflow registered for key '" + workflowKey + "'"));
-        Map<String, String> canonical = paramsValidator.validate(params, workflow.paramsSchema());
-        List<String> crossField = workflow.validateParams(canonical);
-        if (!crossField.isEmpty()) {
-            throw new IllegalArgumentException("Workflow '" + workflowTextResolver.displayName(workflow)
-                    + "': " + String.join("; ", crossField));
-        }
-        Optional<WorkflowSelection> existing =
-                selectionRepository.findByConfigurationIdAndWorkflowKey(configurationId, workflowKey);
-        WorkflowSelection row = existing.orElseGet(WorkflowSelection::new);
-        row.setConfiguration(configuration);
-        row.setWorkflowKey(workflowKey);
-        row.replaceParams(canonical);
-        selectionRepository.save(row);
-    }
-
-    /**
      * Returns the persisted parameter map for the given workflow on the
      * given configuration, type-coerced according to the workflow's schema.
      * Empty map when no selection exists.

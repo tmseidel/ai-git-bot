@@ -52,7 +52,7 @@ public class CriticAgent {
     }
 
     public boolean isEnabled() {
-        return config != null && config.isEnabled();
+        return config.isEnabled();
     }
 
 
@@ -74,14 +74,9 @@ public class CriticAgent {
             AgentMetricsHolder.recordCriticOutcome("skipped");
             return ReflectionResult.skipped();
         }
-        if (aiClient == null) {
-            log.warn("CriticAgent invoked without an AiClient; skipping review");
-            AgentMetricsHolder.recordCriticOutcome("skipped");
-            return ReflectionResult.skipped();
-        }
 
         String userMessage = buildUserMessage(issueTitle, issueBody, planSummary, diffStat);
-        int maxTokens = budget != null ? budget.getMaxTokensPerCall() : 4096;
+        int maxTokens = budget.getMaxTokensPerCall();
 
         String response;
         try {

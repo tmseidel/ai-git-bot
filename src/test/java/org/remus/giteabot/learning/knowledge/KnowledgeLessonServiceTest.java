@@ -229,7 +229,6 @@ class KnowledgeLessonServiceTest {
         assertThat(detail.summary().reviewRequired()).isTrue();
         assertThat(detail.summary().reviewReason()).contains(feedback).contains("retracted");
         assertThat(detail.summary().validation().valid()).isFalse();
-        assertThat(detail.summary().validation().eligibleForAutomaticMerge()).isFalse();
         assertThat(detail.summary().validation().issues())
                 .anySatisfy(issue -> assertThat(issue).contains(feedback + " is retracted"));
         assertThat(detail.history().getLast().type()).isEqualTo(LessonEventType.EVIDENCE_WITHDRAWN);
@@ -355,7 +354,7 @@ class KnowledgeLessonServiceTest {
         KnowledgeLessonService.Validation validation = show(first).summary().validation();
         assertThat(validation.conflicts()).singleElement().asString()
                 .contains(second + "@1").contains(output + "-F1");
-        assertThat(validation.eligibleForAutomaticMerge()).isFalse();
+        assertThat(validation.valid()).isFalse();
     }
 
     @Test

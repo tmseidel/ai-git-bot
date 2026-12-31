@@ -35,8 +35,6 @@ public interface AgentSessionRepository extends JpaRepository<AgentSession, Long
             @Param("repo") String repoName,
             @Param("prNumber") Long prNumber);
 
-    void deleteByRepoOwnerAndRepoNameAndIssueNumber(String repoOwner, String repoName, Long issueNumber);
-
     /**
      * Number of sessions in the given status, exposed as the
      * {@code giteabot.agent_sessions} Prometheus gauge. {@code ANSWERED} and

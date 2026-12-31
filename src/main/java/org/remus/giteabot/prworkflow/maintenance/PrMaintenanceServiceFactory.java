@@ -52,8 +52,7 @@ public class PrMaintenanceServiceFactory {
         RepositoryPlatform platform = repositoryPlatformFactory.getPlatform(bot.getGitIntegration());
         return new FindingFixService(platform,
                 () -> agentServiceFactory.createIssueImplementationService(bot),
-                workspaceService, reviewLookup, gitIntegrationService.findIdsOnSameHost(
-                        bot.getGitIntegration() == null ? null : bot.getGitIntegration().getId()),
+                workspaceService, reviewLookup, gitIntegrationService.findIdsOnSameHost(bot.getGitIntegration().getId()),
                 historyTimeoutSeconds);
     }
 }

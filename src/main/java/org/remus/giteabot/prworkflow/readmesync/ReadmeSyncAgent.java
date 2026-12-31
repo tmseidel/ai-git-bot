@@ -61,9 +61,6 @@ public class ReadmeSyncAgent {
                         ReadmeSyncToolContext toolContext,
                         String userMessage,
                         SystemPrompt systemPrompt) {
-        if (aiClient == null) {
-            return new Result(0, "AI client unavailable", true);
-        }
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 ReadmeSyncPromptLibrary.systemPrompt(systemPrompt, toolContext.includeGlobs().patterns()),
                 SystemPromptAssembler.PromptKind.README_SYNC_AGENT);

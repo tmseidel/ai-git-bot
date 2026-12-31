@@ -53,12 +53,6 @@ public class OpenAiClient extends AbstractAiClient {
 
     public OpenAiClient(RestClient restClient, String model, int maxTokens,
                         boolean nativeToolsEnabled, OpenAiFlavor flavor,
-                        Map<String, Object> chatTemplateKwargs) {
-        this(restClient, model, maxTokens, nativeToolsEnabled, flavor, chatTemplateKwargs, false);
-    }
-
-    public OpenAiClient(RestClient restClient, String model, int maxTokens,
-                        boolean nativeToolsEnabled, OpenAiFlavor flavor,
                         Map<String, Object> chatTemplateKwargs, boolean structuredOutput) {
         super(model, maxTokens);
         this.restClient = restClient;

@@ -275,9 +275,6 @@ public class AgentToolRouter {
      * content.
      */
     private ToolResult executeAgentControl(Mode mode, ToolCallContext context) {
-        if (pythonExecution == null) {
-            return new ToolResult(false, -1, "", "execute-code is not available in this deployment");
-        }
         List<String> args = context.args();
         if (args.isEmpty() || args.getFirst().isBlank()) {
             return new ToolResult(false, -1, "",

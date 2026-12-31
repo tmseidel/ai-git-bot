@@ -326,7 +326,7 @@ public class AiUsageService implements AuditRun.Sink {
     }
 
     private boolean rawPayloadsEnabled() {
-        return usageProperties != null && usageProperties.isRawPayloadsEnabled();
+        return usageProperties.isRawPayloadsEnabled();
     }
 
     private static String errorMessageOf(Throwable error) {

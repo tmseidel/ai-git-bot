@@ -33,7 +33,7 @@ class OpenAiUsageAvailabilityTest {
                         {"choices":[{"finish_reason":"stop","message":{"content":"Answer"}}],
                          "usage":{"prompt_tokens":-1,"completion_tokens":3}}
                         """, MediaType.APPLICATION_JSON));
-        var client = new OpenAiClient(http.build(), "model", 32, true, OpenAiFlavor.STANDARD, null);
+        var client = new OpenAiClient(http.build(), "model", 32, true, OpenAiFlavor.STANDARD, null, false);
         var recorder = new CapturingRecorder();
         client.setAuditRecorder(recorder);
         var properties = new AiUsageProperties();
@@ -63,8 +63,9 @@ class OpenAiUsageAvailabilityTest {
                         {"choices":[{"finish_reason":"stop","message":{"content":"Answer"}}],
                          "usage":%s}
                         """.formatted(usage), MediaType.APPLICATION_JSON));
-        var client = new OpenAiClient(http.build(), "model", 32, true, OpenAiFlavor.STANDARD, null);
+        var client = new OpenAiClient(http.build(), "model", 32, true, OpenAiFlavor.STANDARD, null, false);
         var recorder = new CapturingRecorder();
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
 
         switch (operation) {
@@ -122,11 +123,10 @@ class OpenAiUsageAvailabilityTest {
                 .andRespond(withSuccess("""
                         {"choices":[{"finish_reason":"stop","message":{"content":"12345678"}}],"usage":%s}
                         """.formatted(usage), MediaType.APPLICATION_JSON));
-        var client = new OpenAiClient(http.build(), "model", 32, true, OpenAiFlavor.STANDARD, null);
+        var client = new OpenAiClient(http.build(), "model", 32, true, OpenAiFlavor.STANDARD, null, false);
         var turn = client.chat(List.of(), "Review", List.of(), "sys", null);
         assertThat(turn.inputTokensReported()).isEqualTo(inputReported);
         assertThat(turn.outputTokensReported()).isEqualTo(outputReported);
-        assertThat(turn.hasReportedUsage()).isEqualTo(inputReported && outputReported);
         var session = new AgentSession("owner", "repo", 1L, "test");
         new TokenUsageTracker(200_000, 0.7).record(session, turn, 400);
         assertThat(session.getTotalInputTokens()).isEqualTo(input);

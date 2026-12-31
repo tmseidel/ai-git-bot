@@ -48,11 +48,7 @@ public class WriterAgentService {
     private static final String WRITER_PROMPT_NAME = "writer";
     /** The writer's display name in its comments; not translated (#689). */
     static final String AGENT_NAME = "AI Technical Writer";
-    /**
-     * Default values, overridable via {@code AgentConfigProperties.writer.*}. They
-     * are kept as constants so unit tests that construct the service without a
-     * fully-populated config still get the historical behaviour.
-     */
+    /** Used when the configured {@code AgentConfigProperties} value is not positive. */
     private static final int DEFAULT_MAX_TOOL_ROUNDS = 5;
     private static final int DEFAULT_MAX_INITIAL_TREE_FILES = 100;
     private static final int DEFAULT_MAX_DISCUSSION_CHARS = 20_000;
@@ -437,7 +433,7 @@ public class WriterAgentService {
         // `use_legacy_tool_calling` toggle). The writer strategy advertises native
         // function-calling whenever the client supports it, so the prompt and the
         // transport stay in sync.
-        ToolingMode mode = (aiClient != null && aiClient.supportsNativeTools())
+        ToolingMode mode = aiClient.supportsNativeTools()
                 ? ToolingMode.NATIVE : ToolingMode.LEGACY;
         return systemPromptAssembler.assemble(basePrompt, toolCatalog, allowedBuiltinTools,
                 mcpToolCatalog, mode,
@@ -496,32 +492,24 @@ public class WriterAgentService {
     }
 
     private int maxToolRounds() {
-        if (agentConfig == null || agentConfig.getWriter() == null) {
-            return DEFAULT_MAX_TOOL_ROUNDS;
-        }
         int configured = agentConfig.getWriter().getMaxToolRounds();
         return configured > 0 ? configured : DEFAULT_MAX_TOOL_ROUNDS;
     }
 
     private int maxInitialTreeFiles() {
-        if (agentConfig == null || agentConfig.getWriter() == null) {
-            return DEFAULT_MAX_INITIAL_TREE_FILES;
-        }
         int configured = agentConfig.getWriter().getMaxInitialTreeFiles();
         return configured > 0 ? configured : DEFAULT_MAX_INITIAL_TREE_FILES;
     }
 
     /** Size cap of the discussion section, shared with the coding agent's {@code agent.context.max-issue-comments-chars}. */
     private int maxDiscussionChars() {
-        AgentConfigProperties.ContextConfig context = agentConfig != null ? agentConfig.getContext() : null;
-        int configured = context != null ? context.getMaxIssueCommentsChars() : 0;
+        int configured = agentConfig.getContext().getMaxIssueCommentsChars();
         return configured > 0 ? configured : DEFAULT_MAX_DISCUSSION_CHARS;
     }
 
     /** Per-comment cap, shared with the coding agent's {@code agent.context.max-single-issue-comment-chars}. */
     private int maxSingleDiscussionCommentChars() {
-        AgentConfigProperties.ContextConfig context = agentConfig != null ? agentConfig.getContext() : null;
-        int configured = context != null ? context.getMaxSingleIssueCommentChars() : 0;
+        int configured = agentConfig.getContext().getMaxSingleIssueCommentChars();
         return configured > 0 ? configured : DEFAULT_MAX_SINGLE_DISCUSSION_COMMENT_CHARS;
     }
 }

@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.agent.loop.AgentRunContext;
@@ -294,6 +295,7 @@ class AgentReviewCompletionTest {
         git.setId(7L);
         git.setProviderType(type);
         bot.setGitIntegration(git);
+        bot.setAiIntegration(new AiIntegration());
 
         return new AgentReviewService(
                 new AgentReviewContext(platform, aiClient, "Review the change.",
@@ -841,6 +843,7 @@ class AgentReviewCompletionTest {
         GitIntegration git = new GitIntegration();
         git.setProviderType(RepositoryType.GITEA);
         bot.setGitIntegration(git);
+        bot.setAiIntegration(new AiIntegration());
         WorkflowConfiguration configuration = new WorkflowConfiguration();
         configuration.setId(7L);
         bot.setWorkflowConfiguration(configuration);

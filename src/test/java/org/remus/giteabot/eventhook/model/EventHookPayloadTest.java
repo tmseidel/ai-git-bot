@@ -64,17 +64,12 @@ class EventHookPayloadTest {
     }
 
     @Test
-    void of_botWithoutGitIntegration_platformIsNull() throws Exception {
-        Bot bare = new Bot();
-        bare.setId(1L);
-        bare.setName("bare-bot");
-
+    void of_issueEvent_carriesTheIssueNumber() throws Exception {
         EventHookPayload payload = EventHookPayload.of("uuid-3",
-                EventHookEventType.ISSUE_ASSIGNMENT_STARTED, bare, "acme", "shop", null, 17L, null);
+                EventHookEventType.ISSUE_ASSIGNMENT_STARTED, bot(), "acme", "shop", null, 17L, null);
 
         JsonNode root = objectMapper.readTree(objectMapper.writeValueAsString(payload));
 
-        assertTrue(root.get("integration").get("platform").isNull());
         assertEquals("issueassignment.started", root.get("eventType").asText());
         assertEquals(17, root.get("repository").get("issue").asLong());
     }

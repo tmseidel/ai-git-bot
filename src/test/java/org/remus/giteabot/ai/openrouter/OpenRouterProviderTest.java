@@ -142,7 +142,7 @@ class OpenRouterProviderTest {
                 .andRespond(withSuccess("""
                         {"choices":[{"finish_reason":"stop","message":{"content":"Answer"}}]}
                         """, MediaType.APPLICATION_JSON));
-        var client = new OpenAiClient(http.build(), "author/model", 32, true, OpenAiFlavor.STANDARD, null);
+        var client = new OpenAiClient(http.build(), "author/model", 32, true, OpenAiFlavor.STANDARD, null, false);
         var previous = AiMessage.builder().role("assistant").content("Previous answer")
                 .reasoningDetails(List.of(AgentJackson.mapper().readTree("{\"data\":\"opaque\"}"))).build();
 
@@ -516,7 +516,7 @@ class OpenRouterProviderTest {
             var client = provider.createClient(provider.buildRestClient(integration, "test-key"), integration);
             var router = mock(AgentToolRouter.class);
             var strategy = new ReviewAgentStrategy("sys", router, new ToolCatalog(new AgentConfigProperties()),
-                    null, Set.of("pr-diff"), new AiResponseParser(), null, null, 1, 1, 1, null, null);
+                    null, Set.of("pr-diff"), new AiResponseParser(), null, null, 1, 1, 1, null, null, null, null);
             var run = AgentRunContext.forIssue(new AgentSession("owner", "repo", 1L, "test"), "owner", "repo", 1L, null, "main");
             var loop = new AgentLoop(client, new AgentSessionService(mock(AgentSessionRepository.class)),
                     new AgentBudget(2, 1, 1, 32, 8_000, 120_000, 200_000, 0.7));
@@ -566,7 +566,7 @@ class OpenRouterProviderTest {
             retries.setMaxAttempts(2);
             retries.setInitialDelay(Duration.ZERO);
             var strategy = new ReviewAgentStrategy("sys", mock(AgentToolRouter.class), new ToolCatalog(new AgentConfigProperties()),
-                    null, Set.of("pr-diff"), new AiResponseParser(), null, null, 1, 1, 1, null, null);
+                    null, Set.of("pr-diff"), new AiResponseParser(), null, null, 1, 1, 1, null, null, null, null);
             var run = AgentRunContext.forIssue(new AgentSession("owner", "repo", 1L, "test"), "owner", "repo", 1L, null, "main");
             var loop = new AgentLoop(new RetryAiClient(client, retries, mock(ProviderRetryNotifier.class),
                             (in, out, cacheWrite, cacheRead, rawRequest, rawResponse) -> { }),

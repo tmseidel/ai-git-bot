@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.remus.giteabot.config.AiUsageProperties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -137,6 +138,7 @@ class LlamaCppClientStreamingTest {
 
         CapturingRecorder recorder = new CapturingRecorder();
         LlamaCppClient client = client();
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
 
         String out = client.chat(List.of(), "review", List.of(), "respond with a json", null).assistantText();
@@ -165,6 +167,7 @@ class LlamaCppClientStreamingTest {
 
         CapturingRecorder recorder = new CapturingRecorder();
         LlamaCppClient client = client();
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
 
         String out = client.chat(List.of(), "hi", List.of(), "review", null).assistantText();
@@ -185,6 +188,7 @@ class LlamaCppClientStreamingTest {
                 """.replace("\n", ""));
         LlamaCppClient client = client();
         CapturingRecorder recorder = new CapturingRecorder();
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
 
         ChatTurn turn = client.chat(List.of(), "Review this change", List.of(),

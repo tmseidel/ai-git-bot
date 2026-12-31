@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.remus.giteabot.config.AiUsageProperties;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,6 +45,7 @@ class OpenAiClientTest {
     void chat_recordsProviderCacheUsage(String details, long cacheWrite, long cacheRead) {
         OpenAiClient client = answering(cacheUsageResponse(details));
         AiAuditRecorder recorder = mock(AiAuditRecorder.class);
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
         ToolDescriptor tool = new ToolDescriptor(
                 "search", "Search the codebase.", AgentJackson.mapper().createObjectNode());
@@ -78,7 +80,7 @@ class OpenAiClientTest {
 
     private OpenAiClient createClient() {
         RestClient restClient = mock(RestClient.class);
-        return new OpenAiClient(restClient, "gpt-4o", 1024, true, OpenAiFlavor.STANDARD, null);
+        return new OpenAiClient(restClient, "gpt-4o", 1024, true, OpenAiFlavor.STANDARD, null, false);
     }
 
     @Test
@@ -131,7 +133,8 @@ class OpenAiClientTest {
 
     @Test
     void supportsNativeTools_canBeDisabled() {
-        OpenAiClient client = new OpenAiClient(mock(RestClient.class), "gpt-4o", 1024, false, OpenAiFlavor.STANDARD, null);
+        OpenAiClient client = new OpenAiClient(mock(RestClient.class), "gpt-4o", 1024, false,
+                OpenAiFlavor.STANDARD, null, false);
         assertFalse(client.supportsNativeTools());
     }
 
@@ -202,7 +205,8 @@ class OpenAiClientTest {
         okResponse.setChoices(List.of(choice));
         when(responseSpec.body(OpenAiResponse.class)).thenReturn(okResponse);
 
-        OpenAiClient client = new OpenAiClient(restClient, "gpt-6-luna", 1024, true, OpenAiFlavor.NO_REASONING, Collections.emptyMap());
+        OpenAiClient client = new OpenAiClient(restClient, "gpt-6-luna", 1024, true,
+                OpenAiFlavor.NO_REASONING, Collections.emptyMap(), false);
         ToolDescriptor tool =
                 new ToolDescriptor("search", "Search the codebase.",
                         new ObjectMapper().createObjectNode());
@@ -318,7 +322,7 @@ class OpenAiClientTest {
         when(bodySpec.body(any(Object.class))).thenReturn(bodySpec);
         when(bodySpec.retrieve()).thenReturn(responseSpec);
         when(responseSpec.body(OpenAiResponse.class)).thenReturn(response);
-        return new FakeProvider(new OpenAiClient(restClient, "gpt-6-luna", 1024, true, flavor, chatTemplateKwargs),
+        return new FakeProvider(new OpenAiClient(restClient, "gpt-6-luna", 1024, true, flavor, chatTemplateKwargs, false),
                 bodySpec);
     }
 

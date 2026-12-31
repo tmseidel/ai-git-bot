@@ -169,7 +169,7 @@ class CiActionTriggerStrategyTest {
     @Test
     void placeholderSubstitutionCoversAllFields() {
         DeploymentRequest req = request("{\"workflowRef\":\"x\"}");
-        String resolved = CiActionTriggerStrategy.applyPlaceholders(
+        String resolved = CiWorkflowDispatcher.applyPlaceholders(
                 "{repoOwner}/{repoName}#{prNumber}@{sha}/{branch}/r={runId}/{callbackSecret}", req);
         assertThat(resolved).isEqualTo("acme/web#123@abc123/feature/x/r=42/cbsecret");
     }

@@ -16,6 +16,7 @@ import org.springframework.web.client.RestClient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import org.remus.giteabot.config.AiUsageProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -199,6 +200,7 @@ class ProviderAggregateAvailabilityTest {
                 .andExpect(nativeTools ? jsonPath("$.tools").isNotEmpty() : jsonPath("$.tools").doesNotExist())
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
         CapturingRecorder recorder = new CapturingRecorder();
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
 
         if ("chat".equals(path)) {

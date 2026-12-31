@@ -6,6 +6,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.remus.giteabot.admin.TestBots;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.eventhook.entity.EventHookDelivery;
 import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
@@ -46,7 +47,7 @@ class EventHookPublisherTest {
     }
 
     private Bot bot() {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setId(3L);
         bot.setName("review-bot");
         return bot;

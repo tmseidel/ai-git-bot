@@ -81,9 +81,6 @@ public class CiWorkflowDispatcher {
             return DeploymentResult.rejected("Bot id=" + request.run().getBotId() + " no longer exists");
         }
         GitIntegration integration = bot.getGitIntegration();
-        if (integration == null) {
-            return DeploymentResult.rejected("Bot '" + bot.getName() + "' has no Git integration configured");
-        }
         RepositoryApiClient client = repositoryPlatformFactory.getApiClient(integration);
 
         String refTemplate = textOr(config, CiActionTriggerStrategy.CONFIG_REF_TEMPLATE, defaultRefTemplate);

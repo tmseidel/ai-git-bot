@@ -78,30 +78,6 @@ public class ReviewSubmissionToolExecutor {
         return TOOL_NAMES.contains(normalize(tool));
     }
 
-    /** A model batch: validated as a whole, then executed call by call in the given order. */
-    public List<ToolResult> executeBatch(ReviewInvocation invocation, List<ReviewToolCall> calls) {
-        if (calls == null || calls.isEmpty()) {
-            return List.of();
-        }
-        boolean completes = calls.stream().anyMatch(call -> COMPLETE.equals(normalize(call.tool())));
-        if (completes && calls.size() > 1) {
-            // Nothing runs, so nothing is partially finalized: the batch is refused as a whole.
-            List<ToolResult> refused = new ArrayList<>(calls.size());
-            for (ReviewToolCall call : calls) {
-                refused.add(audited(call, () -> failure("BATCH_REJECTED",
-                        "review-complete must be the only call in its batch. Submit findings and the "
-                                + "assessment in earlier batches, then complete on its own. Nothing in "
-                                + "this batch was applied.", null, null)));
-            }
-            return refused;
-        }
-        List<ToolResult> results = new ArrayList<>(calls.size());
-        for (ReviewToolCall call : calls) {
-            results.add(execute(invocation, call));
-        }
-        return results;
-    }
-
     /** One call, recorded as a tool call of the current AI interaction ({@link ToolCallAudit}). */
     public ToolResult execute(ReviewInvocation invocation, ReviewToolCall call) {
         return audited(call, () -> dispatch(invocation, call));

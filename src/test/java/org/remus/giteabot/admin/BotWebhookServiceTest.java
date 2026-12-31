@@ -254,6 +254,8 @@ class BotWebhookServiceTest {
         budget.setMaxTokensPerCall(4096);
         lenient().when(agentConfig.getBudget()).thenReturn(budget);
         lenient().when(agentConfig.getCritic()).thenReturn(new AgentConfigProperties.CriticConfig());
+        lenient().when(agentConfig.getContext()).thenReturn(new AgentConfigProperties.ContextConfig());
+        lenient().when(agentConfig.getWriter()).thenReturn(new AgentConfigProperties.WriterConfig());
         lenient().when(repositoryPlatformFactory.getApiClient(any())).thenReturn(repositoryApiClient);
         repositoryPlatform = Mockito.spy(TestPlatforms.of(repositoryApiClient));
         // The test bots are Gitea bots: issues and pull requests share one number sequence.

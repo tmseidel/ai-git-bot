@@ -66,15 +66,13 @@ public class BotService {
             throw new IllegalArgumentException("Unsupported bot language: " + language);
         }
         bot.setLanguage(BotLanguages.normalize(language));
-        if (bot.getGitIntegration() != null) {
-            GitIntegration integration = gitIntegrationRepository.findByIdForUpdate(bot.getGitIntegration().getId())
-                    .orElseThrow(() -> new IllegalArgumentException("Git Integration not found"));
-            entityManager.refresh(integration, LockModeType.PESSIMISTIC_WRITE);
-            if (integration.isDeletionPending()) {
-                throw new IllegalStateException("Git Integration deletion is pending");
-            }
-            bot.setGitIntegration(integration);
+        GitIntegration integration = gitIntegrationRepository.findByIdForUpdate(bot.getGitIntegration().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Git Integration not found"));
+        entityManager.refresh(integration, LockModeType.PESSIMISTIC_WRITE);
+        if (integration.isDeletionPending()) {
+            throw new IllegalStateException("Git Integration deletion is pending");
         }
+        bot.setGitIntegration(integration);
         if (bot.getWebhookSecret() == null) {
             bot.setWebhookSecret(UUID.randomUUID().toString());
         }
