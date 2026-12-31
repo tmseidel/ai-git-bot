@@ -3,6 +3,7 @@ package org.remus.giteabot.agent.issueimpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.agent.loop.AgentRunContext;
@@ -29,6 +30,7 @@ import org.remus.giteabot.mcp.McpToolDefinition;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import tools.jackson.databind.node.JsonNodeFactory;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,6 +38,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -53,7 +56,7 @@ import static org.mockito.Mockito.when;
  * <ul>
  *     <li>Multi-round validation retry (legacy {@code attempt--}-style budget).</li>
  *     <li>{@code IGNORE_MCP_AFTER_VALIDATION_SUCCESS} policy.</li>
- *     <li>File-only success without a validation tool.</li>
+ *     <li>No success without a passing validation, unless the bot has no tool for it.</li>
  * </ul>
  */
 @ExtendWith(MockitoExtension.class)
@@ -85,15 +88,20 @@ class CodingAgentStrategyTest {
         responseParser = new AiResponseParser();
         AgentSession session = new AgentSession("o", "r", 1L, "t");
         ctx = AgentRunContext.forIssue(session, "o", "r", 1L, workspace, "main");
+        lenient().when(workspace.contentFingerprint()).thenReturn(Optional.of("tree"));
         // The native tool path consults the branch switcher on every round.
         lenient().when(branchSwitcher.apply(any(), anyString(), anyList(), any()))
                 .thenAnswer(inv -> new BranchSwitcher.Result("main", "main", inv.getArgument(2)));
     }
 
     private CodingAgentStrategy newStrategy() {
-        return new CodingAgentStrategy("sys", promptBuilder, responseParser, notificationService,
-                statusComment, sessionService, branchSwitcher, toolRouter, toolCatalog,
-                agentConfig, null, McpToolCatalog.empty(), null,
+        return strategyWithTools(null);
+    }
+
+    private CodingAgentStrategy strategyWithTools(Set<String> allowedTools) {
+        return new CodingAgentStrategy("sys", promptBuilder, responseParser,
+                notificationService, statusComment, sessionService, branchSwitcher, toolRouter, toolCatalog,
+                agentConfig, null, McpToolCatalog.empty(), allowedTools,
                 (owner, repo, branch, files, tools, ws) -> "fetched-context", null);
     }
 
@@ -228,8 +236,6 @@ class CodingAgentStrategyTest {
                 new McpToolDefinition(
                         "s", "mcp-tool", "Mcp Tool", "d", Map.of(), "s.mcp-tool")));
         when(orchestration.isMcpTool(any(), eq("mcp-tool"))).thenReturn(true);
-        lenient().when(orchestration.isMcpTool(any(), eq("mvn"))).thenReturn(false);
-        lenient().when(orchestration.isMcpTool(any(), eq("write-file"))).thenReturn(false);
         CodingAgentStrategy strategy = new CodingAgentStrategy("sys", promptBuilder, responseParser,
                 notificationService, statusComment, sessionService, branchSwitcher, toolRouter,
                 toolCatalog, agentConfig, orchestration, catalog, null,
@@ -575,24 +581,6 @@ class CodingAgentStrategyTest {
                         .contains("attempt budget"));
     }
 
-    @Test
-    void step_fileOnlyResponseWithoutValidationTool_finishesAsSuccess() {
-        String response = """
-                ```json
-                {"summary":"file-only","runTools":[
-                    {"id":"a","tool":"write-file","args":["F.java","x"]}]}
-                ```""";
-        when(toolRouter.execute(eq(AgentToolRouter.Mode.CODING), any(ToolCallContext.class)))
-                .thenReturn(new ToolResult(true, 0, "ok", ""));
-        when(workspace.hasUncommittedChanges()).thenReturn(true);
-
-        StepDecision d = newStrategy().step(ctx, response, 1);
-
-        assertThat(d).isInstanceOf(StepDecision.Finish.class);
-        assertThat(((StepDecision.Finish) d).outcome().success()).isTrue();
-        verify(workspace).hasUncommittedChanges();
-    }
-
     // ---- completion after a passing validation (#779) ----
 
     private static final ChatTurn DONE = textTurn("Moved the routes and models.", StopReason.END_TURN);
@@ -638,6 +626,7 @@ class CodingAgentStrategyTest {
         ImplementationPlan plan = (ImplementationPlan) outcome.payload();
         assertThat(plan.getSummary()).isEqualTo("Moved the routes and models.");
         assertThat(plan.isCompletionUnconfirmed()).isFalse();
+        verify(statusComment, never()).recordNotValidated(anyBoolean());
     }
 
     @Test
@@ -647,7 +636,7 @@ class CodingAgentStrategyTest {
 
         for (int round = 1; round <= 3; round++) {
             StepDecision decision = strategy.step(ctx, DONE, round);
-            assertThat(((StepDecision.Continue) decision).nextUserMessage()).contains("Validation is mandatory");
+            assertThat(((StepDecision.Continue) decision).nextUserMessage()).contains("Validation is mandatory", "Do not write a script for it");
         }
 
         assertThat(outcomeOf(strategy.step(ctx, DONE, 4)).success()).isFalse();
@@ -760,15 +749,134 @@ class CodingAgentStrategyTest {
     }
 
     @Test
-    void step_botWithoutValidationTools_finishesOnTheReply() {
+    void step_botWithoutValidationTools_finishesOnTheReplyAsNotValidated() {
         nativeRunWithChanges("tree");
-        CodingAgentStrategy strategy = new CodingAgentStrategy("sys", promptBuilder, responseParser,
-                notificationService, statusComment, sessionService, branchSwitcher, toolRouter, toolCatalog,
-                agentConfig, null, McpToolCatalog.empty(), Set.of("write-file"),
-                (owner, repo, branch, files, tools, ws) -> "fetched-context", null);
 
-        assertThat(outcomeOf(strategy.step(ctx, DONE, 1)).success()).isTrue();
+        assertThat(outcomeOf(strategyWithTools(Set.of("write-file")).step(ctx, DONE, 1)).success()).isTrue();
+
+        verify(statusComment).recordNotValidated(true);
     }
+
+    @Test
+    void step_legacyBotWithoutValidationTools_finishesAsNotValidated() {
+        when(workspace.hasUncommittedChanges()).thenReturn(true);
+        toolsSucceed();
+
+        StepDecision decision = strategyWithTools(Set.of("write-file")).step(ctx, LEGACY_WRITE_ONLY, 1);
+
+        assertThat(outcomeOf(decision).success()).isTrue();
+        verify(statusComment).recordNotValidated(true);
+    }
+
+    @Test
+    void step_legacyRoundWithoutValidation_asksForItAndFinishesOnceItPassed() {
+        when(workspace.hasUncommittedChanges()).thenReturn(true);
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+
+        StepDecision unvalidated = strategy.step(ctx, LEGACY_WRITE_ONLY, 1);
+        StepDecision validated = strategy.step(ctx, LEGACY_VALIDATE_ONLY, 2);
+
+        assertThat(((StepDecision.Continue) unvalidated).nextUserMessage())
+                .contains("Tool Execution Results", "Validation is mandatory", "`runTools`");
+        assertThat(outcomeOf(validated).success()).isTrue();
+        verify(statusComment, never()).recordNotValidated(anyBoolean());
+    }
+
+    @Test
+    void step_legacyModelThatNeverValidates_failsTheRun() {
+        when(workspace.hasUncommittedChanges()).thenReturn(true);
+        toolsSucceed();
+        CodingAgentStrategy strategy = newStrategy();
+
+        assertThat(strategy.step(ctx, LEGACY_WRITE_ONLY, 1)).isInstanceOf(StepDecision.Continue.class);
+        for (int round = 2; round <= 3; round++) {
+            StepDecision decision = strategy.step(ctx, "{\"summary\":\"All done\"}", round);
+            assertThat(((StepDecision.Continue) decision).nextUserMessage())
+                    .contains("Validation is mandatory", "`runTools`");
+        }
+
+        assertThat(outcomeOf(strategy.step(ctx, LEGACY_WRITE_ONLY, 4)).success()).isFalse();
+    }
+
+    @Test
+    void step_legacyFileWrittenAfterTheValidationOfTheSameRound_isNotValidated() {
+        when(workspace.hasUncommittedChanges()).thenReturn(true);
+        when(workspace.contentFingerprint()).thenReturn(Optional.of("before the write"), Optional.of("after"));
+        toolsSucceed();
+
+        StepDecision decision = newStrategy().step(ctx, """
+                {"summary":"x","runTools":[
+                    {"id":"a","tool":"mvn","args":["test"]},
+                    {"id":"b","tool":"write-file","args":["F.java","x"]}]}""", 1);
+
+        assertThat(((StepDecision.Continue) decision).nextUserMessage()).contains("Validation is mandatory");
+    }
+
+    @Test
+    void step_legacyValidationDisabled_isReportedAsNotValidated() {
+        agentConfig.getValidation().setEnabled(false);
+        when(workspace.hasUncommittedChanges()).thenReturn(true);
+        toolsSucceed();
+
+        assertThat(outcomeOf(newStrategy().step(ctx, LEGACY_WRITE_ONLY, 1)).success()).isTrue();
+
+        verify(statusComment).recordNotValidated(false);
+    }
+
+    @Test
+    void step_legacyContextRound_asksForValidationOnlyWhenTheBotHasAToolForIt() {
+        String contextRequest = "{\"summary\":\"look\",\"requestFiles\":[\"A.java\"]}";
+
+        StepDecision with = newStrategy().step(ctx, contextRequest, 1);
+        StepDecision without = strategyWithTools(Set.of("write-file")).step(ctx, contextRequest, 1);
+
+        assertThat(((StepDecision.Continue) with).nextUserMessage()).contains("include validation tools");
+        assertThat(((StepDecision.Continue) without).nextUserMessage()).doesNotContain("validation");
+    }
+
+    @Test
+    void step_nativeValidationDisabled_isReportedAsNotValidated() {
+        agentConfig.getValidation().setEnabled(false);
+        nativeRunWithChanges("tree");
+        toolsSucceed();
+
+        assertThat(outcomeOf(newStrategy().step(ctx, nativeWriteOnlyTurn(), 1)).success()).isTrue();
+
+        verify(statusComment).recordNotValidated(false);
+    }
+
+    @Test
+    void step_callToAValidationToolTheBotDoesNotHave_isNoValidationError() {
+        ctx.setToolingMode(ToolingMode.NATIVE);
+        when(toolRouter.execute(eq(AgentToolRouter.Mode.CODING), any(ToolCallContext.class)))
+                .thenReturn(ToolResult.failure("not enabled for this bot"));
+
+        strategyWithTools(Set.of("write-file", "npm")).step(ctx, nativeValidationOnlyTurn(), 1);
+
+        verify(statusComment).recordValidationRound(List.of(), List.of());
+    }
+
+    /** The status comment writes "Validation passed" for what it gets here. */
+    @Test
+    void step_onlyValidationToolsReachTheValidationReport() {
+        nativeRunWithChanges("tree");
+        toolsSucceed();
+
+        List<ToolCall> calls = new ArrayList<>(nativeWriteAndValidateTurn().toolCalls());
+        calls.add(new ToolCall("call-3", "made-up-check", null));
+        newStrategy().step(ctx, new ChatTurn("", calls, StopReason.TOOL_USE, 0L, 0L), 1);
+
+        ArgumentCaptor<List<ImplementationPlan.ToolRequest>> reported = ArgumentCaptor.captor();
+        verify(statusComment).recordValidationRound(reported.capture(), anyList());
+        assertThat(reported.getValue()).extracting(ImplementationPlan.ToolRequest::getTool).containsExactly("mvn");
+    }
+
+    private static final String LEGACY_VALIDATE_ONLY = """
+            {"summary":"validate","runTools":[{"id":"b","tool":"mvn","args":["test"]}]}""";
+
+    private static final String LEGACY_WRITE_ONLY = """
+            {"summary":"file-only","runTools":[{"id":"a","tool":"write-file","args":["F.java","x"]}]}""";
 
     @Test
     void budgetExhaustedAfterAPassingValidation_keepsTheChangesAsUnconfirmed() {

@@ -45,7 +45,7 @@ import java.util.stream.IntStream;
  *     <li>Workspace-change detection with retry feedback.</li>
  *     <li>Completion in native mode (#779): a passing validation goes back to the model, and the
  *         run ends when the model replies without tool calls while the workspace is still in the
- *         state that passed.</li>
+ *         state that passed. A legacy run ends with the round whose changes passed.</li>
  *     <li>Branch-switcher integration during context fetches.</li>
  * </ul>
  *
@@ -111,7 +111,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
 
     /**
      * {@link Workspace#contentFingerprint() Fingerprint} of the workspace right after the last
-     * validation, or {@code null} when that validation failed or none ran. Only kept in native mode.
+     * validation, or {@code null} when that validation failed or none ran.
      */
     private String validatedFingerprint;
 
@@ -307,7 +307,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
                 sessionService.recordPlan(ctx.session(), plan.getSummary(), turn.assistantText());
                 // The round already ran its tools; hand the results to the loop so the
                 // session keeps the pair instead of the announcement alone.
-                return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan), packaged);
+                return new StepDecision.Finish(successOutcome(ctx, plan), packaged);
             }
             log.info("Native tool round produced no Git-detectable workspace changes; continuing");
             attempt++;
@@ -379,12 +379,12 @@ public final class CodingAgentStrategy implements AgentStrategy {
      */
     private StepDecision nativeReplyWithChanges(AgentRunContext ctx, ChatTurn turn, String summary) {
         boolean truncated = turn.stopReason() == StopReason.MAX_TOKENS;
-        if (!truncated && (!validationRequired() || isWorkspaceValidated(ctx))) {
+        if (!truncated && !needsValidation(ctx)) {
             ImplementationPlan plan = ImplementationPlan.builder()
                     .summary(summaryOrDefault(summary))
                     .build();
             sessionService.recordPlan(ctx.session(), plan.getSummary(), turn.assistantText());
-            return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
+            return new StepDecision.Finish(successOutcome(ctx, plan));
         }
         if (attempt > maxRetries) {
             log.warn("Agent for issue #{} kept replying without tool calls; {} attempts are exhausted",
@@ -406,8 +406,27 @@ public final class CodingAgentStrategy implements AgentStrategy {
 
     /** Whether changes need a passing validation: it is enabled and the bot has a tool for it. */
     private boolean validationRequired() {
-        return agentConfig.getValidation().isEnabled()
-                && !catalog.validationToolNames(allowedBuiltinTools).isEmpty();
+        return agentConfig.getValidation().isEnabled() && botHasValidationTools();
+    }
+
+    private boolean botHasValidationTools() {
+        return !catalog.validationToolNames(allowedBuiltinTools).isEmpty();
+    }
+
+    /** Whether the workspace still has to pass validation before the run may succeed. */
+    private boolean needsValidation(AgentRunContext ctx) {
+        return validationRequired() && !isWorkspaceValidated(ctx);
+    }
+
+    /**
+     * Success of a run whose changes need no (further) validation. When none was required, the user
+     * is told if the changes were not validated (#784).
+     */
+    private LoopOutcome successOutcome(AgentRunContext ctx, ImplementationPlan plan) {
+        if (!validationRequired() && !isWorkspaceValidated(ctx)) {
+            statusComment.recordNotValidated(!botHasValidationTools());
+        }
+        return LoopOutcome.success(ctx.baseBranch(), plan);
     }
 
     /** Whether the last validation passed and nothing changed in the workspace since. */
@@ -486,15 +505,17 @@ public final class CodingAgentStrategy implements AgentStrategy {
     }
 
     /**
-     * Hands the round's validation results (the non-silent built-in tools) to the status comment,
-     * which lists a passing round and keeps a failing one for the end of the run.
+     * Hands the round's validation results to the status comment, which lists a passing round and
+     * keeps a failing one for the end of the run. Only the bot's own validation tools count: a call
+     * to another one is refused, which is no validation error.
      */
     private void recordValidationRound(List<ImplementationPlan.ToolRequest> requests, List<ToolResult> results) {
+        List<String> validationTools = catalog.validationToolNames(allowedBuiltinTools);
         List<ImplementationPlan.ToolRequest> shownRequests = new ArrayList<>();
         List<ToolResult> shownResults = new ArrayList<>();
         for (int i = 0; i < requests.size(); i++) {
             ImplementationPlan.ToolRequest req = requests.get(i);
-            if (!catalog.isSilent(req.getTool()) && !isMcpTool(req.getTool())) {
+            if (validationTools.contains(req.getTool())) {
                 shownRequests.add(req);
                 shownResults.add(results.get(i));
             }
@@ -582,7 +603,8 @@ public final class CodingAgentStrategy implements AgentStrategy {
                     plan.getRequestFiles(), branchSwitchResult.remainingToolRequests(), ctx.workspace());
             String ctxMsg = "Here is the requested repository context:\n" + fetched
                     + "\n\nNow implement the issue using `runTools`. "
-                    + "Use write-file/patch-file for changes and include validation tools.";
+                    + "Use write-file/patch-file for changes"
+                    + (botHasValidationTools() ? " and include validation tools." : ".");
             return new StepDecision.Continue(ctxMsg);
         }
 
@@ -590,7 +612,9 @@ public final class CodingAgentStrategy implements AgentStrategy {
         if (!plan.hasToolRequest()) {
             log.info("AI provided no runTools on attempt {}", attempt);
             attempt++;
-            return new StepDecision.Continue(promptBuilder.buildMissingToolFeedback());
+            return new StepDecision.Continue(ctx.workspace().hasUncommittedChanges() && needsValidation(ctx)
+                    ? legacyMissingValidationFeedback()
+                    : promptBuilder.buildMissingToolFeedback());
         }
 
         // 3) Guard against runaway tool rounds.
@@ -619,20 +643,14 @@ public final class CodingAgentStrategy implements AgentStrategy {
             return new StepDecision.Continue(promptBuilder.buildMultiToolFeedback(requests, results));
         }
 
-        // 7) Validation disabled or no validation tools -> success-after-changes.
-        if (!agentConfig.getValidation().isEnabled() || !hasValidationTools) {
-            return finalizeOrRetry(ctx, plan, requests, results);
+        // 7) Validation failed -> feedback, retry.
+        if (agentConfig.getValidation().isEnabled() && !validationPassed) {
+            attempt++;
+            return new StepDecision.Continue(promptBuilder.buildMultiToolFeedback(requests, results));
         }
 
-        // 8) Validation passed -> success-after-changes.
-        if (validationPassed) {
-            log.info("All validation tools passed on attempt {}", attempt);
-            return finalizeOrRetry(ctx, plan, requests, results);
-        }
-
-        // 9) Validation failed -> feedback, retry.
-        attempt++;
-        return new StepDecision.Continue(promptBuilder.buildMultiToolFeedback(requests, results));
+        // 8) Finish, or ask for what is still missing.
+        return finalizeOrRetry(ctx, plan, requests, results);
     }
 
     @Override
@@ -645,16 +663,27 @@ public final class CodingAgentStrategy implements AgentStrategy {
                                          ImplementationPlan plan,
                                          List<ImplementationPlan.ToolRequest> requests,
                                          List<ToolResult> results) {
-        if (ctx.workspace().hasUncommittedChanges()) {
-            if (ctx.toolingMode() == ToolingMode.NATIVE && validationRequired()) {
-                // A native model that wrote its calls as a JSON envelope still ends the run itself.
-                return continueNativeEnvelope(ctx, requests, results);
-            }
-            return new StepDecision.Finish(LoopOutcome.success(ctx.baseBranch(), plan));
+        if (!ctx.workspace().hasUncommittedChanges()) {
+            log.info("Tool execution produced no Git-detectable workspace changes; asking AI to correct");
+            attempt++;
+            return new StepDecision.Continue(buildNoWorkspaceChangesFeedback(requests, results));
         }
-        log.info("Tool execution produced no Git-detectable workspace changes; asking AI to correct");
-        attempt++;
-        return new StepDecision.Continue(buildNoWorkspaceChangesFeedback(requests, results));
+        if (ctx.toolingMode() == ToolingMode.NATIVE && validationRequired()) {
+            // A native model that wrote its calls as a JSON envelope still ends the run itself.
+            return continueNativeEnvelope(ctx, requests, results);
+        }
+        if (needsValidation(ctx)) {
+            log.info("Legacy round for issue #{} left changes without a passing validation, attempt {}/{}",
+                    ctx.issueNumber(), attempt, maxRetries);
+            attempt++;
+            return new StepDecision.Continue(promptBuilder.buildMultiToolFeedback(requests, results)
+                    + "\n\n" + legacyMissingValidationFeedback());
+        }
+        return new StepDecision.Finish(successOutcome(ctx, plan));
+    }
+
+    private String legacyMissingValidationFeedback() {
+        return promptBuilder.buildMissingValidationFeedback() + "\n\nSend the validation call in `runTools`.";
     }
 
     private StepDecision continueNativeEnvelope(AgentRunContext ctx,
@@ -683,7 +712,7 @@ public final class CodingAgentStrategy implements AgentStrategy {
             ToolResult result = toolRouter.execute(AgentToolRouter.Mode.CODING,
                     new ToolCallContext(null, null, null, ctx.workspace(), req));
             results.add(result);
-            if (ctx.toolingMode() == ToolingMode.NATIVE && catalog.isValidation(req.getTool())) {
+            if (catalog.isValidation(req.getTool())) {
                 // Taken right here rather than after the round: a later call of the same round may
                 // change files again, and those changes are not validated.
                 validationPassed &= result.success();

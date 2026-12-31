@@ -125,6 +125,20 @@ class AgentStatusCommentTest {
     }
 
     @Test
+    void changesWithoutAPassingValidationAreReportedAsNotValidated() {
+        AgentStatusComment status = issueStatus(null);
+        status.add("work");
+
+        status.recordNotValidated(true);
+        assertThat(lastIssueUpdate()).contains("⚠️ **Not validated**: this bot has no validation tools");
+
+        status.recordNotValidated(false);
+        assertThat(lastIssueUpdate())
+                .contains("⚠️ **Not validated**: no validation tool passed for these changes")
+                .doesNotContain("Validation passed");
+    }
+
+    @Test
     void errorOutputKeepsItsEndAndCannotCloseItsFence() {
         AgentStatusComment status = issueStatus(null);
         status.add("work");

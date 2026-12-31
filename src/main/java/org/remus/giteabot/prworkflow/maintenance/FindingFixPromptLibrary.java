@@ -45,8 +45,8 @@ public final class FindingFixPromptLibrary {
                     finding needs.
                   * Read the files a finding points to (and more of the repository when you need it) with
                     the context tools before you edit; line numbers may refer to an earlier commit.
-                  * Use `write-file` / `patch-file`. Then run the project's validation (build / tests) and
-                    fix what fails.
+                  * Use `write-file` / `patch-file`. Then run the project's validation (build / tests), if
+                    you have a tool for it, and fix what fails.
                   * Do not commit, push or switch branches: the bot commits and pushes your change when you
                     are done.
                   * When a finding is wrong, already fixed or cannot be fixed with confidence, change nothing
@@ -105,7 +105,7 @@ public final class FindingFixPromptLibrary {
                 sb.append("(diff truncated — read the files with the context tools)\n");
             }
         }
-        sb.append("\nFix the finding(s) now, then run the validation.");
+        sb.append("\nFix the finding(s) now, then run the validation if you have a tool for it.");
         return sb.toString();
     }
 }

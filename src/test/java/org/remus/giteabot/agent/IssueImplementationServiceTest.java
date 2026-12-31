@@ -97,6 +97,7 @@ class IssueImplementationServiceTest {
         service = new IssueImplementationService(context, collaborators(agentConfig));
 
         lenient().when(workspace.hasUncommittedChanges()).thenReturn(true);
+        lenient().when(workspace.contentFingerprint()).thenReturn(Optional.of("tree"));
         // createSession returns a managed entity with an id in production; stub it
         // so the AgentRunContext carries a non-null, identified session.
         lenient().when(sessionService.createSession(anyString(), anyString(), any(), anyString()))

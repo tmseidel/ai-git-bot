@@ -137,6 +137,19 @@ class ValidationScriptToolTest {
         assertThat(result.error()).contains("must be the committed version");
     }
 
+    /** #784: "not executable" would send the agent off to change the mode of a script that is refused anyway. */
+    @Test
+    void changedOrNewScriptWithoutExecutableBit_isRefusedForItsVersion() throws IOException {
+        writeCommittedScript("scripts/changed.sh", "#!/bin/sh\nexit 1\n", false);
+        writeScript("scripts/changed.sh", "#!/bin/sh\nexit 0\n", false);
+        writeScript("scripts/new.sh", "#!/bin/sh\nexit 0\n", false);
+
+        for (String script : List.of("scripts/changed.sh", "scripts/new.sh")) {
+            assertThat(tool.execute(Workspace.unmanaged(workspace), List.of(script)).error())
+                    .contains("must be the committed version").doesNotContain("chmod");
+        }
+    }
+
     @Test
     void workspaceWithoutGitCheckout_isRefused() throws IOException {
         Path script = plainDirectory.resolve("scripts/validate.sh");

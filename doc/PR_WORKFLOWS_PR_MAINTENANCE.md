@@ -24,7 +24,7 @@ It does **not** run when a pull request is opened or updated, so its own push ne
 4. **Conflicts** — up to `maxConflictedFiles` conflicted files go to the bot's **coding agent**, which resolves them exactly the way it implements an issue: several rounds, the context tools (`cat`, `rg`, `git-log`, …), `write-file` / `patch-file`, and the project's validation (`mvn`, `npm`, …) with retries, posting the same progress comments — on the pull request. Its task message contains each conflicted file with its conflict markers (including the merge base's version), the commits of both sides since the merge base that touched those files, the pull request's title and description, and the issues the description references. Like for an issue, the agent may also change other files, e.g. code the merge broke. It runs in a fresh session: on a pull request the coding agent opened, the conversation of that pull request stays untouched. The bot's issue-implementation prompt is the agent's system prompt here too, and the task message tells the agent to apply its rules (conventions, style, tests, validation) to the change as to an issue; only what the prompt says about branches, commits and pull requests yields to the task.
 5. **Binary files** cannot be merged by the agent: when a conflicted file is binary, the pull request is handed over without an AI request.
 6. **Checks before anything is pushed** (done by the bot, not left to the AI):
-   - the coding agent finished — with validation enabled (`agent.validation.*`), only after its validation passed,
+   - the coding agent finished — with validation enabled (`agent.validation.*`) and at least one validation tool selected for the bot, only after its validation passed,
    - the checkout is still in the merge on the pull request's branch (nobody switched branches or aborted the merge),
    - no conflict marker (`<<<<<<<`, `|||||||`, `>>>>>>>`) is left in a conflicted file,
    - no unmerged path remains.
@@ -51,7 +51,7 @@ Agentic reviews publish every finding with a reference such as `O12-F3`. Comment
 3. **Fork pull requests** get a notice and no AI request, as for `resolve-conflicts`.
 4. The pull request's branch is checked out and the bot's **coding agent** fixes the findings exactly the way it implements an issue (context tools, `write-file` / `patch-file`, validation with retries, progress comments), with the bot's issue-implementation prompt and its rules. Its task message contains each finding (severity, category, title, explanation, impact, recommendation, locations), the pull request's title and description and its diff — all as quoted data. When a finding is wrong or cannot be fixed with confidence, the agent is told to leave it and say why.
 5. **Checks before anything is pushed** (done by the bot):
-   - the coding agent finished — with validation enabled (`agent.validation.*`), only after its validation passed,
+   - the coding agent finished — with validation enabled (`agent.validation.*`) and at least one validation tool selected for the bot, only after its validation passed,
    - the checkout is still on the commit the run started from (the agent neither committed nor switched branches),
    - the agent changed at least one file,
    - no changed file contains conflict markers.

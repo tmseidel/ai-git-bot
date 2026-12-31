@@ -145,6 +145,13 @@ public class SystemPromptAssembler {
         if (mode != ToolingMode.NATIVE) {
             sb.append(mcpToolPromptRenderer.render(mcpToolCatalog));
         }
+        if (kind.role() == ToolRole.CODING && toolCatalog != null) {
+            sb.append("\n\n## Workspace rules\n");
+            if (toolCatalog.validationToolNames(allowedBuiltinTools).isEmpty()) {
+                sb.append(NO_VALIDATION_RULE);
+            }
+            sb.append(NO_TEMPORARY_FILES_RULE);
+        }
         if (offersCodeExecution(allowedBuiltinTools)) {
             sb.append("\n\n").append(CODE_EXECUTION_GUIDANCE);
         }
@@ -204,6 +211,18 @@ public class SystemPromptAssembler {
         }
         return out.toString();
     }
+
+    /** For the coding role, in both protocols: the bot commits whatever is in the workspace (#784). */
+    private static final String NO_TEMPORARY_FILES_RULE = """
+            - **Leave no temporary files**: every file in the workspace is committed. Create only files the task \
+            needs, and delete any helper file before you finish.
+            """;
+
+    /** For a coding bot without validation tools; overrides what the other prompts ask for. */
+    private static final String NO_VALIDATION_RULE = """
+            - **No validation**: you have no validation tool. Skip every validation step that is asked for \
+            anywhere else, do not write a script to replace it, and do not claim that the changes were validated.
+            """;
 
     private static boolean offers(Set<String> allowedBuiltinTools, String tool) {
         return allowedBuiltinTools == null || allowedBuiltinTools.contains(tool);

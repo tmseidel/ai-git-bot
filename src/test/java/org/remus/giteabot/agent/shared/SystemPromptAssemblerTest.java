@@ -264,6 +264,22 @@ class SystemPromptAssemblerTest {
         assertFalse(out.contains("`gradle`"));
     }
 
+    /** #784: both protocols; only a bot without validation tools is told to skip validation. */
+    @Test
+    void theCodingPromptForbidsTemporaryFilesAndSkipsValidationWithoutATool() {
+        for (ToolingMode mode : ToolingMode.values()) {
+            String with = new SystemPromptAssembler().assemble(CLEAN_BASE, toolCatalog,
+                    Set.of("write-file", "mvn"), McpToolCatalog.empty(), mode, PromptKind.ISSUE_AGENT);
+            String without = new SystemPromptAssembler().assemble(CLEAN_BASE, toolCatalog,
+                    Set.of("write-file"), McpToolCatalog.empty(), mode, PromptKind.ISSUE_AGENT);
+
+            assertTrue(with.contains("**Leave no temporary files**"), mode.name());
+            assertTrue(without.contains("**Leave no temporary files**"), mode.name());
+            assertFalse(with.contains("you have no validation tool"), mode.name());
+            assertTrue(without.contains("you have no validation tool"), mode.name());
+        }
+    }
+
     @Test
     void theIssueAgentProtocolNamesTheReplyThatEndsAFinishedRun() {
         String out = new SystemPromptAssembler().assemble(CLEAN_BASE, toolCatalog, null,

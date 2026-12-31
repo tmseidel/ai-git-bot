@@ -29,7 +29,8 @@ final class ValidationToolDefinitions {
             Map.entry("moon",    "Run Moon CI in a Moon workspace (e.g. ci --base HEAD :build)."),
             Map.entry("cargo",   "Run Cargo in the workspace root (e.g. build, test)."),
             Map.entry("go",      "Run the Go toolchain in the workspace root (e.g. build ./..., test ./...)."),
-            Map.entry("python3", "Run python3 in the workspace root (e.g. -m py_compile some/file.py)."),
+            Map.entry("python3", "Run python3 in the workspace root (e.g. -m py_compile some/file.py). Inline code (-c) is refused."),
+            Map.entry("ruby",    "Run ruby in the workspace root (e.g. -c some/file.rb). Inline code (-e) is refused."),
             Map.entry("make",    "Run GNU make in the workspace root."),
             Map.entry("cmake",   "Run CMake in the workspace root (e.g. --build . --config Debug)."),
             Map.entry("execute", "Run a validation script committed inside the repository (e.g. scripts/validate.sh).")
