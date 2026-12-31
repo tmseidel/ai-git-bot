@@ -13,10 +13,10 @@
             .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
             .split-model { background: #0d6efd; }
             .split-tools { background: #ffc107; }
-            .error-log-pre { white-space: pre-wrap; word-break: break-word; max-height: 24rem; overflow-y: auto; }
             .attempt-cell { padding-left: 1.5rem !important; }
         </style>
         <style th:replace="~{workflow-runs/fragments :: chevronStyles}"></style>
+        <style th:replace="~{workflow-runs/fragments :: interactionStyles}"></style>
 
         <form th:replace="~{workflow-runs/fragments :: filters('/workflow-runs')}"></form>
 

@@ -137,6 +137,14 @@
     [aria-expanded="true"] > .bi-chevron-right { transform: rotate(90deg); }
 </style>
 
+<!-- The interaction details modal's content (interaction.html, payload.html), on every page with the modal -->
+<style th:fragment="interactionStyles">
+    .error-log-pre { white-space: pre-wrap; word-break: break-word; max-height: 24rem; overflow-y: auto; }
+    .pretty-text { white-space: pre-wrap; word-break: break-word; max-height: 24rem; overflow-y: auto; font-size: .875rem; }
+    .pretty-msg + .pretty-msg { border-top: 1px solid var(--bs-border-color); }
+    .pretty-role { width: 6.5rem; text-align: start; }
+</style>
+
 <!--
   Tool calls by source and tool (one run, or every run matching the filters).
   usage:      a ToolUsage

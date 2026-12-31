@@ -15,7 +15,7 @@
 // by facet identity, so a plugin from a second copy (e.g. the placeholder) is silently ignored.
 import { basicSetup } from "https://esm.sh/codemirror@6.0.1?deps=@codemirror/state@6.7.6,@codemirror/view@6.43.14";
 import { EditorView, placeholder as cmPlaceholder } from "https://esm.sh/@codemirror/view@6.43.14?deps=@codemirror/state@6.7.6";
-import { Compartment } from "https://esm.sh/@codemirror/state@6.7.6";
+import { Compartment, EditorState } from "https://esm.sh/@codemirror/state@6.7.6";
 import { json, jsonParseLinter } from "https://esm.sh/@codemirror/lang-json@6.0.1?deps=@codemirror/state@6.7.6,@codemirror/view@6.43.14";
 import { linter, lintGutter } from "https://esm.sh/@codemirror/lint@6.9.7?deps=@codemirror/state@6.7.6,@codemirror/view@6.43.14";
 import { oneDark } from "https://esm.sh/@codemirror/theme-one-dark@6.1.2?deps=@codemirror/state@6.7.6,@codemirror/view@6.43.14";
@@ -59,6 +59,7 @@ async function formatJson(text) {
  * @param {HTMLElement} [options.formatButton] - button that triggers pretty-print
  * @param {string} [options.minHeight='120px'] - minimum editor height
  * @param {string} [options.maxHeight='600px'] - maximum editor height before scrolling
+ * @param {boolean} [options.readOnly=false] - a viewer: the text cannot be changed, long lines wrap
  * @returns {EditorView|null} the CodeMirror view, or null if initialization failed
  */
 export function initJsonEditor(textarea, options) {
@@ -103,6 +104,10 @@ export function initJsonEditor(textarea, options) {
             }
         })
     ];
+
+    if (opts.readOnly) {
+        extensions.push(EditorState.readOnly.of(true), EditorView.lineWrapping);
+    }
 
     if (textarea.placeholder) {
         extensions.push(cmPlaceholder(textarea.placeholder));

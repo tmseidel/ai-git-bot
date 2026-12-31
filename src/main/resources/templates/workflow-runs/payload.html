@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* The Pretty view of an interaction's payloads (#788), served by /workflow-runs/interactions/{id}/pretty
+       into the details modal (interaction.html). Every stored text is untrusted and only written with th:text. */-->
+<div th:fragment="pretty" class="d-flex flex-column gap-3"
+     th:with="req=${pretty.request}, res=${pretty.response}, idPrefix=|pretty-${interactionId}|">
+    <div>
+        <h6 class="d-flex flex-wrap align-items-baseline gap-2">
+            <span th:text="#{workflowRuns.raw.request}">Request</span>
+            <span th:if="${req.ok()}" class="text-secondary fw-normal small" data-pretty-meta="request">
+                <span th:text="#{workflowRuns.raw.messages(${req.messages.size()})}">5 messages</span>
+                · <span th:text="#{workflowRuns.raw.toolCount(${req.tools.size()})}">5 tools</span>
+                <th:block th:if="${req.model != null}">· <span th:text="${req.model}">model</span></th:block>
+                <th:block th:if="${req.maxTokens != null}">· <span th:text="#{workflowRuns.raw.maxTokens(${req.maxTokens})}">max tokens 8192</span></th:block>
+            </span>
+        </h6>
+        <th:block th:replace="~{workflow-runs/payload :: notice(${req}, ${pretty.maxRawPayloadLength})}"></th:block>
+        <div th:if="${req.ok()}" class="accordion">
+            <div class="accordion-item">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" aria-expanded="false"
+                            th:attr="data-bs-target=|#${idPrefix}-system|,aria-controls=|${idPrefix}-system|">
+                        <span class="small fw-semibold" th:text="#{workflowRuns.raw.systemPrompt}">System prompt</span>
+                        <span class="badge text-bg-secondary ms-2" th:if="${req.systemPrompt != null}"
+                              th:text="#{workflowRuns.raw.chars(${req.systemPromptLength()})}">1,234 characters</span>
+                        <span class="badge text-bg-secondary ms-2" th:unless="${req.systemPrompt != null}" th:text="#{workflowRuns.raw.none}">none</span>
+                    </button>
+                </h2>
+                <div class="accordion-collapse collapse" th:id="|${idPrefix}-system|">
+                    <div class="accordion-body p-3">
+                        <div th:if="${req.systemPrompt != null}" class="pretty-text" th:text="${req.systemPrompt}">system prompt</div>
+                        <div th:unless="${req.systemPrompt != null}" class="text-secondary fst-italic small" th:text="#{workflowRuns.raw.noSystemPrompt}">No system prompt.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item" th:unless="${req.tools.empty}">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" aria-expanded="false"
+                            th:attr="data-bs-target=|#${idPrefix}-tools|,aria-controls=|${idPrefix}-tools|">
+                        <span class="small fw-semibold" th:text="#{workflowRuns.raw.tools}">Tools</span>
+                        <span class="badge text-bg-secondary ms-2" th:text="${req.tools.size()}">5</span>
+                    </button>
+                </h2>
+                <div class="accordion-collapse collapse" th:id="|${idPrefix}-tools|">
+                    <ul class="list-group list-group-flush small">
+                        <li class="list-group-item" th:each="tool : ${req.tools}">
+                            <code th:text="${tool.name}">read-file</code>
+                            <span th:if="${tool.description != null}" class="text-secondary" th:text="${tool.description}">Reads a file.</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+            <div class="accordion-item" th:unless="${req.history().empty}">
+                <h2 class="accordion-header">
+                    <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" aria-expanded="false"
+                            th:attr="data-bs-target=|#${idPrefix}-history|,aria-controls=|${idPrefix}-history|">
+                        <span class="small fw-semibold" th:text="#{workflowRuns.raw.history}">History</span>
+                        <span class="badge text-bg-secondary ms-2" th:text="#{workflowRuns.raw.messages(${req.history().size()})}">4 messages</span>
+                    </button>
+                </h2>
+                <div class="accordion-collapse collapse" th:id="|${idPrefix}-history|">
+                    <div class="accordion-body p-0">
+                        <th:block th:each="m : ${req.history()}">
+                            <div th:replace="~{workflow-runs/payload :: message(${m})}"></div>
+                        </th:block>
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item" th:if="${req.latest() != null}">
+                <h2 class="accordion-header">
+                    <button class="accordion-button py-2" type="button" data-bs-toggle="collapse" aria-expanded="true"
+                            th:attr="data-bs-target=|#${idPrefix}-latest|,aria-controls=|${idPrefix}-latest|">
+                        <span class="small fw-semibold" th:text="#{workflowRuns.raw.latestInput}">Latest input</span>
+                        <span class="badge text-bg-secondary ms-2" th:text="${#messages.msg('workflowRuns.raw.role.' + req.latest().role().name())}">Tool result</span>
+                    </button>
+                </h2>
+                <div class="accordion-collapse collapse show" th:id="|${idPrefix}-latest|">
+                    <div class="accordion-body p-0">
+                        <div th:replace="~{workflow-runs/payload :: message(${req.latest()})}"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div>
+        <h6 class="d-flex flex-wrap align-items-baseline gap-2">
+            <span th:text="#{workflowRuns.raw.response}">Response</span>
+            <span th:if="${res.ok()}" class="text-secondary fw-normal small" data-pretty-meta="response">
+                <th:block th:if="${res.stopReason != null}"><span th:text="#{workflowRuns.details.stopReason}">Stop reason</span>
+                    <code th:text="${#strings.toLowerCase(res.stopReason)}">tool_use</code> ·</th:block>
+                <span th:text="#{workflowRuns.raw.toolCalls(${res.latest().toolCallCount()})}">1 tool call</span>
+                <th:block th:if="${res.model != null}">· <span th:text="${res.model}">model</span></th:block>
+            </span>
+        </h6>
+        <th:block th:replace="~{workflow-runs/payload :: notice(${res}, ${pretty.maxRawPayloadLength})}"></th:block>
+        <div th:if="${res.ok()}" class="border rounded">
+            <div th:replace="~{workflow-runs/payload :: message(${res.latest()})}"></div>
+        </div>
+    </div>
+</div>
+
+<!--/* One message: its role and its parts in order. */-->
+<div th:fragment="message(m)" class="pretty-msg d-flex gap-3 p-2"
+     th:with="role=${m.role().name()}">
+    <div>
+        <span class="badge pretty-role"
+              th:classappend="${role == 'USER'} ? 'text-bg-primary' : (${role == 'ASSISTANT'} ? 'text-bg-success' : 'text-bg-warning')">
+            <i class="bi" aria-hidden="true"
+               th:classappend="${role == 'USER'} ? 'bi-person' : (${role == 'ASSISTANT'} ? 'bi-robot' : 'bi-arrow-return-left')"></i>
+            <span th:text="${#messages.msg('workflowRuns.raw.role.' + role)}">User</span>
+        </span>
+    </div>
+    <div class="flex-grow-1 d-flex flex-column gap-2" style="min-width: 0;">
+        <div th:if="${m.parts().empty}" class="text-secondary fst-italic small" th:text="#{workflowRuns.raw.empty}">(empty)</div>
+        <th:block th:each="part : ${m.parts()}" th:with="kind=${part.kind().name()}">
+            <div th:if="${kind == 'TEXT'}" class="pretty-text" th:text="${part.text()}">text</div>
+            <div th:if="${kind == 'TOOL_CALL'}" class="border rounded p-2 bg-body-tertiary small">
+                <div class="mb-1"><i class="bi bi-tools" aria-hidden="true"></i> <span th:text="#{workflowRuns.raw.toolCall}">Tool call</span>
+                    <code th:text="${part.name() ?: '—'}">read-file</code></div>
+                <pre class="error-log-pre small mb-0" th:text="${part.text()}">{}</pre>
+            </div>
+            <div th:if="${kind == 'TOOL_RESULT'}">
+                <div class="small text-secondary mb-1"><span th:text="#{workflowRuns.raw.resultOf}">Result of</span>
+                    <code th:text="${part.name() ?: '—'}">read-file</code></div>
+                <pre class="error-log-pre border rounded p-2 small mb-0" th:text="${part.text()}">result</pre>
+            </div>
+        </th:block>
+    </div>
+</div>
+
+<!--/* Why a payload is not shown as Pretty; nothing for a readable one. */-->
+<th:block th:fragment="notice(p, max)" th:with="state=${p.state.name()}">
+    <p th:if="${state == 'ABSENT'}" class="text-secondary fst-italic small mb-0" th:text="#{workflowRuns.raw.notCaptured}">Not captured.</p>
+    <div th:if="${state == 'TRUNCATED'}" class="alert alert-warning small mb-0" data-pretty-notice="truncated">
+        <i class="bi bi-scissors" aria-hidden="true"></i> <span th:text="#{workflowRuns.raw.truncated(${max})}">cut</span>
+    </div>
+    <div th:if="${state == 'UNRECOGNISED'}" class="alert alert-secondary small mb-0" data-pretty-notice="unrecognised">
+        <i class="bi bi-question-circle" aria-hidden="true"></i> <span th:text="#{workflowRuns.raw.unrecognised}">unknown</span>
+    </div>
+</th:block>
+</body>
+</html>
