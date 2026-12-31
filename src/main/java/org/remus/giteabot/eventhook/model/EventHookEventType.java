@@ -22,13 +22,4 @@ public enum EventHookEventType {
     public String wireValue() {
         return wireValue;
     }
-
-    public static EventHookEventType fromWireValue(String value) {
-        for (EventHookEventType t : values()) {
-            if (t.wireValue.equals(value)) {
-                return t;
-            }
-        }
-        throw new IllegalArgumentException("Unknown event type: " + value);
-    }
 }

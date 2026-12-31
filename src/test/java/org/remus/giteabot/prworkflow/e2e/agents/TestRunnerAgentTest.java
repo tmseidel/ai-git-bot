@@ -94,15 +94,6 @@ class TestRunnerAgentTest {
         assertThat(result.finalAssistantText()).contains("Suite green");
     }
 
-    @Test
-    void handlesNullAiClientGracefully() {
-        TestRunnerAgent.Result result = agent.execute(null, null, ctx,
-                new TestPlan("playwright", List.of(), 0), 0, null);
-
-        assertThat(result.budgetExhausted()).isTrue();
-        assertThat(result.prTestRunInvocations()).isZero();
-    }
-
     /**
      * Regression guard: when the model narrates its tool calls as plain text
      * (leaked Claude XML syntax) instead of emitting native tool_use blocks,

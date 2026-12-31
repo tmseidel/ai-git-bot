@@ -17,19 +17,18 @@ class ChatTurnTest {
 
     @ParameterizedTest
     @CsvSource({
-            "50, 3, false, true, 0, 3, 3",
-            "50, 3, true, false, 50, 0, 50",
-            "50, 3, false, false, 0, 0, 0"
+            "50, 3, false, true, 0, 3",
+            "50, 3, true, false, 50, 0",
+            "50, 3, false, false, 0, 0"
     })
     void canonicalConstructorDiscardsCountersMarkedUnavailable(
             long input, long output, boolean inputReported, boolean outputReported,
-            long expectedInput, long expectedOutput, long expectedTotal) {
+            long expectedInput, long expectedOutput) {
         var turn = new ChatTurn("Answer", List.of(), StopReason.END_TURN,
                 input, output, inputReported, outputReported);
 
         assertEquals(expectedInput, turn.inputTokens());
         assertEquals(expectedOutput, turn.outputTokens());
-        assertEquals(expectedTotal, turn.totalTokens());
     }
 
     @ParameterizedTest
@@ -147,6 +146,5 @@ class ChatTurnTest {
         assertEquals(turn.toolCalls(), turn.toAssistantMessage().getToolCalls());
         assertEquals(100L, turn.inputTokens());
         assertEquals(50L, turn.outputTokens());
-        assertEquals(150L, turn.totalTokens());
     }
 }

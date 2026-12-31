@@ -1,7 +1,6 @@
 package org.remus.giteabot.admin;
 
 import lombok.RequiredArgsConstructor;
-import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.agent.AgentCollaborators;
 import org.remus.giteabot.agent.IssueImplementationContext;
@@ -70,7 +69,7 @@ public class AgentServiceFactory {
                 bot.getMcpConfiguration(),
                 mcpToolCatalog,
                 botToolSelectionService.allowedBuiltinTools(bot.getToolConfiguration()),
-                getContextWindowTokens(bot),
+                bot.getAiIntegration().getContextWindowTokens(),
                 bot.getLanguage());
         return new IssueImplementationService(context, collaborators());
     }
@@ -94,7 +93,7 @@ public class AgentServiceFactory {
                 bot.getSystemPrompt().getWriterAgentSystemPrompt(),
                 mcpOrchestrationService, bot.getMcpConfiguration(), mcpToolCatalog,
                 botToolSelectionService.allowedBuiltinTools(bot.getToolConfiguration()),
-                getContextWindowTokens(bot), pythonExecution,
+                bot.getAiIntegration().getContextWindowTokens(), pythonExecution,
                 username -> botService.isUsernameInSet(allowedUsernames, username),
                 bot.getLanguage());
     }
@@ -113,10 +112,5 @@ public class AgentServiceFactory {
 
     private AiClient getAiClient(Bot bot) {
         return AiClientFactory.inBotLanguage(aiClientFactory.getClient(bot.getAiIntegration()), bot);
-    }
-
-    private int getContextWindowTokens(Bot bot) {
-        AiIntegration ai = bot.getAiIntegration();
-        return ai != null ? ai.getContextWindowTokens() : 200_000;
     }
 }

@@ -68,10 +68,6 @@ public record RunView(WorkflowRun run,
         return RunStatus.ACTIVE.contains(run.getState());
     }
 
-    public boolean hasWarnings() {
-        return run.isRoundLimitReached() || outputTruncated;
-    }
-
     /**
      * The estimated output tokens per second over the run's successful attempts ({@link OutputSpeed}),
      * or {@code null} without one. Failed and running attempts are left out: they produced no output

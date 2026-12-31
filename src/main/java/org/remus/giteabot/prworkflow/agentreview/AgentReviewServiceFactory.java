@@ -63,8 +63,6 @@ public class AgentReviewServiceFactory {
                 bot.getMcpConfiguration(),
                 mcpOrchestrationService.discoverTools(bot.getMcpConfiguration()));
 
-        int contextWindowTokens = bot.getAiIntegration() != null
-                ? bot.getAiIntegration().getContextWindowTokens() : 200_000;
         AgentReviewContext context = new AgentReviewContext(
                 platform,
                 aiClient,
@@ -72,7 +70,7 @@ public class AgentReviewServiceFactory {
                 bot.getMcpConfiguration(),
                 mcpToolCatalog,
                 botToolSelectionService.allowedBuiltinTools(bot.getToolConfiguration()),
-                contextWindowTokens);
+                bot.getAiIntegration().getContextWindowTokens());
 
         return new AgentReviewService(context, agentSessionService, toolExecutionService,
                 toolCatalog, workspaceService, agentConfig, mcpOrchestrationService,

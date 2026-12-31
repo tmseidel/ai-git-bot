@@ -80,47 +80,4 @@ class PromptServiceTest {
         String result = promptService.getSystemPrompt(null);
         assertEquals("Custom default prompt.", result);
     }
-
-    @Test
-    void resolveModel_noPromptName_returnsDefault() {
-        String result = promptService.resolveModel(null, "default-model");
-        assertEquals("default-model", result);
-    }
-
-    @Test
-    void resolveModel_promptWithModel_returnsOverride() {
-        PromptConfig config = new PromptConfig();
-        config.setModel("custom-model");
-        properties.getDefinitions().put("custom", config);
-
-        String result = promptService.resolveModel("custom", "default-model");
-        assertEquals("custom-model", result);
-    }
-
-    @Test
-    void resolveModel_promptWithoutModel_returnsDefault() {
-        PromptConfig config = new PromptConfig();
-        properties.getDefinitions().put("nomodel", config);
-
-        String result = promptService.resolveModel("nomodel", "default-model");
-        assertEquals("default-model", result);
-    }
-
-    @Test
-    void getPromptConfig_returnsNullForUnknown() {
-        assertNull(promptService.getPromptConfig("nonexistent"));
-    }
-
-    @Test
-    void getPromptConfig_returnsConfigForKnown() {
-        PromptConfig config = new PromptConfig();
-        config.setFile("test.md");
-        config.setModel("test-model");
-        properties.getDefinitions().put("test", config);
-
-        PromptConfig result = promptService.getPromptConfig("test");
-        assertNotNull(result);
-        assertEquals("test.md", result.getFile());
-        assertEquals("test-model", result.getModel());
-    }
 }

@@ -123,10 +123,6 @@ public class ReviewPublisher {
             return new Publication(PublicationOutcome.HEAD_MOVED, "the pull request head moved from "
                     + expectedHeadSha + " to " + currentHeadSha, currentHeadSha);
         }
-
-        public boolean isPublished() {
-            return outcome == PublicationOutcome.PUBLISHED;
-        }
     }
 
     /** Publishes a finalized review that has no earlier delivery that may have arrived. */

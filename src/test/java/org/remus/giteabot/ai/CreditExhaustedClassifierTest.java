@@ -38,7 +38,7 @@ class CreditExhaustedClassifierTest {
     private static final Provider ANTHROPIC = new Provider("Anthropic", "/v1/messages",
             http -> new AnthropicAiClient(http, "test-model", 32, true, false, false, "high"));
     private static final Provider OPENAI = new Provider("OpenAI", "/v1/chat/completions",
-            http -> new OpenAiClient(http, "test-model", 32, true, OpenAiFlavor.STANDARD, null));
+            http -> new OpenAiClient(http, "test-model", 32, true, OpenAiFlavor.STANDARD, null, false));
     private static final Provider OPENROUTER = new Provider("OpenRouter", "/v1/chat/completions",
             http -> new OpenRouterClient(http, "test-model", 32, true, "AI Git Bot"));
     private static final Provider GOOGLE = new Provider("Google", "/v1beta/models/test-model:generateContent",

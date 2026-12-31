@@ -178,8 +178,8 @@ public class CveImpactService {
                                     "`CI_ACTION_CVE_REPORT`"), language));
             return Result.skipped("CVE report target missing or of the wrong type");
         }
-        RepositoryType provider = bot.getGitIntegration() == null ? null : bot.getGitIntegration().getProviderType();
-        Long gitIntegrationId = bot.getGitIntegration() == null ? null : bot.getGitIntegration().getId();
+        RepositoryType provider = bot.getGitIntegration().getProviderType();
+        Long gitIntegrationId = bot.getGitIntegration().getId();
         if (provider == RepositoryType.AZURE_DEVOPS) {
             postComment(owner, repo, prNumber, CveImpactSummaryRenderer.renderSkipped(prNumber,
                     BotLanguages.text(language, "prWorkflow.cveImpact.azureDevOps"), language));

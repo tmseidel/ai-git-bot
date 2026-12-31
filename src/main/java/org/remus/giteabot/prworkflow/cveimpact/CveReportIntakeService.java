@@ -116,7 +116,7 @@ public class CveReportIntakeService {
                     "Run " + run.getId() + " has not dispatched a CVE scan");
         }
         Bot bot = botRepository.findByIdWithIntegrations(run.getBotId()).orElse(null);
-        if (bot == null || bot.getGitIntegration() == null) {
+        if (bot == null) {
             return ReportIntakeResult.of(ReportIntakeResult.Status.CONFLICT, "The run's bot no longer exists");
         }
         ScanImportRequest request = new ScanImportRequest(bot.getGitIntegration().getId(), bot.getId(),

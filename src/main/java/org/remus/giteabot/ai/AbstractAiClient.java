@@ -68,7 +68,7 @@ public abstract class AbstractAiClient implements AiClient {
             return;
         }
         try {
-            boolean captureRaw = usageProperties != null && usageProperties.isRawPayloadsEnabled();
+            boolean captureRaw = usageProperties.isRawPayloadsEnabled();
             auditRecorder.recordUsage(
                     inputTokens != null ? inputTokens.longValue() : 0L,
                     outputTokens != null ? outputTokens.longValue() : 0L,

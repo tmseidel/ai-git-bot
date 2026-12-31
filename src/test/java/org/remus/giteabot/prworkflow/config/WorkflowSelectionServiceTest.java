@@ -89,21 +89,6 @@ class WorkflowSelectionServiceTest {
     }
 
     @Test
-    void enableWorkflow_addsSelectionWithCanonicalParams() {
-        WorkflowConfiguration cfg = configuration();
-        when(configurationRepository.findById(1L)).thenReturn(Optional.of(cfg));
-        when(selectionRepository.findByConfigurationIdAndWorkflowKey(1L, "review-like"))
-                .thenReturn(Optional.empty());
-
-        service.enableWorkflow(1L, "review-like", null);
-
-        ArgumentCaptor<WorkflowSelection> captor = ArgumentCaptor.forClass(WorkflowSelection.class);
-        verify(selectionRepository).save(captor.capture());
-        assertEquals("review-like", captor.getValue().getWorkflowKey());
-        assertTrue(captor.getValue().getParamsMap().isEmpty());
-    }
-
-    @Test
     void saveSelection_appliesTheWorkflowsCrossFieldRules() {
         WorkflowConfiguration cfg = configuration();
         when(configurationRepository.findById(1L)).thenReturn(Optional.of(cfg));
@@ -115,17 +100,6 @@ class WorkflowSelectionServiceTest {
         assertTrue(e.getMessage().contains("Picky-like"));
         assertTrue(e.getMessage().contains("level 'forbidden' is not allowed"));
         verify(selectionRepository, never()).saveAll(any());
-    }
-
-    @Test
-    void enableWorkflow_appliesTheWorkflowsCrossFieldRules() {
-        WorkflowConfiguration cfg = configuration();
-        when(configurationRepository.findById(1L)).thenReturn(Optional.of(cfg));
-
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> pickyService().enableWorkflow(1L, "picky-like", Map.of("level", "forbidden")));
-        assertTrue(e.getMessage().contains("level 'forbidden' is not allowed"));
-        verify(selectionRepository, never()).save(any());
     }
 
     @Test

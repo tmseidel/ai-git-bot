@@ -8,6 +8,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.remus.giteabot.admin.entity.Bot;
+import org.remus.giteabot.admin.entity.GitIntegration;
 import org.remus.giteabot.systemsettings.BotToolConfigurationRepository;
 import org.remus.giteabot.systemsettings.entity.BotToolConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -31,6 +32,9 @@ class BotServiceTest {
     @Mock
     private EncryptionService encryptionService;
 
+    @Mock
+    private GitIntegrationRepository gitIntegrationRepository;
+
     @Mock private EntityManager entityManager;
 
     @InjectMocks
@@ -44,10 +48,12 @@ class BotServiceTest {
         defaultConfig.setId(1L);
         defaultConfig.setName("Default");
         defaultConfig.setDefaultEntry(true);
+        lenient().when(gitIntegrationRepository.findByIdForUpdate(any()))
+                .thenReturn(Optional.of(new GitIntegration()));
     }
 
     private Bot newBotWithDefaultToolConfig() {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setToolConfiguration(defaultConfig);
         return bot;
     }
@@ -160,7 +166,7 @@ class BotServiceTest {
 
     @Test
     void getDecryptedWebhookSigningSecret_decryptsStoredSecret() {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setWebhookSigningSecret("encrypted-signing-secret");
         when(encryptionService.decrypt("encrypted-signing-secret")).thenReturn("plain-signing-secret");
 
@@ -172,7 +178,7 @@ class BotServiceTest {
 
     @Test
     void save_assignsDefaultToolConfiguration_whenMissing() {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setWebhookSecret("existing-secret");
         when(botToolConfigurationRepository.findByDefaultEntryTrue())
                 .thenReturn(Optional.of(defaultConfig));
@@ -186,7 +192,7 @@ class BotServiceTest {
 
     @Test
     void save_failsFast_whenNoToolConfigurationAndNoDefault() {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setWebhookSecret("existing-secret");
         when(botToolConfigurationRepository.findByDefaultEntryTrue())
                 .thenReturn(Optional.empty());
@@ -200,7 +206,7 @@ class BotServiceTest {
 
     @Test
     void incrementWebhookCallCount_incrementsAndSetsTimestamp() {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setId(42L);
         bot.setWebhookCallCount(5);
         when(botRepository.incrementWebhookCallCount(any(), any())).thenReturn(1);
@@ -214,7 +220,7 @@ class BotServiceTest {
 
     @Test
     void incrementWebhookCallCount_missingRowIsReportedNotDroppedSilently(CapturedOutput output) {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setId(42L);
         bot.setWebhookCallCount(5);
         when(botRepository.incrementWebhookCallCount(any(), any())).thenReturn(0);
@@ -229,7 +235,7 @@ class BotServiceTest {
 
     @Test
     void recordError_setsErrorInfo() {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setId(42L);
         when(botRepository.recordError(any(), any(), any())).thenReturn(1);
 
@@ -242,7 +248,7 @@ class BotServiceTest {
 
     @Test
     void recordError_missingRowIsReportedNotDroppedSilently(CapturedOutput output) {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setId(42L);
         when(botRepository.recordError(any(), any(), any())).thenReturn(0);
 
@@ -256,7 +262,7 @@ class BotServiceTest {
 
     @Test
     void findByWebhookSecret_delegatesToRepository() {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setWebhookSecret("test-secret");
         when(botRepository.findByWebhookSecret("test-secret")).thenReturn(Optional.of(bot));
 
@@ -272,7 +278,6 @@ class BotServiceTest {
         Bot source = newBotWithDefaultToolConfig();
         source.setId(7L);
         source.setName("Reviewer");
-        source.setGitIntegration(null);
         source.setWebhookSecret("source-webhook-secret");
         source.setWebhookSigningSecret("stored-signing-secret-ciphertext");
         source.setEnabled(true);

@@ -35,6 +35,7 @@ class AbstractAiClientTest {
     void reportUsage_doesNotSerializeRawPayloadsWhenDisabled() {
         RecordingRecorder recorder = new RecordingRecorder();
         TestAiClient client = new TestAiClient("test-model", 1024);
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
 
         client.reportUsageForTest(100L, 50L, 0L, 0L, "request", "response");

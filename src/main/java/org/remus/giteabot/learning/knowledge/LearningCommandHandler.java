@@ -253,9 +253,6 @@ public class LearningCommandHandler {
     }
 
     private FeedbackLinks linksOf(Bot bot, FeedbackScope scope) {
-        if (bot.getGitIntegration() == null) {
-            return FeedbackLinks.NONE;
-        }
         try {
             return FeedbackLinks.of(repositoryPlatformFactory.getPlatform(bot.getGitIntegration()),
                     scope.repoOwner(), scope.repoName());
@@ -266,9 +263,6 @@ public class LearningCommandHandler {
     }
 
     private String aliasOf(Bot bot, WebhookPayload payload) {
-        if (bot.getGitIntegration() == null) {
-            return null;
-        }
         try {
             return new BotIdentity(repositoryPlatformFactory.getPlatform(bot.getGitIntegration())
                     .getUser(payload.ownerLogin())).alias();
@@ -302,7 +296,7 @@ public class LearningCommandHandler {
     }
 
     private static FeedbackScope scopeOf(Bot bot, WebhookPayload payload) {
-        Long integrationId = bot.getGitIntegration() == null ? null : bot.getGitIntegration().getId();
+        Long integrationId = bot.getGitIntegration().getId();
         return new FeedbackScope(integrationId, bot.getId(),
                 payload.getRepository().getOwner().getLogin(), payload.getRepository().getName(),
                 PrPayloadHydrator.resolvePrNumber(payload));

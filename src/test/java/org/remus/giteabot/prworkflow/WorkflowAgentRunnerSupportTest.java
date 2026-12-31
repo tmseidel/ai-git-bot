@@ -33,7 +33,6 @@ class WorkflowAgentRunnerSupportTest {
         assertThat(WorkflowAgentRunnerSupport.resolveMode(nativeClient, tools)).isEqualTo(ToolingMode.NATIVE);
         assertThat(WorkflowAgentRunnerSupport.resolveMode(nativeClient, List.of())).isEqualTo(ToolingMode.LEGACY);
         assertThat(WorkflowAgentRunnerSupport.resolveMode(legacyClient, tools)).isEqualTo(ToolingMode.LEGACY);
-        assertThat(WorkflowAgentRunnerSupport.resolveMode(null, tools)).isEqualTo(ToolingMode.LEGACY);
     }
 
     @Test

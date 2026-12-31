@@ -65,9 +65,6 @@ public class UnitTestAuthorAgent {
                         UnitTestToolContext toolContext,
                         String userMessage,
                         SystemPrompt systemPrompt) {
-        if (aiClient == null) {
-            return new Result(0, "AI client unavailable", true);
-        }
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 UnitTestPromptLibrary.authorSystemPromptOrDefault(systemPrompt, toolContext.framework()),
                 SystemPromptAssembler.PromptKind.UNIT_TEST_AUTHOR_AGENT);

@@ -51,9 +51,6 @@ public class TestAuthorAgent {
                         PrWorkflowToolContext toolContext,
                         TestPlan plan,
                         SystemPrompt systemPrompt) {
-        if (aiClient == null) {
-            return new Result(0, "AI client unavailable", true);
-        }
         if (plan == null || plan.isEmpty()) {
             return new Result(0, "No journeys in the plan", false);
         }

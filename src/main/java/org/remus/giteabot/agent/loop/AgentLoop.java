@@ -58,8 +58,7 @@ public final class AgentLoop {
         this.aiClient = aiClient;
         this.sessionService = sessionService;
         this.budget = budget;
-        this.providerTag = aiClient == null ? "unknown"
-                : aiClient.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+        this.providerTag = aiClient.getClass().getSimpleName().toLowerCase(Locale.ROOT);
         this.compactor = new HistoryCompactor(budget.maxHistoryChars(), 4);
         this.tokenTracker = new TokenUsageTracker(
                 budget.contextWindowTokens(), budget.proactiveCompactionThreshold());
@@ -364,7 +363,7 @@ public final class AgentLoop {
     }
 
     private ToolingMode resolveMode(AgentStrategy strategy) {
-        boolean clientSupportsNative = aiClient != null && aiClient.supportsNativeTools();
+        boolean clientSupportsNative = aiClient.supportsNativeTools();
         ToolingMode resolved = ToolingMode.resolve(
                 strategy.preferredToolMode(),
                 clientSupportsNative,

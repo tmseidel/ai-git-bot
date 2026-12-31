@@ -162,10 +162,6 @@ public class CiActionTriggerStrategy implements DeploymentStrategy {
 
     // ---- internals ----
 
-    static String applyPlaceholders(String template, DeploymentRequest request) {
-        return CiWorkflowDispatcher.applyPlaceholders(template, request);
-    }
-
     public static int clampPollInterval(int seconds) {
         if (seconds < MIN_POLL_INTERVAL_SECONDS) return MIN_POLL_INTERVAL_SECONDS;
         return Math.min(seconds, MAX_POLL_INTERVAL_SECONDS);

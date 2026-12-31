@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClient;
 
 import java.util.List;
 import java.util.stream.Stream;
+import org.remus.giteabot.config.AiUsageProperties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
@@ -59,6 +60,7 @@ class ProviderCacheUsageTest {
         server.expect(requestTo("https://provider.example" + endpoint))
                 .andRespond(withSuccess(response, mediaType));
         AiAuditRecorder recorder = mock(AiAuditRecorder.class);
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
 
         switch (path) {

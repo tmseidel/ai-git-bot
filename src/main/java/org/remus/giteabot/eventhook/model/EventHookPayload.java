@@ -1,7 +1,6 @@
 package org.remus.giteabot.eventhook.model;
 
 import org.remus.giteabot.admin.entity.Bot;
-import org.remus.giteabot.admin.entity.GitIntegration;
 
 import java.time.Instant;
 import java.util.Locale;
@@ -42,11 +41,8 @@ public record EventHookPayload(
                 data == null ? Map.of() : data);
     }
 
-    /** Lowercase provider type (e.g. "gitea"); null when the bot has no git integration (tests). */
+    /** Lowercase provider type (e.g. "gitea"). */
     private static String platformOf(Bot bot) {
-        GitIntegration git = bot.getGitIntegration();
-        return git != null && git.getProviderType() != null
-                ? git.getProviderType().name().toLowerCase(Locale.ROOT)
-                : null;
+        return bot.getGitIntegration().getProviderType().name().toLowerCase(Locale.ROOT);
     }
 }

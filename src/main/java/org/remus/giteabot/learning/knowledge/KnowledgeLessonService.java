@@ -173,11 +173,6 @@ public class KnowledgeLessonService implements LessonsCitingFeedback {
         public boolean valid() {
             return issues.isEmpty() && conflicts.isEmpty();
         }
-
-        /** Later automatic consolidation must leave conflicting or questioned lessons alone. */
-        public boolean eligibleForAutomaticMerge() {
-            return valid();
-        }
     }
 
     /**

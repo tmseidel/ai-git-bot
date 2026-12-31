@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.admin.TestBots;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.eventhook.entity.EventHookDelivery;
 import org.remus.giteabot.eventhook.entity.EventHookEndpoint;
@@ -184,7 +185,7 @@ class EventHookEndToEndTest {
 
     /** Transient bot — the publisher only reads it (id, name, git integration). */
     private static Bot bot() {
-        Bot bot = new Bot();
+        Bot bot = TestBots.withIntegrations(new Bot());
         bot.setName("it-bot");
         return bot;
     }

@@ -34,11 +34,6 @@ import java.util.Set;
  * name the workflow does not own to an {@link AgentToolRouter} in {@link AgentToolRouter.Mode#WRITER}
  * — the same read-only handler the writer and agent-review runs use, so the two-way split in the
  * runner is the only new dispatch logic.</p>
- *
- * <p>{@code router} is {@code null} on a path with no router wired (unit tests that build an agent
- * without one, and {@code AgentToolRouter}'s own convention): the run then advertises only the
- * workflow's own tools and refuses a catalogue name with an explanation instead of failing
- * obscurely.</p>
  */
 public final class WorkflowToolSurface {
 
@@ -151,9 +146,6 @@ public final class WorkflowToolSurface {
 
     /** Dispatches a catalogue call whose positional vector is already known (legacy envelope). */
     public String executeRouted(String tool, List<String> positional) {
-        if (router == null) {
-            return "ERROR: tool '" + tool + "' is not available in this run (no tool router wired)";
-        }
         ToolCallContext context = new ToolCallContext(owner, repo, number, workspace,
                 ImplementationPlan.ToolRequest.builder()
                         .id("pr-workflow-call")

@@ -77,7 +77,7 @@ class ReviewAgentStrategyLegacyTest {
                 new AiResponseParser(),
                 new BranchSwitcher(toolExecutionService),
                 (owner, repo, ref, files) -> "FILE-CONTENT",
-                5, 5, 5, null, null);
+                5, 5, 5, null, null, null, null);
     }
 
     private AgentRunContext ctx() {
@@ -112,12 +112,12 @@ class ReviewAgentStrategyLegacyTest {
         server.expect(requestTo("https://provider.example/v1/chat/completions"))
                 .andExpect(jsonPath("$.tools").doesNotExist())
                 .andRespond(withSuccess(response.toString(), MediaType.APPLICATION_JSON));
-        AiClient client = new OpenAiClient(http.build(), "test-model", 32, false, OpenAiFlavor.STANDARD, null);
+        AiClient client = new OpenAiClient(http.build(), "test-model", 32, false, OpenAiFlavor.STANDARD, null, false);
         AiResponseParser parser = mock(AiResponseParser.class);
         ReviewAgentStrategy.FileFetcher fetcher = mock(ReviewAgentStrategy.FileFetcher.class);
         ReviewAgentStrategy strategy = new ReviewAgentStrategy("system", toolRouter,
                 new ToolCatalog(new AgentConfigProperties()), null, null, parser,
-                new BranchSwitcher(toolExecutionService), fetcher, 5, 5, 5, null, null);
+                new BranchSwitcher(toolExecutionService), fetcher, 5, 5, 5, null, null, null, null);
         AgentSession session = new AgentSession("octo", "repo", 1L, "Review example");
         AgentRunContext context = AgentRunContext.forPullRequest(session, "octo", "repo", 1L,
                 Workspace.unmanaged(Path.of("/tmp/ws")), "main");

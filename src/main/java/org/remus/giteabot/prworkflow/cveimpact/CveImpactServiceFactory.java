@@ -38,7 +38,7 @@ public class CveImpactServiceFactory {
     public CveImpactService create(Bot bot) {
         RepositoryPlatform platform = repositoryPlatformFactory.getPlatform(bot.getGitIntegration());
         CveImpactAssessment assessment = new CveImpactAssessment(platform,
-                () -> bot.getAiIntegration() == null ? null : AiClientFactory.inBotLanguage(
+                () -> AiClientFactory.inBotLanguage(
                         aiClientFactory.getClient(bot.getAiIntegration()), bot),
                 bot, recorder, workspaceService, surfaceFactory, agent, concurrencyLimiter);
         return new CveImpactService(platform.getClient(), deploymentOrchestrator, deploymentTargetService,

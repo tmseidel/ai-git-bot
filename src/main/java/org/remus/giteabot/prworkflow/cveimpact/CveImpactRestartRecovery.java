@@ -51,7 +51,6 @@ public class CveImpactRestartRecovery {
 
     private void notifyPullRequest(PrWorkflowRun run) {
         botRepository.findByIdWithIntegrations(run.getBotId())
-                .filter(bot -> bot.getGitIntegration() != null)
                 .ifPresent(bot -> {
                     try {
                         repositoryPlatformFactory.getApiClient(bot.getGitIntegration()).postPullRequestComment(

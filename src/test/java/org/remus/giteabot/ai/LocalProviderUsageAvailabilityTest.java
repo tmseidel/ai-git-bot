@@ -16,6 +16,7 @@ import org.springframework.web.client.RestClient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import org.remus.giteabot.config.AiUsageProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -39,6 +40,7 @@ class LocalProviderUsageAvailabilityTest {
             default -> throw new IllegalArgumentException(provider);
         };
         List<List<Long>> legacyUsageRows = new ArrayList<>();
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(new AiAuditRecorder() {
             @Override
             public void recordUsage(long inputTokens, long outputTokens,
@@ -313,6 +315,7 @@ class LocalProviderUsageAvailabilityTest {
         AbstractAiClient client = ollama ? new OllamaClient(http.build(), "model", 32, true)
                 : new LlamaCppClient(http.build(), "model", 32);
         List<List<Long>> usageRows = new ArrayList<>();
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(new AiAuditRecorder() {
             @Override
             public void recordUsage(long inputTokens, long outputTokens,

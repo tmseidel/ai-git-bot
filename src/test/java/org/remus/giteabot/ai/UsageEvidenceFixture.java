@@ -47,6 +47,7 @@ public final class UsageEvidenceFixture<C extends AbstractAiClient> {
                         .andExpect(header("Authorization", "Bearer " + SECRET)))
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
         client = clientFactory.apply(http.build());
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
     }
 
@@ -103,7 +104,6 @@ public final class UsageEvidenceFixture<C extends AbstractAiClient> {
         assertThat(turn.outputTokens()).isEqualTo(orZero(output));
         assertThat(turn.inputTokensReported()).isEqualTo(input != null);
         assertThat(turn.outputTokensReported()).isEqualTo(output != null);
-        assertThat(turn.hasReportedUsage()).isEqualTo(input != null && output != null);
     }
 
     private static long orZero(Long value) {

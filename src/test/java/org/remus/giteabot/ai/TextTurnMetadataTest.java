@@ -140,7 +140,7 @@ class TextTurnMetadataTest {
         return Stream.of(
                 new Provider("OpenAI-compatible", "/v1/chat/completions",
                         (http, nativeTools) -> new OpenAiClient(http, "test-model", 32, nativeTools,
-                                OpenAiFlavor.STANDARD, null), "length", "stop", """
+                                OpenAiFlavor.STANDARD, null, false), "length", "stop", """
                         {"choices":[{"finish_reason":"%s","message":{"content":"Review text"}}],
                          "usage":{"prompt_tokens":100,"completion_tokens":32,"total_tokens":132}}
                         """, """

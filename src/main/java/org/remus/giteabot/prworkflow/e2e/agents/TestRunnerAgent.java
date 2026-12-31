@@ -69,9 +69,6 @@ public class TestRunnerAgent {
                           TestPlan plan,
                           int maxRetries,
                           SystemPrompt systemPrompt) {
-        if (aiClient == null) {
-            return new Result(0, 0, "AI client unavailable", true);
-        }
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 E2ePromptLibrary.runnerSystemPromptOrDefault(systemPrompt, toolContext.framework()),
                 SystemPromptAssembler.PromptKind.E2E_TEST_RUNNER);

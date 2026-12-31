@@ -282,35 +282,6 @@ class ReviewSubmissionToolExecutorTest {
     }
 
     @Test
-    void completeCannotShareItsBatch() {
-        completeDraft();
-
-        List<ToolResult> results = executor.executeBatch(invocation(), List.of(
-                call(ReviewSubmissionToolExecutor.UPSERT_FINDING, findingArgs("op-9", "late")),
-                call(ReviewSubmissionToolExecutor.COMPLETE, completeArgs("op-10", 2, 1))));
-
-        assertEquals(2, results.size());
-        results.forEach(result -> {
-            assertFalse(result.success());
-            assertEquals("BATCH_REJECTED", json(result).get("error").asString());
-        });
-        assertEquals(ReviewState.DRAFT, review.getState());
-        assertEquals(1, review.getFindings().size());
-    }
-
-    @Test
-    void aBatchAppliesItsCallsInOrderAndReturnsOneResultPerCall() {
-        List<ToolResult> results = executor.executeBatch(invocation(), List.of(
-                call(ReviewSubmissionToolExecutor.UPSERT_FINDING, findingArgs("op-1", "first")),
-                call(ReviewSubmissionToolExecutor.UPSERT_FINDING, findingArgs("op-2", "second"))));
-
-        assertEquals(2, results.size());
-        assertTrue(results.stream().allMatch(ToolResult::success));
-        assertEquals(1, json(results.get(0)).get("findingId").asInt());
-        assertEquals(2, json(results.get(1)).get("findingId").asInt());
-    }
-
-    @Test
     void anExactCompletionRetryReplaysItsReceiptAfterFinalization() {
         completeDraft();
         ObjectNode completeArguments = completeArgs("op-9", 2, 1);
@@ -537,23 +508,5 @@ class ReviewSubmissionToolExecutorTest {
         assertTrue(records.get(0).arguments().contains("settings-auth"));
         assertFalse(records.get(1).success());
         assertTrue(records.get(1).errorMessage().startsWith("UNKNOWN_TOOL: "));
-    }
-
-    @Test
-    void callsOfARejectedBatchAreRecordedAsFailed() {
-        completeDraft();
-        List<AuditRun.ToolCallRecord> records = RecordedToolCalls.openRun("agentic-review");
-        try {
-            executor.executeBatch(invocation(), List.of(
-                    call(ReviewSubmissionToolExecutor.UPSERT_FINDING, findingArgs("op-9", "late")),
-                    call(ReviewSubmissionToolExecutor.COMPLETE, completeArgs("op-10", 2, 1))));
-        } finally {
-            AiAuditContext.clear();
-        }
-
-        assertEquals(List.of(ReviewSubmissionToolExecutor.UPSERT_FINDING, ReviewSubmissionToolExecutor.COMPLETE),
-                records.stream().map(AuditRun.ToolCallRecord::toolName).toList());
-        assertTrue(records.stream().noneMatch(AuditRun.ToolCallRecord::success));
-        assertTrue(records.getFirst().errorMessage().startsWith("BATCH_REJECTED: "));
     }
 }

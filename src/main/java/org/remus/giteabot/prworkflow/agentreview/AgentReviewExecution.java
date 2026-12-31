@@ -410,12 +410,11 @@ public class AgentReviewExecution {
     }
 
     private String providerName() {
-        return bot.getGitIntegration() != null
-                ? bot.getGitIntegration().getProviderType().name() : null;
+        return bot.getGitIntegration().getProviderType().name();
     }
 
     private String modelName() {
-        return bot.getAiIntegration() != null ? bot.getAiIntegration().getModel() : null;
+        return bot.getAiIntegration().getModel();
     }
 
     private static String refOf(WebhookPayload.Head head) {
@@ -511,14 +510,14 @@ public class AgentReviewExecution {
 
     private ReviewAgentStrategy.Lookup lookup(String owner, String repo, Long prNumber) {
         return new ReviewAgentStrategy.Lookup(reviewLookup, new ReviewLookupInvocation(
-                bot.getGitIntegration() == null ? null : bot.getGitIntegration().getId(),
+                bot.getGitIntegration().getId(),
                 bot.getId(), owner, repo, prNumber, () -> Thread.currentThread().isInterrupted()));
     }
 
     private ReviewInvocation invocation(ReviewDraftHandle draft, String owner, String repo,
                                         Long prNumber, Long runId, FollowUpScope followUpScope) {
         return new ReviewInvocation(draft.reviewId(), bot.getId(),
-                bot.getGitIntegration() != null ? bot.getGitIntegration().getId() : null,
+                bot.getGitIntegration().getId(),
                 owner, repo, prNumber, runId,
                 () -> Thread.currentThread().isInterrupted(), followUpScope);
     }
@@ -529,7 +528,7 @@ public class AgentReviewExecution {
                                                     String prTitle, String prBody,
                                                     AgentReviewLearningSettings settings) {
         return new LessonSelectionRequest(
-                bot.getGitIntegration() == null ? null : bot.getGitIntegration().getId(),
+                bot.getGitIntegration().getId(),
                 bot.getId(), owner, repo, LearningContextProvider.WORKFLOW_KEY,
                 diffSummary.changedFiles(),
                 (prTitle == null ? "" : prTitle) + "\n" + (prBody == null ? "" : prBody),
@@ -621,7 +620,7 @@ public class AgentReviewExecution {
     }
 
     private ToolingMode toolingMode() {
-        return aiClient != null && aiClient.supportsNativeTools() ? ToolingMode.NATIVE : ToolingMode.LEGACY;
+        return aiClient.supportsNativeTools() ? ToolingMode.NATIVE : ToolingMode.LEGACY;
     }
 
     private String buildKickoffMessage(String prTitle, String prBody, DiffSummary diffSummary) {
@@ -698,7 +697,7 @@ public class AgentReviewExecution {
 
     private ReviewDraftRequest draftRequest(WebhookPayload payload, String owner, String repo,
                                             Long prNumber, Long runId, DiffSummary diffSummary) {
-        Long integrationId = bot.getGitIntegration() != null ? bot.getGitIntegration().getId() : null;
+        Long integrationId = bot.getGitIntegration().getId();
         Long providerRepositoryId = payload.getRepository().getId();
         WebhookPayload.Owner author = payload.getPullRequest().getUser();
         return new ReviewDraftRequest(integrationId, bot.getId(), owner, repo,

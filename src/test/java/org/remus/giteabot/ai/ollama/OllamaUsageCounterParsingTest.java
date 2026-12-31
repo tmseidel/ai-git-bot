@@ -71,6 +71,7 @@ class OllamaUsageCounterParsingTest {
             "9999999999999999999999999999999999999999999999999999999999999999999999999999999999"})
     void unavailableCountersPreserveTheAnswerWithoutReportingInvalidInput(String counterJson) {
         OllamaClient client = respondingWith(counterJson);
+        client.setUsageProperties(new AiUsageProperties());
         client.setAuditRecorder(recorder);
 
         ChatTurn turn = chat(client);

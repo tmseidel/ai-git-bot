@@ -44,19 +44,5 @@ public class RepositoryProviderRegistry {
         }
         return metadata;
     }
-
-    /**
-     * Returns all registered provider types.
-     */
-    public List<RepositoryType> getRegisteredTypes() {
-        return List.copyOf(providers.keySet());
-    }
-
-    /**
-     * Returns all registered provider metadata instances.
-     */
-    public List<RepositoryProviderMetadata> getAllProviders() {
-        return List.copyOf(providers.values());
-    }
 }
 

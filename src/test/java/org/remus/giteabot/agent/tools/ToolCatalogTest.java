@@ -81,7 +81,6 @@ class ToolCatalogTest {
     @Test
     void mcpPrefixedToolIsMcpKind() {
         assertThat(catalog.kindOf("mcp:github:list_issues")).isEqualTo(ToolKind.MCP);
-        assertThat(catalog.isMcp("mcp:github:list_issues")).isTrue();
         assertThat(catalog.isSilent("mcp:github:list_issues")).isTrue();
     }
 

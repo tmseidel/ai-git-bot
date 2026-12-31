@@ -164,6 +164,6 @@ class OpenAiUsageEvidenceTest {
                 .andExpect(jsonPath("$.max_tokens").doesNotExist())
                 .andExpect(jsonPath("$.provider").doesNotExist())
                 .andExpect(jsonPath("$.plugins").doesNotExist()),
-                http -> new OpenAiClient(http, "model", 32, true, OpenAiFlavor.STANDARD, null));
+                http -> new OpenAiClient(http, "model", 32, true, OpenAiFlavor.STANDARD, null, false));
     }
 }

@@ -544,8 +544,8 @@ class GitIntegrationServiceTest {
     }
 
     @Test
-    void deleteById_missingIntegrationIsIdempotent() {
-        gitIntegrationService.deleteById(1L);
+    void beginDelete_missingIntegrationIsIdempotent() {
+        assertTrue(gitIntegrationService.beginDelete(1L).isEmpty());
 
         verify(gitIntegrationRepository).findByIdForUpdate(1L);
         verify(gitIntegrationRepository, never()).delete(any());
@@ -631,7 +631,9 @@ class GitIntegrationServiceTest {
         input.setLockVersion(0L);
         assertThrows(IllegalStateException.class, () -> gitIntegrationService.save(input, false));
         verify(gitIntegrationRepository, never()).saveAndFlush(any());
-        assertThrows(IllegalStateException.class, () -> gitIntegrationService.deleteById(7L));
+        GitIntegration fenced = gitIntegrationService.beginDelete(7L).orElseThrow();
+        assertThrows(IllegalStateException.class,
+                () -> gitIntegrationService.completeDelete(7L, fenced.getLockVersion()));
         assertTrue(existing.hasManagedSshKeyTracking());
         verify(gitIntegrationRepository, never()).delete(any());
     }

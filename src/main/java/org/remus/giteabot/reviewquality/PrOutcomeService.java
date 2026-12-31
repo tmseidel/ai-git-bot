@@ -71,8 +71,7 @@ public class PrOutcomeService {
     }
 
     private static Key keyOf(Bot bot, WebhookPayload payload) {
-        if (bot == null || bot.getId() == null || bot.getGitIntegration() == null
-                || bot.getGitIntegration().getId() == null || payload == null
+        if (bot == null || bot.getId() == null || payload == null
                 || payload.getPullRequest() == null || payload.getPullRequest().getNumber() == null
                 || payload.getRepository() == null || payload.getRepository().getName() == null
                 || payload.ownerLogin() == null) {

@@ -3,6 +3,7 @@ package org.remus.giteabot.admin;
 import org.remus.giteabot.admin.entity.AiIntegration;
 import org.remus.giteabot.admin.entity.Bot;
 import org.remus.giteabot.admin.entity.GitIntegration;
+import org.remus.giteabot.repository.model.RepositoryType;
 
 /** Bot fixtures for tests that build {@link Bot}s without the database. */
 public final class TestBots {
@@ -20,6 +21,7 @@ public final class TestBots {
         bot.setAiIntegration(ai);
         GitIntegration git = new GitIntegration();
         git.setName("test-git");
+        git.setProviderType(RepositoryType.GITEA);
         bot.setGitIntegration(git);
         return bot;
     }

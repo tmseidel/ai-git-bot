@@ -31,7 +31,7 @@ class TestPlannerAgentTest {
 
         Optional<TestPlan> plan = agent.plan(ai, E2eTestFramework.PLAYWRIGHT,
                 new TestPlannerAgent.PlannerInput("Add cart endpoint", "Body",
-                        "diff --git a/srv/cart.js b/srv/cart.js"),null);
+                        "diff --git a/srv/cart.js b/srv/cart.js", ""),null);
 
         assertThat(plan).isPresent();
         assertThat(plan.get().journeys()).hasSize(2);
@@ -51,15 +51,7 @@ class TestPlannerAgentTest {
         StubAiClient ai = new StubAiClient(true).withTextTurn("I cannot produce a plan.");
 
         Optional<TestPlan> plan = agent.plan(ai, E2eTestFramework.PLAYWRIGHT,
-                new TestPlannerAgent.PlannerInput("t", "b", "d"), null);
-
-        assertThat(plan).isEmpty();
-    }
-
-    @Test
-    void returnsEmptyWhenAiClientIsNull() {
-        Optional<TestPlan> plan = agent.plan(null, E2eTestFramework.PLAYWRIGHT,
-                new TestPlannerAgent.PlannerInput("t", "b", "d"), null);
+                new TestPlannerAgent.PlannerInput("t", "b", "d", ""), null);
 
         assertThat(plan).isEmpty();
     }
@@ -71,7 +63,7 @@ class TestPlannerAgentTest {
         sp.setE2ePlannerSystemPrompt("CUSTOM PLANNER PROMPT");
 
         agent.plan(ai, E2eTestFramework.PLAYWRIGHT,
-                new TestPlannerAgent.PlannerInput("t", "b", "d"), sp);
+                new TestPlannerAgent.PlannerInput("t", "b", "d", ""), sp);
 
         assertThat(ai.invocations()).hasSize(1);
         String prompt = ai.invocations().get(0).systemPrompt();
@@ -95,7 +87,7 @@ class TestPlannerAgentTest {
         sp.setE2ePlannerSystemPrompt("   ");
 
         agent.plan(ai, E2eTestFramework.PLAYWRIGHT,
-                new TestPlannerAgent.PlannerInput("t", "b", "d"), sp);
+                new TestPlannerAgent.PlannerInput("t", "b", "d", ""), sp);
 
         assertThat(ai.invocations()).hasSize(1);
         assertThat(ai.invocations().get(0).systemPrompt())

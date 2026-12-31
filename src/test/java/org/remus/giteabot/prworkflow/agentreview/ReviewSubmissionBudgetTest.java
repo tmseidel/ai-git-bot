@@ -84,7 +84,6 @@ class ReviewSubmissionBudgetTest {
 
         assertThat(finished.outcome().success()).isTrue();
         assertThat(finished.outcome().payload()).isEqualTo("O42");
-        assertThat(strategy.submissionRoundsUsed()).isEqualTo(2);
     }
 
     @Test
@@ -97,7 +96,6 @@ class ReviewSubmissionBudgetTest {
 
         assertThat(assessed.results()).singleElement().satisfies(result ->
                 assertThat(result.resultText()).contains("\"ok\":true"));
-        assertThat(strategy.submissionRoundsUsed()).isEqualTo(1);
 
         var finished = (StepDecision.Finish) strategy.step(context, completionTurn(), 3);
         assertThat(finished.outcome().success()).isTrue();
@@ -131,7 +129,7 @@ class ReviewSubmissionBudgetTest {
                 () -> false);
         return new ReviewAgentStrategy("sys", router, catalog, McpToolCatalog.empty(), allowed,
                 null, null, null, 5, 5, maxSubmissionRounds,
-                null, new ReviewAgentStrategy.Submission(executor, invocation, reviewService));
+                null, new ReviewAgentStrategy.Submission(executor, invocation, reviewService), null, null);
     }
 
     private static ChatTurn findingTurn(String operationId, String clientKey) {

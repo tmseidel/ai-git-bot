@@ -53,9 +53,6 @@ public class CveImpactAgent {
                          WorkflowToolSurface surface,
                          CveImpactToolContext toolContext,
                          String userMessage) {
-        if (aiClient == null) {
-            return new Result("AI client unavailable", true);
-        }
         WorkflowAgentSetup setup = WorkflowAgentSetup.of(aiClient, toolCatalog, surface, WORKFLOW_TOOLS,
                 CveImpactPromptLibrary.systemPrompt(), SystemPromptAssembler.PromptKind.CVE_IMPACT_AGENT);
         WorkflowAgentRunner runner = setup.runner(aiClient,

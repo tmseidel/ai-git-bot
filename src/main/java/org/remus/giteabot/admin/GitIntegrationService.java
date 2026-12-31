@@ -52,8 +52,7 @@ public class GitIntegrationService {
      */
     @Transactional(readOnly = true)
     public Set<Long> findIdsOnSameHost(Long integrationId) {
-        GitIntegration integration = integrationId == null ? null
-                : gitIntegrationRepository.findById(integrationId).orElse(null);
+        GitIntegration integration = gitIntegrationRepository.findById(integrationId).orElse(null);
         if (integration == null) {
             return Set.of();
         }
@@ -187,10 +186,6 @@ public class GitIntegrationService {
      *                         so the copy runs on HTTP until its own SSH key is set up
      */
     public record ClonedGitIntegration(GitIntegration integration, boolean sshSetupRequired) { }
-
-    public void deleteById(Long id) {
-        beginDelete(id).ifPresent(integration -> completeDelete(id, integration.getLockVersion()));
-    }
 
     /** Commits the deletion fence before remote cleanup; repeated calls may retry it. */
     public Optional<GitIntegration> beginDelete(Long id) {

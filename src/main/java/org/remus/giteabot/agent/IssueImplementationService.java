@@ -134,7 +134,7 @@ public class IssueImplementationService {
         this.contextWindowTokens = context.contextWindowTokens();
 
         this.responseParser = new AiResponseParser();
-        this.promptBuilder = new AgentPromptBuilder(agentConfig != null ? agentConfig.getContext() : null);
+        this.promptBuilder = new AgentPromptBuilder(agentConfig.getContext());
         this.language = context.language();
         this.notificationService = new IssueNotificationService(this.repositoryPlatform, responseParser, toolCatalog,
                 language);
@@ -144,8 +144,8 @@ public class IssueImplementationService {
                 this.mcpConfiguration, this.mcpToolCatalog, this.repositoryClient,
                 this.allowedBuiltinTools, collaborators.pythonExecution());
         this.criticAgent = new CriticAgent(
-                agentConfig != null ? agentConfig.getCritic() : null,
-                agentConfig != null ? agentConfig.getBudget() : null,
+                agentConfig.getCritic(),
+                agentConfig.getBudget(),
                 null);
     }
 
@@ -782,7 +782,7 @@ public class IssueImplementationService {
         // `use_legacy_tool_calling` toggle). The coding strategy advertises native
         // function-calling whenever the client supports it, so the prompt and the
         // transport stay in sync without a separate static hint.
-        ToolingMode mode = (aiClient != null && aiClient.supportsNativeTools())
+        ToolingMode mode = aiClient.supportsNativeTools()
                 ? ToolingMode.NATIVE : ToolingMode.LEGACY;
         return resolveAgentSystemPrompt(mode);
     }
