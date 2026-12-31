@@ -140,12 +140,22 @@ document.addEventListener('DOMContentLoaded', function () {
     if (modal) {
         const dialog = modal.querySelector('.modal-dialog');
         const placeholder = dialog.innerHTML;
+        // The JSON editors created for the payloads, released when the modal's content is replaced.
+        const views = [];
         let pending = null;
+        function destroyViews() {
+            views.splice(0).forEach(function (view) {
+                if (view) {
+                    view.destroy();
+                }
+            });
+        }
         modal.addEventListener('show.bs.modal', function (event) {
             const url = event.relatedTarget && event.relatedTarget.dataset.interactionUrl;
             if (pending) {
                 pending.abort();
             }
+            destroyViews();
             dialog.innerHTML = placeholder;
             if (!url) {
                 return;
@@ -168,6 +178,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 pending.abort();
                 pending = null;
             }
+            destroyViews();
             dialog.innerHTML = placeholder;
         });
         // Payloads: the Pretty view (an escaped server fragment) is loaded the first time the section
@@ -224,8 +235,11 @@ document.addEventListener('DOMContentLoaded', function () {
                         }
                     });
                     return import(section.dataset.jsonEditorUrl).then(function (editor) {
+                        if (!section.isConnected) {
+                            return; // the modal was closed while the payloads were loading
+                        }
                         fields.forEach(function (el) {
-                            editor.initJsonEditor(el, { readOnly: true, minHeight: '80px', maxHeight: '420px' });
+                            views.push(editor.initJsonEditor(el, { readOnly: true, minHeight: '80px', maxHeight: '420px' }));
                         });
                     }).catch(function () { /* the text areas show the payloads */ });
                 })

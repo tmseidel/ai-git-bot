@@ -128,6 +128,14 @@ export function initJsonEditor(textarea, options) {
     };
     document.addEventListener('themeChanged', applyTheme);
 
+    // Release the document listener together with the view, so a destroyed editor can be
+    // garbage collected (the listener would otherwise keep it alive for the page's lifetime).
+    const destroy = view.destroy.bind(view);
+    view.destroy = () => {
+        document.removeEventListener('themeChanged', applyTheme);
+        destroy();
+    };
+
     // Hide the original textarea but keep it in the DOM for form submission.
     textarea.classList.add('d-none');
 
