@@ -56,24 +56,11 @@ public class I18nConfig {
         if (browser == null) {
             return Locale.ENGLISH;
         }
-        String lang = browser.getLanguage().toLowerCase(Locale.ROOT);
-        if (lang.isEmpty()) {
-            return Locale.ENGLISH;
-        }
-        if ("zh".equals(lang)) {
-            return "cn".equals(browser.getCountry().toLowerCase(Locale.ROOT))
-                    ? Locale.SIMPLIFIED_CHINESE : Locale.ENGLISH;
-        }
-        return switch (lang) {
-            case "fr" -> Locale.FRENCH;
-            case "de" -> Locale.GERMAN;
-            case "es" -> Locale.of("es");
-            case "pt" -> Locale.of("pt");
-            case "pl" -> Locale.of("pl");
-            case "ru" -> Locale.of("ru");
-            case "ja" -> Locale.JAPANESE;
-            default -> Locale.ENGLISH;
-        };
+        return SUPPORTED.stream()
+                .filter(option -> option.code().equals(browser.getLanguage()) || option.matches(browser))
+                .findFirst()
+                .map(option -> "zh_CN".equals(option.code()) ? Locale.SIMPLIFIED_CHINESE : Locale.of(option.code()))
+                .orElse(Locale.ENGLISH);
     }
 
     @Bean

@@ -43,40 +43,17 @@ public class SystemPromptService {
     }
 
     public SystemPrompt save(SystemPrompt systemPrompt) {
-        if (systemPrompt.getName() == null || systemPrompt.getName().isBlank()) {
-            throw new IllegalArgumentException("Name is required");
-        }
-        systemPrompt.setName(systemPrompt.getName().trim());
-        if (systemPrompt.getReviewSystemPrompt() == null || systemPrompt.getReviewSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("Review System-Prompt is required");
-        }
-        if (systemPrompt.getReviewAgentSystemPrompt() == null || systemPrompt.getReviewAgentSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("Review-Agent System-Prompt is required");
-        }
-        if (systemPrompt.getIssueAgentSystemPrompt() == null || systemPrompt.getIssueAgentSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("Issue-Agent System-Prompt is required");
-        }
-        if (systemPrompt.getWriterAgentSystemPrompt() == null || systemPrompt.getWriterAgentSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("Writer-Agent System-Prompt is required");
-        }
-        if (systemPrompt.getE2ePlannerSystemPrompt() == null || systemPrompt.getE2ePlannerSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("E2E Planner System-Prompt is required");
-        }
-        if (systemPrompt.getE2eAuthorSystemPrompt() == null || systemPrompt.getE2eAuthorSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("E2E Author System-Prompt is required");
-        }
-        if (systemPrompt.getE2eRunnerSystemPrompt() == null || systemPrompt.getE2eRunnerSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("E2E Runner System-Prompt is required");
-        }
-        if (systemPrompt.getUnitTestAuthorSystemPrompt() == null || systemPrompt.getUnitTestAuthorSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("Unit-Test Author System-Prompt is required");
-        }
-        if (systemPrompt.getReadmeSyncSystemPrompt() == null || systemPrompt.getReadmeSyncSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("README Sync System-Prompt is required");
-        }
-        if (systemPrompt.getI18nCoverageSystemPrompt() == null || systemPrompt.getI18nCoverageSystemPrompt().isBlank()) {
-            throw new IllegalArgumentException("i18n Coverage System-Prompt is required");
-        }
+        systemPrompt.setName(requireText(systemPrompt.getName(), "Name").trim());
+        requireText(systemPrompt.getReviewSystemPrompt(), "Review System-Prompt");
+        requireText(systemPrompt.getReviewAgentSystemPrompt(), "Review-Agent System-Prompt");
+        requireText(systemPrompt.getIssueAgentSystemPrompt(), "Issue-Agent System-Prompt");
+        requireText(systemPrompt.getWriterAgentSystemPrompt(), "Writer-Agent System-Prompt");
+        requireText(systemPrompt.getE2ePlannerSystemPrompt(), "E2E Planner System-Prompt");
+        requireText(systemPrompt.getE2eAuthorSystemPrompt(), "E2E Author System-Prompt");
+        requireText(systemPrompt.getE2eRunnerSystemPrompt(), "E2E Runner System-Prompt");
+        requireText(systemPrompt.getUnitTestAuthorSystemPrompt(), "Unit-Test Author System-Prompt");
+        requireText(systemPrompt.getReadmeSyncSystemPrompt(), "README Sync System-Prompt");
+        requireText(systemPrompt.getI18nCoverageSystemPrompt(), "i18n Coverage System-Prompt");
         boolean duplicateName = systemPrompt.getId() == null
                 ? systemPromptRepository.existsByName(systemPrompt.getName())
                 : systemPromptRepository.existsByNameAndIdNot(systemPrompt.getName(), systemPrompt.getId());
@@ -92,6 +69,13 @@ public class SystemPromptService {
             }
         }
         return systemPromptRepository.save(systemPrompt);
+    }
+
+    private static String requireText(String value, String label) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(label + " is required");
+        }
+        return value;
     }
 
     public void deleteById(Long id) {

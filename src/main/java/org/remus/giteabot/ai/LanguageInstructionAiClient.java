@@ -1,9 +1,9 @@
 package org.remus.giteabot.ai;
 
+import lombok.experimental.Delegate;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
 import org.remus.giteabot.ai.model.ToolDescriptor;
-import org.springframework.web.client.HttpClientErrorException;
 
 import java.util.List;
 
@@ -15,6 +15,7 @@ import java.util.List;
  */
 public class LanguageInstructionAiClient implements AiClient {
 
+    @Delegate
     private final AiClient delegate;
     private final String instruction;
 
@@ -38,25 +39,5 @@ public class LanguageInstructionAiClient implements AiClient {
             return instruction;
         }
         return systemPrompt.stripTrailing() + "\n\n" + instruction;
-    }
-
-    @Override
-    public boolean supportsNativeTools() {
-        return delegate.supportsNativeTools();
-    }
-
-    @Override
-    public boolean isPromptTooLongError(HttpClientErrorException e) {
-        return delegate.isPromptTooLongError(e);
-    }
-
-    @Override
-    public boolean isProviderUnavailableError(Throwable error) {
-        return delegate.isProviderUnavailableError(error);
-    }
-
-    @Override
-    public boolean isCreditExhaustedError(Throwable error) {
-        return delegate.isCreditExhaustedError(error);
     }
 }

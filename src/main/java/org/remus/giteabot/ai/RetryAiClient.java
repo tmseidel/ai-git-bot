@@ -1,6 +1,7 @@
 package org.remus.giteabot.ai;
 
 import lombok.Getter;
+import lombok.experimental.Delegate;
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.ai.model.AiMessage;
 import org.remus.giteabot.ai.model.ChatTurn;
@@ -8,7 +9,6 @@ import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.config.AiRetryProperties;
 import org.remus.giteabot.util.NumberSupport;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
@@ -57,6 +57,7 @@ public class RetryAiClient implements AiClient {
      *  Returns the wrapped provider-specific client.
      */
     @Getter
+    @Delegate
     private final AiClient delegate;
 
     private final AiRetryProperties properties;
@@ -88,26 +89,6 @@ public class RetryAiClient implements AiClient {
                          Integer maxTokensOverride) {
         return withRetry(() -> delegate.chat(conversationHistory, newUserMessage,
                 tools, systemPrompt, maxTokensOverride));
-    }
-
-    @Override
-    public boolean supportsNativeTools() {
-        return delegate.supportsNativeTools();
-    }
-
-    @Override
-    public boolean isPromptTooLongError(HttpClientErrorException e) {
-        return delegate.isPromptTooLongError(e);
-    }
-
-    @Override
-    public boolean isProviderUnavailableError(Throwable error) {
-        return delegate.isProviderUnavailableError(error);
-    }
-
-    @Override
-    public boolean isCreditExhaustedError(Throwable error) {
-        return delegate.isCreditExhaustedError(error);
     }
 
     /**
