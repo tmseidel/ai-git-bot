@@ -453,6 +453,8 @@ As in a run's **Tools** view, the **max** time opens the round with the slowest 
 
 Click **Details** on a round to open the details of that request: when it started and how long it took (split into model and tool time), the stop reason, the run it belongs to (**Show run** opens the run list filtered to it), the token usage, and every tool call with its source (an MCP server or `built-in`), duration and result. A failed tool call shows its error; click a tool call to see its arguments. For a failed request, the error message and the stack trace are shown at the top. While a request is still waiting for the provider, its duration counts the time so far.
 
+When you open the details from a run's **Rounds** table, the arrow buttons at the top, or the keys `W` (previous) and `S` (next), take you to the neighbouring rows of that table without closing the dialog.
+
 <img src="screenshots/workflow-runs/interaction-details.png" alt="AI interaction details — tool calls with arguments and a failed call" width="700"/>
 
 <img src="screenshots/workflow-runs/interaction-details-failed.png" alt="AI interaction details — a failed request with its error and stack trace" width="700"/>

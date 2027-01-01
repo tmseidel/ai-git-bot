@@ -170,7 +170,7 @@
                                             <th><span class="visually-hidden" th:text="#{workflowRuns.round.actions}">Actions</span></th>
                                         </tr>
                                         </thead>
-                                        <tbody>
+                                        <tbody data-rounds>
                                         <tr th:if="${r.attempts.isEmpty()}">
                                             <td colspan="8" class="text-secondary small" th:text="#{workflowRuns.round.none}">No AI requests so far.</td>
                                         </tr>

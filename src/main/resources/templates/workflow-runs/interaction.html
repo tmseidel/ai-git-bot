@@ -6,7 +6,7 @@
        durations and numbers carry data attributes that the page's formatter localizes. */-->
 <div class="modal-content" th:fragment="details" th:with="row=${details.row}, run=${details.run}, failed=${details.failed()}, running=${details.running()}">
     <div class="modal-header">
-        <div>
+        <div class="flex-grow-1">
             <h5 class="modal-title d-flex flex-wrap align-items-center gap-2" id="interactionModalTitle">
                 <span>
                     <span th:text="#{workflowRuns.details.title(${row.roundNumber}, ${details.roundsInRun})}">AI interaction · Round 1 of 2</span>
@@ -26,6 +26,7 @@
                 </th:block>
             </div>
         </div>
+        <div th:replace="~{workflow-runs/fragments :: roundNavigation}"></div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" th:aria-label="#{button.close}"></button>
     </div>
 

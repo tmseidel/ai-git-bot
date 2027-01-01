@@ -255,6 +255,19 @@
     </div>
 </th:block>
 
+<!-- Previous/next round in the interaction details' header; workflow-runs.js shows it when the
+     details were opened from a run's rounds table -->
+<div th:fragment="roundNavigation" class="btn-group btn-group-sm flex-shrink-0 ms-2 d-none" data-round-navigation>
+    <button type="button" class="btn btn-outline-secondary" data-round-step="-1" aria-keyshortcuts="w"
+            th:title="|#{workflowRuns.details.previousRound} (W)|" th:aria-label="#{workflowRuns.details.previousRound}">
+        <i class="bi bi-chevron-left" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="btn btn-outline-secondary" data-round-step="1" aria-keyshortcuts="s"
+            th:title="|#{workflowRuns.details.nextRound} (S)|" th:aria-label="#{workflowRuns.details.nextRound}">
+        <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    </button>
+</div>
+
 <!-- Interaction details: one modal for the page; its content is the fragment served by
      /workflow-runs/interactions/{id} (workflow-runs/interaction.html) -->
 <div th:fragment="interactionModal" class="modal fade" id="interactionModal" tabindex="-1" aria-hidden="true" aria-labelledby="interactionModalTitle"
@@ -262,7 +275,8 @@
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="interactionModalTitle" th:text="#{workflowRuns.details.loading}">Loading…</h5>
+                <h5 class="modal-title flex-grow-1" id="interactionModalTitle" th:text="#{workflowRuns.details.loading}">Loading…</h5>
+                <div th:replace="~{workflow-runs/fragments :: roundNavigation}"></div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" th:aria-label="#{button.close}"></button>
             </div>
         </div>
