@@ -297,7 +297,7 @@ class AgentReviewCompletionTest {
 
         return new AgentReviewService(
                 new AgentReviewContext(platform, aiClient, "Review the change.",
-                        null, null, Set.of("pr-diff"), 200_000),
+                        null, null, Set.of("pr-diff")),
                 new AgentSessionService(mock(AgentSessionRepository.class)),
                 ToolExecutionServices.create(config, catalog), catalog, workspaceService,
                 config, null, bot, eventHooks, null, reviewService, submissionExecutor, snapshotService,

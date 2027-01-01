@@ -213,6 +213,7 @@ Many providers bill prepaid: once the balance behind an API key is used up, or a
 - **The bot returns by itself.** After a switch, calls go straight to the fallback for the cool-down (`AI_FALLBACK_COOLDOWN`, default 30 minutes); then the original integration is tried again, so it is used again once its credit is topped up. Saving the original integration (for example with a new API key) ends the cool-down at once. The cool-down is kept in memory, so after a restart the original is tried first again.
 - **Chains are allowed.** A fallback can have a fallback of its own (A → B → C); each integration is tried at most once per call. When every one of them is out of credit, the last provider error is reported as without a fallback. Cycles are refused on save.
 - **Another provider is fine, another tool-calling mode is not.** A switch can happen in the middle of an agent conversation, which only the same mode can continue, so the fallback must have the same **Enable native tool calling** setting (llama.cpp counts as legacy). Saving refuses a mismatch in both directions: on the integration that names the fallback, and on a fallback whose mode would no longer match an integration that uses it.
+- **The context window follows.** While the fallback serves the calls, its own **Context Window (tokens)** decides how much of the conversation the agents keep.
 - **Usage stays per integration.** Every request is recorded under the integration that served it, with its own token prices: the refused attempt under the original, the repeated one under the fallback, both in the same round on the [Workflow runs page](#workflow-runs). Each switch is logged as a warning naming both integrations.
 - **Concurrency.** A job holds the [Parallel worker limit](#parallel-worker-limit) slot of its bot's integration while it runs, also while its calls are served by the fallback; the fallback's own limit is not applied to them.
 
@@ -452,6 +453,8 @@ As in a run's **Tools** view, the **max** time opens the round with the slowest 
 ### AI interaction details
 
 Click **Details** on a round to open the details of that request: when it started and how long it took (split into model and tool time), the stop reason, the run it belongs to (**Show run** opens the run list filtered to it), the token usage, and every tool call with its source (an MCP server or `built-in`), duration and result. A failed tool call shows its error; click a tool call to see its arguments. For a failed request, the error message and the stack trace are shown at the top. While a request is still waiting for the provider, its duration counts the time so far.
+
+When you open the details from a run's **Rounds** table, the arrow buttons at the top, or the keys `W` (previous) and `S` (next), take you to the neighbouring rows of that table without closing the dialog.
 
 <img src="screenshots/workflow-runs/interaction-details.png" alt="AI interaction details — tool calls with arguments and a failed call" width="700"/>
 

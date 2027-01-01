@@ -69,6 +69,24 @@ class WorkflowFeedbackContractTest {
     }
 
     @Test
+    void everyCommandOfOneCommentIsItsOwnRecordAndIsReplayedOnRedelivery() {
+        String repo = "web-" + UUID.randomUUID();
+        long reviewId = finalizedReview(repo);
+        FeedbackSource first = source(repo, "778");
+        FeedbackSource second = source(repo, "778", 2);
+
+        for (boolean redelivery : new boolean[]{false, true}) {
+            assertEquals(redelivery, feedbackService.submit(scope(repo), first,
+                    FeedbackTarget.output(referenceOf(reviewId)), FeedbackVerdict.USEFUL, "", "alice").duplicate());
+            assertEquals(redelivery, feedbackService.submit(scope(repo), second,
+                    FeedbackTarget.finding(referenceOf(reviewId), 1), FeedbackVerdict.INCORRECT, "", "alice")
+                    .duplicate());
+        }
+
+        assertEquals(2, feedbackService.list(scope(repo), false, 20, null).rows().size());
+    }
+
+    @Test
     void aLaterCommentSupersedesTheActorsEarlierAssessment() {
         String repo = "web-" + UUID.randomUUID();
         long reviewId = finalizedReview(repo);
@@ -183,7 +201,7 @@ class WorkflowFeedbackContractTest {
         String repo = "a-repository-whose-name-is-long-enough-to-overflow-" + UUID.randomUUID();
         long reviewId = finalizedReview(repo);
         FeedbackSource source = new FeedbackSource(1L, 2L, "acme", repo, null,
-                FeedbackSource.SubjectKind.PR, 1L, "INLINE_COMMENT", "123456789012");
+                FeedbackSource.SubjectKind.PR, 1L, "INLINE_COMMENT", "123456789012", 1);
 
         FeedbackService.Recorded recorded = feedbackService.submit(scope(repo), source,
                 FeedbackTarget.output(referenceOf(reviewId)), FeedbackVerdict.USEFUL, "", "alice");
@@ -252,7 +270,11 @@ class WorkflowFeedbackContractTest {
     }
 
     private static FeedbackSource source(String repo, String commentId) {
+        return source(repo, commentId, 1);
+    }
+
+    private static FeedbackSource source(String repo, String commentId, int commandPosition) {
         return new FeedbackSource(1L, 2L, "acme", repo, "repo-1",
-                FeedbackSource.SubjectKind.PR, 1L, "PR_COMMENT", commentId);
+                FeedbackSource.SubjectKind.PR, 1L, "PR_COMMENT", commentId, commandPosition);
     }
 }

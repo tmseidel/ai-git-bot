@@ -1,5 +1,6 @@
 package org.remus.giteabot.prworkflow;
 
+import org.remus.giteabot.agent.loop.AgentBudget;
 import org.remus.giteabot.agent.shared.SystemPromptAssembler;
 import org.remus.giteabot.agent.tools.ToolCatalog;
 import org.remus.giteabot.agent.tools.model.ToolRole;
@@ -54,7 +55,7 @@ public record WorkflowAgentSetup(List<ToolDescriptor> descriptors, String system
      * A runner for this setup within the operator's shared {@code agent.budget.*} limits: the round
      * cap is {@code agent.budget.max-rounds}, every AI call passes
      * {@code agent.budget.max-tokens-per-call}, and the history is compacted once it exceeds
-     * {@code agent.budget.max-history-chars}.
+     * {@code agent.budget.max-history-chars} or the prompt no longer fits the context window.
      *
      * @param budget the shared budget ({@link AgentConfigProperties#getBudget()})
      */
@@ -79,7 +80,10 @@ public record WorkflowAgentSetup(List<ToolDescriptor> descriptors, String system
                                       int requiredRounds,
                                       String agentLabel) {
         return new WorkflowAgentRunner(aiClient, toolDispatcher, surface, descriptors, systemPrompt,
-                Math.max(budget.getMaxRounds(), requiredRounds), budget.getMaxTokensPerCall(),
-                budget.getMaxHistoryChars(), agentLabel);
+                new AgentBudget(Math.max(budget.getMaxRounds(), requiredRounds), budget.getMaxContextRounds(),
+                        budget.getMaxValidationRetries(), budget.getMaxTokensPerCall(),
+                        budget.getMaxToolResultChars(), budget.getMaxHistoryChars(),
+                        budget.getProactiveCompactionThreshold()),
+                agentLabel);
     }
 }

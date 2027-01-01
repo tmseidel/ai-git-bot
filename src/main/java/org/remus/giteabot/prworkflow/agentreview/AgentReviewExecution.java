@@ -506,7 +506,7 @@ public class AgentReviewExecution {
         return new AgentBudget(hardCap, budgetCfg.getMaxContextRounds(),
                 budgetCfg.getMaxValidationRetries(), budgetCfg.getMaxTokensPerCall(),
                 budgetCfg.getMaxToolResultChars(), budgetCfg.getMaxHistoryChars(),
-                context.contextWindowTokens(), budgetCfg.getProactiveCompactionThreshold());
+                budgetCfg.getProactiveCompactionThreshold());
     }
 
     private ReviewAgentStrategy.Lookup lookup(String owner, String repo, Long prNumber) {
@@ -533,7 +533,7 @@ public class AgentReviewExecution {
                 bot.getId(), owner, repo, LearningContextProvider.WORKFLOW_KEY,
                 diffSummary.changedFiles(),
                 (prTitle == null ? "" : prTitle) + "\n" + (prBody == null ? "" : prBody),
-                settings, context.contextWindowTokens());
+                settings, aiClient.contextWindowTokens());
     }
 
     /**

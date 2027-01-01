@@ -93,6 +93,10 @@ jobs:
           context: .
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Refresh .NET 10/11 channel resolution on every workflow run. Without
+          # this changing build arg, BuildKit could reuse an older SDK layer.
+          build-args: |
+            DOTNET_INSTALL_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.arch }}
           # Test runs only read the release cache, so they never evict it.

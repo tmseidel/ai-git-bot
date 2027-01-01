@@ -128,7 +128,7 @@ class OpenAiUsageAvailabilityTest {
         assertThat(turn.outputTokensReported()).isEqualTo(outputReported);
         assertThat(turn.hasReportedUsage()).isEqualTo(inputReported && outputReported);
         var session = new AgentSession("owner", "repo", 1L, "test");
-        new TokenUsageTracker(200_000, 0.7).record(session, turn, 400);
+        new TokenUsageTracker(0.7).record(session, turn, 400);
         assertThat(session.getTotalInputTokens()).isEqualTo(input);
         assertThat(session.getTotalOutputTokens()).isEqualTo(output);
         server.verify();

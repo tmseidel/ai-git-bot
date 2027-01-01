@@ -143,6 +143,8 @@ document.addEventListener('DOMContentLoaded', function () {
         // The JSON editors created for the payloads, released when the modal's content is replaced.
         const views = [];
         let pending = null;
+        // The Details button whose interaction is shown.
+        let opener = null;
         function destroyViews() {
             views.splice(0).forEach(function (view) {
                 if (view) {
@@ -160,18 +162,98 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!url) {
                 return;
             }
+        // The Details buttons of the opener's rounds table; none for the links in the tool tables.
+        function roundButtons() {
+            const rounds = opener && opener.closest('[data-rounds]');
+            return rounds ? Array.from(rounds.querySelectorAll('[data-interaction-url]')) : [];
+        }
+
+        // The Details button of the previous (-1) or next (1) row, if there is one.
+        function neighbour(step) {
+            const buttons = roundButtons();
+            return buttons[buttons.indexOf(opener) + step];
+        }
+
+        function updateNavigation() {
+            dialog.querySelector('[data-round-navigation]')
+                .classList.toggle('d-none', roundButtons().length === 0);
+            dialog.querySelectorAll('[data-round-step]').forEach(function (button) {
+                button.disabled = !neighbour(Number(button.dataset.roundStep));
+            });
+        }
+
+        // Replaces the dialog's content. A focus inside it moves to the modal, so that it is not lost,
+        // and on to the same previous/next button unless that is now disabled.
+        function setContent(html) {
+            const hadFocus = dialog.contains(document.activeElement);
+            const step = hadFocus && document.activeElement.dataset.roundStep;
+            dialog.innerHTML = html;
+            updateNavigation();
+            if (hadFocus) {
+                modal.focus();
+                const button = step && dialog.querySelector('[data-round-step="' + step + '"]');
+                if (button) {
+                    button.focus();
+                }
+            }
+        }
+
+        // What the dialog shows stays until the response arrives.
+        function loadDetails() {
+            if (pending) {
+                pending.abort();
+            }
             pending = new AbortController();
-            load(url, pending.signal)
+            load(opener.dataset.interactionUrl, pending.signal)
                 .then(function (response) { return response.text(); })
                 .then(function (html) {
-                    dialog.innerHTML = html;
+                    setContent(html);
                     formatLocale(dialog);
                 })
                 .catch(function (error) {
                     if (error.name !== 'AbortError') {
+                        setContent(placeholder);
                         dialog.querySelector('.modal-title').textContent = modal.dataset.failed;
                     }
                 });
+        }
+
+        function showNeighbour(step) {
+            const button = neighbour(step);
+            if (button) {
+                opener = button;
+                loadDetails();
+            }
+        }
+
+        modal.addEventListener('show.bs.modal', function (event) {
+            opener = event.relatedTarget;
+            setContent(placeholder);
+            if (opener && opener.dataset.interactionUrl) {
+                loadDetails();
+            }
+        });
+        modal.addEventListener('click', function (event) {
+            const button = event.target.closest('[data-round-step]');
+            if (button) {
+                showNeighbour(Number(button.dataset.roundStep));
+            }
+        });
+        // On the document: not every browser leaves the focus in the dialog after a mouse click.
+        document.addEventListener('keydown', function (event) {
+            if (!modal.classList.contains('show')) {
+                return;
+            }
+            // One request per key press, also while the key is held down.
+            if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) {
+                return;
+            }
+            const key = event.key.toLowerCase();
+            if (key === 'w') {
+                showNeighbour(-1);
+            } else if (key === 's') {
+                showNeighbour(1);
+            }
         });
         modal.addEventListener('hidden.bs.modal', function () {
             if (pending) {
@@ -179,6 +261,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 pending = null;
             }
             destroyViews();
+            opener = null;
             dialog.innerHTML = placeholder;
         });
         // Payloads: the Pretty view (an escaped server fragment) is loaded the first time the section

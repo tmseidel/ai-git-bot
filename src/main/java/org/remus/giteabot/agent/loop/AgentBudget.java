@@ -18,16 +18,12 @@ package org.remus.giteabot.agent.loop;
  *                               failed validations. The loop itself does not
  *                               enforce this.
  * @param maxTokensPerCall       passed to {@code aiClient.chat} for every call.
- * @param maxToolResultChars     currently unused — individual tool results are
- *                              kept at full size; all tool messages are truncated
- *                              together when the context window budget is exceeded.
- * @param maxHistoryChars        character budget for the in-memory history list,
- *                              used by HistoryCompactor.compactAggressively in the
- *                              retry path after prompt-too-long errors.
- * @param contextWindowTokens    the model's context window size in tokens, used
- *                              by TokenUsageTracker for tool message truncation.
- * @param proactiveCompactionThreshold fraction (0.0-1.0) of context window at
- *                              which tool message truncation triggers.
+ * @param maxToolResultChars     length to which every tool result is shortened once the
+ *                              prompt is over the context window threshold.
+ * @param maxHistoryChars        upper limit for the characters of the in-memory history
+ *                              that a compaction keeps. A small context window lowers it.
+ * @param proactiveCompactionThreshold fraction (0.0-1.0) of the model's context window
+ *                              at which truncation and compaction trigger.
  */
 public record AgentBudget(int maxRounds,
                           int maxContextRounds,
@@ -35,7 +31,6 @@ public record AgentBudget(int maxRounds,
                           int maxTokensPerCall,
                           int maxToolResultChars,
                           int maxHistoryChars,
-                          int contextWindowTokens,
                           double proactiveCompactionThreshold) {
 }
 

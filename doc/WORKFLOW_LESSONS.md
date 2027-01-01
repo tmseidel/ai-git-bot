@@ -275,7 +275,9 @@ Normal `review` never asks for lessons, on any bot or configuration.
 ## Known limits
 
 - **Only newly created comments are commands.** Editing a comment does not re-run it.
-- **One comment is one change.** A redelivered webhook finds the change it already made;
+- **One command is one change.** A comment can carry up to 20 lesson commands, each starting on
+  its own line; the text of one ends where the next begins, and all are answered in one comment.
+  A redelivered webhook finds the changes it already made;
   confirmations are tracked exactly like [feedback confirmations](WORKFLOW_FEEDBACK.md#known-limits).
 - **No automatic lessons.** AI-proposed candidates and evaluated activation are later
   steps; in this release every lesson is written and activated by a maintainer.

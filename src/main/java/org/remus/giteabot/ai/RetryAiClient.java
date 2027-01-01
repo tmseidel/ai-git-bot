@@ -91,6 +91,11 @@ public class RetryAiClient implements AiClient {
     }
 
     @Override
+    public int contextWindowTokens() {
+        return delegate.contextWindowTokens();
+    }
+
+    @Override
     public boolean supportsNativeTools() {
         return delegate.supportsNativeTools();
     }

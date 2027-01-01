@@ -97,11 +97,8 @@ RUN set -eux; \
     mkdir -p /etc/apt/apt.conf.d; \
     printf 'Acquire::Retries "3";\nAcquire::http::Timeout "120";\nAcquire::https::Timeout "120";\n' > /etc/apt/apt.conf.d/99-docker; \
     apt-get update; \
-    apt-get install -y --no-install-recommends software-properties-common gnupg; \
-    add-apt-repository -y ppa:dotnet/backports; \
-    apt-get update; \
     apt-get install -y --no-install-recommends \
-        ca-certificates curl wget git openssh-client bash lsb-release apt-transport-https \
+        ca-certificates curl wget git openssh-client bash gnupg lsb-release apt-transport-https \
         unzip xz-utils tini \
         universal-ctags \
         python3 python3-pip python3-venv \
@@ -110,10 +107,44 @@ RUN set -eux; \
         ruby ruby-bundler \
         sudo \
         ubuntu-keyring \
-        dotnet-sdk-10.0 \
-        dotnet-sdk-11.0 \
+        libicu74 libgssapi-krb5-2 libssl3t64 zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
+# ---------------------------------------------------------------------------
+# .NET 10 LTS and .NET 11 STS SDKs
+#
+# Resolve the latest GA SDK patch independently for each supported major
+# channel at image-build time. The workflow supplies a per-run cache key so
+# BuildKit cannot reuse an older SDK-install layer on a later image build.
+# Install .NET 11 first so its shared host files are not downgraded by .NET 10.
+# ---------------------------------------------------------------------------
+ARG DOTNET_INSTALL_REFRESH
+ENV DOTNET_ROOT=/usr/share/dotnet
+ENV PATH="${DOTNET_ROOT}:${PATH}"
+RUN set -eux; \
+    echo "Refreshing .NET SDK channels (cache key: ${DOTNET_INSTALL_REFRESH})"; \
+    curl -fsSL https://raw.githubusercontent.com/dotnet/install-scripts/ee83f9c42135205be4e0503bd472b6f99c9b7d51/src/dotnet-install.sh -o /tmp/dotnet-install.sh; \
+    echo "082f7685e156738a1b2e2ed8381a621870d4ce8e8c59278034556f05c186eb2e  /tmp/dotnet-install.sh" | sha256sum -c -; \
+    bash /tmp/dotnet-install.sh \
+        --channel 11.0 \
+        --quality GA \
+        --install-dir "${DOTNET_ROOT}" \
+        --no-path; \
+    bash /tmp/dotnet-install.sh \
+        --channel 10.0 \
+        --quality GA \
+        --install-dir "${DOTNET_ROOT}" \
+        --no-path \
+        --skip-non-versioned-files; \
+    dotnet --list-sdks; \
+    dotnet --list-runtimes; \
+    dotnet --list-sdks | awk \
+        '$1 ~ /^10\./ { v10=1 } $1 ~ /^11\./ { v11=1 } END { exit !(v10 && v11) }'; \
+    dotnet --info >/dev/null; \
+    dotnet new console --framework net10.0 --output /tmp/dotnet-smoke >/dev/null; \
+    dotnet build /tmp/dotnet-smoke --no-restore >/dev/null; \
+    dotnet run --project /tmp/dotnet-smoke --no-build >/dev/null; \
+    rm -rf /tmp/dotnet-smoke /tmp/dotnet-install.sh
 # ---------------------------------------------------------------------------
 # Apache Maven (version and checksum: see the ARGs at the top). Ubuntu's package
 # is too old for projects that require a current Maven, this one included.

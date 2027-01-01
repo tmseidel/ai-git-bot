@@ -122,7 +122,7 @@ class ReviewAgentStrategyLegacyTest {
         AgentRunContext context = AgentRunContext.forPullRequest(session, "octo", "repo", 1L,
                 Workspace.unmanaged(Path.of("/tmp/ws")), "main");
         AgentLoop loop = new AgentLoop(client, new AgentSessionService(mock(AgentSessionRepository.class)),
-                new AgentBudget(3, 2, 2, 32, 8_000, 120_000, 200_000, 0.7));
+                new AgentBudget(3, 2, 2, 32, 8_000, 120_000, 0.7));
 
         LoopOutcome outcome = loop.run(context, "Review the change", strategy);
 
@@ -144,7 +144,7 @@ class ReviewAgentStrategyLegacyTest {
         AgentRunContext context = AgentRunContext.forPullRequest(session, "octo", "repo", 1L,
                 Workspace.unmanaged(Path.of("/tmp/ws")), "main");
         AgentLoop loop = new AgentLoop(client, new AgentSessionService(mock(AgentSessionRepository.class)),
-                new AgentBudget(3, 2, 2, 4000, 8_000, 120_000, 200_000, 0.7));
+                new AgentBudget(3, 2, 2, 4000, 8_000, 120_000, 0.7));
 
         LoopOutcome outcome = loop.run(context, "Review the change", strategy());
 

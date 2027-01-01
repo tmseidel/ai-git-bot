@@ -61,8 +61,7 @@ public final class AgentLoop {
         this.providerTag = aiClient == null ? "unknown"
                 : aiClient.getClass().getSimpleName().toLowerCase(Locale.ROOT);
         this.compactor = new HistoryCompactor(budget.maxHistoryChars(), 4);
-        this.tokenTracker = new TokenUsageTracker(
-                budget.contextWindowTokens(), budget.proactiveCompactionThreshold());
+        this.tokenTracker = new TokenUsageTracker(budget.proactiveCompactionThreshold());
     }
 
     public AgentBudget budget() {
@@ -96,9 +95,8 @@ public final class AgentLoop {
         pending.add(new PendingMessage("user", initialUserMessage));
         String currentMessage = initialUserMessage;
         AiMessage closingReminder = null;
-        String pinned = strategy.pinnedContext();
-        AiMessage pinnedMessage = pinned == null || pinned.isBlank() ? null
-                : AiMessage.builder().role("user").content(pinned).build();
+        // The task of this run: compaction may drop anything but this message.
+        AiMessage taskMessage = AiMessage.builder().role("user").content(initialUserMessage).build();
 
         ToolingMode resolvedMode = resolveMode(strategy);
         ctx.setToolingMode(resolvedMode);
@@ -106,6 +104,9 @@ public final class AgentLoop {
                 ? strategy.toolDescriptors() : List.of();
         log.debug("AgentLoop starting for issue #{}: provider={}, mode={}, tools={}",
                 ctx.issueNumber(), providerTag, resolvedMode, tools.size());
+        tokenTracker.useContextWindow(aiClient.contextWindowTokens());
+        tokenTracker.warnIfLittleRoomForHistory("AgentLoop for issue #" + ctx.issueNumber(),
+                HistoryCompactor.promptChars(List.of(), systemPrompt, initialUserMessage, tools));
 
         for (int round = 1; round <= budget.maxRounds(); round++) {
             WorkflowRunCancelledException.throwIfRequested();
@@ -132,12 +133,12 @@ public final class AgentLoop {
             if (closingReminder != null && !history.contains(closingReminder)) {
                 history.add(closingReminder);
             }
-            restorePinned(history, currentMessage, pinnedMessage);
+            HistoryCompactor.restoreTask(history, currentMessage, taskMessage);
             long started = System.nanoTime();
             ChatTurn turn;
             try {
                 turn = callAiWithRetry(history, currentMessage, tools, systemPrompt, round, closingReminder,
-                        pinnedMessage);
+                        taskMessage);
             } finally {
                 AgentMetricsHolder.recordLatency(modeTag(resolvedMode), providerTag,
                         Duration.ofNanos(System.nanoTime() - started));
@@ -161,25 +162,21 @@ public final class AgentLoop {
             // history (content + toolResult) + systemPrompt + currentMessage
             // + native tool descriptors. When the provider reports actual
             // inputTokens, those take precedence in TokenUsageTracker.record().
-            int promptChars = computePromptChars(history, systemPrompt, currentMessage, tools);
+            int promptChars = HistoryCompactor.promptChars(history, systemPrompt, currentMessage, tools);
             tokenTracker.record(ctx.session(), turn, promptChars);
+            // The call may have switched to the fallback integration, or back.
+            tokenTracker.useContextWindow(aiClient.contextWindowTokens());
             if (tokenTracker.shouldCompactProactively(ctx.session())) {
                 log.info("AgentLoop round {}/{} for issue #{}: context budget exceeded (usage: {}%),"
                                 + " truncating tool messages",
                         round, budget.maxRounds(), ctx.issueNumber(),
                         String.format("%.1f", tokenTracker.usageFraction(ctx.session()) * 100));
                 int maxResultChars = budget.maxToolResultChars();
-                // Stage 1: truncate tool message content in-memory
-                for (AiMessage msg : history) {
-                    if ("tool".equals(msg.getRole())) {
-                        if (msg.getContent() != null) {
-                            msg.setContent(AgentSessionService.truncateToolResult(msg.getContent(), maxResultChars));
-                        }
-                        if (msg.getToolResult() != null) {
-                            msg.setToolResult(AgentSessionService.truncateToolResult(msg.getToolResult(), maxResultChars));
-                        }
-                    }
-                }
+                // Stage 1: shorten the messages in-memory. The model has just read all of them,
+                // the current one included; that one is added to the history below.
+                HistoryCompactor.shortenMessages(history, maxResultChars, taskMessage, closingReminder);
+                currentMessage = HistoryCompactor.shorten(currentMessage, maxResultChars,
+                        taskMessage, closingReminder);
                 // Mirror truncation on persisted tool messages
                 if (ctx.session().getId() != null) {
                     sessionService.truncateToolMessages(ctx.session().getId(), maxResultChars);
@@ -188,22 +185,18 @@ public final class AgentLoop {
                 // window budget after truncation, compact messages.
                 // Include toolResult (not just content) and tool descriptors
                 // in the estimation — these are part of every API call.
-                int historyChars = history.stream()
-                        .mapToInt(HistoryCompactor::messageChars)
-                        .sum();
-                int systemPromptChars = systemPrompt != null ? systemPrompt.length() : 0;
-                int currentMessageChars = currentMessage != null ? currentMessage.length() : 0;
-                int toolDescChars = computeToolDescChars(tools);
-                long estimatedPromptTokens = TokenUsageTracker.estimateTokens(
-                        historyChars + systemPromptChars + currentMessageChars + toolDescChars);
-                long thresholdTokens = (long) (budget.contextWindowTokens()
-                        * budget.proactiveCompactionThreshold());
-                if (estimatedPromptTokens > thresholdTokens) {
+                int otherPromptChars = HistoryCompactor.promptChars(List.of(), systemPrompt, currentMessage, tools);
+                int promptCharsLeft = HistoryCompactor.promptChars(history, systemPrompt, currentMessage, tools);
+                if (tokenTracker.exceedsThreshold(promptCharsLeft)) {
                     log.info("AgentLoop round {}/{} for issue #{}: still over budget after tool truncation"
-                                    + " (est. {} tokens > {} threshold), compacting messages",
+                                    + " ({} chars > {} threshold), compacting messages",
                             round, budget.maxRounds(), ctx.issueNumber(),
-                            estimatedPromptTokens, thresholdTokens);
-                    compactor.compact(history);
+                            promptCharsLeft, tokenTracker.thresholdChars());
+                    int freed = compactor.compactToWindow(history, currentMessage, taskMessage,
+                            otherPromptChars, tokenTracker);
+                    log.info("AgentLoop round {}/{} for issue #{}: compaction removed {} of {} history chars",
+                            round, budget.maxRounds(), ctx.issueNumber(), freed,
+                            promptCharsLeft - otherPromptChars);
                 }
             }
 
@@ -342,27 +335,6 @@ public final class AgentLoop {
         pending.clear();
     }
 
-    /**
-     * Puts the strategy's pinned context back at the start of the history when no message of this
-     * request carries it any more — compaction dropped the message that delivered it. Checking the
-     * request as a whole (history and the pending user message) is what keeps it to one copy.
-     */
-    static void restorePinned(List<AiMessage> history, String currentMessage, AiMessage pinnedMessage) {
-        if (pinnedMessage == null) {
-            return;
-        }
-        String pinned = pinnedMessage.getContent();
-        if (currentMessage != null && currentMessage.contains(pinned)) {
-            return;
-        }
-        for (AiMessage message : history) {
-            if (message.getContent() != null && message.getContent().contains(pinned)) {
-                return;
-            }
-        }
-        history.addFirst(pinnedMessage);
-    }
-
     private ToolingMode resolveMode(AgentStrategy strategy) {
         boolean clientSupportsNative = aiClient != null && aiClient.supportsNativeTools();
         ToolingMode resolved = ToolingMode.resolve(
@@ -382,31 +354,6 @@ public final class AgentLoop {
 
     private static String modeTag(ToolingMode mode) {
         return mode == ToolingMode.NATIVE ? "native" : "legacy";
-    }
-
-    /** Sums visible content, tool results and opaque reasoning for all history messages. */
-    private static int historyMessageChars(List<AiMessage> history) {
-        return history.stream()
-                .mapToInt(HistoryCompactor::messageChars)
-                .sum();
-    }
-
-    /** Rough character count for native tool descriptors sent with every API call. */
-    private static int computeToolDescChars(List<ToolDescriptor> tools) {
-        return tools.stream()
-                .mapToInt(t -> (t.name() == null ? 0 : t.name().length())
-                        + (t.description() == null ? 0 : t.description().length())
-                        + (t.jsonSchema() == null ? 0 : t.jsonSchema().toString().length()))
-                .sum();
-    }
-
-    /** Total character count of the full prompt: history + system + user message + tools. */
-    private static int computePromptChars(List<AiMessage> history, String systemPrompt,
-                                          String currentMessage, List<ToolDescriptor> tools) {
-        return historyMessageChars(history)
-                + (systemPrompt != null ? systemPrompt.length() : 0)
-                + (currentMessage != null ? currentMessage.length() : 0)
-                + computeToolDescChars(tools);
     }
 
     /**
@@ -429,7 +376,7 @@ public final class AgentLoop {
      */
     private ChatTurn callAiWithRetry(List<AiMessage> history, String currentMessage,
                                      List<ToolDescriptor> tools, String systemPrompt, int round,
-                                     AiMessage closingReminder, AiMessage pinnedMessage) {
+                                     AiMessage closingReminder, AiMessage taskMessage) {
         int maxAttempts = 2;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
@@ -458,12 +405,14 @@ public final class AgentLoop {
                     log.warn("AgentLoop: AI call failed with prompt-too-long error on attempt {}/{}. "
                             + "Aggressively compacting history and retrying. Error: {}",
                             attempt, maxAttempts, e.getMessage());
+                    HistoryCompactor.shortenReadMessages(history, budget.maxToolResultChars(),
+                            taskMessage, closingReminder);
                     // Aggressive compaction: keep only the last 2 compaction units
                     compactor.compactAggressively(history);
                     if (closingReminder != null && !history.contains(closingReminder)) {
                         history.add(closingReminder);
                     }
-                    restorePinned(history, currentMessage, pinnedMessage);
+                    HistoryCompactor.restoreTask(history, currentMessage, taskMessage);
                 } else {
                     log.warn("AgentLoop: AI call failed with a transient network error on attempt {}/{}. "
                             + "Retrying without changing history. Error: {}",

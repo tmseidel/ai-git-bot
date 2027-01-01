@@ -40,6 +40,9 @@ public abstract class AbstractAiClient implements AiClient {
     private final int maxTokens;
 
     @Setter
+    private int contextWindowTokens;
+
+    @Setter
     private AiAuditRecorder auditRecorder;
 
     @Setter
@@ -48,6 +51,11 @@ public abstract class AbstractAiClient implements AiClient {
     protected AbstractAiClient(String model, int maxTokens) {
         this.model = model;
         this.maxTokens = maxTokens;
+    }
+
+    @Override
+    public int contextWindowTokens() {
+        return contextWindowTokens;
     }
 
     protected int getMaxTokens() {

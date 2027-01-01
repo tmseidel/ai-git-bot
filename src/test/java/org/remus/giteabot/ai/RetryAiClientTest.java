@@ -43,6 +43,11 @@ class RetryAiClientTest {
         }
 
         @Override
+        public int contextWindowTokens() {
+            return 0;
+        }
+
+        @Override
         public ChatTurn chat(List<AiMessage> conversationHistory, String newUserMessage,
                              List<ToolDescriptor> tools, String systemPrompt, Integer maxTokensOverride) {
             return new ChatTurn(next(), List.of(), stopReason, 0L, 0L);

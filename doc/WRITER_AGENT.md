@@ -62,7 +62,7 @@ mutations — so its configuration surface is smaller.
 | `agent.budget.max-rounds` | `AGENT_BUDGET_MAX_ROUNDS` | `20` | Maximum agent loop rounds |
 | `agent.budget.max-context-rounds` | `AGENT_BUDGET_MAX_CONTEXT_ROUNDS` | `10` | Maximum context-only rounds |
 | `agent.budget.max-tokens-per-call` | `AGENT_BUDGET_MAX_TOKENS_PER_CALL` | `16384` | Token budget per AI call |
-| `agent.budget.max-history-chars` | `AGENT_BUDGET_MAX_HISTORY_CHARS` | `180000` | Maximum characters for agent conversation history |
+| `agent.budget.max-history-chars` | `AGENT_BUDGET_MAX_HISTORY_CHARS` | `180000` | Upper limit for the conversation history an agent keeps when it is compacted, in characters. With a small **Context Window (tokens)** on the AI integration, less is kept. |
 | `agent.budget.max-tool-result-chars` | `AGENT_BUDGET_MAX_TOOL_RESULT_CHARS` | `8000` | Maximum characters for tool execution results |
 | `agent.max-file-content-chars` | `AGENT_MAX_FILE_CONTENT_CHARS` | `100000` | Max file-content characters included in prompts |
 

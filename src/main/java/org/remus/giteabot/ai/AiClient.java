@@ -53,6 +53,12 @@ public interface AiClient {
                   String systemPrompt,
                   Integer maxTokensOverride);
 
+    /**
+     * The context window in tokens of the model that currently serves the calls, {@code 0} when it
+     * is unknown. It can change during a run, when a fallback integration takes over.
+     */
+    int contextWindowTokens();
+
     // ---------------------------------------------------------------------
     // Error classification
     // ---------------------------------------------------------------------

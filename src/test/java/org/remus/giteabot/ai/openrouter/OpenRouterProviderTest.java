@@ -215,7 +215,7 @@ class OpenRouterProviderTest {
             when(sessions.getReferenceById(1L)).thenReturn(session);
             var run = AgentRunContext.forIssue(session, "owner", "repo", 1L, null, "main");
             var loop = new AgentLoop(client, new AgentSessionService(sessions),
-                    new AgentBudget(2, 1, 1, 128, 8_000, 120_000, 200_000, 0.7));
+                    new AgentBudget(2, 1, 1, 128, 8_000, 120_000, 0.7));
 
             var outcome = loop.run(run, "Look up the fixture", strategy);
 
@@ -519,7 +519,7 @@ class OpenRouterProviderTest {
                     null, Set.of("pr-diff"), new AiResponseParser(), null, null, 1, 1, 1, null, null);
             var run = AgentRunContext.forIssue(new AgentSession("owner", "repo", 1L, "test"), "owner", "repo", 1L, null, "main");
             var loop = new AgentLoop(client, new AgentSessionService(mock(AgentSessionRepository.class)),
-                    new AgentBudget(2, 1, 1, 32, 8_000, 120_000, 200_000, 0.7));
+                    new AgentBudget(2, 1, 1, 32, 8_000, 120_000, 0.7));
 
             assertThat(loop.run(run, "Review the change", strategy).success()).isFalse();
             assertThat(run.toolingMode()).isEqualTo(legacy ? ToolingMode.LEGACY : ToolingMode.NATIVE);
@@ -571,7 +571,7 @@ class OpenRouterProviderTest {
             var loop = new AgentLoop(new RetryAiClient(client, retries, mock(ProviderRetryNotifier.class),
                             (in, out, cacheWrite, cacheRead, rawRequest, rawResponse) -> { }),
                     new AgentSessionService(mock(AgentSessionRepository.class)),
-                    new AgentBudget(2, 1, 1, 32, 8_000, 120_000, 200_000, 0.7));
+                    new AgentBudget(2, 1, 1, 32, 8_000, 120_000, 0.7));
 
             assertThat(loop.run(run, "Review the change", strategy).success()).isTrue();
             server.verify();

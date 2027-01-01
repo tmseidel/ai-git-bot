@@ -4,12 +4,12 @@ import java.util.Locale;
 import org.remus.giteabot.util.Digests;
 
 /**
- * Where a feedback record came from: the exact comment that submitted it.
+ * Where a feedback record or lesson change came from: the exact command of a comment.
  *
- * <p>The normalized {@code sourceKey} is what makes webhook redelivery harmless. Every component
- * it covers is part of the identity the provider itself gives the comment, so the same comment can
- * never produce two records — and a missing component makes the submission unsupported rather than
- * silently un-deduplicated.</p>
+ * <p>The normalized {@code sourceKey} is what makes webhook redelivery harmless. It covers the
+ * identity the provider itself gives the comment plus the command's position in it, so the same
+ * command can never produce two records — and a missing component makes the submission unsupported
+ * rather than silently un-deduplicated.</p>
  *
  * @param gitIntegrationId    Git integration the command arrived through
  * @param botId               bot whose agentic review is being judged
@@ -20,10 +20,12 @@ import org.remus.giteabot.util.Digests;
  * @param subjectNumber       pull-request or issue number inside that repository
  * @param commentKind         {@code PR_COMMENT}, {@code INLINE_COMMENT}, or {@code REVIEW}
  * @param commentId           provider comment identity
+ * @param commandPosition     position of the command among the comment's commands of its kind, from 1
  */
 public record FeedbackSource(Long gitIntegrationId, Long botId, String repoOwner, String repoName,
                              String providerRepositoryId, SubjectKind subjectKind,
-                             Long subjectNumber, String commentKind, String commentId) {
+                             Long subjectNumber, String commentKind, String commentId,
+                             int commandPosition) {
 
     public enum SubjectKind {
         PR("pr"),
@@ -54,7 +56,7 @@ public record FeedbackSource(Long gitIntegrationId, Long botId, String repoOwner
                                          String repoName, String providerRepositoryId,
                                          String requestId) {
         return new FeedbackSource(gitIntegrationId, botId, repoOwner, repoName, providerRepositoryId,
-                SubjectKind.ADMIN_UI, 0L, ADMIN_UI_KIND, requestId);
+                SubjectKind.ADMIN_UI, 0L, ADMIN_UI_KIND, requestId, 1);
     }
 
     /** Whether this source is an admin-panel action, which is never confirmed on a pull request. */
@@ -73,16 +75,20 @@ public record FeedbackSource(Long gitIntegrationId, Long botId, String repoOwner
     }
 
     /**
-     * Stable, case-normalized identity of the submitting comment. Two deliveries of the same
-     * comment produce the same key; two comments never do. Stored as the SHA-256 hex of
+     * Stable, case-normalized identity of the submitting command. Two deliveries of the same
+     * comment produce the same keys; two commands never share one. Stored as the SHA-256 hex of
      * {@link #canonicalKey()}, so long repository names fit the fixed-width column.
      */
     public String sourceKey() {
         return Digests.sha256Hex(canonicalKey());
     }
 
+    /**
+     * The first command's key carries no position: keys stored before a comment could hold several
+     * commands have none, and a redelivery of such a comment must still find its record.
+     */
     public String canonicalKey() {
-        return String.join("|",
+        String comment = String.join("|",
                 String.valueOf(gitIntegrationId),
                 String.valueOf(botId),
                 providerRepositoryId != null && !providerRepositoryId.isBlank()
@@ -93,5 +99,6 @@ public record FeedbackSource(Long gitIntegrationId, Long botId, String repoOwner
                 String.valueOf(subjectNumber),
                 commentKind.toUpperCase(Locale.ROOT),
                 commentId.trim());
+        return commandPosition == 1 ? comment : comment + "|" + commandPosition;
     }
 }

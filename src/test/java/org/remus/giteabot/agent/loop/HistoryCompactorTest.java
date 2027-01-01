@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class HistoryCompactorTest {
 
+    private static final String TASK = "## Issue\n**Title**: Add pagination";
+
     @Test
     void opaqueReasoningCountsTowardTheBudgetAndIsDroppedWithItsToolPair() {
         var reasoning = List.of(AgentJackson.mapper().readTree("{\"data\":\"" + "x".repeat(500) + "\"}"));
@@ -308,8 +310,22 @@ class HistoryCompactorTest {
     }
 
     @Test
+    void compact_withASmallerBudget_dropsWhatTheConfiguredBudgetWouldKeep() {
+        HistoryCompactor compactor = new HistoryCompactor(10_000, 2);
+        List<AiMessage> history = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            history.add(AiMessage.builder().role("user").content("x".repeat(100)).build());
+        }
+
+        assertEquals(0, compactor.compact(history));
+        assertEquals(1_500, compactor.compact(history, 500));
+        assertEquals(6, history.size()); // summary + 5 messages
+    }
+
+    @Test
     void compactAggressively_keepsOnlyLastTwoUnits() {
-        HistoryCompactor compactor = new HistoryCompactor(20, 5);
+        // The history fits the budget, but the provider rejected it all the same.
+        HistoryCompactor compactor = new HistoryCompactor(10_000, 5);
 
         List<AiMessage> history = new ArrayList<>(List.of(
                 AiMessage.builder().role("user").content("message one").build(),
@@ -357,6 +373,69 @@ class HistoryCompactorTest {
         int chars = HistoryCompactor.messageChars(msg);
 
         assertEquals(13, chars); // "content" (7) + "result" (6)
+    }
+
+    @Test
+    void messageChars_countsToolCallArguments() {
+        AiMessage msg = AiMessage.builder().role("assistant").toolCalls(List.of(
+                new ToolCall("call_1", "write-file", AgentJackson.mapper().readTree("{\"a\":\"bc\"}")),
+                new ToolCall("call_2", "tree", null))).build();
+
+        assertEquals(10, HistoryCompactor.messageChars(msg));
+    }
+
+    @Test
+    void shortenReadMessages_leavesTheTaskTheReminderAssistantTurnsAndUnreadResultsComplete() {
+        String text = "x".repeat(500);
+        AiMessage task = AiMessage.builder().role("user").content("task " + text).build();
+        AiMessage reminder = AiMessage.builder().role("user").content("reminder " + text).build();
+        List<AiMessage> history = List.of(
+                AiMessage.builder().role("user").content("task " + text).build(),
+                AiMessage.builder().role("assistant").content(text).build(),
+                AiMessage.builder().role("user").content(text).build(),
+                AiMessage.builder().role("tool").toolResult(text).build(),
+                reminder,
+                AiMessage.builder().role("assistant").content(text).build(),
+                AiMessage.builder().role("tool").toolResult(text).build(),
+                AiMessage.builder().role("user").content(text).build());
+
+        HistoryCompactor.shortenReadMessages(history, 200, task, reminder, null);
+
+        assertTrue(history.get(2).getContent().contains("chars truncated"));
+        assertTrue(history.get(3).getToolResult().contains("chars truncated"));
+        assertEquals("task " + text, history.get(0).getContent());
+        assertEquals(text, history.get(1).getContent());
+        assertEquals("reminder " + text, history.get(4).getContent());
+        assertEquals(text, history.get(5).getContent());
+        assertEquals(text, history.get(6).getToolResult());
+        assertEquals(text, history.get(7).getContent());
+    }
+
+    @Test
+    void restoreTask_addsNothingWhileTheRequestStillCarriesTheTask() {
+        AiMessage task = AiMessage.builder().role("user").content(TASK).build();
+        List<AiMessage> history = new ArrayList<>();
+
+        HistoryCompactor.restoreTask(history, TASK, task);
+        assertTrue(history.isEmpty());
+
+        history.add(AiMessage.builder().role("user").content(TASK).build());
+        HistoryCompactor.restoreTask(history, "", task);
+        assertEquals(1, history.size());
+    }
+
+    @Test
+    void restoreTask_putsTheTaskBackOnceAtTheStart() {
+        List<AiMessage> history = new ArrayList<>(List.of(
+                AiMessage.builder().role("user").content("[Earlier conversation compacted]").build(),
+                AiMessage.builder().role("assistant").content("later answer").build()));
+        AiMessage task = AiMessage.builder().role("user").content(TASK).build();
+
+        HistoryCompactor.restoreTask(history, "next", task);
+        HistoryCompactor.restoreTask(history, "next", task);
+
+        assertEquals(List.of(TASK, "[Earlier conversation compacted]", "later answer"),
+                history.stream().map(AiMessage::getContent).toList());
     }
 
     @Test
