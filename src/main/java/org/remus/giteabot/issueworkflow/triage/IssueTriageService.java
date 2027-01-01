@@ -83,7 +83,6 @@ public class IssueTriageService {
      */
     private static final int DEFAULT_MAX_TOOL_ROUNDS = 5;
     private static final int DEFAULT_MAX_INITIAL_TREE_FILES = 100;
-    private static final int DEFAULT_CONTEXT_WINDOW_TOKENS = 200_000;
 
     /** Appended to the initial user message when native tool calling is available. */
     static final String TOOL_CALL_SUFFIX = """
@@ -218,7 +217,7 @@ public class IssueTriageService {
         AgentBudget budget = new AgentBudget(
                 maxToolRounds() + 1, maxToolRounds(), 0, budgetCfg.getMaxTokensPerCall(),
                 budgetCfg.getMaxToolResultChars(), budgetCfg.getMaxHistoryChars(),
-                contextWindowTokens(bot), budgetCfg.getProactiveCompactionThreshold());
+                budgetCfg.getProactiveCompactionThreshold());
 
         AgentSession session = new AgentSession(owner, repo, issue.getNumber(), issue.getTitle());
         AgentLoop loop = new AgentLoop(aiClient, sessionService, budget);
@@ -333,10 +332,5 @@ public class IssueTriageService {
         }
         int configured = agentConfig.getTriage().getMaxInitialTreeFiles();
         return configured > 0 ? configured : DEFAULT_MAX_INITIAL_TREE_FILES;
-    }
-
-    private int contextWindowTokens(Bot bot) {
-        return bot.getAiIntegration() != null
-                ? bot.getAiIntegration().getContextWindowTokens() : DEFAULT_CONTEXT_WINDOW_TOKENS;
     }
 }

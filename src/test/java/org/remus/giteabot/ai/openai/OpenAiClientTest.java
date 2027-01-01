@@ -109,6 +109,23 @@ class OpenAiClientTest {
         assertTrue(client.isPromptTooLongError(ex));
     }
 
+    /** The answer of a llama.cpp server behind LiteLLM (#789). */
+    @Test
+    void isPromptTooLongError_detectsLlamaCppContextError() {
+        HttpClientErrorException ex = HttpClientErrorException.BadRequest.create(
+                HttpStatusCode.valueOf(400),
+                "Bad Request",
+                HttpHeaders.EMPTY,
+                """
+                {"error":{"message":"litellm.ContextWindowExceededError: litellm.BadRequestError: \
+                ContextWindowExceededError: OpenAIException - request (52638 tokens) exceeds the available \
+                context size (51200 tokens), try increasing it","type":"invalid_request_error","code":"400"}}"""
+                        .getBytes(StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8);
+
+        assertTrue(createClient().isPromptTooLongError(ex));
+    }
+
     @Test
     void isPromptTooLongError_ignoresUnrelatedErrors() {
         OpenAiClient client = createClient();

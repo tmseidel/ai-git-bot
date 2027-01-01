@@ -2,7 +2,9 @@ package org.remus.giteabot.prworkflow;
 
 import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.agent.issueimpl.AiResponseParser;
+import org.remus.giteabot.agent.loop.AgentBudget;
 import org.remus.giteabot.agent.loop.HistoryCompactor;
+import org.remus.giteabot.agent.loop.TokenUsageTracker;
 import org.remus.giteabot.agent.loop.ToolingMode;
 import org.remus.giteabot.agent.model.ImplementationPlan;
 import org.remus.giteabot.ai.AiAuditContext;
@@ -60,10 +62,10 @@ public final class WorkflowAgentRunner {
     private final WorkflowToolSurface surface;
     private final List<ToolDescriptor> toolDescriptors;
     private final String systemPrompt;
-    private final int maxRounds;
-    private final Integer maxTokens;
+    private final AgentBudget budget;
     private final String agentLabel;
     private final HistoryCompactor compactor;
+    private final TokenUsageTracker tokenTracker;
     /**
      * Tool name → ordered argument-property names (required first, then optional, schema order) —
      * used to zip the legacy envelope's positional {@code args} array back to a named map.
@@ -74,29 +76,25 @@ public final class WorkflowAgentRunner {
     private final AiResponseParser legacyEnvelopeParser = new AiResponseParser();
 
     /**
-     * @param maxRounds       round cap of the run
-     * @param maxTokens       max tokens per AI call ({@code null}: the provider default)
-     * @param maxHistoryChars the history is compacted before an AI call once it exceeds this many
-     *                        characters
+     * @param budget the run's limits; the history is compacted before an AI call once it exceeds
+     *               {@code maxHistoryChars} or the prompt no longer fits the model's context window
      */
     public WorkflowAgentRunner(AiClient aiClient,
                                ToolDispatcher toolDispatcher,
                                WorkflowToolSurface surface,
                                List<ToolDescriptor> toolDescriptors,
                                String systemPrompt,
-                               int maxRounds,
-                               Integer maxTokens,
-                               int maxHistoryChars,
+                               AgentBudget budget,
                                String agentLabel) {
         this.aiClient = aiClient;
         this.toolDispatcher = toolDispatcher;
         this.surface = surface;
         this.toolDescriptors = toolDescriptors == null ? List.of() : List.copyOf(toolDescriptors);
         this.systemPrompt = systemPrompt;
-        this.maxRounds = maxRounds;
-        this.maxTokens = maxTokens;
+        this.budget = budget;
         this.agentLabel = agentLabel == null ? "workflow-agent" : agentLabel;
-        this.compactor = new HistoryCompactor(maxHistoryChars, 4);
+        this.compactor = new HistoryCompactor(budget.maxHistoryChars(), 4);
+        this.tokenTracker = new TokenUsageTracker(budget.proactiveCompactionThreshold());
         this.argOrderByTool = WorkflowAgentRunnerSupport.buildArgOrderIndex(this.toolDescriptors);
         this.argTypeByTool = WorkflowAgentRunnerSupport.buildArgTypeIndex(this.toolDescriptors);
     }
@@ -117,7 +115,7 @@ public final class WorkflowAgentRunner {
      *                          in the last round)
      * @param toolInvocations   every tool that was dispatched, in order
      * @param rounds            number of round-trips actually consumed
-     * @param budgetExhausted   {@code true} when the loop hit {@link #maxRounds} without a
+     * @param budgetExhausted   {@code true} when the loop hit {@link AgentBudget#maxRounds()} without a
      *                          text-only assistant turn
      */
     public record Result(String lastAssistantText,
@@ -153,21 +151,31 @@ public final class WorkflowAgentRunner {
 
     private Result runRounds(String initialUserMessage) {
         ToolingMode mode = WorkflowAgentRunnerSupport.resolveMode(aiClient, toolDescriptors);
+        // Legacy mode sends no tool descriptors: the tools are described in the prompt.
+        List<ToolDescriptor> tools = mode == ToolingMode.NATIVE ? toolDescriptors : List.of();
         List<AiMessage> history = new ArrayList<>();
+        AiMessage taskMessage = AiMessage.builder().role("user").content(initialUserMessage).build();
         String currentMessage = initialUserMessage;
         List<ToolInvocation> invocations = new ArrayList<>();
         String lastAssistantText = "";
+        tokenTracker.useContextWindow(aiClient.contextWindowTokens());
+        tokenTracker.warnIfLittleRoomForHistory(agentLabel,
+                HistoryCompactor.promptChars(List.of(), systemPrompt, initialUserMessage, tools));
 
-        for (int round = 1; round <= maxRounds; round++) {
+        for (int round = 1; round <= budget.maxRounds(); round++) {
             WorkflowRunCancelledException.throwIfRequested();
             int freed = compactor.compact(history);
             if (freed > 0) {
                 log.debug("[{}] round {}: compacted history, freed {} chars", agentLabel, round, freed);
             }
-            ChatTurn turn = callAiWithRetry(history, currentMessage, mode);
+            tokenTracker.useContextWindow(aiClient.contextWindowTokens());
+            fitIntoContextWindow(history, currentMessage, taskMessage, tools, round);
+            HistoryCompactor.restoreTask(history, currentMessage, taskMessage);
+            ChatTurn turn = callAiWithRetry(history, currentMessage, taskMessage, tools);
+            tokenTracker.record(turn, HistoryCompactor.promptChars(history, systemPrompt, currentMessage, tools));
             lastAssistantText = turn.assistantText() == null ? "" : turn.assistantText();
             log.debug("[{}] round {}/{}: assistantTextLen={} toolCalls={} stopReason={}",
-                    agentLabel, round, maxRounds,
+                    agentLabel, round, budget.maxRounds(),
                     lastAssistantText.length(), turn.toolCalls().size(), turn.stopReason());
 
             // -------- LEGACY mode: parse JSON envelope, dispatch, feed back ----
@@ -231,9 +239,9 @@ public final class WorkflowAgentRunner {
             currentMessage = "";
         }
 
-        log.warn("[{}] exhausted {} rounds without a terminal text turn", agentLabel, maxRounds);
+        log.warn("[{}] exhausted {} rounds without a terminal text turn", agentLabel, budget.maxRounds());
         AiAuditContext.markRoundLimitReached();
-        return new Result(lastAssistantText, invocations, maxRounds, true);
+        return new Result(lastAssistantText, invocations, budget.maxRounds(), true);
     }
 
     /**
@@ -316,25 +324,47 @@ public final class WorkflowAgentRunner {
     }
 
     /**
+     * Shrinks the history when the next prompt would be over the compaction threshold of the model's
+     * context window: shortens the tool results the model has already seen, and compacts the history
+     * if that is not enough.
+     */
+    private void fitIntoContextWindow(List<AiMessage> history, String currentMessage, AiMessage taskMessage,
+                                      List<ToolDescriptor> tools, int round) {
+        if (!tokenTracker.exceedsThreshold(
+                HistoryCompactor.promptChars(history, systemPrompt, currentMessage, tools))) {
+            return;
+        }
+        HistoryCompactor.shortenReadMessages(history, budget.maxToolResultChars(), taskMessage);
+        if (!tokenTracker.exceedsThreshold(
+                HistoryCompactor.promptChars(history, systemPrompt, currentMessage, tools))) {
+            return;
+        }
+        int otherPromptChars = HistoryCompactor.promptChars(List.of(), systemPrompt, currentMessage, tools);
+        int freed = compactor.compactToWindow(history, currentMessage, taskMessage, otherPromptChars, tokenTracker);
+        log.info("[{}] round {}: prompt too large for the context window, compaction removed {} history chars",
+                agentLabel, round, freed);
+    }
+
+    /**
      * Calls the AI, retrying once after aggressively compacting the in-memory history (keeping only
      * the last 2 compaction units) when the provider rejects the request because the prompt
      * exceeds its context window. Any other error, or a second prompt-too-long rejection, is
      * re-thrown.
      */
-    private ChatTurn callAiWithRetry(List<AiMessage> history, String currentMessage, ToolingMode mode) {
+    private ChatTurn callAiWithRetry(List<AiMessage> history, String currentMessage, AiMessage taskMessage,
+                                     List<ToolDescriptor> tools) {
         for (int attempt = 1; attempt <= MAX_AI_ATTEMPTS; attempt++) {
             try {
                 if (attempt > 1) {
                     // A retry repeats the round's AI call; the audit log keeps its round number.
                     AiAuditContext.markRetry();
                 }
-                if (mode == ToolingMode.NATIVE) {
-                    return aiClient.chat(history, currentMessage, toolDescriptors, systemPrompt, maxTokens);
+                if (!tools.isEmpty()) {
+                    return aiClient.chat(history, currentMessage, tools, systemPrompt, budget.maxTokensPerCall());
                 }
-                // Legacy mode sends no tool descriptors: the tools are described in the prompt, and
-                // the reply is the runTools JSON envelope.
+                // In legacy mode the reply is the runTools JSON envelope.
                 return JsonReplyScope.expectJson(() -> aiClient.chat(history, currentMessage,
-                        List.of(), systemPrompt, maxTokens));
+                        tools, systemPrompt, budget.maxTokensPerCall()));
             } catch (HttpClientErrorException e) {
                 if (!aiClient.isPromptTooLongError(e) || attempt == MAX_AI_ATTEMPTS) {
                     throw e;
@@ -342,7 +372,9 @@ public final class WorkflowAgentRunner {
                 log.warn("[{}] AI call failed with prompt-too-long error on attempt {}/{}. "
                                 + "Aggressively compacting history and retrying. Error: {}",
                         agentLabel, attempt, MAX_AI_ATTEMPTS, e.getMessage());
+                HistoryCompactor.shortenReadMessages(history, budget.maxToolResultChars(), taskMessage);
                 compactor.compactAggressively(history);
+                HistoryCompactor.restoreTask(history, currentMessage, taskMessage);
             }
         }
         // Unreachable, but keeps the compiler happy

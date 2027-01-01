@@ -37,6 +37,7 @@ import org.remus.giteabot.config.OpenAiProperties;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -171,6 +172,26 @@ class AiClientFactoryTest {
         assertInstanceOf(FallbackAiClient.class, client);
         // Resolved on a switch, so an edited or deleted fallback is never served from a stale row.
         verify(aiIntegrationService, never()).findById(any());
+    }
+
+    /** The context window survives every wrapper: retries, fallback and the bot's language. */
+    @Test
+    void theClientKnowsTheContextWindowOfTheIntegrationInUse() {
+        AiIntegration fallback = createIntegration(AiProviderType.OLLAMA, null);
+        fallback.setId(2L);
+        fallback.setContextWindowTokens(30_000);
+        AiIntegration integration = createIntegration(AiProviderType.OLLAMA, null);
+        integration.setContextWindowTokens(100_000);
+        integration.setFallbackIntegration(fallback);
+        when(aiIntegrationService.findById(2L)).thenReturn(Optional.of(fallback));
+        Bot bot = new Bot();
+        bot.setLanguage("pl");
+
+        AiClient client = AiClientFactory.inBotLanguage(aiClientFactory.getClient(integration), bot);
+        assertEquals(100_000, client.contextWindowTokens());
+
+        creditCooldown.markExhausted(integration.getId(), integration.getUpdatedAt().toEpochMilli());
+        assertEquals(30_000, client.contextWindowTokens());
     }
 
     @Test

@@ -13,8 +13,7 @@ public record AgentReviewContext(
         String reviewAgentSystemPrompt,
         McpConfiguration mcpConfiguration,
         McpToolCatalog mcpToolCatalog,
-        Set<String> allowedBuiltinTools,
-        int contextWindowTokens
+        Set<String> allowedBuiltinTools
 ) {
 
     public AgentReviewContext {

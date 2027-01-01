@@ -206,7 +206,7 @@ class WriterAgentServiceTest {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, whitelist(""), null);
+                    null, null, null, null, null, whitelist(""), null);
 
             assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
                     .hasMessage("OpenRouter request failed (HTTP 429)");
@@ -228,7 +228,7 @@ class WriterAgentServiceTest {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, whitelist(""), null);
+                    null, null, null, null, null, whitelist(""), null);
 
             try (var run = TestAuditRuns.openCancellable(() -> true)) {
                 assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
@@ -247,7 +247,7 @@ class WriterAgentServiceTest {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, whitelist(""), "pl");
+                    null, null, null, null, null, whitelist(""), "pl");
 
             service.handleIssueAssigned(assignmentPayload());
 
@@ -266,7 +266,7 @@ class WriterAgentServiceTest {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, whitelist(""), "pl");
+                    null, null, null, null, null, whitelist(""), "pl");
 
             assertThatThrownBy(() -> service.handleIssueAssigned(assignmentPayload()))
                     .hasMessage("OpenRouter request failed (HTTP 429)");
@@ -282,7 +282,7 @@ class WriterAgentServiceTest {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, commenterAllowed, null);
+                    null, null, null, null, null, commenterAllowed, null);
 
             service.handleIssueAssigned(assignmentPayload());
 
@@ -390,7 +390,7 @@ class WriterAgentServiceTest {
             return new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient, promptService,
                     new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, null, null);
+                    null, null, null, null, null, null, null);
         }
 
         private static WebhookPayload assignmentPayload() {
@@ -552,7 +552,7 @@ class WriterAgentServiceTest {
             WriterAgentService service = new WriterAgentService(TestPlatforms.of(repositoryClient), aiClient,
                     promptService, new AgentConfigProperties(), sessionService, toolExecutionService,
                     new ToolCatalog(new AgentConfigProperties()), workspaceService, "Writer prompt",
-                    null, null, null, null, 200_000, null, commenterAllowed, null);
+                    null, null, null, null, null, commenterAllowed, null);
 
             service.handleIssueComment(commentPayload(userId, login, body));
 

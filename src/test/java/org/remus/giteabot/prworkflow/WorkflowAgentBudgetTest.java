@@ -160,6 +160,13 @@ class WorkflowAgentBudgetTest {
         assertThat(calls.getFirst().compacted()).isFalse();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("agents")
+    void aSmallContextWindowCompactsTheHistoryBelowTheConfiguredLimit(Case agent) {
+        assertThat(run(agent, MAX_ROUNDS, 180_000, 200_000).getLast().compacted()).isFalse();
+        assertThat(run(agent, MAX_ROUNDS, 180_000, 4_000).getLast().compacted()).isTrue();
+    }
+
     @Test
     void theE2eAuthorGetsARoundPerJourneyWhenThePlanExceedsTheConfiguredRounds() {
         int journeys = MAX_ROUNDS + 3;
@@ -185,18 +192,23 @@ class WorkflowAgentBudgetTest {
         return executor;
     }
 
-    private static AgentConfigProperties config(int maxRounds) {
+    private static AgentConfigProperties config(int maxRounds, int maxHistoryChars) {
         AgentConfigProperties config = new AgentConfigProperties();
         config.getBudget().setMaxRounds(maxRounds);
         config.getBudget().setMaxTokensPerCall(MAX_TOKENS);
-        config.getBudget().setMaxHistoryChars(MAX_HISTORY_CHARS);
+        config.getBudget().setMaxHistoryChars(maxHistoryChars);
         return config;
     }
 
     /** Runs the agent against an AI that calls {@code agent.tool()} every round. */
     private static List<Call> run(Case agent, int maxRounds) {
+        return run(agent, maxRounds, MAX_HISTORY_CHARS, 200_000);
+    }
+
+    private static List<Call> run(Case agent, int maxRounds, int maxHistoryChars, int contextWindow) {
         List<Call> calls = new ArrayList<>();
         AiClient ai = mock(AiClient.class);
+        when(ai.contextWindowTokens()).thenReturn(contextWindow);
         when(ai.supportsNativeTools()).thenReturn(agent.nativeTools());
         when(ai.chat(anyList(), any(), anyList(), any(), any())).thenAnswer(inv -> {
             calls.add(call(inv.getArgument(0), inv.getArgument(4)));
@@ -209,7 +221,7 @@ class WorkflowAgentBudgetTest {
                     JSON.readTree("{\"path\":\"README.md\",\"content\":\"x\"}"))), StopReason.TOOL_USE, 0, 0);
         });
 
-        agent.run().run(config(maxRounds), ai);
+        agent.run().run(config(maxRounds, maxHistoryChars), ai);
         return calls;
     }
 

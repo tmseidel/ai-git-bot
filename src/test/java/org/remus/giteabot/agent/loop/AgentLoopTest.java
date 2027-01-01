@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -25,6 +26,8 @@ import org.remus.giteabot.ai.model.StopReason;
 import org.remus.giteabot.ai.model.ToolCall;
 import org.remus.giteabot.ai.model.ToolDescriptor;
 import org.remus.giteabot.workflowrun.WorkflowRunCancelledException;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.web.client.HttpClientErrorException;
@@ -50,14 +53,14 @@ import static org.mockito.Mockito.*;
  * synchronisation, Continue vs Finish dispatch. The native tool-call exchange and
  * the choice of transport are grouped in the nested classes.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class AgentLoopTest {
 
     /** The budget of the text-mode tests: five rounds, 8000 output tokens. */
-    private static final AgentBudget BUDGET = new AgentBudget(5, 3, 3, 8000, 8_000, 120_000, 200_000, 0.7);
+    private static final AgentBudget BUDGET = new AgentBudget(5, 3, 3, 8000, 8_000, 120_000, 0.7);
 
     /** The budget of the native-tool tests: three rounds, 4000 output tokens. */
-    private static final AgentBudget NATIVE_BUDGET = new AgentBudget(3, 2, 2, 4000, 8_000, 120_000, 200_000, 0.7);
+    private static final AgentBudget NATIVE_BUDGET = new AgentBudget(3, 2, 2, 4000, 8_000, 120_000, 0.7);
 
     @Mock private AiClient aiClient;
     @Mock private AgentSessionService sessionService;
@@ -289,8 +292,7 @@ class AgentLoopTest {
     void run_budgetExhausted_invokesStrategyHook_returnsItsOutcome() {
         AgentLoop loop = new AgentLoop(aiClient, sessionService,
                 new AgentBudget(2, 3, 3, 8000,
-                        8_000, 120_000,
-                        200_000, 0.7));
+                        8_000, 120_000, 0.7));
         when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenReturn(ChatTurn.text("a"), ChatTurn.text("b"));
 
@@ -368,7 +370,7 @@ class AgentLoopTest {
                 });
         AgentLoop loop = new AgentLoop(aiClient, sessionService,
                 // A prompt-length misclassification would compact this history.
-                new AgentBudget(1, 3, 3, 8000, 8_000, 32, 200_000, 0.7));
+                new AgentBudget(1, 3, 3, 8000, 8_000, 32, 0.7));
 
         LoopOutcome outcome = loop.run(ctx, "go", new AgentStrategy() {
             @Override public String systemPrompt() { return "sys"; }
@@ -444,62 +446,166 @@ class AgentLoopTest {
                         new SocketException("Connection reset")))).isTrue();
     }
 
-    // ------------------------------------------------------------------ pinned context
+    // ------------------------------------------------------------------ compaction
 
-    private static final String PINNED = "## Repository guidance\n\nRepository guidance: L17@1";
+    private static final String TASK = "## Issue\n**Title**: Add pagination";
 
+    /** #789: a 30,000 token window never compacted, because the kept history was only bounded by maxHistoryChars. */
+    @ParameterizedTest
+    @CsvSource({"4, false", "2, false", "4, true"}) // English text; code or Chinese; switch to a fallback
+    void run_smallContextWindow_staysWithinItAndKeepsTheTask(int charsPerToken, boolean onlyFallbackIsSmall) {
+        int contextWindow = 30_000;
+        String systemPrompt = "s".repeat(8_000);
+        when(aiClient.supportsNativeTools()).thenReturn(true);
+        List<List<AiMessage>> requests = new ArrayList<>();
+        List<Integer> promptTokens = new ArrayList<>();
+        when(aiClient.contextWindowTokens()).thenAnswer(invocation ->
+                onlyFallbackIsSmall && requests.size() < 5 ? 200_000 : contextWindow);
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt())).thenAnswer(invocation -> {
+            List<AiMessage> history = List.copyOf(invocation.getArgument(0));
+            requests.add(history);
+            promptTokens.add(HistoryCompactor.promptChars(history, systemPrompt, invocation.getArgument(1),
+                    invocation.getArgument(2)) / charsPerToken);
+            return new ChatTurn("", List.of(new ToolCall("call_" + requests.size(), "cat", null)),
+                    StopReason.TOOL_USE, promptTokens.getLast(), 10L);
+        });
+        AgentStrategy strategy = new AgentStrategy() {
+            @Override public String systemPrompt() { return systemPrompt; }
+            @Override public ToolingMode preferredToolMode() { return ToolingMode.NATIVE; }
+            @Override public List<ToolDescriptor> toolDescriptors() {
+                return List.of(new ToolDescriptor("cat", "read", null));
+            }
+            @Override public StepDecision step(AgentRunContext c, String r, int round) {
+                throw new AssertionError("the native path must be used");
+            }
+            @Override public StepDecision step(AgentRunContext c, ChatTurn turn, int round) {
+                return new StepDecision.ContinueWithToolResults(List.of(new StepDecision.ToolCallResult(
+                        turn.toolCalls().getFirst().id(), "x".repeat(4_000))), null);
+            }
+            @Override public LoopOutcome onBudgetExhausted(AgentRunContext c) {
+                return LoopOutcome.success(c.baseBranch(), null);
+            }
+        };
+
+        new AgentLoop(aiClient, sessionService,
+                new AgentBudget(60, 3, 3, 8000, 8_000, 180_000, 0.7)).run(ctx, TASK, strategy);
+
+        assertThat(requests).hasSize(60);
+        assertThat(promptTokens).allSatisfy(tokens -> assertThat(tokens).isLessThan(contextWindow));
+        assertThat(requests).allSatisfy(history -> assertThat(
+                history.isEmpty() || history.stream().anyMatch(m -> TASK.equals(m.getContent()))).isTrue());
+        // Each compaction makes room for several rounds instead of trimming a little every round.
+        long compactions = Stream.iterate(1, i -> i < requests.size(), i -> i + 1)
+                .filter(i -> requests.get(i).size() < requests.get(i - 1).size()).count();
+        assertThat(compactions).isBetween(2L, 25L);
+    }
+
+    /** Without native tool calling the results are user messages, which compaction alone kept in full. */
     @Test
-    void pinnedContext_isNotAddedWhileTheRequestStillCarriesIt() {
-        List<AiMessage> history = new ArrayList<>();
-        AiMessage pinned = AiMessage.builder().role("user").content(PINNED).build();
+    void run_smallContextWindowWithoutNativeTools_staysWithinItAndKeepsTheTask() {
+        int contextWindow = 30_000;
+        int charsPerToken = 2;
+        String systemPrompt = "s".repeat(8_000);
+        List<Integer> promptTokens = new ArrayList<>();
+        when(aiClient.contextWindowTokens()).thenReturn(contextWindow);
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt())).thenAnswer(invocation -> {
+            List<AiMessage> history = invocation.getArgument(0);
+            String message = invocation.getArgument(1);
+            if (history.isEmpty()) {
+                assertThat(message).isEqualTo(TASK);
+            } else {
+                assertThat(history).anyMatch(m -> TASK.equals(m.getContent()));
+                assertThat(message).isEqualTo(LONG_FEEDBACK);
+            }
+            promptTokens.add(HistoryCompactor.promptChars(history, systemPrompt, message, List.of()) / charsPerToken);
+            return new ChatTurn("{}", List.of(), StopReason.END_TURN, promptTokens.getLast(), 10L);
+        });
 
-        AgentLoop.restorePinned(history, "kickoff\n\n" + PINNED, pinned);
-        assertThat(history).isEmpty();
+        new AgentLoop(aiClient, sessionService, new AgentBudget(40, 3, 3, 8000, 8_000, 180_000, 0.7))
+                .run(ctx, TASK, longFeedbackEveryRound(systemPrompt));
 
-        history.add(AiMessage.builder().role("user").content("kickoff\n\n" + PINNED).build());
-        AgentLoop.restorePinned(history, "", pinned);
-        assertThat(history).hasSize(1);
+        assertThat(promptTokens).hasSize(40).allSatisfy(tokens -> assertThat(tokens).isLessThan(contextWindow));
+        assertThat(promptTokens).anySatisfy(tokens -> assertThat(tokens).isGreaterThan(contextWindow / 2));
     }
 
     @Test
-    void pinnedContext_isRestoredOnceAtTheStartAfterCompactionDroppedIt() {
-        List<AiMessage> history = new ArrayList<>(List.of(
-                AiMessage.builder().role("user").content("[Earlier conversation compacted]").build(),
-                AiMessage.builder().role("assistant").content("later answer").build()));
-        AiMessage pinned = AiMessage.builder().role("user").content(PINNED).build();
+    void run_promptTooLongWithoutNativeTools_retriesWithTheReadResultsShortened() {
+        when(aiClient.isPromptTooLongError(any())).thenReturn(true);
+        List<List<String>> requests = new ArrayList<>();
+        when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt())).thenAnswer(invocation -> {
+            List<String> contents = new ArrayList<>(invocation.<List<AiMessage>>getArgument(0).stream()
+                    .map(AiMessage::getContent).toList());
+            contents.add(invocation.getArgument(1));
+            requests.add(contents);
+            if (requests.size() == 3) {
+                throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "too long");
+            }
+            return ChatTurn.text("{}");
+        });
 
-        AgentLoop.restorePinned(history, "next", pinned);
-        AgentLoop.restorePinned(history, "next", pinned);
+        new AgentLoop(aiClient, sessionService, new AgentBudget(3, 3, 3, 8000, 8_000, 180_000, 0.7))
+                .run(ctx, TASK, longFeedbackEveryRound("sys"));
 
-        assertThat(history).hasSize(3);
-        assertThat(history.getFirst().getContent()).isEqualTo(PINNED);
-        assertThat(history.stream().filter(m -> PINNED.equals(m.getContent()))).hasSize(1);
+        assertThat(requests.get(2)).containsExactly(TASK, "{}", LONG_FEEDBACK, "{}", LONG_FEEDBACK);
+        List<String> retried = requests.get(3);
+        assertThat(retried).hasSize(5);
+        assertThat(retried.getFirst()).isEqualTo(TASK);
+        assertThat(retried.get(2)).startsWith("Review tool results:").contains("chars truncated")
+                .hasSizeLessThan(8_100);
+        assertThat(retried.getLast()).isEqualTo(LONG_FEEDBACK);
+    }
+
+    private static final String LONG_FEEDBACK = "Review tool results:\n" + "x".repeat(16_000);
+
+    private static AgentStrategy longFeedbackEveryRound(String systemPrompt) {
+        return new AgentStrategy() {
+            @Override public String systemPrompt() { return systemPrompt; }
+            @Override public StepDecision step(AgentRunContext c, String r, int round) {
+                return new StepDecision.Continue(LONG_FEEDBACK);
+            }
+            @Override public LoopOutcome onBudgetExhausted(AgentRunContext c) {
+                return LoopOutcome.success(c.baseBranch(), null);
+            }
+        };
     }
 
     @Test
-    void pinnedContext_survivesAggressiveCompactionWithoutBeingPersistedOrDuplicated() {
+    void run_firstMessageThatFillsMostOfTheContextWindow_isLogged(CapturedOutput output) {
+        when(aiClient.contextWindowTokens()).thenReturn(200_000);
+        when(aiClient.chat(anyList(), anyString(), anyList(), anyString(), anyInt())).thenReturn(ChatTurn.text("done"));
+
+        loop().run(ctx, "x".repeat(300_000), new AgentStrategy() {
+            @Override public String systemPrompt() { return "sys"; }
+            @Override public StepDecision step(AgentRunContext c, String r, int round) {
+                return new StepDecision.Finish(LoopOutcome.success(c.baseBranch(), r));
+            }
+            @Override public LoopOutcome onBudgetExhausted(AgentRunContext c) {
+                throw new AssertionError("budget should not be exhausted");
+            }
+        });
+
+        assertThat(output).contains(
+                "AgentLoop for issue #42: the system prompt, tool descriptions and first message take up about 75");
+    }
+
+    @Test
+    void run_promptTooLong_retriesWithTheLastExchangesAndTheTaskWithoutPersistingACopy() {
         when(aiClient.isPromptTooLongError(any())).thenReturn(true);
         List<List<AiMessage>> requests = new ArrayList<>();
-        AtomicInteger calls = new AtomicInteger();
         when(aiClient.chat(anyList(), anyString(), eq(List.of()), anyString(), anyInt()))
                 .thenAnswer(invocation -> {
-                    int call = calls.incrementAndGet();
                     requests.add(List.copyOf(invocation.getArgument(0)));
-                    if (call == 3) {
+                    if (requests.size() == 4) {
                         throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "too long");
                     }
-                    return ChatTurn.text("answer-" + call);
+                    return ChatTurn.text("answer-" + requests.size());
                 });
-        AgentLoop loop = new AgentLoop(aiClient, sessionService,
-                // A tiny history budget, so the prompt-too-long retry really drops the kickoff.
-                new AgentBudget(5, 3, 3, 8000, 8_000, 10, 200_000, 0.7));
-        AtomicInteger rounds = new AtomicInteger();
 
-        LoopOutcome outcome = loop.run(ctx, "kickoff\n\n" + PINNED, new AgentStrategy() {
+        // The history budget is far from reached: the provider's limit is what counts here.
+        LoopOutcome outcome = loop().run(ctx, TASK, new AgentStrategy() {
             @Override public String systemPrompt() { return "sys"; }
-            @Override public String pinnedContext() { return PINNED; }
             @Override public StepDecision step(AgentRunContext c, String r, int round) {
-                return rounds.incrementAndGet() < 3
+                return round < 4
                         ? new StepDecision.Continue("next-" + round)
                         : new StepDecision.Finish(LoopOutcome.success(c.baseBranch(), r));
             }
@@ -509,19 +615,14 @@ class AgentLoopTest {
         });
 
         assertThat(outcome.success()).isTrue();
-        // Before compaction the kickoff carries the guidance; the retry after compaction gets it back.
-        List<AiMessage> retried = requests.get(3);
-        assertThat(retried.stream().map(AiMessage::getContent)).doesNotContain("kickoff\n\n" + PINNED);
-        assertThat(retried.getFirst().getContent()).isEqualTo(PINNED);
-        for (List<AiMessage> request : requests) {
-            assertThat(request.stream().filter(m -> m.getContent() != null
-                    && m.getContent().contains(PINNED))).hasSizeLessThanOrEqualTo(1);
-        }
-        // Only the kickoff that delivered it is session history; the restored copy never is.
-        verify(sessionService, atLeastOnce()).flushMessages(any(), anyList(), anyLong(), anyLong());
-        verify(sessionService, never()).flushMessages(any(),
-                argThat(messages -> messages.contains(new PendingMessage("user", PINNED))),
-                anyLong(), anyLong());
+        assertThat(requests.get(3)).hasSize(6);
+        List<AiMessage> retried = requests.get(4);
+        assertThat(retried).hasSize(4);
+        assertThat(retried.getFirst().getContent()).isEqualTo(TASK);
+        assertThat(retried.get(1).getContent()).contains("aggressively compacted");
+        assertThat(retried.subList(2, 4)).extracting(AiMessage::getContent).containsExactly("next-2", "answer-3");
+        verify(sessionService, times(1)).flushMessages(any(),
+                argThat(messages -> messages.contains(new PendingMessage("user", TASK))), anyLong(), anyLong());
     }
 
     /**

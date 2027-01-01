@@ -82,7 +82,11 @@ public class AiClientFactory {
      * audit wrappers {@link #getClient} adds and without caching.
      */
     public AiClient createUnwrappedClient(AiProviderMetadata provider, AiIntegration integration, String apiKey) {
-        return provider.createClient(provider.buildRestClient(integration, apiKey), integration);
+        AiClient client = provider.createClient(provider.buildRestClient(integration, apiKey), integration);
+        if (client instanceof AbstractAiClient abstractClient) {
+            abstractClient.setContextWindowTokens(integration.getContextWindowTokens());
+        }
+        return client;
     }
 
     private AiClient buildClient(AiIntegration integration) {

@@ -50,4 +50,12 @@ class LanguageInstructionAiClientTest {
         assertThat(client.isProviderUnavailableError(overload)).isTrue();
         assertThat(client.isPromptTooLongError(tooLong)).isTrue();
     }
+
+    @Test
+    void passesTheContextWindowOn() {
+        AiClient delegate = mock(AiClient.class);
+        when(delegate.contextWindowTokens()).thenReturn(30_000);
+
+        assertThat(new LanguageInstructionAiClient(delegate, "x").contextWindowTokens()).isEqualTo(30_000);
+    }
 }

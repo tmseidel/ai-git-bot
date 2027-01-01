@@ -147,6 +147,38 @@ class FallbackAiClientTest {
     }
 
     @Test
+    void theContextWindowOfTheFallbackAppliesOnlyWhileItServesTheCalls() {
+        HttpClientErrorException refused = noCredit("primary");
+        AiClient primary = provider(null, refused, refused);
+        when(primary.contextWindowTokens()).thenReturn(200_000);
+        AiClient fallback = provider("answer", null, null);
+        when(fallback.contextWindowTokens()).thenReturn(30_000);
+        integrations.put(FALLBACK, new FallbackAiClient.Target("Reserve", fallback));
+        FallbackAiClient client = withFallback(PRIMARY, "Main", primary, FALLBACK);
+
+        assertThat(client.contextWindowTokens()).isEqualTo(200_000);
+        call(client);
+        assertThat(client.contextWindowTokens()).isEqualTo(30_000);
+        clock.advance(Duration.ofMinutes(31));
+        assertThat(client.contextWindowTokens()).isEqualTo(200_000);
+    }
+
+    @Test
+    void theContextWindowComesFromTheLastFallbackInAChain() {
+        HttpClientErrorException refused = noCredit("A and B");
+        AiClient last = provider("answer", null, null);
+        when(last.contextWindowTokens()).thenReturn(20_000);
+        integrations.put(2L, new FallbackAiClient.Target("B",
+                withFallback(2L, "B", provider(null, refused, refused), 3L)));
+        integrations.put(3L, new FallbackAiClient.Target("C", last));
+        FallbackAiClient client = withFallback(1L, "A", provider(null, refused, refused), 2L);
+
+        call(client);
+
+        assertThat(client.contextWindowTokens()).isEqualTo(20_000);
+    }
+
+    @Test
     void afterTheCooldownThePrimaryIsTriedAgain() {
         HttpClientErrorException refused = noCredit("primary");
         AiClient primary = mock(AiClient.class);
