@@ -537,6 +537,48 @@ class FeedbackCommandHandlerTest {
                 .contains("@ai_bot feedback list repository page: CURSOR2");
     }
 
+    @Test
+    void severalCommandsAreAnsweredInOneCommentAndDoNotStopEachOther() {
+        when(feedbackService.submit(any(), any(), eq(FeedbackTarget.finding("O42", 1)), any(), any(), any()))
+                .thenReturn(new FeedbackService.Recorded("FB1", "O42-F1", FeedbackTargetType.FINDING,
+                        FeedbackVerdict.USEFUL, "alice", false, 11L, FeedbackAcknowledgement.PENDING));
+        when(feedbackService.submit(any(), any(), eq(FeedbackTarget.finding("O42", 9)), any(), any(), any()))
+                .thenThrow(new FeedbackRejectedException("unknown-target",
+                        LocalizedText.of("feedback.rejected.unknownTarget", "O42-F9")));
+        when(feedbackService.submit(any(), any(), eq(FeedbackTarget.finding("O42", 2)), any(), any(), any()))
+                .thenReturn(new FeedbackService.Recorded("FB2", "O42-F2", FeedbackTargetType.FINDING,
+                        FeedbackVerdict.IRRELEVANT, "alice", false, 12L, FeedbackAcknowledgement.PENDING));
+
+        assertThat(handler.tryHandle(bot, payload("""
+                @ai_bot feedback O42-F1 useful one
+                @ai_bot feedback O42-F9 useful two
+                @ai_bot feedback O42-F2 irrelevant three"""), PullRequestCommentKind.PR_COMMENT, null)).isTrue();
+
+        ArgumentCaptor<FeedbackSource> source = ArgumentCaptor.forClass(FeedbackSource.class);
+        verify(feedbackService, times(3)).submit(any(), source.capture(), any(), any(), any(), any());
+        assertThat(source.getAllValues()).extracting(FeedbackSource::commandPosition).containsExactly(1, 2, 3);
+        ArgumentCaptor<String> reply = ArgumentCaptor.forClass(String.class);
+        verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L), reply.capture());
+        assertThat(reply.getValue()).containsSubsequence("**FB1**", "O42-F9", "**FB2**")
+                .containsOnlyOnce("feedback retract <FB…>");
+        verify(feedbackService).markAcknowledgement(11L, FeedbackAcknowledgement.POSTED);
+        verify(feedbackService).markAcknowledgement(12L, FeedbackAcknowledgement.POSTED);
+    }
+
+    @Test
+    void commandsBeyondTheLimitAreNotCarriedOutAndTheReplySaysSo() {
+        when(feedbackService.submit(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new FeedbackService.Recorded("FB1", "O42-F1", FeedbackTargetType.FINDING,
+                        FeedbackVerdict.USEFUL, "alice", false));
+
+        handler.tryHandle(bot, payload("@ai_bot feedback O42-F1 useful\n".repeat(21)),
+                PullRequestCommentKind.PR_COMMENT, null);
+
+        verify(feedbackService, times(20)).submit(any(), any(), any(), any(), any(), any());
+        verify(repositoryClient).postPullRequestComment(eq("acme"), eq("web"), eq(9L),
+                ArgumentMatchers.contains("Only the first 20 were carried out"));
+    }
+
     // ------------------------------------------------------------------ fixtures
 
     private static FeedbackService.Summary summary(String reference, Long prNumber) {

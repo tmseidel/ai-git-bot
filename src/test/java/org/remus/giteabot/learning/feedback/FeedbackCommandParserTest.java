@@ -1,12 +1,15 @@
 package org.remus.giteabot.learning.feedback;
 
 import org.junit.jupiter.api.Test;
+import org.remus.giteabot.learning.feedback.model.FeedbackTarget;
 import org.remus.giteabot.learning.feedback.model.FeedbackTargetType;
 import org.remus.giteabot.learning.feedback.model.FeedbackVerdict;
 
-import java.util.Optional;
+import java.time.Duration;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class FeedbackCommandParserTest {
 
@@ -140,14 +143,77 @@ class FeedbackCommandParserTest {
         // A provider that rewrites its mention (Bitbucket: @{account_id} -> @AI_Bot) leaves something
         // the configured username never matches, so both have to be accepted.
         assertThat(FeedbackCommandParser.parse("@AI_Bot feedback O1234 useful",
-                "@AI_Bot", "@bitbucket-agent")).isPresent();
+                "@AI_Bot", "@bitbucket-agent")).hasSize(1);
         assertThat(FeedbackCommandParser.parse("@AI_Bot feedback O1234 useful",
                 "@bitbucket-agent")).isEmpty();
     }
 
+    @Test
+    void everyCommandOfACommentKeepsItsOwnReason() {
+        assertThat(FeedbackCommandParser.parse("""
+                Thanks!
+
+                @ai_bot feedback O42-F1 needs-improvement A closed PR comes back once.
+                It is fixed upstream.
+
+                @ai_bot feedback O42-F3 useful
+
+                @ai_bot feedback O42-F2 nonsense
+                @ai_bot feedback O42 useful Good.
+                """, ALIAS)).satisfiesExactly(
+                first -> assertThat(first).isEqualTo(new FeedbackCommand.Submit(FeedbackTarget.finding("O42", 1),
+                        FeedbackVerdict.NEEDS_IMPROVEMENT, "A closed PR comes back once.\nIt is fixed upstream.")),
+                second -> assertThat(second).isEqualTo(new FeedbackCommand.Submit(FeedbackTarget.finding("O42", 3),
+                        FeedbackVerdict.USEFUL, "")),
+                third -> assertThat(third).isInstanceOf(FeedbackCommand.Help.class),
+                fourth -> assertThat(fourth).isEqualTo(new FeedbackCommand.Submit(FeedbackTarget.output("O42"),
+                        FeedbackVerdict.USEFUL, "Good.")));
+    }
+
+    @Test
+    void aLessonCommandEndsTheReasonButProseDoesNot() {
+        assertThat(parse("@ai_bot feedback O42-F1 useful Why.\n@ai_bot learning activate L17@1\nmore"))
+                .isInstanceOfSatisfying(FeedbackCommand.Submit.class,
+                        submit -> assertThat(submit.reason()).isEqualTo("Why."));
+        assertThat(parse("@ai_bot feedback O42-F1 useful Why.\n@ai_bot learning from this helps"))
+                .isInstanceOfSatisfying(FeedbackCommand.Submit.class,
+                        submit -> assertThat(submit.reason()).contains("learning from this helps"));
+    }
+
+    @Test
+    void aLongerWordInsideAReasonStartsNoCommand() {
+        assertThat(parse("""
+                @ai_bot feedback O42-F1 useful Why.
+                @ai_bot feedback-loop is what I mean
+                @ai_bot feedback: see above"""))
+                .isInstanceOfSatisfying(FeedbackCommand.Submit.class, submit -> assertThat(submit.reason())
+                        .isEqualTo("Why.\n@ai_bot feedback-loop is what I mean\n@ai_bot feedback: see above"));
+    }
+
+    @Test
+    void aMistypedFirstCommandIsStillAnsweredWithHelp() {
+        assertThat(parse("@ai_bot feedback: O42-F1 useful")).isInstanceOf(FeedbackCommand.Help.class);
+    }
+
+    @Test
+    void manyBlankLinesAreParsedQuickly() {
+        String body = "@ai_bot feedback O42-F1 useful Why." + "\n".repeat(65_000);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(3), () -> assertThat(parse(body))
+                .isInstanceOfSatisfying(FeedbackCommand.Submit.class,
+                        submit -> assertThat(submit.reason()).isEqualTo("Why.")));
+    }
+
+    @Test
+    void anIndentedCodeBlockAfterBlankLinesIsIgnored() {
+        assertThat(parse("@ai_bot feedback O42-F1 useful Why.\n\n  ```\n@ai_bot feedback O42-F2 useful\n\t```\n"))
+                .isInstanceOfSatisfying(FeedbackCommand.Submit.class,
+                        submit -> assertThat(submit.reason()).isEqualTo("Why."));
+    }
+
     private static FeedbackCommand parse(String body) {
-        Optional<FeedbackCommand> command = FeedbackCommandParser.parse(body, ALIAS);
-        assertThat(command).as("command in: %s", body).isPresent();
-        return command.orElseThrow();
+        List<FeedbackCommand> commands = FeedbackCommandParser.parse(body, ALIAS);
+        assertThat(commands).as("commands in: %s", body).hasSize(1);
+        return commands.getFirst();
     }
 }

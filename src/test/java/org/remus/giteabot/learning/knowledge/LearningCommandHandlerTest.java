@@ -334,6 +334,25 @@ class LearningCommandHandlerTest {
         assertThat(reply()).isEqualTo("No lesson L99 is available here.");
     }
 
+    @Test
+    void severalCommandsAreAnsweredInOneCommentWithTheirOwnIdentity() {
+        when(lessonService.propose(any(), any(), any(), isNull(), any(), eq("alex")))
+                .thenReturn(recorded(LessonEventType.PROPOSED, 1, false));
+        when(lessonService.show(any(), eq("L17"))).thenReturn(Optional.of(detail(LessonState.CANDIDATE, 1)));
+
+        assertThat(handle("""
+                @ai_bot learning propose FB31 One.
+                @ai_bot learning activate L17
+                @ai_bot learning propose FB32 Two.""", "alex")).isTrue();
+
+        ArgumentCaptor<FeedbackSource> source = ArgumentCaptor.forClass(FeedbackSource.class);
+        verify(lessonService, Mockito.times(2)).propose(any(), source.capture(), any(), isNull(), any(), any());
+        assertThat(source.getAllValues()).extracting(FeedbackSource::commandPosition).containsExactly(1, 3);
+        verify(repositoryClient).postPullRequestComment(anyString(), anyString(), anyLong(), anyString());
+        assertThat(reply()).containsOnlyOnce("Lesson commands:")
+                .containsSubsequence("Candidate **L17@1**", "---", "---", "Candidate **L17@1**");
+    }
+
     // ------------------------------------------------------------------ fixtures
 
     private void curated(String... maintainers) {

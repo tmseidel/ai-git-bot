@@ -472,7 +472,7 @@ class ReviewUiIntegrationTest {
 
     private FeedbackSource comment(long pr) {
         return new FeedbackSource(INTEGRATION, BOT, OWNER, repo, "repo-1", FeedbackSource.SubjectKind.PR, pr,
-                "PR_COMMENT", "c" + COMMENTS.getAndIncrement());
+                "PR_COMMENT", "c" + COMMENTS.getAndIncrement(), 1);
     }
 
     private String finalizedReview(long pr) {

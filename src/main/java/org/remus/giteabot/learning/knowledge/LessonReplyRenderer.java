@@ -41,18 +41,17 @@ public final class LessonReplyRenderer {
     private LessonReplyRenderer() {
     }
 
-    /** Vocabulary reminder appended to explanations and refusals. */
+    /** Vocabulary reminder posted once below explanations and refusals. */
     public static String footer(String mention, String language) {
         return text(language, "lesson.reply.footer", mention == null ? "@bot" : mention);
     }
 
-    public static String help(LocalizedText message, String mention, String language) {
-        return message.in(language) + "\n\n" + footer(mention, language);
+    public static String help(LocalizedText message, String language) {
+        return message.in(language);
     }
 
-    public static String rejected(LessonRejectedException rejection, String mention,
-                                  String language) {
-        return rejection.getText().in(language) + "\n\n" + footer(mention, language);
+    public static String rejected(LessonRejectedException rejection, String language) {
+        return rejection.getText().in(language);
     }
 
     /** Answer to {@code propose} and {@code revise}: the candidate exactly as it would be activated. */
@@ -122,8 +121,7 @@ public final class LessonReplyRenderer {
                 + (filter == null ? "" : " · " + text(language, "lesson.reply.list.only",
                 filter.label()));
         if (page.rows().isEmpty()) {
-            return text(language, "lesson.reply.list.empty", header) + "\n\n"
-                    + footer(mention, language);
+            return text(language, "lesson.reply.list.empty", header);
         }
         Map<LessonState, List<KnowledgeLessonService.Summary>> groups = new EnumMap<>(LessonState.class);
         for (KnowledgeLessonService.Summary row : page.rows()) {
