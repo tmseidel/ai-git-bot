@@ -376,7 +376,7 @@ class StructuredReviewServiceTest {
         InvalidReviewContentException failure = assertThrows(InvalidReviewContentException.class,
                 () -> service.upsertFinding(1L, null,
                         new FindingDraft("key", ReviewSeverity.LOW, "category", "Title",
-                                "Explanation.", "Impact.", "Recommendation.", List.of(location))));
+                                "Explanation.", "Impact.", "Recommendation.", List.of(location), null)));
         assertEquals(field, failure.getField());
     }
 
@@ -402,7 +402,7 @@ class StructuredReviewServiceTest {
                 "The observed update path does not show the required permission check.",
                 "An unauthorized caller could change settings.",
                 "Verify the enclosing filter.",
-                List.of(new LocationDraft("src/Foo.java", ReviewSide.HEAD, 10, 20, "Evidence text.")));
+                List.of(new LocationDraft("src/Foo.java", ReviewSide.HEAD, 10, 20, "Evidence text.")), null);
     }
 
     private static AssessmentDraft assessment(ReviewConclusion conclusion) {

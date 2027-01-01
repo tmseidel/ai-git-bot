@@ -34,6 +34,9 @@ public class GiteaReviewComment implements ReviewComment {
 
     private GiteaReview.GiteaUser user;
 
+    /** Who resolved the comment's conversation; {@code null} while it is open. */
+    private GiteaReview.GiteaUser resolver;
+
     @Override
     public String getUserId() {
         return user != null && user.getId() != null ? user.getId().toString() : null;

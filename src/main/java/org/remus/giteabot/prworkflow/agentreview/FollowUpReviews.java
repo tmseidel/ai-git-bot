@@ -74,8 +74,10 @@ final class FollowUpReviews {
                      present, report it again with `review-upsert-finding` and `continues` set to its
                      reference, updated to the current code. If it is fixed, call `review-resolve-finding`
                      with its reference and the reason. Every one of them must be carried over or resolved
-                     before `review-complete`.
-                """.formatted(previous.reference(), shortSha(previous.headSha()), previous.reference()));
+                     before `review-complete`. A finding keeps the reference it was first reported with, so
+                     it can name an older review than %s.
+                """.formatted(previous.reference(), shortSha(previous.headSha()), previous.reference(),
+                        previous.reference()));
         if (followUp.scope() != null) {
             sb.append("""
                       2. Report new findings only in the code changed since %s, shown below. A problem in

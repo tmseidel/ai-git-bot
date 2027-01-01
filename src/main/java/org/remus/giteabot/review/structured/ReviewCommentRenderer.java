@@ -3,15 +3,19 @@ package org.remus.giteabot.review.structured;
 import lombok.RequiredArgsConstructor;
 import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.ReviewCommentProperties;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
 import org.remus.giteabot.review.structured.model.ReviewSeverity;
+import org.remus.giteabot.util.DataFences;
 import org.remus.giteabot.util.TextSupport;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -63,6 +67,15 @@ public class ReviewCommentRenderer {
      * @param language the bot's response language code, {@code null} for English
      */
     public String render(FinalizedReview review, ReviewLinkStyle linkStyle, String language) {
+        return render(review, linkStyle, language, Set.of());
+    }
+
+    /**
+     * @param inline references of the findings that are only listed, because a comment on their lines
+     *               already has their text
+     */
+    public String render(FinalizedReview review, ReviewLinkStyle linkStyle, String language,
+                         Set<String> inline) {
         ReviewLinkStyle links = linkStyle == null ? ReviewLinkStyle.NONE : linkStyle;
         Texts texts = new Texts(language);
         StringBuilder out = new StringBuilder();
@@ -82,7 +95,7 @@ public class ReviewCommentRenderer {
             out.append("\n> ").append(texts.get("inconclusiveNotice")).append('\n');
         }
 
-        appendFindings(out, review, links, texts);
+        appendFindings(out, review, links, texts, inline);
         appendResolved(out, review, texts);
         appendCoverage(out, review, texts);
         appendFooter(out, texts);
@@ -123,7 +136,7 @@ public class ReviewCommentRenderer {
      */
     private static String followUpLine(FinalizedReview review, Texts texts) {
         FinalizedReview.FollowUp followUp = review.followUp();
-        long stillOpen = review.findings().stream().filter(finding -> finding.continues() != null).count();
+        long stillOpen = review.findings().stream().filter(FinalizedReview.Finding::carriedOver).count();
         long added = review.findings().size() - stillOpen;
         return "\uD83D\uDD01 " + texts.get("followUp.progress", inline(followUp.previousReference()),
                 String.valueOf(followUp.resolved().size()), String.valueOf(stillOpen), String.valueOf(added));
@@ -151,7 +164,7 @@ public class ReviewCommentRenderer {
     }
 
     private static void appendFindings(StringBuilder out, FinalizedReview review,
-                                       ReviewLinkStyle links, Texts texts) {
+                                       ReviewLinkStyle links, Texts texts, Set<String> inline) {
         out.append("\n---\n\n");
         if (review.findings().isEmpty()) {
             out.append("## ✅ ").append(texts.get("findings")).append("\n\n");
@@ -160,9 +173,36 @@ public class ReviewCommentRenderer {
         }
         out.append("## \uD83D\uDD0E ").append(texts.get("findings")).append(" · ")
                 .append(review.findings().size()).append("\n\n");
-        for (FinalizedReview.Finding finding : ordered(review.findings())) {
-            appendFinding(out, finding, links, texts);
+        List<FinalizedReview.Finding> findings = ordered(review.findings());
+        appendInlineList(out, findings, links, texts, inline);
+        for (FinalizedReview.Finding finding : findings) {
+            if (!inline.contains(finding.reference())) {
+                appendFinding(out, finding, links, texts);
+            }
         }
+    }
+
+    /** One line for each finding whose text is in a comment on its lines or file. */
+    private static void appendInlineList(StringBuilder out, List<FinalizedReview.Finding> findings,
+                                         ReviewLinkStyle links, Texts texts, Set<String> inline) {
+        if (inline.isEmpty()) {
+            return;
+        }
+        out.append(texts.get("inlineFindings")).append("\n\n");
+        for (FinalizedReview.Finding finding : findings) {
+            if (!inline.contains(finding.reference())) {
+                continue;
+            }
+            out.append("- ").append(headline(finding));
+            if (!finding.locations().isEmpty()) {
+                out.append(" · ").append(locationLabel(finding.locations().getFirst(), links));
+            }
+            if (finding.carriedOver()) {
+                out.append(" · _").append(texts.get("followUp.stillOpen")).append('_');
+            }
+            out.append('\n');
+        }
+        out.append('\n');
     }
 
     private static void appendFinding(StringBuilder out, FinalizedReview.Finding finding,
@@ -170,9 +210,14 @@ public class ReviewCommentRenderer {
         out.append("### ").append(severityIcon(finding.severity())).append(' ')
                 .append(finding.severity()).append(" · `").append(inline(finding.reference()))
                 .append("` · ").append(inline(finding.title())).append("\n\n");
-        if (finding.continues() != null) {
-            out.append("_").append(texts.get("followUp.stillOpen", "`" + inline(finding.continues()) + "`"))
-                    .append("_\n\n");
+        appendFindingText(out, finding, links, texts);
+        appendSuggestion(out, finding.suggestion(), texts);
+    }
+
+    private static void appendFindingText(StringBuilder out, FinalizedReview.Finding finding,
+                                          ReviewLinkStyle links, Texts texts) {
+        if (finding.carriedOver()) {
+            out.append("_").append(texts.get("followUp.stillOpen")).append("_\n\n");
         }
 
         appendField(out, texts.get("explanation"), finding.explanation(), texts);
@@ -192,6 +237,49 @@ public class ReviewCommentRenderer {
 
         appendField(out, texts.get("impact"), finding.impact(), texts);
         appendField(out, texts.get("recommendation"), finding.recommendation(), texts);
+    }
+
+    /** The suggested change as a diff, so it is readable where it cannot be applied with one click. */
+    private static void appendSuggestion(StringBuilder out, CodeSuggestion suggestion, Texts texts) {
+        if (suggestion == null) {
+            return;
+        }
+        out.append("**").append(texts.get("suggestion")).append("** · `").append(inline(suggestion.path()))
+                .append(lineSuffix(suggestion.startLine(), suggestion.endLine())).append("`\n\n");
+        DataFences.append(out, "diff", stripControl(suggestion.toDiff()));
+        out.append('\n');
+    }
+
+    /**
+     * The whole finding as a comment on its lines or file.
+     *
+     * @param withDiff whether to show the suggested change as a diff, for a provider that cannot apply
+     *                 it from the comment
+     */
+    public String renderInlineFinding(FinalizedReview.Finding finding, ReviewLinkStyle linkStyle,
+                                      String language, boolean withDiff) {
+        Texts texts = new Texts(language);
+        StringBuilder out = new StringBuilder(headline(finding)).append("\n\n");
+        appendFindingText(out, finding, linkStyle == null ? ReviewLinkStyle.NONE : linkStyle, texts);
+        if (withDiff) {
+            appendSuggestion(out, finding.suggestion(), texts);
+        }
+        return out.toString().stripTrailing();
+    }
+
+    /** Whether the comment is the one posted on the lines of the finding with the given reference. */
+    public static boolean isInlineCommentOf(String comment, String reference) {
+        String firstLine = comment.lines().findFirst().orElse("");
+        return Arrays.stream(ReviewSeverity.values())
+                .anyMatch(severity -> firstLine.startsWith(headlineStart(severity, reference)));
+    }
+
+    private static String headline(FinalizedReview.Finding finding) {
+        return headlineStart(finding.severity(), finding.reference()) + inline(finding.title()) + "**";
+    }
+
+    private static String headlineStart(ReviewSeverity severity, String reference) {
+        return severityIcon(severity) + " **" + severity + " · `" + inline(reference) + "` · ";
     }
 
     private static void appendField(StringBuilder out, String label, String value, Texts texts) {
@@ -255,13 +343,17 @@ public class ReviewCommentRenderer {
     }
 
     private static String lineSuffix(FinalizedReview.Location location) {
-        if (location.startLine() == null) {
+        return lineSuffix(location.startLine(), location.endLine());
+    }
+
+    private static String lineSuffix(Integer startLine, Integer endLine) {
+        if (startLine == null) {
             return "";
         }
-        if (location.endLine() == null || location.endLine().equals(location.startLine())) {
-            return ":" + location.startLine();
+        if (endLine == null || endLine.equals(startLine)) {
+            return ":" + startLine;
         }
-        return ":" + location.startLine() + "–" + location.endLine();
+        return ":" + startLine + "–" + endLine;
     }
 
     private static List<FinalizedReview.Finding> ordered(List<FinalizedReview.Finding> findings) {

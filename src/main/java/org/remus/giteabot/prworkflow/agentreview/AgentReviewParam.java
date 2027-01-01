@@ -17,6 +17,9 @@ public enum AgentReviewParam implements WorkflowParamName {
      */
     ENABLE_FORMAL_REVIEW_DECISION("enableFormalReviewDecision"),
 
+    /** Whether findings are posted on the changed lines, and only listed in the review comment. */
+    ENABLE_INLINE_FINDINGS("enableInlineFindings"),
+
     /** Maximum allowed number of BLOCKER findings for a formal APPROVE decision. */
     BLOCKER_THRESHOLD("blockerThreshold"),
 

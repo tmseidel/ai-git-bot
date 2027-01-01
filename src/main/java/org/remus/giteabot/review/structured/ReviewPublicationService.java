@@ -101,16 +101,28 @@ public class ReviewPublicationService {
         return Start.started(repository.save(publication));
     }
 
+    /** Replaces the delivery snapshot when the body to post is only known after {@link #start}. */
+    @Transactional
+    public void updateBody(long publicationId, String renderedMarkdown) {
+        ReviewPublication publication = find(publicationId);
+        publication.setRenderHash(Digests.sha256Hex(renderedMarkdown));
+        publication.setRenderedMarkdown(renderedMarkdown);
+    }
+
     @Transactional
     public ReviewPublication finish(long publicationId, ReviewPublicationState state,
                                     String providerReceipt) {
-        ReviewPublication publication = repository.findById(publicationId)
-                .orElseThrow(() -> new InvalidReviewContentException("publication",
-                        "Unknown publication " + publicationId));
+        ReviewPublication publication = find(publicationId);
         publication.setState(state);
         if (providerReceipt != null && !providerReceipt.isBlank()) {
             publication.setProviderReceipt(providerReceipt);
         }
         return publication;
+    }
+
+    private ReviewPublication find(long publicationId) {
+        return repository.findById(publicationId)
+                .orElseThrow(() -> new InvalidReviewContentException("publication",
+                        "Unknown publication " + publicationId));
     }
 }

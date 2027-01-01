@@ -66,6 +66,12 @@ public final class FindingFixPromptLibrary {
             node.put("explanation", finding.explanation());
             node.put("impact", finding.impact());
             node.put("recommendation", finding.recommendation());
+            if (finding.suggestion() != null) {
+                ObjectNode suggestion = node.putObject("suggestedChange");
+                suggestion.put("path", finding.suggestion().path());
+                suggestion.put("oldText", finding.suggestion().original());
+                suggestion.put("newText", finding.suggestion().replacement());
+            }
             ArrayNode locations = node.putArray("locations");
             for (PublishedFinding.Location location : finding.locations()) {
                 ObjectNode at = locations.addObject();

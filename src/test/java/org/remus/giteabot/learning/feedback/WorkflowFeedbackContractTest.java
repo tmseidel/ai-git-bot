@@ -252,7 +252,7 @@ class WorkflowFeedbackContractTest {
                         "Title", "Explanation.", "Impact.", "Recommendation.",
                         List.of(new LocationDraft(
                                 "src/Foo.java", ReviewSide.HEAD,
-                                1, 2, "Evidence."))));
+                                1, 2, "Evidence.")), null));
         reviewService.setAssessment(handle.reviewId(), 1,
                 new AssessmentDraft("Summary.",
                         ReviewConclusion.FINDINGS_PRESENT,

@@ -183,9 +183,14 @@ public class ReviewUiQueryService {
         }
         FinalizedReview finalized = reviewService.findFinalizedByReference(reference).orElse(null);
         Map<String, List<FeedbackItem>> byTarget = new LinkedHashMap<>();
-        for (WorkflowFeedback record : entityManager.createQuery("SELECT f FROM WorkflowFeedback f "
-                        + "WHERE f.outputId = :id ORDER BY f.id", WorkflowFeedback.class)
-                .setParameter("id", output.getId()).getResultList()) {
+        // Feedback on a carried-over finding belongs to the review that first reported it.
+        List<String> findings = finalized == null ? List.of()
+                : finalized.findings().stream().map(FinalizedReview.Finding::reference).toList();
+        for (WorkflowFeedback record : entityManager.createQuery("""
+                        SELECT f FROM WorkflowFeedback f
+                        WHERE f.outputId = :id OR f.targetReference IN :findings ORDER BY f.id""",
+                        WorkflowFeedback.class)
+                .setParameter("id", output.getId()).setParameter("findings", findings).getResultList()) {
             byTarget.computeIfAbsent(record.getTargetReference(), key -> new ArrayList<>())
                     .add(item(record));
         }

@@ -35,7 +35,7 @@ public record FinalizedReview(
     /**
      * How a follow-up review accounted for the previous review's findings: the ones it resolved
      * (with the agent's reason); the carried-over ones are the findings with
-     * {@link Finding#continues()} set.
+     * {@link Finding#carriedOver()} set.
      *
      * @param previousReference the previous review, e.g. {@code O41}
      */
@@ -69,8 +69,10 @@ public record FinalizedReview(
     }
 
     /**
-     * @param continues the previous review's finding this one carries over (e.g. {@code O41-F2}),
-     *                  {@code null} for a new finding
+     * @param reference   the reference the finding was first published with; a re-review that carries it
+     *                    over keeps it
+     * @param carriedOver whether the previous review already reported the finding
+     * @param suggestion  an exact change that fixes the finding, or {@code null}
      */
     public record Finding(
             String reference,
@@ -81,12 +83,13 @@ public record FinalizedReview(
             String impact,
             String recommendation,
             List<Location> locations,
-            String continues) {
+            boolean carriedOver,
+            CodeSuggestion suggestion) {
 
-        /** A new finding (it carries over nothing). */
+        /** A new finding (it carries over nothing) without a suggested change. */
         public Finding(String reference, ReviewSeverity severity, String category, String title,
                        String explanation, String impact, String recommendation, List<Location> locations) {
-            this(reference, severity, category, title, explanation, impact, recommendation, locations, null);
+            this(reference, severity, category, title, explanation, impact, recommendation, locations, false, null);
         }
     }
 

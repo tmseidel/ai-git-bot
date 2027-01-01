@@ -3,6 +3,7 @@ package org.remus.giteabot.review.structured;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.review.structured.entity.ReviewFinding;
 import org.remus.giteabot.review.structured.model.AssessmentDraft;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.FindingDraft;
 import org.remus.giteabot.review.structured.model.FollowUpProgress;
@@ -91,8 +92,10 @@ class FollowUpReviewContractTest {
             assertThat(resolved.reference()).isEqualTo(previous + "-F2");
             assertThat(resolved.reason()).isEqualTo("The message was corrected in Log.java.");
         });
-        assertThat(finalized.findings()).extracting(FinalizedReview.Finding::continues)
-                .containsExactly(previous + "-F1", null);
+        assertThat(finalized.findings()).extracting(FinalizedReview.Finding::reference)
+                .containsExactly(previous + "-F1", finalized.reference() + "-F2");
+        assertThat(finalized.findings()).extracting(FinalizedReview.Finding::carriedOver)
+                .containsExactly(true, false);
 
         List<ReviewFinding> before = findings(previousId(repo, previous));
         List<ReviewFinding> after = findings(followUp);
@@ -100,6 +103,138 @@ class FollowUpReviewContractTest {
         assertThat(after.get(0).getOriginFindingId()).isEqualTo(before.get(0).getOriginFindingId());
         assertThat(after.get(1).getPreviousFindingId()).isNull();
         assertThat(after.get(1).getOriginFindingId()).isEqualTo(after.get(1).getId());
+    }
+
+    @Test
+    void aFindingKeepsItsFirstReferenceUntilItIsFixed() {
+        String repo = repo();
+        String first = finalizedReview(repo, List.of(
+                finding("typo", ReviewSeverity.LOW, "Typo in log message", "src/Log.java", 3),
+                finding("a", ReviewSeverity.MEDIUM, "Null input crashes", "src/App.java", 40)));
+        long second = createDraft(repo, HEAD_2);
+        reviewService.startFollowUp(second).orElseThrow();
+        reviewService.resolveFinding(second, first + "-F1", "Corrected.");
+        FindingDraft described = finding("still", ReviewSeverity.BLOCKER, "Null still crashes", "src/App.java", 41);
+        assertThat(reviewService.upsertFinding(second, null, described, first + "-F2", SCOPE).reference())
+                .isEqualTo(first + "-F2");
+        FinalizedReview finalizedSecond = complete(second);
+
+        assertThat(finalizedSecond.findings()).singleElement().satisfies(finding -> {
+            assertThat(finding.reference()).isEqualTo(first + "-F2");
+            assertThat(finding.carriedOver()).isTrue();
+            assertThat(finding.title()).isEqualTo("Null still crashes");
+        });
+        assertThat(StructuredReviewService.hash(finalizedSecond)).isEqualTo(finalizedSecond.contentHash());
+
+        long third = createDraft(repo, HEAD_2);
+        assertThat(reviewService.startFollowUp(third).orElseThrow().findings())
+                .extracting(PreviousReview.Finding::reference).containsExactly(first + "-F2");
+        reviewService.resolveFinding(third, first + "-F2", "Null is handled now.");
+        assertThat(complete(third).followUp().resolved()).extracting(FinalizedReview.Resolved::reference)
+                .containsExactly(first + "-F2");
+    }
+
+    @Test
+    void aCarriedOverFindingKnowsItsCommentAcrossAReviewThatPostedNone() {
+        String repo = repo();
+        FindingDraft draft = finding("a", ReviewSeverity.MEDIUM, "Null input crashes", "src/App.java", 40);
+        String first = finalizedReview(repo, List.of(draft));
+        reviewService.markPostedInline(first, List.of(first + "-F1"));
+
+        followUp(repo, draft, first + "-F1");
+        String third = followUp(repo, draft, first + "-F1");
+
+        assertThat(reviewService.findPostedInline(third)).containsExactly(first + "-F1");
+        assertThat(reviewService.findInlineOfResolved(third)).isEmpty();
+
+        long fourth = createDraft(repo, HEAD_2);
+        reviewService.startFollowUp(fourth).orElseThrow();
+        reviewService.resolveFinding(fourth, first + "-F1", "Null is handled now.");
+
+        assertThat(reviewService.findInlineOfResolved(complete(fourth).reference()))
+                .containsExactly(first + "-F1");
+    }
+
+    @Test
+    void aCarriedOverFindingFirstPostedByALaterReviewIsKnownUnderItsFirstReference() {
+        String repo = repo();
+        FindingDraft draft = finding("a", ReviewSeverity.MEDIUM, "Null input crashes", "src/App.java", 40);
+        String first = finalizedReview(repo, List.of(draft));
+        String second = followUp(repo, draft, first + "-F1");
+
+        assertThat(reviewService.findPostedInline(second)).isEmpty();
+        reviewService.markPostedInline(second, List.of(first + "-F1"));
+
+        assertThat(reviewService.findPostedInline(second)).containsExactly(first + "-F1");
+    }
+
+    @Test
+    void aFindingFromBeforeReferencesWereKeptKeepsTheOneItWasPublishedWith() {
+        String repo = repo();
+        FindingDraft draft = finding("a", ReviewSeverity.MEDIUM, "Null input crashes", "src/App.java", 40);
+        String first = finalizedReview(repo, List.of(draft));
+        String second = followUp(repo, draft, first + "-F1");
+        long secondId = previousId(repo, second);
+        transactions.executeWithoutResult(status -> reviewRepository.findById(secondId).orElseThrow()
+                .getFindings().getFirst().setFirstReference(null));
+
+        String third = followUp(repo, draft, second + "-F1");
+
+        assertThat(reviewService.findFinalizedByReference(third).orElseThrow().findings())
+                .extracting(FinalizedReview.Finding::reference).containsExactly(second + "-F1");
+    }
+
+    @Test
+    void aReviewThatIsNoFollowUpFindsTheCommentOfTheMatchingEarlierFinding() {
+        String repo = repo();
+        FindingDraft draft = finding("a", ReviewSeverity.MEDIUM, "Null input crashes", "src/App.java", 40);
+        String first = finalizedReview(repo, List.of(draft));
+        reviewService.markPostedInline(first, List.of(first + "-F1"));
+
+        String second = finalizedReview(repo, List.of(draft,
+                finding("b", ReviewSeverity.LOW, "Typo", "src/Other.java", 3)));
+
+        FinalizedReview finalized = reviewService.findFinalizedByReference(second).orElseThrow();
+        assertThat(finalized.findings()).extracting(FinalizedReview.Finding::reference)
+                .containsExactly(first + "-F1", second + "-F2");
+        assertThat(StructuredReviewService.hash(finalized)).isEqualTo(finalized.contentHash());
+        assertThat(reviewService.findPostedInline(second)).containsExactly(first + "-F1");
+    }
+
+    private String followUp(String repo, FindingDraft draft, String continues) {
+        long review = createDraft(repo, HEAD_2);
+        reviewService.startFollowUp(review).orElseThrow();
+        reviewService.upsertFinding(review, null, draft, continues, SCOPE);
+        return complete(review).reference();
+    }
+
+    @Test
+    void aSuggestedChangeIsStoredUntilACorrectionLeavesItOut() {
+        CodeSuggestion deletion = new CodeSuggestion("src/App.java", 12, 13,
+                "    first();\n    second();", "");
+        FindingDraft plain = finding("a", ReviewSeverity.LOW, "Dead code", "src/App.java", 12);
+        long review = createDraft(repo(), HEAD_1);
+        reviewService.upsertFinding(review, null, new FindingDraft(plain.clientKey(), plain.severity(),
+                plain.category(), plain.title(), plain.explanation(), plain.impact(), plain.recommendation(),
+                plain.locations(), deletion));
+        reviewService.upsertFinding(review, null, finding("b", ReviewSeverity.LOW, "Typo", "src/App.java", 14));
+        FinalizedReview finalized = complete(review);
+
+        assertThat(finalized.findings()).extracting(FinalizedReview.Finding::suggestion)
+                .containsExactly(deletion, null);
+        assertThat(StructuredReviewService.hash(finalized)).isEqualTo(finalized.contentHash());
+        assertThat(reviewService.findPostedInline(finalized.reference())).isEmpty();
+        reviewService.markPostedInline(finalized.reference(), List.of(finalized.reference() + "-F1"));
+        assertThat(reviewService.findPostedInline(finalized.reference()))
+                .containsExactly(finalized.reference() + "-F1");
+
+        long corrected = createDraft(repo(), HEAD_1);
+        reviewService.upsertFinding(corrected, null, new FindingDraft(plain.clientKey(), plain.severity(),
+                plain.category(), plain.title(), plain.explanation(), plain.impact(), plain.recommendation(),
+                plain.locations(), deletion));
+        reviewService.upsertFinding(corrected, 1, plain);
+        assertThat(complete(corrected).findings()).singleElement()
+                .extracting(FinalizedReview.Finding::suggestion).isNull();
     }
 
     @Test
@@ -227,6 +362,6 @@ class FollowUpReviewContractTest {
 
     private static FindingDraft finding(String key, ReviewSeverity severity, String title, String path, int line) {
         return new FindingDraft(key, severity, "correctness", title, "Explanation.", "Impact.", "Fix it.",
-                List.of(new LocationDraft(path, ReviewSide.HEAD, line, line, "Evidence.")));
+                List.of(new LocationDraft(path, ReviewSide.HEAD, line, line, "Evidence.")), null);
     }
 }

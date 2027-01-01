@@ -1,6 +1,6 @@
 package org.remus.giteabot.util;
 
-import java.util.regex.Matcher;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
 /**
@@ -15,15 +15,17 @@ public final class DataFences {
     private DataFences() {
     }
 
+    /** A fence longer than any backtick run of the content, which therefore cannot close it. */
+    public static String fenceFor(String content) {
+        int longest = BACKTICKS.matcher(content).results().map(MatchResult::group)
+                .mapToInt(String::length).max().orElse(0);
+        return "`".repeat(Math.max(3, longest + 1));
+    }
+
     /** Appends {@code content} to {@code sb} in a fence tagged {@code language}. */
     public static void append(StringBuilder sb, String language, String content) {
         String text = content == null ? "" : content;
-        int longest = 0;
-        Matcher m = BACKTICKS.matcher(text);
-        while (m.find()) {
-            longest = Math.max(longest, m.group().length());
-        }
-        String fence = "`".repeat(Math.max(3, longest + 1));
+        String fence = fenceFor(text);
         sb.append(fence).append(language == null ? "" : language).append('\n').append(text);
         if (!text.endsWith("\n")) {
             sb.append('\n');

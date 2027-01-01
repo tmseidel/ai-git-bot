@@ -28,7 +28,7 @@ public class GitLabReviewComment implements ReviewComment {
 
     @Override
     public String getPath() {
-        return position != null ? position.getNewPath() : null;
+        return position != null ? position.newPath() : null;
     }
 
     @Override
@@ -39,30 +39,11 @@ public class GitLabReviewComment implements ReviewComment {
 
     @Override
     public Integer getLine() {
-        return position != null ? position.getNewLine() : null;
+        return position != null ? position.newLine() : null;
     }
 
     @Override
     public String getUserId() {
         return author != null && author.getId() != null ? author.getId().toString() : null;
-    }
-
-    @Data
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public static class GitLabPosition {
-        @JsonProperty("new_path")
-        private String newPath;
-
-        @JsonProperty("old_path")
-        private String oldPath;
-
-        @JsonProperty("new_line")
-        private Integer newLine;
-
-        @JsonProperty("old_line")
-        private Integer oldLine;
-
-        @JsonProperty("position_type")
-        private String positionType;
     }
 }

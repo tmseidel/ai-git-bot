@@ -239,7 +239,9 @@ every event carries the finding's stable reference and the review it belongs to:
 
 `review`, `reference`, `severity`, `category` and `title` are always present. A
 repository-wide finding has no source location, so `file`, `side`, `line` and
-`endLine` are omitted rather than guessed. A review without findings emits no
+`endLine` are omitted rather than guessed. A finding that a re-review still
+reports keeps its `reference`, which then names the first review that reported it
+instead of `review`. A review without findings emits no
 finding event; its severity totals are in the review comment itself (formerly an
 aggregate `findingCounts` event carried them, which only existed because older
 models returned counts without findings).

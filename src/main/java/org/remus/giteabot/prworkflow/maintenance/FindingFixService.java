@@ -184,7 +184,10 @@ public class FindingFixService {
             Optional<PublishedFinding> finding = reviewLookup.finding(hostIntegrationIds, owner, repo, prNumber,
                     reference);
             if (finding.isPresent()) {
-                findings.add(finding.get());
+                // An older reference can name the same finding.
+                if (!findings.contains(finding.get())) {
+                    findings.add(finding.get());
+                }
             } else {
                 refused.add(new RefusedReference(reference,
                         BotLanguages.text(language, "prWorkflow.prMaintenance.fix.refused.unknown")));

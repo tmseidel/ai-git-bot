@@ -61,7 +61,7 @@ class PrMaintenanceSummaryRendererTest {
     @Test
     void defusesMentionsInFindingTitles() {
         PublishedFinding finding = new PublishedFinding("O12-F3", ReviewSeverity.MEDIUM, "correctness",
-                "@bob owns <b>this</b>", null, null, null, List.of());
+                "@bob owns <b>this</b>", null, null, null, List.of(), null);
 
         assertThat(PrMaintenanceSummaryRenderer.renderFixed(List.of(finding), "feature", "abc", null, null, List.of(),
                 null)).contains("- `O12-F3` · @\u200Bbob owns &lt;b&gt;this&lt;/b&gt;\n");

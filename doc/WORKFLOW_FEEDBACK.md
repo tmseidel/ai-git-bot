@@ -19,7 +19,7 @@ A target is always a reference the bot printed:
 | Reference | Meaning |
 |---|---|
 | `O1234` | the complete review |
-| `O1234-F2` | finding number 2 of that review |
+| `O1234-F2` | finding number 2 of that review, also when later reviews still list it |
 | `O1234-A` | the review's overall assessment |
 
 A review becomes a target only once it is **finalized**. Drafts, withdrawn findings and

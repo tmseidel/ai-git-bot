@@ -504,6 +504,19 @@ class BotWebhookServiceTest {
     }
 
     @Test
+    void fixFindingComment_inAThreadOnTheChangedLines_isACommandAndNotAQuestion() {
+        Bot bot = createBot("bot", "claude_bot");
+        WebhookPayload payload = buildPrCommentPayload("Test", "my-repo", 140L, 1055L,
+                "@claude_bot fix O12-F3");
+        when(prMaintenanceSlashCommandHandler.tryHandle(bot, payload)).thenReturn(true);
+
+        botWebhookService.handleInlineComment(bot, payload);
+
+        verify(prMaintenanceSlashCommandHandler).tryHandle(bot, payload);
+        verify(prWorkflowOrchestrator, never()).run(any(), any(), any(), any());
+    }
+
+    @Test
     void resolveConflictsComment_fromACallerOutsideTheWhitelist_runsNothing() {
         Bot bot = createBot("bot", "claude_bot");
         when(botService.getAllowedUsernames(bot)).thenReturn(Set.of("someone-else"));

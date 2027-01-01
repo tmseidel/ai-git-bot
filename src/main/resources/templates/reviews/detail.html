@@ -87,6 +87,9 @@
                                 <div class="md text-pre" th:text="${f.impact}">impact</div></div>
                             <div class="mb-2 small" th:if="${f.recommendation != null}"><div class="text-secondary" th:text="#{reviews.recommendation}">Recommendation</div>
                                 <div class="md text-pre" th:text="${f.recommendation}">recommendation</div></div>
+                            <div class="mb-2 small" th:if="${f.suggestion != null}"><div class="text-secondary" th:text="#{reviews.suggestion}">Suggested change</div>
+                                <div class="loc" th:text="|${f.suggestion.path}:${f.suggestion.startLine}-${f.suggestion.endLine}|">path:1-2</div>
+                                <pre class="mb-0" th:text="${f.suggestion.toDiff()}">diff</pre></div>
                             <div th:replace="~{reviews/fragments :: targetFeedback(${review.feedbackOn(f.reference)})}"></div>
                         </div>
                     </div>

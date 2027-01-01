@@ -161,6 +161,27 @@ class PublishedReviewLookupContractTest {
     }
 
     @Test
+    void aCarriedOverFindingIsReadAsTheNewestReviewDescribesIt() {
+        String repo = "web-" + UUID.randomUUID();
+        String first = finalizedReview(repo, "Stray title edit", "README.md");
+        long followUp = createDraft(repo);
+        reviewService.startFollowUp(followUp).orElseThrow();
+        reviewService.upsertFinding(followUp, null, finding("still", "Stray title moved", "INTRO.md"),
+                first + "-F1", null);
+        String second = finalize(followUp);
+
+        PublishedFinding found = lookup.finding(List.of(1L), "acme", repo, 1L, first + "-F1").orElseThrow();
+        assertEquals(first + "-F1", found.reference());
+        assertEquals("Stray title moved", found.title());
+        assertEquals("INTRO.md", found.locations().getFirst().path());
+        assertTrue(lookup.byReference(1L, 2L, "acme", repo, 1L, first + "-F1")
+                .contains(first + "-F1 · MEDIUM · Stray title moved"));
+        assertFalse(lookup.list(1L, 2L, "acme", repo, 1L).contains(second + "-F"));
+        assertEquals(2, lookup.search(1L, 2L, "acme", repo, 1L, "stray").split(first + "-F1", -1).length,
+                "listed once");
+    }
+
+    @Test
     void aDraftReviewsFindingCannotBeResolvedForAFix() {
         String repo = "web-" + UUID.randomUUID();
         long draft = createDraft(repo);
@@ -197,6 +218,6 @@ class PublishedReviewLookupContractTest {
     private static FindingDraft finding(String clientKey, String title, String path) {
         return new FindingDraft(clientKey, ReviewSeverity.MEDIUM, "correctness", title,
                 "The title line gains scratch text.", "The README ships broken.", "Restore the title.",
-                List.of(new LocationDraft(path, ReviewSide.HEAD, 1, 1, "Evidence.")));
+                List.of(new LocationDraft(path, ReviewSide.HEAD, 1, 1, "Evidence.")), null);
     }
 }

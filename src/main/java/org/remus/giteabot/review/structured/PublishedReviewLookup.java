@@ -6,6 +6,7 @@ import org.remus.giteabot.review.structured.entity.ReviewFinding;
 import org.remus.giteabot.review.structured.entity.ReviewFindingLocation;
 import org.remus.giteabot.review.structured.entity.ReviewRecord;
 import org.remus.giteabot.review.structured.entity.WorkflowOutput;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
 import org.remus.giteabot.review.structured.model.PublishedFinding;
 import org.remus.giteabot.review.structured.model.ReviewSeverity;
 import org.remus.giteabot.review.structured.model.ReviewState;
@@ -16,9 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Read access to the reviews this bot already published on a pull request — what a follow-up agent
@@ -76,7 +79,7 @@ public class PublishedReviewLookup {
             List<ReviewFinding> findings = review.activeFindings();
             for (ReviewFinding finding : findings.subList(0, Math.min(MAX_LISTED_FINDINGS,
                     findings.size()))) {
-                out.append("  - ").append(findingReference(review, finding)).append(" \u00B7 ")
+                out.append("  - ").append(finding.getReference()).append(" \u00B7 ")
                         .append(finding.getSeverity()).append(" · ")
                         .append(TextSupport.collapseWhitespace(finding.getTitle())).append('\n');
             }
@@ -126,7 +129,7 @@ public class PublishedReviewLookup {
                             + published.output().getReference()
                             + " (it may have been withdrawn before publication).";
                 }
-                out.append(findingBlock(published, finding, true));
+                out.append(findingBlock(latestVersion(finding), true));
             }
         }
         return bound(out);
@@ -143,20 +146,22 @@ public class PublishedReviewLookup {
         }
         StringBuilder out = new StringBuilder();
         int hits = 0;
+        Set<Long> listed = new HashSet<>();
         for (Published review : published(gitIntegrationId, botId, repoOwner, repoName, prNumber)) {
             for (ReviewFinding finding : review.activeFindings()) {
-                if (!matches(finding, needle)) {
+                if (listed.contains(finding.originId()) || !matches(finding, needle)) {
                     continue;
                 }
                 if (hits == MAX_SEARCH_HITS) {
                     out.append("\nMore findings match; narrow the query.\n");
                     return bound(out);
                 }
-                out.append("- ").append(findingReference(review, finding)).append(" · ")
+                out.append("- ").append(finding.getReference()).append(" · ")
                         .append(finding.getSeverity()).append(" · ")
                         .append(TextSupport.collapseWhitespace(finding.getTitle())).append('\n');
                 finding.getLocations().stream().findFirst()
                         .map(PublishedReviewLookup::describeLocation).ifPresent(location -> out.append("  at ").append(location).append('\n'));
+                listed.add(finding.originId());
                 hits++;
             }
         }
@@ -170,10 +175,11 @@ public class PublishedReviewLookup {
 
     /**
      * One active finding of a review published on this pull request, for workflows that act on it
-     * ({@code @bot fix O12-F3}). Unlike the other lookups this one is not limited to one bot: the
-     * reviewing bot and the fixing bot are often different accounts on the same Git host, so the
-     * finding may come from any bot whose Git integration is one of {@code gitIntegrationIds} (the
-     * integrations of the caller's host). Repository and pull request must match.
+     * ({@code @bot fix O12-F3}), as the newest review that reports it describes it. Unlike the other
+     * lookups this one is not limited to one bot: the reviewing bot and the fixing bot are often
+     * different accounts on the same Git host, so the finding may come from any bot whose Git
+     * integration is one of {@code gitIntegrationIds} (the integrations of the caller's host).
+     * Repository and pull request must match.
      *
      * <p>Empty when {@code reference} is not a finding reference ({@code O12}, {@code O12-A},
      * text), or when it names no active finding of a finalized agentic review on this pull request
@@ -201,19 +207,25 @@ public class PublishedReviewLookup {
                 .flatMap(review -> review.activeFindings().stream()
                         .filter(finding -> finding.getOrdinal() == target.get().ordinal())
                         .findFirst()
-                        .map(finding -> toPublishedFinding(review, finding)));
+                        .map(finding -> toPublishedFinding(latestVersion(finding))));
     }
 
     // ------------------------------------------------------------------ internals
 
-    private static PublishedFinding toPublishedFinding(Published review, ReviewFinding finding) {
+    /** The finding as the newest review that still reports it describes it. */
+    private ReviewFinding latestVersion(ReviewFinding finding) {
+        return reviewRepository.findVersions(finding.originId()).stream().findFirst().orElse(finding);
+    }
+
+    private static PublishedFinding toPublishedFinding(ReviewFinding finding) {
         List<PublishedFinding.Location> locations = finding.getLocations().stream()
                 .map(location -> new PublishedFinding.Location(location.getPath(), location.getSide(),
                         location.getStartLine(), location.getEndLine(), location.getDescription()))
                 .toList();
-        return new PublishedFinding(findingReference(review, finding), finding.getSeverity(),
+        return new PublishedFinding(finding.getReference(), finding.getSeverity(),
                 finding.getCategory(), finding.getTitle(), finding.getExplanation(), finding.getImpact(),
-                finding.getRecommendation(), locations);
+                finding.getRecommendation(), locations,
+                finding.getSuggestion() == null ? null : finding.getSuggestion().toModel());
     }
 
     private List<Published> published(Long gitIntegrationId, Long botId, String repoOwner,
@@ -251,7 +263,7 @@ public class PublishedReviewLookup {
             } else {
                 out.append("\nFindings:\n");
                 for (ReviewFinding finding : findings) {
-                    out.append('\n').append(findingBlock(published, finding, false));
+                    out.append('\n').append(findingBlock(finding, false));
                 }
             }
         }
@@ -278,9 +290,9 @@ public class PublishedReviewLookup {
         return out.toString();
     }
 
-    private String findingBlock(Published published, ReviewFinding finding, boolean detailed) {
+    private String findingBlock(ReviewFinding finding, boolean detailed) {
         StringBuilder out = new StringBuilder();
-        out.append(findingReference(published, finding)).append(" · ")
+        out.append(finding.getReference()).append(" · ")
                 .append(finding.getSeverity()).append(" · ")
                 .append(TextSupport.collapseWhitespace(finding.getTitle())).append('\n');
         if (detailed) {
@@ -291,6 +303,12 @@ public class PublishedReviewLookup {
             for (ReviewFindingLocation location : finding.getLocations()) {
                 out.append("At: ").append(describeLocation(location)).append(" · ")
                         .append(field(location.getDescription())).append('\n');
+            }
+            if (finding.getSuggestion() != null) {
+                CodeSuggestion suggestion = finding.getSuggestion().toModel();
+                out.append("Suggested change: ").append(suggestion.path()).append(':')
+                        .append(suggestion.startLine()).append('-').append(suggestion.endLine()).append('\n')
+                        .append(TextSupport.abbreviate(suggestion.toDiff(), MAX_FIELD_CHARS)).append('\n');
             }
         } else {
             out.append("  ").append(field(finding.getExplanation())).append('\n');
@@ -320,10 +338,6 @@ public class PublishedReviewLookup {
         long medium = findings.stream().filter(f -> f.getSeverity() == ReviewSeverity.MEDIUM).count();
         long low = findings.stream().filter(f -> f.getSeverity() == ReviewSeverity.LOW).count();
         return blocker + " blocker, " + medium + " medium, " + low + " low";
-    }
-
-    private static String findingReference(Published published, ReviewFinding finding) {
-        return ReviewReferences.finding(published.output().getReference(), finding.getOrdinal());
     }
 
     private static String describeLocation(ReviewFindingLocation location) {
