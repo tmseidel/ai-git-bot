@@ -54,7 +54,8 @@ public final class PrMaintenancePromptLibrary {
                     more of the repository with the context tools when you need it.
                   * You may change other files when the merge broke them (e.g. a call to a method the base
                     branch renamed).
-                  * Then run the project's validation (build / tests) and fix what fails.
+                  * Then run the project's validation (build / tests), if you have a tool for it, and fix
+                    what fails.
                   * Do not commit, switch branches or abort the merge: the bot commits the merge when you
                     are done. Do not invent behaviour neither side has.
                   * When the two sides cannot be combined with confidence, stop and explain why instead of
@@ -112,7 +113,7 @@ public final class PrMaintenancePromptLibrary {
             }
             budget -= shown.length();
         }
-        sb.append("\nResolve the conflicts now, then run the validation.");
+        sb.append("\nResolve the conflicts now, then run the validation if you have a tool for it.");
         return sb.toString();
     }
 

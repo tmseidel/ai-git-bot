@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.remus.giteabot.agent.tools.builtin.ToolCommandRunner;
 import org.remus.giteabot.agent.validation.Workspace;
 import org.remus.giteabot.agent.tools.model.ToolResult;
@@ -41,4 +43,25 @@ class PathBinaryToolTest {
         assertThat(result.success()).isTrue();
     }
 
+    /** #784: the exit code of inline code says nothing about the project. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "python3 | -c;import os", "python3 | -Bc;pass", "python3 | -cpass", "python3 | -W;ignore;-I;-c;pass",
+            "ruby | -e;puts 1", "ruby | -ne;puts 1", "ruby | -r;json;-e;puts 1"})
+    void inlineCodeIsRefused(String binary, String arguments) {
+        ToolResult result = tool.execute(Workspace.unmanaged(tempDir), binary, List.of(arguments.split(";")));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.exitCode()).isEqualTo(-1);
+        assertThat(result.error()).contains("`" + binary + "`", "does not run inline code", "`execute-code`");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "python3 | -m;pytest;-c;pytest.ini", "python3 | -m;py_compile;a.py", "python3 | a.py;-c;x",
+            "python3 | --version", "ruby | -c;a.rb", "ruby | -W:no-deprecated;a.rb", "ruby | a.rb;-e;x",
+            "ruby | -I;test;a.rb", "make | -e;test", "gcc | -c;a.c"})
+    void filesModulesAndOtherToolsAreNotInlineCode(String binary, String arguments) {
+        assertThat(InlineCodeCheck.runsInlineCode(binary, List.of(arguments.split(";")))).isFalse();
+    }
 }

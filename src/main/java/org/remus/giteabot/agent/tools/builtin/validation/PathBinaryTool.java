@@ -25,6 +25,14 @@ public class PathBinaryTool {
     private final ToolCommandRunner commandRunner;
 
     public ToolResult execute(Workspace workspace, String tool, List<String> arguments) {
+        if (InlineCodeCheck.runsInlineCode(tool, arguments)) {
+            log.info("Refusing {}: inline code is no validation", tool);
+            return ToolResult.failure("""
+                    `%s` is a validation tool and does not run inline code: its exit code would say nothing \
+                    about the project. Run the project's existing tests or check a file instead. For inline \
+                    code use the `execute-code` tool, if you have it.""".formatted(tool));
+        }
+
         List<String> command = new ArrayList<>();
         command.add(tool);
         if (arguments != null) {

@@ -52,12 +52,6 @@ public class ValidationScriptTool implements WorkspaceTool {
             return new ToolResult(false, -1, "",
                     "Validation script not found inside the repository: " + relativePath);
         }
-        if (!Files.isExecutable(script)) {
-            return new ToolResult(false, -1, "",
-                    "Validation script is not executable: " + relativePath
-                            + ". Commit the executable bit (chmod +x / git update-index --chmod=+x) — "
-                            + "the tool never falls back to a shell interpreter.");
-        }
 
         String status = scriptStatus(workspaceDir, relativePath);
         if (status == null) {
@@ -70,6 +64,14 @@ public class ValidationScriptTool implements WorkspaceTool {
                     "Validation script must be the committed version: " + relativePath
                             + " differs from HEAD (" + status + "). Editing the script cannot"
                             + " change the validation result.");
+        }
+        // After the version check: a script the agent wrote is refused either way, and this message
+        // would only send it off to change the file mode first.
+        if (!Files.isExecutable(script)) {
+            return new ToolResult(false, -1, "",
+                    "Validation script is not executable: " + relativePath
+                            + ". Commit the executable bit (chmod +x / git update-index --chmod=+x) — "
+                            + "the tool never falls back to a shell interpreter.");
         }
 
         List<String> command = new ArrayList<>(arguments.size());

@@ -305,7 +305,7 @@ public class AgentPromptBuilder {
                 
                 **Please provide a response with `runTools`** that:
                 1. Write/modify files using `write-file` or `patch-file`
-                2. Validate the changes using a build/test tool
+                2. Validate the changes using a build/test tool, if you have one
                 
                 Example:
                 ```json
@@ -365,7 +365,8 @@ public class AgentPromptBuilder {
                 ran since the last file change, or the last run failed. Before we can open the pull \
                 request you must run the project's own build through a validation tool call (for example \
                 `mvn test -q -B`, `gradle build -q`, `npm test`, `yarn test`, `cargo build`, `go build ./...`, \
-                `dotnet test`, etc.), with arguments appropriate for this repository.
+                `dotnet test`, etc.), with arguments appropriate for this repository. It must be a build or \
+                tests the project already has. Do not write a script for it: that does not count as validation.
                 
                 Please issue one more round that:
                 1. Runs the build / tests (preferring tests over compile-only when the project has them).

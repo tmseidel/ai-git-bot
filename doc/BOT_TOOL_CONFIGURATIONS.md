@@ -169,6 +169,10 @@ configuration (see [The Default configuration](#the-default-configuration) above
 admin enables the ones the bot's repositories actually need — a bot whose projects
 use Maven does not want the agent trying `gradle` or `cargo`.
 
+For repositories without a build or tests, select no validation tool at all: the agent
+is then not asked to validate, and its status comment says *"Not validated: this bot has
+no validation tools"*. With at least one validation tool, validation stays mandatory.
+
 The list also ships **`execute`**, which runs a validation script committed
 inside the repository instead of an external binary — the escape hatch for
 documentation-only, CI/CD and infrastructure repositories without a

@@ -128,6 +128,18 @@ public final class AgentStatusComment {
     }
 
     /**
+     * Logs that the finished changes were not validated.
+     *
+     * @param noValidationTools whether that is because the bot has no validation tools
+     */
+    public synchronized void recordNotValidated(boolean noValidationTools) {
+        add("⚠️ **" + text("notice.codingAgent.status.notValidated") + "**: "
+                + text(noValidationTools
+                        ? "notice.codingAgent.status.notValidated.noTools"
+                        : "notice.codingAgent.status.notValidated.nonePassed"));
+    }
+
+    /**
      * Ends the run: the header shows {@code finalStatus}, and validation errors no later round
      * fixed are shown. Without a comment (no work item was ever added) nothing is posted.
      */

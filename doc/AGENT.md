@@ -44,7 +44,7 @@ A coding run ends in exactly one of three ways, and the comment on the issue alw
 
 | Outcome | When | What you see |
 |---------|------|--------------|
-| **Pull request** | the agent changed files and validation passed | success comment with the PR link |
+| **Pull request** | the agent changed files and validation passed, or the bot has no validation tools | success comment with the PR link |
 | **Answer** (no PR) | the model concluded the issue needs no repository change — a question, an analysis, or an explicitly read-only request | the model's response as a comment (*"I did not make any code changes…"*) plus a note that no pull request was opened; session status `ANSWERED` |
 | **Failure** | the agent tried to implement and produced no diff, or the model neither called tools nor answered | *"I was unable to produce a valid implementation…"* |
 
@@ -189,6 +189,10 @@ The coding agent can inspect the repository, edit files, and ask to run validati
 The default validation tool allow-list includes Maven, Gradle, npm, Yarn, Go, Cargo/Rust, Python/pip, Make, gcc/g++, Ruby/Bundler, and .NET. The application Docker image is expected to contain those tools. If your image does not, adjust `agent.validation.available-tools` and the bot's **Tool Configuration** so the model only sees commands that can run.
 
 `npm` and `yarn` are separate tools. The tool layer detects the checkout's package manager (`packageManager` in `package.json`, `yarn.lock`, a committed `yarnPath`, `package-lock.json`) and refuses `npm` in a Yarn-managed repository, so it cannot ignore `yarn.lock` or create a `package-lock.json`; symmetrically it refuses `yarn` in an npm-managed or unmarked workspace, where it would create a `yarn.lock`. `yarn` activates the version the project pins through Corepack (or runs a committed release); Yarn Classic may be installed through npm only when `agent.validation.allow-yarn-install=true`. See [Coding Agent → Yarn projects](CODING_AGENT.md#yarn-projects-yarn).
+
+**Repositories without a build or tests:** give the bot a **Tool Configuration** without validation tools. The agent then finishes without a validation, and the status comment says *"Not validated: this bot has no validation tools"*. With at least one validation tool, the changes must pass validation; the model cannot switch that off.
+
+`python3` and `ruby` refuse inline code (`python3 -c`, `ruby -e`) as validation, because its result says nothing about the project. Running a file or a module (`python3 -m pytest`) works. For inline code there is the separate `execute-code` tool.
 
 Repositories without a conventional build command — documentation-only, CI/CD and infrastructure repositories — can use the **`execute`** validation tool instead. Once it is enabled in the bot's **Tool Configuration**, the agent runs a script committed inside the checkout, addressed by its repository-relative path (`execute scripts/validate.sh`). Exit code `0` means validation passed; any non-zero exit code fails validation and returns the script's stdout/stderr to the model. The path is resolved against the workspace, so absolute paths, `..` traversal and symlinked directories are rejected, the script is executed directly rather than through a shell, and it must be committed with the executable bit. The script must also still match the committed version — `execute` refuses a script the run has changed, so the agent cannot edit the script that validates it. `execute` is additive — it never replaces the built-in tooling. See [Coding Agent → Custom validation scripts](CODING_AGENT.md#custom-validation-scripts-execute).
 
