@@ -5,6 +5,9 @@ name: Image SBOM test
 # Signing uses a key pair for the run. A manual run can sign keyless instead,
 # to test the release path end to end (GitHub OIDC, Fulcio, verification
 # against the workflow identity); that goes to the public Rekor log.
+# The weekly scheduled run builds without the layer cache, as a release does,
+# so upstream changes in the "latest" channels installed at build time (.NET,
+# APT, npm, rustup) surface here instead of in a release.
 
 on:
   workflow_dispatch:
@@ -13,6 +16,13 @@ on:
         description: Sign keyless like a release (recorded in the public Rekor log)
         type: boolean
         default: false
+      no_cache:
+        description: Build without the layer cache like a release
+        type: boolean
+        default: false
+  schedule:
+    # Weekly, on the default branch: exercises the uncached path a release takes.
+    - cron: '0 4 * * 1'
   pull_request:
     branches:
       - develop
@@ -43,4 +53,5 @@ jobs:
       image: localhost:5000/ai-git-bot
       version: sbom-test
       publish: false
+      no_cache: ${{ github.event_name == 'schedule' || inputs.no_cache }}
       keyless: ${{ inputs.keyless || false }}

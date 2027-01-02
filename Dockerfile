@@ -116,7 +116,9 @@ RUN set -eux; \
 # Resolve the latest GA SDK patch independently for each supported major
 # channel at image-build time. Release builds run without the layer cache
 # (no-cache in .github/workflows/image-build.yml), so every release picks up
-# the current patches, for this layer as for the APT, npm and rustup ones.
+# the current patches, for this layer as for the APT, npm and rustup ones. The
+# weekly image-sbom-test run builds uncached too, so an upstream breakage shows
+# in CI before a release tries it.
 # Install .NET 11 first so its shared host files are not downgraded by .NET 10.
 # ---------------------------------------------------------------------------
 ENV DOTNET_ROOT=/usr/share/dotnet

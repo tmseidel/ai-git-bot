@@ -29,6 +29,11 @@ on:
         description: "true: push to Docker Hub and write the build cache. false: push to a registry started on the runner (image must be localhost:5000/...)."
         type: boolean
         required: true
+      no_cache:
+        description: "true: build without the layer cache, as a release does (publish already does); set by the scheduled test run."
+        type: boolean
+        required: false
+        default: false
       keyless:
         description: "true: sign via GitHub OIDC + Fulcio, recorded in the public Rekor log. false: a key pair generated for the run, nothing leaves the runner."
         type: boolean
@@ -94,11 +99,12 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=true
-          # Releases build without the layer cache: the RUN steps install the
-          # latest .NET, APT, npm and rustup releases, and a cached layer would
-          # ship outdated versions. They still write the cache, which the test
-          # runs read; test runs only read it, so they never evict it.
-          no-cache: ${{ inputs.publish }}
+          # Releases and no_cache runs build without the layer cache: the RUN
+          # steps install the latest .NET, APT, npm and rustup releases, and a
+          # cached layer would ship outdated versions. Releases still write the
+          # cache, which the test runs read; test runs only read it, so they
+          # never evict it.
+          no-cache: ${{ inputs.publish || inputs.no_cache }}
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: ${{ inputs.publish && format('type=gha,mode=max,scope={0}', matrix.arch) || '' }}
 
