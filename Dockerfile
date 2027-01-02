@@ -114,15 +114,16 @@ RUN set -eux; \
 # .NET 10 LTS and .NET 11 STS SDKs
 #
 # Resolve the latest GA SDK patch independently for each supported major
-# channel at image-build time. The workflow supplies a per-run cache key so
-# BuildKit cannot reuse an older SDK-install layer on a later image build.
+# channel at image-build time. Release builds run without the layer cache
+# (no-cache in .github/workflows/image-build.yml), so every release picks up
+# the current patches, for this layer as for the APT, npm and rustup ones. The
+# weekly image-sbom-test run builds uncached too, so an upstream breakage shows
+# in CI before a release tries it.
 # Install .NET 11 first so its shared host files are not downgraded by .NET 10.
 # ---------------------------------------------------------------------------
-ARG DOTNET_INSTALL_REFRESH
 ENV DOTNET_ROOT=/usr/share/dotnet
 ENV PATH="${DOTNET_ROOT}:${PATH}"
 RUN set -eux; \
-    echo "Refreshing .NET SDK channels (cache key: ${DOTNET_INSTALL_REFRESH})"; \
     curl -fsSL https://raw.githubusercontent.com/dotnet/install-scripts/ee83f9c42135205be4e0503bd472b6f99c9b7d51/src/dotnet-install.sh -o /tmp/dotnet-install.sh; \
     echo "082f7685e156738a1b2e2ed8381a621870d4ce8e8c59278034556f05c186eb2e  /tmp/dotnet-install.sh" | sha256sum -c -; \
     bash /tmp/dotnet-install.sh \
