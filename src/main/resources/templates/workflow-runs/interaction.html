@@ -161,19 +161,50 @@
             </div>
         </div>
 
-        <!--/* Raw payloads: loaded when the section is opened, so the modal does not carry them. */-->
+        <!--/* Payloads: loaded when the section is opened, so the modal does not carry them. Pretty (#788) is
+               an HTML fragment rendered by the server; JSON shows the stored text, indented when it parses,
+               in the read-only JSON editor of the MCP form (json-editor.js). */-->
         <div th:if="${rawPayloadsEnabled}">
             <button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="collapse"
                     data-bs-target="#interactionRaw" aria-expanded="false" aria-controls="interactionRaw">
-                <i class="bi bi-eye" aria-hidden="true"></i> <span th:text="#{workflowRuns.details.raw}">Raw request / response</span>
+                <i class="bi bi-eye" aria-hidden="true"></i> <span th:text="#{workflowRuns.details.raw}">Request / response</span>
             </button>
-            <div class="collapse mt-2" id="interactionRaw"
+            <div class="collapse mt-3" id="interactionRaw"
                  th:data-raw-url="@{/workflow-runs/interactions/{id}/raw(id=${row.id})}"
+                 th:data-pretty-url="@{/workflow-runs/interactions/{id}/pretty(id=${row.id})}"
+                 th:data-json-editor-url="@{/js/json-editor.js}"
                  th:data-loading="#{workflowRuns.details.loading}" th:data-failed="#{workflowRuns.raw.loadFailed}">
-                <h6 th:text="#{workflowRuns.raw.request}">Request</h6>
-                <pre class="error-log-pre border rounded p-2 small mb-3" data-raw="rawRequest"></pre>
-                <h6 th:text="#{workflowRuns.raw.response}">Response</h6>
-                <pre class="error-log-pre border rounded p-2 small mb-0" data-raw="rawResponse"></pre>
+                <div class="d-flex align-items-center mb-2">
+                    <div class="btn-group btn-group-sm ms-auto" role="group" th:aria-label="#{workflowRuns.raw.viewLabel}">
+                        <input type="radio" class="btn-check" name="payloadView" id="payloadViewPretty" value="pretty" autocomplete="off" checked>
+                        <label class="btn btn-outline-secondary" for="payloadViewPretty"><i class="bi bi-card-text" aria-hidden="true"></i>
+                            <span th:text="#{workflowRuns.raw.pretty}">Pretty</span></label>
+                        <input type="radio" class="btn-check" name="payloadView" id="payloadViewJson" value="json" autocomplete="off">
+                        <label class="btn btn-outline-secondary" for="payloadViewJson"><i class="bi bi-braces" aria-hidden="true"></i>
+                            <span th:text="#{workflowRuns.raw.json}">JSON</span></label>
+                    </div>
+                </div>
+                <div data-payload-view="pretty">
+                    <p class="text-secondary small mb-0" th:text="#{workflowRuns.details.loading}">Loading…</p>
+                </div>
+                <div data-payload-view="json" class="d-none">
+                    <div class="d-flex align-items-center mb-1">
+                        <h6 class="mb-0" th:text="#{workflowRuns.raw.request}">Request</h6>
+                        <button type="button" class="btn btn-outline-secondary btn-sm ms-auto" data-raw-copy="rawRequest" disabled>
+                            <i class="bi bi-clipboard" aria-hidden="true"></i> <span th:text="#{workflowRuns.raw.copy}">Copy</span>
+                        </button>
+                    </div>
+                    <textarea class="form-control font-monospace small mb-3" rows="12" readonly data-raw="rawRequest"
+                              th:aria-label="#{workflowRuns.raw.request}"></textarea>
+                    <div class="d-flex align-items-center mb-1">
+                        <h6 class="mb-0" th:text="#{workflowRuns.raw.response}">Response</h6>
+                        <button type="button" class="btn btn-outline-secondary btn-sm ms-auto" data-raw-copy="rawResponse" disabled>
+                            <i class="bi bi-clipboard" aria-hidden="true"></i> <span th:text="#{workflowRuns.raw.copy}">Copy</span>
+                        </button>
+                    </div>
+                    <textarea class="form-control font-monospace small" rows="12" readonly data-raw="rawResponse"
+                              th:aria-label="#{workflowRuns.raw.response}"></textarea>
+                </div>
             </div>
         </div>
     </div>

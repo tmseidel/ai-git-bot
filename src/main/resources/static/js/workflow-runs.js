@@ -2,8 +2,8 @@
  * Workflow runs page: run toggles, copy buttons, the opt-in auto refresh and the interaction details
  * modal. The auto refresh swaps in the parts of the same page marked data-refresh-region (the run
  * list or the tool usage, and the state counts), rendered by the server. The modal's content is
- * an HTML fragment the server renders and escapes; the raw payloads are JSON and only ever set
- * with textContent (untrusted content).
+ * an HTML fragment the server renders and escapes, as is the payloads' Pretty view; the raw payloads
+ * are JSON and only ever set as a text value (untrusted content).
  */
 document.addEventListener('DOMContentLoaded', function () {
     const page = document.getElementById('workflowRunsPage');
@@ -140,10 +140,28 @@ document.addEventListener('DOMContentLoaded', function () {
     if (modal) {
         const dialog = modal.querySelector('.modal-dialog');
         const placeholder = dialog.innerHTML;
+        // The JSON editors created for the payloads, released when the modal's content is replaced.
+        const views = [];
         let pending = null;
         // The Details button whose interaction is shown.
         let opener = null;
-
+        function destroyViews() {
+            views.splice(0).forEach(function (view) {
+                if (view) {
+                    view.destroy();
+                }
+            });
+        }
+        modal.addEventListener('show.bs.modal', function (event) {
+            const url = event.relatedTarget && event.relatedTarget.dataset.interactionUrl;
+            if (pending) {
+                pending.abort();
+            }
+            destroyViews();
+            dialog.innerHTML = placeholder;
+            if (!url) {
+                return;
+            }
         // The Details buttons of the opener's rounds table; none for the links in the tool tables.
         function roundButtons() {
             const rounds = opener && opener.closest('[data-rounds]');
@@ -242,30 +260,76 @@ document.addEventListener('DOMContentLoaded', function () {
                 pending.abort();
                 pending = null;
             }
+            destroyViews();
             opener = null;
             dialog.innerHTML = placeholder;
         });
-        // Raw payloads: loaded the first time their section opens; set with textContent (untrusted).
+        // Payloads: the Pretty view (an escaped server fragment) is loaded the first time the section
+        // opens, the JSON view the first time it is chosen.
         modal.addEventListener('show.bs.collapse', function (event) {
             const section = event.target;
             if (section.id !== 'interactionRaw' || section.dataset.loaded) {
                 return;
             }
             section.dataset.loaded = 'true';
+            const pretty = section.querySelector('[data-payload-view="pretty"]');
+            load(section.dataset.prettyUrl)
+                .then(function (response) { return response.text(); })
+                .then(function (html) { pretty.innerHTML = html; })
+                .catch(function () { pretty.firstElementChild.textContent = section.dataset.failed; });
+        });
+        modal.addEventListener('change', function (event) {
+            if (event.target.name !== 'payloadView') {
+                return;
+            }
+            const section = event.target.closest('#interactionRaw');
+            const json = event.target.value === 'json';
+            section.querySelector('[data-payload-view="pretty"]').classList.toggle('d-none', json);
+            section.querySelector('[data-payload-view="json"]').classList.toggle('d-none', !json);
+            if (json && !section.dataset.jsonLoaded) {
+                section.dataset.jsonLoaded = 'true';
+                loadJson(section);
+            }
+        });
+
+        // The stored text, indented when it parses (a payload cut at the length limit does not), in
+        // read-only JSON editors; the plain read-only text areas stay when the editor cannot load.
+        function indented(text) {
+            try {
+                return JSON.stringify(JSON.parse(text), null, 2);
+            } catch (e) {
+                return text;
+            }
+        }
+
+        function loadJson(section) {
             const fields = section.querySelectorAll('[data-raw]');
-            fields.forEach(function (el) { el.textContent = section.dataset.loading; });
+            fields.forEach(function (el) { el.value = section.dataset.loading; });
             load(section.dataset.rawUrl)
                 .then(function (response) { return response.json(); })
                 .then(function (payload) {
                     fields.forEach(function (el) {
                         const value = payload[el.dataset.raw];
-                        el.textContent = value != null ? value : '—';
+                        el.value = value != null ? indented(value) : '—';
+                        const copy = section.querySelector('[data-raw-copy="' + el.dataset.raw + '"]');
+                        if (copy && value != null) {
+                            copy.dataset.copy = value;
+                            copy.disabled = false;
+                        }
                     });
+                    return import(section.dataset.jsonEditorUrl).then(function (editor) {
+                        if (!section.isConnected) {
+                            return; // the modal was closed while the payloads were loading
+                        }
+                        fields.forEach(function (el) {
+                            views.push(editor.initJsonEditor(el, { readOnly: true, minHeight: '80px', maxHeight: '420px' }));
+                        });
+                    }).catch(function () { /* the text areas show the payloads */ });
                 })
                 .catch(function () {
-                    fields.forEach(function (el) { el.textContent = section.dataset.failed; });
+                    fields.forEach(function (el) { el.value = section.dataset.failed; });
                 });
-        });
+        }
     }
     // Auto refresh (opt-in): reloads the page's refresh regions in place every few seconds, keeping
     // the filters, the page, the expanded runs and the open tool error lists. The interval select's

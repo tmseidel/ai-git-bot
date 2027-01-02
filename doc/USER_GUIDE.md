@@ -460,9 +460,16 @@ When you open the details from a run's **Rounds** table, the arrow buttons at th
 
 <img src="screenshots/workflow-runs/interaction-details-failed.png" alt="AI interaction details — a failed request with its error and stack trace" width="700"/>
 
-**Raw request / response** opens the raw JSON request sent to the AI provider and the raw JSON response received back. This is useful for debugging provider-specific behavior, token accounting discrepancies, or unexpected completions. The payloads are loaded only when you open them, so the page stays fast however large they are.
+**Request / response** opens the request sent to the AI provider and the response received back. This is useful for debugging provider-specific behavior, token accounting discrepancies, or unexpected completions. The payloads are loaded only when you open them, so the page stays fast however large they are. Two views are offered:
 
-Raw payload capture is **disabled by default** because the payloads can be large and may contain sensitive prompt content. When disabled, the button is not shown. To enable it, set the configuration property `ai-usage.raw-payloads-enabled=true` (for example, in `application.properties`, `application.yml`, or via the `AI_USAGE_RAW_PAYLOADS_ENABLED` environment variable when running under Docker). You can also cap the stored payload size with `ai-usage.max-raw-payload-length` (default: 65535). Set it to `0` to store payloads in full, for example to inspect the complete conversation of a long agent run; the database then grows with every recorded request. The modal shows **—** when a payload is not available.
+- **Pretty** (the default) shows the request as text: its message and tool counts, model and token limit, then the **System prompt**, the offered **Tools** and the **History** of the conversation (collapsed), and the **Latest input** (open). Every message carries its role (**User**, **Assistant** or **Tool result**); tool calls show the tool's name and arguments, tool results the tool they answer. Below follows the **Response**: the model's text and tool calls with the stop reason. The view reads the request formats of all supported providers (Anthropic, OpenAI and OpenAI-compatible servers, OpenRouter, Ollama, Google Gemini and llama.cpp). A payload that was cut at `ai-usage.max-raw-payload-length` when it was stored is no longer valid JSON and cannot be shown as Pretty; a notice says so, and the JSON view shows the stored text.
+- **JSON** shows the request and the response as stored, indented, in a read-only JSON viewer, each with a **Copy** button.
+
+<img src="screenshots/workflow-runs/interaction-payload-pretty.png" alt="AI interaction details — the Pretty view of the request and response" width="700"/>
+
+<img src="screenshots/workflow-runs/interaction-payload-json.png" alt="AI interaction details — the JSON view of the request and response" width="700"/>
+
+Raw payload capture is **disabled by default** because the payloads can be large and may contain sensitive prompt content. When disabled, the button is not shown. To enable it, set the configuration property `ai-usage.raw-payloads-enabled=true` (for example, in `application.properties`, `application.yml`, or via the `AI_USAGE_RAW_PAYLOADS_ENABLED` environment variable when running under Docker). You can also cap the stored payload size with `ai-usage.max-raw-payload-length` (default: 65535). Set it to `0` to store payloads in full, for example to inspect the complete conversation of a long agent run; the database then grows with every recorded request. The modal shows **Not captured.** (Pretty) or **—** (JSON) when a payload is not available.
 
 ### Export and clearing
 

@@ -42,6 +42,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
@@ -374,6 +375,80 @@ class WorkflowRunControllerTest {
         mockMvc.perform(get("/workflow-runs/interactions/101/raw").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rawRequest").value("{\"q\":1}"));
+    }
+
+    @Test
+    void payloadSectionOffersPrettyAndJsonViews() throws Exception {
+        when(queryService.interactionDetails(101L)).thenReturn(Optional.of(details()));
+        when(queryService.rawPayloadsEnabled()).thenReturn(true);
+
+        mockMvc.perform(get("/workflow-runs/interactions/101").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-pretty-url=\"/workflow-runs/interactions/101/pretty\"")))
+                .andExpect(content().string(containsString("data-json-editor-url=\"/js/json-editor.js\"")))
+                .andExpect(content().string(containsString("id=\"payloadViewPretty\" value=\"pretty\" autocomplete=\"off\" checked")))
+                .andExpect(content().string(containsString("data-payload-view=\"json\" class=\"d-none\"")));
+    }
+
+    @Test
+    void prettyViewRendersTheConversationEscaped() throws Exception {
+        String request = """
+                {"model":"claude-sonnet-4-5","max_tokens":8192,"system":[{"type":"text","text":"You review code."}],
+                 "tools":[{"name":"read-file","description":"Reads a file."}],
+                 "messages":[{"role":"user","content":"Review <script>alert(1)</script> please"},
+                   {"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"read-file","input":{"path":"a"}}]},
+                   {"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"<b>file</b>"}]}]}
+                """;
+        String response = """
+                {"type":"message","model":"claude-sonnet-4-5","stop_reason":"end_turn",
+                 "content":[{"type":"text","text":"Looks fine."}]}
+                """;
+        when(queryService.prettyPayload(101L)).thenReturn(Optional.of(
+                PayloadPrettifier.prettify(new AiUsageRawPayload(request, response), 65_535)));
+
+        String html = mockMvc.perform(get("/workflow-runs/interactions/101/pretty").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("You review code.", "System prompt", "16 characters", "Tools", "read-file", "Reads a file.",
+                "History", "2 messages", "Latest input", "Tool result", "Result of", "Tool call",
+                "Looks fine.", "<code>end_turn</code>", "no tool calls", "3 messages", "1 tool", "max tokens 8,192");
+        assertThat(html).contains("Review &lt;script&gt;alert(1)&lt;/script&gt; please", "&lt;b&gt;file&lt;/b&gt;");
+        assertThat(html).doesNotContain("<script>alert(1)", "<b>file</b>");
+        assertThat(html).contains("id=\"pretty-101-latest\"", "data-bs-target=\"#pretty-101-history\"");
+    }
+
+    @Test
+    void prettyViewExplainsPayloadsItCannotShow() throws Exception {
+        when(queryService.prettyPayload(101L)).thenReturn(Optional.of(
+                PayloadPrettifier.prettify(new AiUsageRawPayload("{\"messages\":[{\"ro", "{\"output\":1}"), 15)));
+
+        mockMvc.perform(get("/workflow-runs/interactions/101/pretty").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-pretty-notice=\"truncated\"")))
+                .andExpect(content().string(containsString("cut at 15 characters")))
+                .andExpect(content().string(containsString("data-pretty-notice=\"unrecognised\"")))
+                .andExpect(content().string(not(containsString("data-pretty-meta"))));
+    }
+
+    @Test
+    void prettyViewIsTranslated() throws Exception {
+        when(queryService.prettyPayload(101L)).thenReturn(Optional.of(PayloadPrettifier.prettify(
+                new AiUsageRawPayload("{\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}]}", null), 65_535)));
+
+        mockMvc.perform(get("/workflow-runs/interactions/101/pretty").locale(Locale.GERMAN).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Letzte Eingabe")))
+                .andExpect(content().string(containsString("1 Nachricht")))
+                .andExpect(content().string(containsString("Nicht erfasst.")));
+    }
+
+    @Test
+    void prettyViewIs404WithoutPayloads() throws Exception {
+        when(queryService.prettyPayload(9L)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/workflow-runs/interactions/9/pretty").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isNotFound());
     }
 
     @Test

@@ -26,6 +26,7 @@ import org.remus.giteabot.workflowrun.entity.WorkflowRun_;
 import org.remus.giteabot.workflowrun.model.AttemptView;
 import org.remus.giteabot.workflowrun.model.FilterOptions;
 import org.remus.giteabot.workflowrun.model.InteractionDetails;
+import org.remus.giteabot.workflowrun.model.PrettyPayloads;
 import org.remus.giteabot.workflowrun.model.RunExport;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.remus.giteabot.workflowrun.model.RunView;
@@ -293,6 +294,15 @@ public class WorkflowRunQueryService {
     @Transactional(readOnly = true)
     public Optional<AiUsageRawPayload> rawPayload(long id) {
         return rawPayloadsEnabled() ? interactionRepository.findRawPayloadById(id) : Optional.empty();
+    }
+
+    /**
+     * The payloads of one interaction read for the Pretty view (#788), or empty when the
+     * interaction does not exist or raw payload capture is disabled (as {@link #rawPayload}).
+     */
+    @Transactional(readOnly = true)
+    public Optional<PrettyPayloads> prettyPayload(long id) {
+        return rawPayload(id).map(raw -> PayloadPrettifier.prettify(raw, maxRawPayloadLength()));
     }
 
     public boolean rawPayloadsEnabled() {

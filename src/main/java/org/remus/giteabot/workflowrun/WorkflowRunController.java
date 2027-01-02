@@ -6,6 +6,7 @@ import org.remus.giteabot.aiusage.AiUsageService;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.workflowrun.model.CancelOutcome;
 import org.remus.giteabot.workflowrun.model.InteractionDetails;
+import org.remus.giteabot.workflowrun.model.PrettyPayloads;
 import org.remus.giteabot.workflowrun.model.RunStatus;
 import org.remus.giteabot.workflowrun.model.WorkflowRunFilter;
 import org.remus.giteabot.workflowrun.model.WorkflowRunFilterForm;
@@ -35,7 +36,7 @@ import java.util.regex.Pattern;
  * The Workflow runs page: one entry per triggered workflow with its AI interactions (rounds) and
  * tool calls, filterable through the query string ({@link WorkflowRunFilterForm}), plus the
  * tool usage of the filtered runs (its own tab), the interaction details modal's content (an
- * HTML fragment), the raw payloads, the export, clearing, and cancelling a single run.
+ * HTML fragment), the raw payloads and their Pretty view, the export, clearing, and cancelling a single run.
  */
 @Controller
 @RequiredArgsConstructor
@@ -114,6 +115,19 @@ public class WorkflowRunController {
     @ResponseBody
     public ResponseEntity<AiUsageRawPayload> rawPayload(@PathVariable long id) {
         return ResponseEntity.of(queryService.rawPayload(id));
+    }
+
+    /**
+     * The payloads of one interaction as the Pretty view (#788): an HTML fragment loaded when the
+     * payload section opens. 404 like {@link #rawPayload}.
+     */
+    @GetMapping("/workflow-runs/interactions/{id}/pretty")
+    public String prettyPayload(@PathVariable long id, Model model) {
+        PrettyPayloads pretty = queryService.prettyPayload(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        model.addAttribute("pretty", pretty);
+        model.addAttribute("interactionId", id);
+        return "workflow-runs/payload :: pretty";
     }
 
     /** The runs matching the page's filters, with interactions and tool calls, as a JSON download. */

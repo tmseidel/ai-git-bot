@@ -6,6 +6,8 @@ import org.remus.giteabot.aiusage.AiInteractionRepository;
 import org.remus.giteabot.aiusage.AiToolCallRepository;
 import org.remus.giteabot.aiusage.model.AiUsageRawPayload;
 import org.remus.giteabot.config.AiUsageProperties;
+import org.remus.giteabot.workflowrun.model.PrettyPayload;
+import org.remus.giteabot.workflowrun.model.PrettyPayloads;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Optional;
@@ -39,6 +41,21 @@ class WorkflowRunRawPayloadTest {
         properties.setRawPayloadsEnabled(false);
 
         assertThat(service.rawPayload(5L)).isEmpty();
+        assertThat(service.prettyPayload(5L)).isEmpty();
         verifyNoInteractions(interactionRepository);
+    }
+
+    @Test
+    void prettyViewKnowsTheConfiguredLengthLimit() {
+        properties.setRawPayloadsEnabled(true);
+        properties.setMaxRawPayloadLength(10);
+        when(interactionRepository.findRawPayloadById(5L))
+                .thenReturn(Optional.of(new AiUsageRawPayload("{\"messages\":", null)));
+
+        PrettyPayloads pretty = service.prettyPayload(5L).orElseThrow();
+
+        assertThat(pretty.maxRawPayloadLength()).isEqualTo(10);
+        assertThat(pretty.request().state()).isEqualTo(PrettyPayload.State.TRUNCATED);
+        assertThat(pretty.response().state()).isEqualTo(PrettyPayload.State.ABSENT);
     }
 }
