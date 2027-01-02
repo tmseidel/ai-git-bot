@@ -193,6 +193,6 @@ class ReviewToolPersistenceContractTest {
 
     private static FindingDraft finding(String clientKey, LocationDraft... locations) {
         return new FindingDraft(clientKey, ReviewSeverity.MEDIUM, "authorization", "Title",
-                "Explanation.", "Impact.", "Recommendation.", List.of(locations));
+                "Explanation.", "Impact.", "Recommendation.", List.of(locations), null);
     }
 }

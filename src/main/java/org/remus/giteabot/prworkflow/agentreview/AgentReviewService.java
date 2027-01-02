@@ -111,6 +111,7 @@ public class AgentReviewService {
      * @param enableFormalDecision  when true, the operator's criteria are added to the prompt and a
      *                              formal review action is computed from the persisted severity
      *                              totals
+     * @param enableInlineFindings  whether to post the findings on the changed lines
      * @param enableProgressComments whether to create and update a pull-request progress comment
      * @return whether a review was posted, no diff was available, or the review failed
      * @throws HeadMovedException when commits were pushed while the review ran: the review is stored
@@ -118,6 +119,7 @@ public class AgentReviewService {
      */
     public ReviewResult reviewPullRequest(WebhookPayload payload,
                                          boolean enableFormalDecision,
+                                         boolean enableInlineFindings,
                                          SeverityThresholds severityThresholds,
                                          Long runId,
                                          Consumer<AgentRunContext.ToolCallRecord> toolCallConsumer,
@@ -141,7 +143,7 @@ public class AgentReviewService {
                 case NO_DIFF -> new Completion(ReviewResult.NO_DIFF, ReviewProgress.Status.COMPLETED);
                 case FAILED -> new Completion(ReviewResult.FAILED, ReviewProgress.Status.FAILED);
                 case FINALIZED -> publish(owner, repo, prNumber, result,
-                        enableFormalDecision, severityThresholds, learningSettings);
+                        enableFormalDecision, enableInlineFindings, severityThresholds, learningSettings);
             };
             if (result.guidance() != null) {
                 // Suppressed right before publication: the run ends cancelled, like one revoked
@@ -179,6 +181,7 @@ public class AgentReviewService {
 
     private Completion publish(String owner, String repo, Long prNumber,
                                AgentReviewExecution.Result result, boolean enableFormalDecision,
+                               boolean enableInlineFindings,
                                SeverityThresholds thresholds,
                                AgentReviewLearningSettings learningSettings) {
         try {
@@ -194,7 +197,8 @@ public class AgentReviewService {
                             learningSettings.feedbackEnabled()
                                     ? FeedbackHint.forReview(
                                             mention(owner), result.reference(), bot.getLanguage())
-                                    : null));
+                                    : null,
+                            enableInlineFindings, result.diff()));
             return switch (publication.outcome()) {
                 case PUBLISHED -> new Completion(ReviewResult.POSTED, ReviewProgress.Status.COMPLETED);
                 case CANCELLED -> {

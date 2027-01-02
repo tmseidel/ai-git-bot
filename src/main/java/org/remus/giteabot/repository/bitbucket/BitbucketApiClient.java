@@ -4,16 +4,20 @@ import lombok.extern.slf4j.Slf4j;
 import org.remus.giteabot.repository.ArtifactCommentRenderer;
 import org.remus.giteabot.repository.ArtifactUploadSupport;
 import org.remus.giteabot.repository.PullRequestHeads;
+import org.remus.giteabot.repository.InlineComments;
 import org.remus.giteabot.repository.RepositoryApiClient;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketAccount;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketCommit;
+import org.remus.giteabot.repository.bitbucket.model.BitbucketContent;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketEmail;
+import org.remus.giteabot.repository.bitbucket.model.BitbucketInline;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketIssue;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketIssueComment;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketPullRequest;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketReviewComment;
 import org.remus.giteabot.repository.bitbucket.model.BitbucketTreeEntry;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.InlineComment;
 import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PullRequestCommit;
@@ -45,6 +49,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -441,17 +446,66 @@ public class BitbucketApiClient implements RepositoryApiClient {
                                         String filePath, int line, String body) {
         log.info("Posting inline review comment on PR #{} in {}/{} at {}:{}",
                 pullNumber, owner, repo, filePath, line);
-        var commentBody = Map.of(
-                "content", Map.of("raw", body),
-                "inline", Map.of("path", filePath, "to", line)
-        );
         restClient.post()
                 .uri("/repositories/{workspace}/{repo}/pullrequests/{pr_id}/comments",
                         owner, repo, pullNumber)
-                .body(commentBody)
+                .body(new CreateComment(BitbucketContent.ofRaw(body), new BitbucketInline(filePath, null, line)))
                 .retrieve()
                 .toBodilessEntity();
         log.info("Inline review comment posted successfully");
+    }
+
+    @Override
+    public List<InlineComment> postInlineComments(String owner, String repo, Long pullNumber, String headSha,
+                                                  List<InlineComment> comments) {
+        log.info("Posting {} inline comment(s) on PR #{} in {}/{}", comments.size(), pullNumber, owner, repo);
+        return InlineComments.postEach(comments, "PR #%d in %s/%s".formatted(pullNumber, owner, repo),
+                comment -> postInlineComment(owner, repo, pullNumber, comment));
+    }
+
+    private void postInlineComment(String owner, String repo, Long pullNumber, InlineComment comment) {
+        BitbucketInline inline = new BitbucketInline(comment.path(),
+                comment.startLine() == comment.endLine() ? null : comment.startLine(),
+                comment.wholeFile() ? null : comment.endLine());
+        restClient.post()
+                .uri("/repositories/{workspace}/{repo}/pullrequests/{pr_id}/comments",
+                        owner, repo, pullNumber)
+                .body(new CreateComment(BitbucketContent.ofRaw(comment.body("suggestion")), inline))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    @Override
+    public List<String> findOpenInlineThreads(String owner, String repo, Long pullNumber,
+                                              Predicate<String> firstComment) {
+        List<String> threads = new ArrayList<>();
+        BitbucketReviewComment.Page comments;
+        int page = 1;
+        do {
+            comments = restClient.get()
+                    .uri("/repositories/{workspace}/{repo}/pullrequests/{pr_id}/comments?pagelen=100&page={page}",
+                            owner, repo, pullNumber, page++)
+                    .retrieve()
+                    .body(BitbucketReviewComment.Page.class);
+            if (comments == null || comments.values() == null) {
+                break;
+            }
+            comments.values().stream()
+                    .filter(comment -> comment.isOpenInlineThread() && comment.getBody() != null
+                            && firstComment.test(comment.getBody()))
+                    .map(comment -> String.valueOf(comment.getId()))
+                    .forEach(threads::add);
+        } while (comments.next() != null);
+        return threads;
+    }
+
+    @Override
+    public void resolveInlineThread(String owner, String repo, Long pullNumber, String threadId) {
+        restClient.post()
+                .uri("/repositories/{workspace}/{repo}/pullrequests/{pr_id}/comments/{comment_id}/resolve",
+                        owner, repo, pullNumber, threadId)
+                .retrieve()
+                .toBodilessEntity();
     }
 
     @Override
@@ -648,4 +702,8 @@ public class BitbucketApiClient implements RepositoryApiClient {
             default -> WorkflowRunStatus.IN_PROGRESS;
         };
     }
+
+    // ---- Request DTOs ----
+
+    record CreateComment(BitbucketContent content, BitbucketInline inline) {}
 }

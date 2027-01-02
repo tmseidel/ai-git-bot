@@ -7,20 +7,29 @@ import org.remus.giteabot.eventhook.EventHookPublisher;
 import org.remus.giteabot.eventhook.model.EventHookEventType;
 import org.remus.giteabot.repository.DeliveryFailures;
 import org.remus.giteabot.repository.RepositoryApiClient;
+import org.remus.giteabot.repository.model.InlineComment;
 import org.remus.giteabot.repository.model.PostReviewAction;
+import org.remus.giteabot.review.structured.DiffLineLocator;
 import org.remus.giteabot.review.structured.ReviewCommentRenderer;
 import org.remus.giteabot.review.structured.ReviewLinkStyle;
 import org.remus.giteabot.review.structured.ReviewPublicationService;
 import org.remus.giteabot.review.structured.StructuredReviewService;
 import org.remus.giteabot.review.structured.entity.ReviewPublication;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
+import org.remus.giteabot.review.structured.model.DiffLine;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
 import org.remus.giteabot.review.structured.model.ReviewPublicationState;
+import org.remus.giteabot.review.structured.model.ReviewSide;
 import org.springframework.stereotype.Component;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -55,6 +64,8 @@ public class ReviewPublisher {
      * Everything one delivery needs. {@code expectedHeadSha} pins the revision the review describes;
      * a moved head stops the publication ({@link PublicationOutcome#HEAD_MOVED}) instead of posting
      * a stale review.
+     *
+     * @param diff the pull request's diff the review was made from; places the findings on its lines
      */
     public record PublicationRequest(
             RepositoryApiClient client,
@@ -71,7 +82,9 @@ public class ReviewPublisher {
             String expectedHeadSha,
             Supplier<String> currentHeadSha,
             BooleanSupplier cancelled,
-            String feedbackHint) {
+            String feedbackHint,
+            boolean enableInlineFindings,
+            DiffLineLocator diff) {
     }
 
     /** What a delivery attempt did. Nothing posted is not the same as something failed. */
@@ -163,11 +176,7 @@ public class ReviewPublisher {
                     request.outputReference());
             return Publication.suppressed("the finalized review record is missing");
         }
-        String language = request.bot() == null ? null : request.bot().getLanguage();
-        String rendered = renderer.render(review, request.linkStyle(), language);
-        String body = request.feedbackHint() == null
-                ? rendered
-                : rendered + "\n\n" + request.feedbackHint();
+        String body = render(request, review, Set.of());
         ReviewPublicationService.Start start = publicationService.start(review.reference(),
                 request.provider(), request.channel(), body, confirmedNotDelivered);
         if (!start.isStarted()) {
@@ -182,6 +191,12 @@ public class ReviewPublisher {
             return suppression;
         }
 
+        // Before the review itself: a formal decision has to stay the bot's latest review.
+        Set<String> inline = postInline(request, review);
+        if (!inline.isEmpty()) {
+            body = render(request, review, inline);
+            publicationService.updateBody(publication.getId(), body);
+        }
         PostReviewAction action = request.enableFormalDecision()
                 ? decision(review, request.thresholds()) : PostReviewAction.NONE;
         try {
@@ -228,11 +243,145 @@ public class ReviewPublisher {
             }
         }
 
+        resolveFixedThreads(request, review);
         publishFindingEvents(request.bot(), review, request.owner(), request.repo(), request.prNumber());
         log.info("Agentic review {} published for PR #{} in {}/{} ({} finding(s))",
                 review.reference(), request.prNumber(), request.owner(), request.repo(),
                 review.findings().size());
         return Publication.published();
+    }
+
+    private String render(PublicationRequest request, FinalizedReview review, Set<String> inline) {
+        String rendered = renderer.render(review, request.linkStyle(), language(request), inline);
+        return request.feedbackHint() == null ? rendered : rendered + "\n\n" + request.feedbackHint();
+    }
+
+    private static String language(PublicationRequest request) {
+        return request.bot() == null ? null : request.bot().getLanguage();
+    }
+
+    /**
+     * Posts the findings on the lines they are about. Failures are only logged: the review comment
+     * shows in full whatever is not on the lines. A finding is posted only once, also when a re-review
+     * describes it differently.
+     *
+     * @return the references of the findings the review comment only has to list
+     */
+    private Set<String> postInline(PublicationRequest request, FinalizedReview review) {
+        Set<String> inline = new HashSet<>();
+        if (!request.enableInlineFindings() || review.findings().isEmpty()) {
+            return inline;
+        }
+        try {
+            inline.addAll(reviewService.findPostedInline(review.reference()));
+            List<String> posted = postFindings(request, review.findings().stream()
+                    .filter(finding -> !inline.contains(finding.reference())).toList());
+            // Before they are recorded: they are on the pull request even if that fails.
+            inline.addAll(posted);
+            if (!posted.isEmpty()) {
+                reviewService.markPostedInline(review.reference(), posted);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not post or record all inline comments of agentic review {} on PR #{} in {}/{}: {}",
+                    review.reference(), request.prNumber(), request.owner(), request.repo(), e.getMessage());
+        }
+        return inline;
+    }
+
+    /** Posts the findings that have a place in the diff and returns the references of those that arrived. */
+    private List<String> postFindings(PublicationRequest request, List<FinalizedReview.Finding> findings) {
+        if (findings.isEmpty()) {
+            return List.of();
+        }
+        Map<String, InlineComment> comments = new LinkedHashMap<>();
+        findings.forEach(finding -> findingComment(request, finding)
+                .ifPresent(comment -> comments.put(finding.reference(), comment)));
+        if (comments.isEmpty()) {
+            return List.of();
+        }
+        List<InlineComment> posted = request.client().postInlineComments(request.owner(), request.repo(),
+                request.prNumber(), request.expectedHeadSha(), List.copyOf(comments.values()));
+        return comments.entrySet().stream()
+                .filter(comment -> posted.contains(comment.getValue()))
+                .map(Map.Entry::getKey)
+                .toList();
+    }
+
+    /** Resolves the threads of the findings this re-review found fixed; a failure is only logged. */
+    private void resolveFixedThreads(PublicationRequest request, FinalizedReview review) {
+        if (review.followUp() == null || review.followUp().resolved().isEmpty()) {
+            return;
+        }
+        try {
+            Set<String> fixed = reviewService.findInlineOfResolved(review.reference());
+            if (fixed.isEmpty()) {
+                return;
+            }
+            List<String> threads = request.client().findOpenInlineThreads(request.owner(), request.repo(),
+                    request.prNumber(), comment -> fixed.stream()
+                            .anyMatch(reference -> ReviewCommentRenderer.isInlineCommentOf(comment, reference)));
+            threads.forEach(thread -> resolveThread(request, thread));
+        } catch (RuntimeException e) {
+            log.warn("Could not look up the threads of fixed findings on PR #{} in {}/{}: {}",
+                    request.prNumber(), request.owner(), request.repo(), e.getMessage());
+        }
+    }
+
+    private static void resolveThread(PublicationRequest request, String thread) {
+        try {
+            request.client().resolveInlineThread(request.owner(), request.repo(), request.prNumber(), thread);
+            log.info("Resolved thread {} of a fixed finding on PR #{} in {}/{}", thread, request.prNumber(),
+                    request.owner(), request.repo());
+        } catch (RuntimeException e) {
+            log.warn("Could not resolve thread {} of a fixed finding on PR #{} in {}/{}: {}", thread,
+                    request.prNumber(), request.owner(), request.repo(), e.getMessage());
+        }
+    }
+
+    /**
+     * The finding on the lines it wants to replace, or else on the last line of its first location in
+     * the diff. When the diff shows none of its lines, it goes on the first changed file it names.
+     */
+    private Optional<InlineComment> findingComment(PublicationRequest request, FinalizedReview.Finding finding) {
+        DiffLineLocator diff = request.diff();
+        boolean applicable = request.client().supportsInlineSuggestions();
+        String text = renderer.renderInlineFinding(finding, request.linkStyle(), language(request), !applicable);
+        if (finding.suggestion() != null) {
+            CodeSuggestion suggestion = finding.suggestion();
+            return diff.lastShownLine(suggestion.path(), suggestion.startLine(), suggestion.endLine())
+                    .map(line -> suggestionComment(line, suggestion, text, applicable));
+        }
+        return onLine(finding, diff, text).or(() -> onFile(finding, diff, text));
+    }
+
+    private static Optional<InlineComment> onLine(FinalizedReview.Finding finding, DiffLineLocator diff,
+                                                  String text) {
+        return finding.locations().stream()
+                .filter(location -> location.side() == ReviewSide.HEAD && location.startLine() != null)
+                .flatMap(location -> diff.lastShownLine(location.path(), location.startLine(),
+                        location.endLine() == null ? location.startLine() : location.endLine()).stream())
+                .findFirst()
+                .map(line -> comment(line, text, false));
+    }
+
+    private static Optional<InlineComment> onFile(FinalizedReview.Finding finding, DiffLineLocator diff,
+                                                  String text) {
+        return finding.locations().stream()
+                .filter(location -> location.side() == ReviewSide.HEAD)
+                .flatMap(location -> diff.firstShownLine(location.path()).stream())
+                .findFirst()
+                .map(line -> comment(line, text, true));
+    }
+
+    private static InlineComment comment(DiffLine line, String text, boolean wholeFile) {
+        return new InlineComment(line.path(), line.oldPath(), line.number(), line.number(), line.oldNumber(),
+                line.length(), text, null, wholeFile);
+    }
+
+    private static InlineComment suggestionComment(DiffLine lastLine, CodeSuggestion suggestion, String text,
+                                                   boolean applicable) {
+        return new InlineComment(lastLine.path(), lastLine.oldPath(), suggestion.startLine(), lastLine.number(),
+                lastLine.oldNumber(), lastLine.length(), text, applicable ? suggestion.replacement() : null);
     }
 
     private static Publication refused(FinalizedReview review, ReviewPublicationState blockedBy) {

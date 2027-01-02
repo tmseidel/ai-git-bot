@@ -1,5 +1,6 @@
 package org.remus.giteabot.repository.gitea;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -18,6 +19,7 @@ import org.remus.giteabot.repository.gitea.model.GiteaTree;
 import org.remus.giteabot.repository.gitea.model.GiteaUser;
 import org.remus.giteabot.repository.github.GitHubApiClient;
 import org.remus.giteabot.repository.model.CommentId;
+import org.remus.giteabot.repository.model.InlineComment;
 import org.remus.giteabot.repository.model.IssueComment;
 import org.remus.giteabot.repository.model.IssueDetails;
 import org.remus.giteabot.repository.model.PostReviewAction;
@@ -50,6 +52,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Gitea-specific implementation of {@link RepositoryApiClient}.
@@ -57,6 +60,8 @@ import java.util.Set;
  */
 @Slf4j
 public class GiteaApiClient implements RepositoryApiClient {
+
+    private static final int REVIEW_PAGE_SIZE = 50;
 
     private final RestClient giteaRestClient;
 
@@ -491,7 +496,7 @@ public class GiteaApiClient implements RepositoryApiClient {
     public void postInlineReviewComment(String owner, String repo, Long pullNumber,
                                         String filePath, int line, String body) {
         log.info("Posting inline review comment on PR #{} in {}/{} at {}:{}", pullNumber, owner, repo, filePath, line);
-        var request = new InlineReviewRequest("", "COMMENT",
+        var request = new InlineReviewRequest(null, "", "COMMENT",
                 List.of(new InlineReviewComment(body, line, filePath)));
         giteaRestClient.post()
                 .uri("/api/v1/repos/{owner}/{repo}/pulls/{index}/reviews", owner, repo, pullNumber)
@@ -499,6 +504,80 @@ public class GiteaApiClient implements RepositoryApiClient {
                 .retrieve()
                 .toBodilessEntity();
         log.info("Inline review comment posted successfully");
+    }
+
+    @Override
+    public boolean supportsInlineSuggestions() {
+        return false;
+    }
+
+    @Override
+    public List<InlineComment> postInlineComments(String owner, String repo, Long pullNumber, String headSha,
+                                                  List<InlineComment> comments) {
+        if (comments.stream().anyMatch(comment -> comment.replacement() != null)) {
+            throw new UnsupportedOperationException("Gitea cannot apply suggested changes from a comment");
+        }
+        log.info("Posting {} inline comment(s) on PR #{} in {}/{}", comments.size(), pullNumber, owner, repo);
+        // Gitea comments on a single line, also when the comment is about the whole file.
+        List<InlineReviewComment> lineComments = comments.stream()
+                .map(comment -> new InlineReviewComment(comment.text(), comment.endLine(), comment.path()))
+                .toList();
+        giteaRestClient.post()
+                .uri("/api/v1/repos/{owner}/{repo}/pulls/{index}/reviews", owner, repo, pullNumber)
+                .body(new InlineReviewRequest(headSha, "", "COMMENT", lineComments))
+                .retrieve()
+                .toBodilessEntity();
+        return comments;
+    }
+
+    @Override
+    public List<String> findOpenInlineThreads(String owner, String repo, Long pullNumber,
+                                              Predicate<String> firstComment) {
+        List<String> threads = new ArrayList<>();
+        List<GiteaReview> reviews;
+        int page = 1;
+        do {
+            reviews = giteaRestClient.get()
+                    .uri("/api/v1/repos/{owner}/{repo}/pulls/{index}/reviews?limit={size}&page={page}",
+                            owner, repo, pullNumber, REVIEW_PAGE_SIZE, page++)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {});
+            if (reviews == null) {
+                break;
+            }
+            for (GiteaReview review : reviews) {
+                if (review.getCommentsCount() != null && review.getCommentsCount() > 0) {
+                    threads.addAll(findOpenComments(owner, repo, pullNumber, review.getId(), firstComment));
+                }
+            }
+        } while (!reviews.isEmpty());
+        return threads;
+    }
+
+    /** Gitea has no thread object: resolving a comment resolves its conversation. */
+    private List<String> findOpenComments(String owner, String repo, Long pullNumber, long reviewId,
+                                          Predicate<String> text) {
+        List<GiteaReviewComment> comments = giteaRestClient.get()
+                .uri("/api/v1/repos/{owner}/{repo}/pulls/{index}/reviews/{id}/comments",
+                        owner, repo, pullNumber, reviewId)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        if (comments == null) {
+            return List.of();
+        }
+        return comments.stream()
+                .filter(comment -> comment.getResolver() == null && comment.getBody() != null
+                        && text.test(comment.getBody()))
+                .map(comment -> String.valueOf(comment.getId()))
+                .toList();
+    }
+
+    @Override
+    public void resolveInlineThread(String owner, String repo, Long pullNumber, String threadId) {
+        giteaRestClient.post()
+                .uri("/api/v1/repos/{owner}/{repo}/pulls/comments/{id}/resolve", owner, repo, threadId)
+                .retrieve()
+                .toBodilessEntity();
     }
 
     @Override
@@ -790,7 +869,9 @@ public class GiteaApiClient implements RepositoryApiClient {
     record ReviewRequest(String body, String event) {}
     record CommentRequest(String body) {}
     record ReactionRequest(String content) {}
-    record InlineReviewRequest(String body, String event, List<InlineReviewComment> comments) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record InlineReviewRequest(@JsonProperty("commit_id") String commitId, String body, String event,
+                               List<InlineReviewComment> comments) {}
     record InlineReviewComment(String body, @JsonProperty("new_position") int newPosition, String path) {}
     record CreatePullRequest(String title, String body, String head, String base) {}
     record CreateIssue(String title, String body) {}

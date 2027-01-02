@@ -296,7 +296,7 @@ class ReviewQualityIntegrationTest {
     private static FindingDraft finding(String key, ReviewSeverity severity, String category, String title,
                                         String path, int line) {
         return new FindingDraft(key, severity, category, title, "Explanation.", "Impact.", "Recommendation.",
-                List.of(new LocationDraft(path, ReviewSide.HEAD, line, line + 2, "Evidence.")));
+                List.of(new LocationDraft(path, ReviewSide.HEAD, line, line + 2, "Evidence.")), null);
     }
 
     private long review(long pr, String author, FindingDraft... findings) {

@@ -3,6 +3,7 @@ package org.remus.giteabot.review.structured;
 import org.junit.jupiter.api.Test;
 import org.remus.giteabot.config.BotLanguages;
 import org.remus.giteabot.config.ReviewCommentProperties;
+import org.remus.giteabot.review.structured.model.CodeSuggestion;
 import org.remus.giteabot.review.structured.model.FinalizedReview;
 import org.remus.giteabot.review.structured.model.ReviewConclusion;
 import org.remus.giteabot.review.structured.model.ReviewSeverity;
@@ -408,6 +409,28 @@ class ReviewCommentRendererTest {
 
         assertTrue(rendered.contains("✅ **" + pl("verdict.noFindings") + "**"));
         assertTrue(rendered.contains("## ✅ " + pl("findings") + "\n\n" + pl("noFindingsReported")));
+    }
+
+    @Test
+    void showsASuggestedChangeAsADiffThatItsCodeCannotClose() {
+        FinalizedReview.Finding finding = new FinalizedReview.Finding("O1234-F1", ReviewSeverity.LOW, "docs",
+                "Wrong\nlanguage", "Explanation.", "Impact.", "Name the language.", List.of(), false,
+                new CodeSuggestion("README.md", 4, 4, "```", "```java"));
+
+        String rendered = renderer.render(review(ReviewConclusion.FINDINGS_PRESENT, "Summary.", null, null,
+                List.of(finding)));
+
+        assertTrue(rendered.contains("""
+                Name the language.
+
+                **Suggested change** · `README.md:4`
+
+                ````diff
+                -```
+                +```java
+                ````"""), rendered);
+        assertTrue(renderer.renderInlineFinding(finding, ReviewLinkStyle.NONE, null, false)
+                .startsWith("🟡 **LOW · `O1234-F1` · Wrong language**\n\n"));
     }
 
     private static String pl(String key) {

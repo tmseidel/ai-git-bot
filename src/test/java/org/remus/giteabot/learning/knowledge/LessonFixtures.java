@@ -64,7 +64,7 @@ final class LessonFixtures {
         reviewService.upsertFinding(handle.reviewId(), null, new FindingDraft("auth",
                 ReviewSeverity.MEDIUM, "authorization", "Missing permission check", "Explanation.",
                 "Impact.", "Recommendation.", List.of(new LocationDraft("src/Foo.java",
-                ReviewSide.HEAD, 1, 2, "Evidence."))));
+                ReviewSide.HEAD, 1, 2, "Evidence.")), null));
         reviewService.setAssessment(handle.reviewId(), 1, new AssessmentDraft("Summary.",
                 ReviewConclusion.FINDINGS_PRESENT, "Correctness.", null));
         reviewService.finalizeReview(handle.reviewId(), 2, 1);

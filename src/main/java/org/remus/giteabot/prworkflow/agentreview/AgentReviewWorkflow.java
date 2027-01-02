@@ -79,6 +79,15 @@ public class AgentReviewWorkflow implements PrWorkflow {
                         "Changes are requested when the review has more LOW findings than "
                                 + "this; 0 means any LOW finding requests changes. Leave empty to "
                                 + "ignore LOW findings."),
+                new WorkflowParamField(AgentReviewParam.ENABLE_INLINE_FINDINGS,
+                        "Post findings on changed lines",
+                        WorkflowParamField.ParamType.BOOLEAN, false,
+                        "false",
+                        """
+                        Post every finding on its line or file, with its suggested change. The review \
+                        comment then only lists these findings and contains in full those that are not \
+                        about a changed line or file. With this off, the review comment contains \
+                        everything."""),
                 new WorkflowParamField(AgentReviewParam.FEEDBACK_ENABLED,
                         "Collect review feedback",
                         WorkflowParamField.ParamType.BOOLEAN, false,
@@ -133,6 +142,7 @@ public class AgentReviewWorkflow implements PrWorkflow {
         Map<String, Object> params = resolveParams(bot);
         boolean enableProgressComments = boolParam(params, AgentReviewParam.ENABLE_PROGRESS_COMMENTS, false);
         boolean enableFormalDecision = boolParam(params, AgentReviewParam.ENABLE_FORMAL_REVIEW_DECISION, false);
+        boolean enableInlineFindings = boolParam(params, AgentReviewParam.ENABLE_INLINE_FINDINGS, false);
         AgentReviewService.SeverityThresholds thresholds = new AgentReviewService.SeverityThresholds(
                 integerParam(params, AgentReviewParam.BLOCKER_THRESHOLD),
                 integerParam(params, AgentReviewParam.MEDIUM_THRESHOLD),
@@ -141,7 +151,7 @@ public class AgentReviewWorkflow implements PrWorkflow {
         context.requireActive("before running agentic review");
 
         AgentReviewService.ReviewResult reviewed = serviceFactory.create(bot)
-                .reviewPullRequest(payload, enableFormalDecision, thresholds,
+                .reviewPullRequest(payload, enableFormalDecision, enableInlineFindings, thresholds,
                         context.runId(), context.auditToolCallConsumer(), enableProgressComments,
                         AgentReviewLearningSettingsResolver.from(params));
 

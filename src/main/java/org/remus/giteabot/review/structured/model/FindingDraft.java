@@ -5,6 +5,8 @@ import java.util.List;
 /**
  * Model-supplied content of one finding. {@code clientKey} is the draft-local upsert key;
  * the server assigns the identity ({@code O1234-F<ordinal>}) the model can never choose.
+ *
+ * @param suggestion the change that fixes the finding, already located in the diff, or {@code null}
  */
 public record FindingDraft(
         String clientKey,
@@ -14,5 +16,6 @@ public record FindingDraft(
         String explanation,
         String impact,
         String recommendation,
-        List<LocationDraft> locations) {
+        List<LocationDraft> locations,
+        CodeSuggestion suggestion) {
 }

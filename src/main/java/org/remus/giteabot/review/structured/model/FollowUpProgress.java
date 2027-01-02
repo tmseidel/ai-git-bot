@@ -16,12 +16,8 @@ public record FollowUpProgress(String previousReference, List<Entry> entries) {
 
     public enum Status { OPEN, CARRIED_OVER, RESOLVED }
 
-    /**
-     * @param carriedOverBy the reference of the draft's finding that carries it over, when
-     *                      {@code status == CARRIED_OVER}
-     */
-    public record Entry(String reference, ReviewSeverity severity, String title, Status status,
-                        String carriedOverBy) {
+    /** One finding of the previous review. */
+    public record Entry(String reference, ReviewSeverity severity, String title, Status status) {
     }
 
     /** The previous findings not accounted for yet. */

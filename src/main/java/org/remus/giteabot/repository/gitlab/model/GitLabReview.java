@@ -40,6 +40,17 @@ public class GitLabReview implements Review {
         return null;
     }
 
+    /** The ID GitLab addresses the discussion with, unlike {@link #getId()}. */
+    public String discussionId() {
+        return id;
+    }
+
+    /** Whether the discussion can be resolved and still is open. */
+    public boolean isOpenThread() {
+        return notes != null && !notes.isEmpty() && Boolean.TRUE.equals(notes.getFirst().getResolvable())
+                && !Boolean.TRUE.equals(notes.getFirst().getResolved());
+    }
+
     @Override
     public String getState() {
         // Map GitLab resolved status to a review state
@@ -67,6 +78,8 @@ public class GitLabReview implements Review {
     public static class GitLabNote {
         private Long id;
         private String body;
+        private Boolean resolvable;
+        /** GitLab leaves it out of a note that cannot be resolved. */
         private Boolean resolved;
 
         @JsonProperty("created_at")
